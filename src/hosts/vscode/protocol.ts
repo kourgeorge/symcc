@@ -63,15 +63,7 @@ export type PanelLane = {
   tryNo: number
   tries: number
   tokens?: number
-  /** T-1789: the facts behind the Live tab's second line (core's LiveLane), each left out when it has no value: the
-   *  worker's tokens are still to come (" + …"), the board's median tokens per task, the active time of all tries, the
-   *  tokens by agent kind, the checker's send-backs, and the place in the queue ("#2", only while queued) */
-  more?: boolean
-  usual?: number
-  activeMs?: number
-  workerTokens?: number
-  checkerTokens?: number
-  sentBack?: number
+  /** T-1789: the place in the queue ("#2", only while queued) */
   place?: number
   /** that second line as core's laneLines draws it ("try 4/4 · ⏱ 41m · ⌀ 7.3M (7.6×median) · worker 5.4M · checker 1.9M · ⌕ × 2  bug");
    *  T-1792: on a merged lane without its "merged 3m ago" (the client draws the time) and ending with its size ("try 1/1 · ⌀ 1.2M · +539 −3,722  bug") */

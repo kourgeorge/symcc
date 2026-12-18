@@ -268,12 +268,6 @@ function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undef
     tryNo: l.tryNo,
     tries: l.tries,
     ...(l.tokens ? { tokens: l.tokens } : {}),
-    ...(l.more ? { more: true } : {}),
-    ...(l.usual ? { usual: l.usual } : {}),
-    ...(l.activeMs ? { activeMs: l.activeMs } : {}),
-    ...(l.workerTokens ? { workerTokens: l.workerTokens } : {}),
-    ...(l.checkerTokens ? { checkerTokens: l.checkerTokens } : {}),
-    ...(l.sentBack ? { sentBack: l.sentBack } : {}),
     ...(l.station === 'queue' && l.place ? { place: l.place } : {}),
     ...(meta.length ? { meta } : {}),
     ...(waiting.length ? { waiting } : {}),
@@ -325,8 +319,7 @@ function panelUpNext(t: LiveTrains, lanes: readonly { id: string; station: strin
  * T-1790: the Now line (core's liveNowSegs) without its "Now: " label and mode line: the agents at work out of
  * max_parallel (liveHeader's count), and the scout part after the mode line's " · " gap.
  */
-function panelNow(view: Parameters<typeof liveLanes>[0] & { max_parallel?: number }, scouts: readonly SymccScout[], nowMs: number): PanelNow {
-  const lanes = liveLanes(view, nowMs)
+function panelNow(view: Parameters<typeof liveLanes>[0] & { max_parallel?: number }, lanes: ReturnType<typeof liveLanes>, scouts: readonly SymccScout[], nowMs: number): PanelNow {
   const tail = liveNowSegs({ ...view, scouts }, lanes, nowMs).slice(2)
   return {
     busy: lanes.filter(l => l.agent).length,
@@ -453,7 +446,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     },
     idle: panelIdle(view, nowMs),
     upNext: panelUpNext(trains, runningLanes, next),
-    now: panelNow(view, v.scouts ?? [], nowMs),
+    now: panelNow(view, runningLanes, v.scouts ?? [], nowMs),
     ...(branches.length ? { branches } : {}),
     today,
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),
