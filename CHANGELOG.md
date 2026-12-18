@@ -4,6 +4,25 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.17 (2026-12-18)
+
+The board's data shape stays 4; nothing is migrated.
+
+### Added
+- The lead's question tool can ask pick-several questions, so the VS Code, Copilot and chat leads can ask them too.
+- The real board in a browser tab: a local, token-protected web page. Start it with
+  `bun src/hosts/web/serve-web.ts --root <project>` and open the URL it prints (only that URL's token gets in).
+- VS Code/Cursor Scouts page like Claude Code's: one row per scout, and each scout's run history.
+- VS Code/Cursor panel header: the symcc version shows after the logo.
+
+### Fixed
+- Container merge tests: when docker or podman is missing, the tests stop once with "the test container could not
+  start" instead of failing as a test.
+
+### Internal
+- A test for moving a task that failed on a clash with main back to work, and one shared copy of the pick-several
+  helpers. No user change.
+
 ## 0.7.16 (2026-12-18)
 
 The board's data shape stays 4; nothing is migrated. Questions gain an optional `multiSelect` field; an older symcc
