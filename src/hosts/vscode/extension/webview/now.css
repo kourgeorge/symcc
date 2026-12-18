@@ -1,0 +1,413 @@
+/*
+ * The Now page (now.tsx and the now-*.tsx views): the chat beside the work views, and the views' rows.
+ * Bundled into webview.css after styles.css; every colour is a --vscode-* theme variable. See ../DESIGN.md.
+ */
+
+/* ---------- Now: the chat in the main area, the work in views beside it ---------- */
+
+.now {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) 8px minmax(280px, min(var(--now-views-width, clamp(280px, 31%, 380px)), calc(100% - 328px)));
+}
+.now-chat {
+  min-width: 320px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.now-divider {
+  position: relative;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.now-divider::after {
+  position: absolute;
+  inset: 0 3px;
+  background: var(--vscode-sideBar-border, var(--line));
+  content: "";
+}
+.now-divider:hover::after,
+.now-divider:focus-visible::after,
+.now.is-resizing .now-divider::after {
+  background: var(--focus);
+}
+.now-divider:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+.now.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+.now-views {
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--side);
+  border-left: 1px solid var(--vscode-sideBar-border, var(--line));
+}
+/* the same width as now.tsx's STACKED, which folds Running and Up next */
+@media (max-width: 720px) {
+  .now {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .now-chat {
+    min-width: 0;
+  }
+  .now-divider {
+    display: none;
+  }
+  .now-views {
+    order: -1;
+    max-height: 28vh;
+    border-left: 0;
+    border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--line));
+    box-shadow: 0 3px 4px -3px var(--vscode-scrollbar-shadow, #000000);
+    z-index: 1;
+  }
+}
+
+/* ---------- views and their rows (a side bar's lists) ---------- */
+
+vscode-collapsible.view {
+  --vscode-sideBar-background: transparent;
+}
+vscode-collapsible.view + vscode-collapsible.view {
+  border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--line));
+}
+vscode-collapsible.view > [slot='decorations'] {
+  margin-right: 8px;
+}
+.rows {
+  padding-bottom: 4px;
+}
+.row {
+  width: 100%;
+  min-height: var(--row);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 0 16px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.row:hover {
+  color: var(--hover-fg);
+  background: var(--hover);
+}
+.row.selected,
+.lane.selected > .row-line > .row {
+  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
+  box-shadow: inset 2px 0 0 var(--vscode-contrastActiveBorder, var(--focus));
+}
+.row:focus-visible {
+  outline-offset: -1px;
+}
+.row .codicon {
+  font-size: 14px;
+}
+.row .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-end {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.row-line {
+  display: flex;
+  align-items: center;
+}
+.row-line:hover {
+  color: var(--hover-fg);
+  background: var(--hover);
+}
+.row-line > .row {
+  flex: 1;
+  min-width: 0;
+}
+.row-line > .row:hover {
+  background: none;
+}
+.row-actions {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding-right: 8px;
+}
+.row-line:has(.row-actions) > .row {
+  padding-right: 4px;
+}
+.row-confirm {
+  margin: 2px 12px 8px 36px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-inputValidation-warningBorder, var(--warn));
+  background: var(--vscode-inputValidation-warningBackground, transparent);
+}
+.row.more {
+  color: var(--dim);
+  padding-left: 36px;
+}
+.row-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 18px;
+  padding: 0 12px 2px 36px;
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.row-sub > span:not(.size) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-sub .codicon {
+  font-size: 12px;
+}
+/* T-1789: a running lane's second line (try · ⏱ · ⌀ · split · ⌕ · task type); pre keeps the two spaces before the type */
+.lane-meta > span {
+  white-space: pre;
+}
+/* Today's range choices (today · yesterday · 7 days · all) on the section's header row, right-aligned, one line. */
+.today-ranges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: normal;
+  text-transform: none;
+}
+.today-ranges > span {
+  white-space: nowrap;
+}
+/* The Branches graph: main as a line of commit dots, each task row hanging off its end by a tee or a corner. Three
+   columns shared by every row (subgrid): main's name (kept whole, up to 40% of the panel), its line (shrinks first in
+   a narrow panel), the rows' text (gets what is left after the name and a 16px line). --branch-name is the name's
+   length in ch, set by the markup. */
+.branch-graph {
+  --branch: var(--vscode-scmGraph-foreground1, var(--ask));
+  --branch-dot: 8px;
+  --branch-name-w: min(calc(var(--branch-name, 4ch) + 24px), 40%);
+  display: grid;
+  grid-template-columns:
+    minmax(var(--branch-name-w), max-content)
+    minmax(16px, 140px)
+    minmax(min(220px, calc(100% - var(--branch-name-w) - 16px)), 1fr);
+  overflow: hidden;
+}
+.branch-graph > li {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.branch-graph > .branch-main,
+.branch-graph > .branch {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.branch-main {
+  align-items: center;
+  min-height: var(--row);
+  white-space: nowrap;
+}
+.branch-name {
+  grid-column: 1;
+  min-width: 0;
+  padding: 0 8px 0 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.branch-line {
+  grid-column: 2;
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  height: var(--branch-dot);
+  overflow: hidden;
+}
+.branch-line::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: calc(var(--branch-dot) / 2);
+  top: calc(50% - 0.5px);
+  border-top: 1px solid var(--branch);
+}
+.branch-commit {
+  flex: none;
+  position: relative;
+  width: var(--branch-dot);
+  height: var(--branch-dot);
+  border-radius: 50%;
+  background: var(--branch);
+}
+.branch-main > .branch-right {
+  grid-column: 3;
+  min-width: 0;
+  max-width: none;
+  padding: 0 12px 0 8px;
+}
+.branch-graph .branch-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  gap: 0;
+  padding: 0;
+}
+.branch-cell {
+  grid-column: 3;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 12px;
+}
+.branch-joint {
+  flex: none;
+  position: relative;
+  align-self: stretch;
+  width: 10px;
+  margin-left: calc(var(--branch-dot) / -2);
+}
+.branch-joint::before {
+  content: '';
+  position: absolute;
+  left: -0.5px;
+  top: calc(var(--row) / -2);
+  bottom: 0;
+  border-left: 1px solid var(--branch);
+}
+.branch-joint.is-tee::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 0.5px);
+  border-top: 1px solid var(--branch);
+}
+.branch-joint.is-corner::before {
+  right: 0;
+  bottom: calc(50% - 0.5px);
+  border-bottom: 1px solid var(--branch);
+  border-bottom-left-radius: 6px;
+}
+.branch-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--branch-dot);
+  height: var(--branch-dot);
+  margin-right: 6px;
+  border: 1.5px solid var(--branch);
+  border-radius: 50%;
+}
+.branch.is-merged .branch-dot {
+  border-color: var(--good);
+}
+.branch.is-new .branch-dot {
+  border-color: var(--dim);
+}
+.branch-graph > .branch-more {
+  grid-column: 3;
+  padding: 2px 12px 4px 20px;
+}
+.lane .row > .codicon-loading {
+  color: var(--run);
+}
+.lane.merged .row > .codicon {
+  color: var(--good);
+}
+.lane.merged .title {
+  color: var(--dim);
+}
+/* T-1792: the tasks waiting on a running lane, hung under it as the Live tab's "└─◇ T-713 …  waits" rows, one step in per depth */
+.lane-waiting > li > .train {
+  padding-left: calc(16px + (var(--train-depth, 1) - 1) * 14px);
+  font-size: 12px;
+}
+.lane-waiting > li > .train > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.need .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down) {
+  color: var(--ask);
+}
+.need.is-failed .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down) {
+  color: var(--bad);
+}
+.need.is-review .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down) {
+  color: var(--review);
+}
+.need.is-time .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down),
+.need.is-files .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down) {
+  color: var(--warn);
+}
+.need .row {
+  padding-left: 8px;
+}
+.need.open > .row {
+  background: var(--vscode-list-inactiveSelectionBackground, #37373d);
+}
+.need-body {
+  padding: 6px 12px 10px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.need-text {
+  overflow-wrap: anywhere;
+}
+.need-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.need-box vscode-textarea,
+.row-confirm vscode-textfield {
+  width: 100%;
+}
+.files li {
+  display: flex;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.files .file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -4,6 +4,7 @@ import type { Say } from './App'
 import { ask, tell } from './bridge'
 import { Icon, Linked, Markdown, ago, duration, useNow } from './parts'
 import { Button } from './ui'
+import './scouts.css'
 
 /* ---------- Scouts ---------- */
 

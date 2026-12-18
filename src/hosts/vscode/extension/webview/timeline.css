@@ -1,0 +1,573 @@
+/*
+ * A task's progress strip, stage stepper and timeline (timeline.tsx).
+ * Bundled into webview.css after styles.css; every colour is a --vscode-* theme variable. See ../DESIGN.md.
+ */
+
+/* ---------- Chat task progress strip, stage stepper, and vertical timeline ---------- */
+
+.task-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 20px;
+  background: var(--side);
+  border-bottom: 1px solid var(--vscode-contrastBorder, var(--line));
+  overflow-x: auto;
+}
+.task-strip-label {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--dim);
+}
+.task-strip-label .codicon {
+  font-size: 13px;
+}
+.task-strip-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.task-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: var(--vscode-editor-background, var(--input));
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.task-chip:hover {
+  background: var(--hover);
+  color: var(--hover-fg);
+}
+.task-chip.selected {
+  border-color: var(--vscode-contrastActiveBorder, var(--focus));
+  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
+}
+.task-chip .codicon {
+  font-size: 13px;
+}
+.task-chip.is-run .codicon {
+  color: var(--run);
+}
+.task-chip.is-good .codicon {
+  color: var(--good);
+}
+.task-chip.is-bad .codicon {
+  color: var(--bad);
+}
+.task-chip.is-ask .codicon {
+  color: var(--ask);
+}
+.task-chip-stage {
+  color: var(--dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.task-chip.is-bad .task-chip-stage {
+  color: var(--bad);
+}
+.task-chip.is-ask .task-chip-stage {
+  color: var(--ask);
+}
+
+@keyframes chatFlash {
+  0% {
+    background: var(--vscode-editor-findMatchHighlightBackground, var(--hover));
+  }
+  100% {
+    background: transparent;
+  }
+}
+.msg.flash {
+  border-radius: 6px;
+  animation: chatFlash 1.4s ease-out;
+}
+
+/* Horizontal CLI-inspired stage progress stepper */
+.stage-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
+}
+.stage-step {
+  display: inline-flex;
+  align-items: center;
+  color: var(--dim);
+}
+.stage-step + .stage-step::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 1px;
+  background: var(--vscode-contrastBorder, var(--line));
+  margin: 0 2px;
+}
+.stage-step.is-passed + .stage-step.is-passed::before,
+.stage-step.is-passed + .stage-step.is-active::before,
+.stage-step.is-passed + .stage-step.is-waiting::before,
+.stage-step.is-passed + .stage-step.is-failed::before {
+  background: var(--good);
+}
+.stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: transparent;
+  line-height: 1.25;
+}
+.stage-pill .codicon {
+  font-size: 11px;
+}
+.stage-step.is-passed .stage-pill {
+  color: var(--fg);
+  border-color: var(--vscode-contrastBorder, var(--line));
+}
+.stage-step.is-passed .stage-pill .codicon {
+  color: var(--good);
+}
+.stage-step.is-active .stage-pill {
+  color: var(--fg);
+  font-weight: 600;
+  border-color: var(--vscode-contrastActiveBorder, var(--run));
+  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
+}
+.stage-step.is-active .stage-pill .codicon {
+  color: var(--run);
+}
+.stage-step.is-waiting .stage-pill {
+  color: var(--fg);
+  font-weight: 600;
+  border-color: var(--vscode-contrastActiveBorder, var(--ask));
+  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
+}
+.stage-step.is-waiting .stage-pill .codicon {
+  color: var(--ask);
+}
+.stage-step.is-failed .stage-pill {
+  color: var(--bad);
+  font-weight: 600;
+  border-color: var(--vscode-contrastActiveBorder, var(--bad));
+}
+.stage-step.is-failed .stage-pill .codicon {
+  color: var(--bad);
+}
+.stage-step.is-paused .stage-pill {
+  color: var(--fg);
+  border-color: var(--vscode-contrastActiveBorder, var(--warn));
+}
+.stage-step.is-paused .stage-pill .codicon {
+  color: var(--warn);
+}
+.stage-step.is-skipped .stage-pill {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+.stage-stepper.compact {
+  font-size: 10px;
+}
+.stage-stepper.compact .stage-step + .stage-step::before {
+  width: 6px;
+  margin: 0 1px;
+}
+.stage-stepper.compact .stage-pill {
+  padding: 1px 4px;
+  gap: 3px;
+}
+.stage-stepper.compact .stage-pill .codicon {
+  font-size: 10px;
+}
+.lane-stepper {
+  padding: 2px 12px 4px 36px;
+}
+
+/* Inline Task Timeline panel in Now sidebar */
+.timeline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 6px 12px 12px 14px;
+}
+.timeline-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.timeline-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.timeline-tab:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.timeline-tab.selected {
+  color: var(--fg);
+  font-weight: 600;
+  border-color: var(--vscode-contrastActiveBorder, var(--focus));
+  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
+}
+.timeline-tab .codicon {
+  font-size: 11px;
+}
+.timeline-head {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.timeline-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  line-height: 1.35;
+}
+.timeline-title-row .codicon {
+  flex: none;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--dim);
+}
+.timeline-title-row.is-doing .codicon {
+  color: var(--run);
+}
+.timeline-title-row.is-done .codicon {
+  color: var(--good);
+}
+.timeline-title-row.is-failed .codicon {
+  color: var(--bad);
+}
+.timeline-title-row.is-review .codicon {
+  color: var(--review);
+}
+.timeline-title-row.needs .codicon,
+.timeline-title-row.is-waiting .codicon {
+  color: var(--ask);
+}
+.timeline-title {
+  font-weight: 600;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.timeline-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.timeline-status {
+  font-weight: 600;
+  color: var(--dim);
+}
+.timeline-status.is-doing {
+  color: var(--run);
+}
+.timeline-status.is-done {
+  color: var(--good);
+}
+.timeline-status.is-failed {
+  color: var(--bad);
+}
+.timeline-status.is-review {
+  color: var(--review);
+}
+.timeline-status.needs,
+.timeline-status.is-waiting {
+  color: var(--ask);
+}
+.timeline-board-link {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.timeline-live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  border-left: 2px solid var(--run);
+  background: var(--vscode-editor-background, var(--input));
+  font-size: 12px;
+}
+.timeline-live .codicon {
+  flex: none;
+  font-size: 13px;
+  color: var(--run);
+}
+.timeline-live-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.timeline-summary {
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: var(--vscode-editor-background, var(--input));
+  font-size: 12px;
+}
+.timeline-checker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  font-size: 12px;
+}
+.timeline-checker.is-good .codicon {
+  color: var(--good);
+}
+.timeline-checker.is-bad .codicon {
+  color: var(--bad);
+}
+.timeline-checker-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Vertical connected event timeline (shared by Now inspector and Board TaskRow) */
+.vtimeline-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vtimeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vtimeline-head h4,
+.timeline-context h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--dim);
+}
+.vtimeline-order {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.vtimeline-order:hover {
+  color: var(--fg);
+  background: var(--hover);
+  border-color: var(--vscode-contrastBorder, transparent);
+}
+.vtimeline-order .codicon {
+  font-size: 11px;
+}
+.vtimeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.vtimeline-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 0 10px 0;
+  font-size: 12px;
+}
+.vtimeline-item:last-child {
+  padding-bottom: 0;
+}
+.vtimeline-item::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 16px;
+  bottom: 0;
+  width: 1px;
+  background: var(--vscode-contrastBorder, var(--line));
+}
+.vtimeline-item:last-child::before {
+  display: none;
+}
+.vtimeline-node {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--side);
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  color: var(--dim);
+}
+.task-body .vtimeline-node {
+  background: var(--vscode-editor-background, var(--side));
+}
+.vtimeline-node .codicon {
+  font-size: 10px;
+}
+.vtimeline-item.is-good .vtimeline-node {
+  color: var(--good);
+  border-color: var(--good);
+}
+.vtimeline-item.is-bad .vtimeline-node {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+.vtimeline-item.is-step .vtimeline-node {
+  color: var(--run);
+  border-color: var(--run);
+}
+.vtimeline-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.vtimeline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.vtimeline-time {
+  font-variant-numeric: tabular-nums;
+}
+.vtimeline-by {
+  color: var(--dim);
+}
+.vtimeline-text {
+  margin: 0;
+  color: var(--fg);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.vtimeline-result {
+  color: var(--dim);
+}
+.vtimeline-older {
+  margin: 0;
+  font-size: 11px;
+  padding-left: 23px;
+}
+
+/* Conversation context references in the timeline panel */
+.timeline-context {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.timeline-refs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.timeline-ref {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  border-left: 2px solid var(--vscode-contrastBorder, var(--line));
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.timeline-ref.is-owner {
+  border-left-color: var(--focus);
+}
+.timeline-ref.is-error {
+  border-left-color: var(--bad);
+}
+.timeline-ref:hover {
+  background: var(--hover);
+  color: var(--hover-fg);
+}
+.timeline-ref-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+}
+.timeline-ref-head time {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.timeline-ref-excerpt {
+  color: var(--dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.35;
+}
+.timeline-ref:hover .timeline-ref-excerpt {
+  color: inherit;
+}

@@ -1,0 +1,188 @@
+/*
+ * The Worktrees page (worktrees.tsx).
+ * Bundled into webview.css after styles.css; every colour is a --vscode-* theme variable. See ../DESIGN.md.
+ */
+
+/* ---------- Worktrees ---------- */
+
+.trees-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+.tree-line {
+  display: flex;
+  align-items: center;
+}
+.tree-line:hover {
+  background: var(--hover);
+}
+.tree-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row);
+  padding: 0 4px 0 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tree-head .codicon {
+  font-size: 14px;
+}
+.tree-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.tree-name .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree .state {
+  flex: none;
+  font-size: 12px;
+  color: var(--dim);
+}
+.tree .state.run {
+  color: var(--run);
+}
+.tree .state.you {
+  color: var(--ask);
+}
+.tree .state.bad {
+  color: var(--bad);
+}
+.tree-facts {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.tree-facts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.tree-facts .codicon {
+  font-size: 12px;
+}
+.tree-apart {
+  font-variant-numeric: tabular-nums;
+}
+.tree-apart .behind {
+  color: var(--warn);
+}
+.tree-dirty .codicon {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+}
+@container (max-width: 760px) {
+  .tree-facts {
+    display: none;
+  }
+}
+.tree-actions {
+  display: none;
+  padding-right: 8px;
+}
+.tree-line:hover .tree-actions,
+.tree-line:focus-within .tree-actions {
+  display: inline-flex;
+}
+.tree-step {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px 2px 52px;
+  font-size: 12px;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tree-step span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-step .codicon {
+  font-size: 12px;
+}
+.tree-body {
+  padding: 8px 12px 14px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tree-dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 12px;
+}
+.tree-dl dt {
+  color: var(--dim);
+}
+.tree-dl dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tree-path {
+  overflow-wrap: anywhere;
+}
+.tree-commits li,
+.tree-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  min-height: 20px;
+}
+.tree-commits .title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree-commits time {
+  color: var(--dim);
+}
+.tree-file {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  text-align: left;
+}
+.tree-file:hover {
+  background: var(--hover);
+}
+.tree-file .file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tree.gone .title {
+  text-decoration: line-through;
+  color: var(--dim);
+}

@@ -337,6 +337,12 @@ function loadTimeline(): Promise<TimelineExports> {
   return loadedTimeline
 }
 
+/** The webview's CSS files with these names (styles.css holds the shared parts, each page has its own file), joined. */
+async function webviewCss(...names: string[]): Promise<string> {
+  const texts = await Promise.all(names.map(name => readFile(resolve(root, 'src/hosts/vscode/extension/webview', name), 'utf8')))
+  return texts.join('\n')
+}
+
 /** Find any raw colour literals in CSS that are not inside a var(--vscode-..., <fallback>) fallback argument. */
 function unThemedColourLiterals(css: string): string[] {
   const noComments = css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -478,8 +484,8 @@ describe('extension chat visual distinction', () => {
     expect(newsHtml).toContain('first try')
   })
 
-  test('styles.css uses only --vscode-* theme tokens and separates owner, lead, note/error, and board news visually', async () => {
-    const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8')
+  test('styles.css and the pages\' CSS files use only --vscode-* theme tokens; the chat separates owner, lead, note/error, and board news visually', async () => {
+    const css = await webviewCss('styles.css', 'now.css', 'chat.css', 'board.css', 'timeline.css', 'scouts.css', 'worktrees.css', 'sidebar.css', 'deps.css', 'session.css')
     expect(unThemedColourLiterals(css)).toEqual([])
 
     // Owner bubble uses reliable theme-backed tint + focus accent + HC contrast border rather than faint requestBackground alone
@@ -642,7 +648,7 @@ describe('Now work pane resizing', () => {
       const stackedChildren = stackedTree.props.children as Renderable[]
       expect(stackedChildren.some(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-divider')).toBe(false)
 
-      const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8')
+      const css = await webviewCss('now.css')
       expect(css).toContain('minmax(280px, min(var(--now-views-width, clamp(280px, 31%, 380px)), calc(100% - 328px)))')
       expect(css).toContain('@media (max-width: 720px) {')
       expect(css).toContain('.now {\n    grid-template-columns: minmax(0, 1fr);\n    grid-template-rows: auto minmax(0, 1fr);\n  }')
@@ -1331,7 +1337,7 @@ describe('extension task timeline, stage stepper, conversation context, and acce
   })
 
   test('timeline styles follow DESIGN.md theme tokens and high-contrast border conventions', async () => {
-    const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8')
+    const css = await webviewCss('timeline.css')
     expect(unThemedColourLiterals(css)).toEqual([])
     expect(css).toContain('.task-strip')
     expect(css).toContain('.stage-stepper')
@@ -1682,7 +1688,7 @@ describe('extension chat busy-state composer controls', () => {
 
   test('composer CSS uses VS Code button tokens, preview supports ?busy=1, and editor bundle is in sync', async () => {
     const [css, fake, builtCss, builtJs] = await Promise.all([
-      readFile(resolve(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8'),
+      webviewCss('chat.css'),
       readFile(resolve(root, 'src/hosts/vscode/extension/preview/fake.ts'), 'utf8'),
       readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
       readFile(resolve(root, 'editor/webview/webview.js'), 'utf8'),
@@ -1884,7 +1890,7 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
 
   test('result pill CSS uses theme tokens only, DESIGN.md & preview/fake.ts document/demo all values, and editor bundle is rebuilt', async () => {
     const [css, design, fake, builtCss, builtJs] = await Promise.all([
-      readFile(resolve(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8'),
+      webviewCss('styles.css'),
       readFile(resolve(root, 'src/hosts/vscode/extension/DESIGN.md'), 'utf8'),
       readFile(resolve(root, 'src/hosts/vscode/extension/preview/fake.ts'), 'utf8'),
       readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
@@ -2381,7 +2387,7 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
 
   test('dependency/paused CSS uses --vscode-* tokens only, preview/fake.ts demos them, and editor bundle is in sync', async () => {
     const [css, fake, design, builtCss, builtJs] = await Promise.all([
-      readFile(resolve(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8'),
+      webviewCss('deps.css'),
       readFile(resolve(root, 'src/hosts/vscode/extension/preview/fake.ts'), 'utf8'),
       readFile(resolve(root, 'src/hosts/vscode/extension/DESIGN.md'), 'utf8'),
       readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
@@ -3285,7 +3291,7 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
 
   test('session viewer CSS uses --vscode-* tokens only, preview handles session-read, and editor bundle is in sync', async () => {
     const [css, fake, builtCss, builtJs] = await Promise.all([
-      readFile(resolve(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8'),
+      webviewCss('session.css'),
       readFile(resolve(root, 'src/hosts/vscode/extension/preview/fake.ts'), 'utf8'),
       readFile(resolve(root, 'editor/webview/webview.css'), 'utf8'),
       readFile(resolve(root, 'editor/webview/webview.js'), 'utf8'),

@@ -9,6 +9,7 @@ import { NEED_ICON } from './now-needs'
 import { tell } from './bridge'
 import { Icon, IdleNote, STATION_WORD, ago, useNow } from './parts'
 import { Badge, Collapsible } from './ui'
+import './sidebar.css'
 
 const go = (page: BoardPage, task?: string) => tell({ type: 'open-board', page, ...(task ? { task } : {}) })
 

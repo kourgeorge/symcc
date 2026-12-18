@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { PanelDepStatus, PanelTask } from '../../protocol'
 import { Icon } from './parts'
 import { Badge, Collapsible } from './ui'
+import './deps.css'
 
 export type DepNodeCue = 'ready' | 'waiting' | 'stuck' | 'cycle' | 'active' | 'paused' | 'failed' | 'done' | 'dropped' | 'missing'
 

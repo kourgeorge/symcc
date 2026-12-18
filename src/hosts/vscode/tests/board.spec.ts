@@ -23,7 +23,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   // the webview pulls in lit web components that need a browser, so this reads the page's source and its styles
   const webview = join(dirname(fileURLToPath(import.meta.url)), '..', 'extension', 'webview')
   const page = await readFile(join(webview, 'board-page.tsx'), 'utf8')
-  const css = await readFile(join(webview, 'styles.css'), 'utf8')
+  const css = await readFile(join(webview, 'board.css'), 'utf8')
   const row = page.slice(page.indexOf('export function TaskRow'), page.indexOf('const workTitle'))
   const body = row.slice(row.indexOf('<div className="task-body">'))
 

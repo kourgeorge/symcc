@@ -31,6 +31,7 @@ import { LeadMode, ModelPicker, type Agents } from './pickers'
 import { Picture, imageOf, pictures } from './pictures'
 import { leadSessionRequest, stepGroups, stepIcon, toolsWords, type SessionRequest, type StepGroup } from './session'
 import { SlashList, formatter, slashAdapter } from './slash'
+import './chat.css'
 
 const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what you want next.'] as const
 

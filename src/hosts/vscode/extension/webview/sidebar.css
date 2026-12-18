@@ -1,0 +1,42 @@
+/*
+ * The sidebar in the activity bar (sidebar.tsx).
+ * Bundled into webview.css after styles.css; every colour is a --vscode-* theme variable. See ../DESIGN.md.
+ */
+
+/* ---------- the sidebar in the activity bar ---------- */
+
+.sidebar {
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.sidebar .welcome {
+  padding: 20px 14px;
+}
+.sb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 8px 12px 8px 20px;
+}
+.sb-counts {
+  width: 100%;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sidebar .menu.down {
+  right: 0;
+}
+.sidebar .banner {
+  padding: 8px 12px;
+}
+/* the rows' icons line up under the views' titles */
+.sidebar .row {
+  padding-left: 20px;
+}
+.sidebar .empty {
+  padding-left: 20px;
+}

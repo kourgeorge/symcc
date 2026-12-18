@@ -4,6 +4,7 @@ import type { Say } from './App'
 import { ask, tell } from './bridge'
 import { Icon, Linked } from './parts'
 import { Button } from './ui'
+import './scouts.css'
 
 /* ---------- Organizational memory ---------- */
 

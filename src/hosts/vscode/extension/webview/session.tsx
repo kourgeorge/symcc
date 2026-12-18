@@ -5,6 +5,7 @@ import type { ChatItem, PanelSession, PanelStep, PanelTask } from '../../protoco
 import { LEAD_AGENT, isTurnStart, sessionMarkdown } from '../../steps'
 import { tell } from './bridge'
 import { FileLink, Icon, Linked, Mark, Markdown, clock, duration, pathOf } from './parts'
+import './session.css'
 
 const TOOL_ICON: [RegExp, string][] = [
   [/shell|terminal|bash|command/i, 'terminal'],

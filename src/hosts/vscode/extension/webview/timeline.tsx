@@ -7,6 +7,7 @@ import { tell } from './bridge'
 import { Icon, Linked, Markdown, STATION_WORD, Size, ago, clock, duration, tokensWord, useNow } from './parts'
 import { latestStep, openSession, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { Badge, Collapsible } from './ui'
+import './timeline.css'
 
 export type StageState = 'passed' | 'active' | 'waiting' | 'failed' | 'paused' | 'pending' | 'skipped'
 

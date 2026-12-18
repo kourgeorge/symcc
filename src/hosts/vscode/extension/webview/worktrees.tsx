@@ -8,6 +8,7 @@ import { ask, tell } from './bridge'
 import { Icon, STATION_WORD, Stages, ago, duration, useNow } from './parts'
 import { latestStep, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { Badge, Button, Collapsible, Textfield, valueOf } from './ui'
+import './worktrees.css'
 
 export type WorktreeList = { list: PanelWorktree[]; atMs: number; error?: string }
 type Say = (text: string, bad?: boolean) => void

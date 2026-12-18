@@ -13,6 +13,7 @@ import { TodayView } from './now-today'
 import { BranchesView } from './now-branches'
 import { NeedItem } from './now-needs'
 import { LaneRow, UpNextList } from './now-lanes'
+import './now.css'
 
 /* ---------- Now: the chat, and the work beside it ---------- */
 
@@ -21,7 +22,7 @@ const MIN_CHAT_WIDTH = 320
 const MIN_WORK_WIDTH = 280
 const DIVIDER_WIDTH = 8
 
-/** Whether the page is narrow enough that the views stack above the chat (styles.css's same media query). */
+/** Whether the page is narrow enough that the views stack above the chat (now.css's same media query). */
 function useStacked() {
   const [on, setOn] = useState(() => matchMedia(STACKED).matches)
   useEffect(() => {

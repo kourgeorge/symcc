@@ -1,0 +1,252 @@
+/*
+ * The Board page (board-page.tsx).
+ * Bundled into webview.css after styles.css; every colour is a --vscode-* theme variable. See ../DESIGN.md.
+ */
+
+/* ---------- Board ---------- */
+
+.board vscode-collapsible.view,
+.trees vscode-collapsible.view {
+  margin: 0 12px;
+}
+/* an older day's done tasks, folded inside the Done group: indented a little under its heading */
+.board vscode-collapsible.view vscode-collapsible.is-done-day {
+  margin: 0 0 0 12px;
+}
+.task .row {
+  padding-left: 8px;
+}
+.task .row > .codicon:nth-child(2) {
+  color: var(--dim);
+}
+.task.is-doing .row > .codicon:nth-child(2) {
+  color: var(--run);
+}
+.task.is-done .row > .codicon:nth-child(2) {
+  color: var(--good);
+}
+.task.needs .row > .codicon:nth-child(2),
+.task.is-waiting .row > .codicon:nth-child(2) {
+  color: var(--ask);
+}
+.task.is-review .row > .codicon:nth-child(2) {
+  color: var(--review);
+}
+.task.is-paused .row > .codicon:nth-child(2) {
+  color: var(--warn);
+}
+.task.is-failed .row > .codicon:nth-child(2) {
+  color: var(--bad);
+}
+.task.open > .row,
+.task.focused > .row {
+  background: var(--vscode-list-inactiveSelectionBackground, #37373d);
+}
+.task-body {
+  padding: 8px 12px 14px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 900px;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.task-session h4,
+.tree-part h4 {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin-bottom: 4px;
+}
+/* An open task's parts (T-1756): each one titled, with a theme line above it, so the page reads like Claude Code's
+   task page (Work so far, Details, Branch, What to do, Timeline, ...). */
+.task-body > .detail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.task-body > .detail-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.task-body > .detail-section .part-head,
+.task-body > .detail-section .vtimeline-head h4,
+.task-body > .detail-section .session-head h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--vscode-settings-headerForeground, var(--fg));
+}
+.task-body > .detail-section .part-head .dim,
+.task-body > .detail-section .vtimeline-head h4 .dim {
+  font-weight: 400;
+}
+.task-note {
+  color: var(--dim);
+}
+.fold-box > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--dim);
+  width: fit-content;
+}
+.fold-box > summary::-webkit-details-marker {
+  display: none;
+}
+.fold-box > summary:hover {
+  color: var(--fg);
+}
+.fold-box > summary .codicon {
+  font-size: 14px;
+}
+.fold-box[open] > summary .codicon-chevron-right {
+  transform: rotate(90deg);
+}
+.fold-box > :not(summary) {
+  margin: 6px 0 0 18px;
+}
+.timeline li {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  padding: 1px 0;
+}
+.timeline-mark {
+  flex: none;
+  display: inline-flex;
+  padding-top: 1px;
+}
+.timeline-mark .codicon {
+  font-size: 14px;
+}
+.timeline .is-good .timeline-mark {
+  color: var(--good);
+}
+.timeline .is-bad .timeline-mark {
+  color: var(--bad);
+}
+.task-session {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.session-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.session-head h4 span {
+  text-transform: none;
+  font-weight: 400;
+}
+.session-older {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.steps {
+  max-height: 260px;
+  overflow-y: auto;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  padding: 4px 0;
+}
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.step .codicon {
+  font-size: 13px;
+  margin-top: 2px;
+  color: var(--dim);
+}
+.step p {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.step.thinking p {
+  color: var(--dim);
+}
+.step code {
+  background: none;
+  padding: 0;
+  color: var(--dim);
+}
+.step.error .codicon,
+.step.error b {
+  color: var(--bad);
+}
+.step.running .codicon {
+  color: var(--run);
+}
+.step time {
+  flex: none;
+  color: var(--dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.step.status {
+  color: var(--dim);
+  justify-content: space-between;
+}
+
+.stages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.stages li {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.stages li + li::before {
+  content: '›';
+  margin-right: 4px;
+  color: var(--dim);
+}
+.stages .codicon {
+  font-size: 12px;
+}
+.stages .passed .codicon {
+  color: var(--good);
+}
+.stages .here {
+  color: var(--fg);
+  font-weight: 600;
+}
+.stages .here .codicon {
+  color: var(--run);
+}
+.stages .skipped {
+  text-decoration: line-through;
+}
