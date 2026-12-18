@@ -91,6 +91,24 @@ test('a question the lead adds is saved on the board, shown to the panel, in the
   expect(await runTool(w.host, 'board', {})).toContain('Questions for you (2):')
 })
 
+// T-1801: leads with no pop-up (VS Code, Copilot, chat mode) ask pick-several questions through the question tool
+test('T-1801: the question tool adds a multiSelect question with multiSelect true; a notice or a plain add never gets it', async () => {
+  const w = world()
+  S.W = SYMCC_WORDS
+  expect((TOOLS().find(t => t.name === 'question')!.inputSchema as { properties: Record<string, unknown> }).properties.multiSelect).toMatchObject({ type: 'boolean' })
+  const said = await call(w.host, { action: 'add', text: 'Which parts?', options: ['A', 'B', 'C'], multiSelect: true })
+  expect(said).toContain('The owner may pick more than one: the answer is their picks joined with ", " (e.g. "A, B").')
+  await call(w.host, { action: 'add', text: 'Which color?', options: ['Red', 'Blue'] })
+  await call(w.host, { action: 'notice', text: 'Tests on main are broken', multiSelect: true })
+  await call(w.host, { action: 'add', text: 'Go?', options: ['Yes', 'No'], multiSelect: 'yes' })
+  expect(w.board().questions!.map(q => [q.id, q.multiSelect])).toEqual([['Q-1', true], ['Q-2', undefined], ['Q-3', undefined], ['Q-4', undefined]])
+  expect(w.board().questions![2]!.notice).toBe(true)
+  // the owner's picks come back as one answer
+  expect(await answerOnBoard(w.host, 'Q-1', 'A, C')).toContain('Q-1 answered: A, C')
+  expect(w.board().questions![0]).toMatchObject({ answer: 'A, C', answered_by: 'board', multiSelect: true })
+  expect(leadGuide()).toContain('multiSelect true when the owner may pick several')
+})
+
 test('a question needs a text and 2 to 6 options', async () => {
   const w = world()
   await expect(call(w.host, { action: 'add', text: 'Go?', options: ['Yes'] })).rejects.toThrow('options: give 2 to 6 short choices')
