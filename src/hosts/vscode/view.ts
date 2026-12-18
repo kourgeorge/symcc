@@ -1,13 +1,53 @@
 // The board panel's view for the Cursor extension, worked out from the view each publish hands the host
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
-import type { SymccScout, SymccTask, PaneView } from '../../engine/engine'
+import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
+import { scoutListRows, scoutFindingsOf, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, isNothing, VIEW_RUNS_KEPT } from '../../engine/engine'
 import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, DEFAULT_NAME, sizeSegs, checkerReportOf, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard } from '../../engine/engine'
-import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelNow, PanelView } from './protocol'
+import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelNow, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
   return Number.isFinite(n) ? n : undefined
+}
+
+/** The first line of a report that says something (a heading or "1." taken off, bold and code marks too), as
+ *  Claude Code's Scouts list shows it after "last:" (src/hosts/claude/ui/vscode-scouts.tsx reportStart); '' when none. */
+export function reportStart(report: string | undefined): string {
+  const line = String(report ?? '').split('\n').map(l => l.trim()).find(l => l && !/^#{1,6}\s/.test(l)) ?? ''
+  const num = line.match(/^(\*\*|__)?\d{1,2}[.):]\s+/)
+  let t = num ? line.slice(num[0].length) : line
+  if (num?.[1] && t.endsWith(num[1])) t = t.slice(0, -num[1].length)
+  return t
+    .replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '$1')
+    .replace(/__(\S(?:.*?\S)?)__/g, '$1')
+    .replace(/\*(\S(?:.*?\S)?)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+}
+
+/**
+ * Each scout's recent runs, newest first (VIEW_RUNS_KEPT of them), with the tasks made from each: what Claude Code's
+ * scout page reads (loadScoutRunHistory, scoutRunTasks). A scout with none, or whose runs file can't be read, is left out.
+ */
+export async function panelScoutRuns(host: Host, v: Pick<PaneView, 'scouts' | 'tasks'>): Promise<ScoutRuns> {
+  const out: ScoutRuns = {}
+  for (const sc of v.scouts ?? []) {
+    const runs = await loadScoutRunHistory(host, sc.name).catch(() => [])
+    if (!runs.length) continue
+    const made = scoutRunTasks(runs, v.tasks ?? [], sc.name)
+    out[sc.name] = runs.map((run, i) => ({ run, tasks: made[i]! })).reverse().slice(0, VIEW_RUNS_KEPT)
+  }
+  return out
+}
+
+/** One scout's runs for its page (newest first), from `runs` (panelScoutRuns). */
+function panelRuns(runs: ScoutRuns[string] | undefined, nowMs: number): PanelScoutRun[] {
+  return (runs ?? []).flatMap(({ run, tasks }): PanelScoutRun[] => {
+    const endedMs = ms(run.ended)
+    if (endedMs === undefined) return []
+    const outcome = scoutRunLine(run, tasks, nowMs).split(' · ')[1] ?? run.outcome
+    return [{ ended: run.ended, endedMs, outcome, tone: scoutOutcomeTone(run.outcome), findings: run.findings, tasks: [...tasks], ...(run.report ? { report: run.report } : {}), ...(run.why ? { why: run.why } : {}) }]
+  })
 }
 
 /** The task actions the panel has a button for (taskActions' others need the terminal: copy, role, watch). */
@@ -369,9 +409,10 @@ function backlogNewestFirst(tasks: BoardTask[]): BoardTask[] {
  * The panel's view of published view `v` at `nowMs`. `changes` holds the changed files of each task in review (read
  * with git by the caller, see session.ts); `project` is the project folder's name; `name` the plugin's (its commands'
  * prefix); `orgMem` org-mem's notes and file (src/engine/app/org-mem.ts orgMemNow, also read by the caller); `checkers` the
- * texts of the checker reports (checkerOf) read so far, by file.
+ * texts of the checker reports (checkerOf) read so far, by file; `scoutRuns` each scout's recent runs (panelScoutRuns,
+ * read by the caller; else the view's own scout_runs), for its page.
  */
-export function panelView(v: PaneView, o: { project: string; dir: string; nowMs: number; name?: string; changes?: Record<string, DiffFile[]>; orgMem?: { notes: OrgMemNote[]; file: string }; checkers?: Record<string, string> }): PanelView {
+export function panelView(v: PaneView, o: { project: string; dir: string; nowMs: number; name?: string; changes?: Record<string, DiffFile[]>; orgMem?: { notes: OrgMemNote[]; file: string }; checkers?: Record<string, string>; scoutRuns?: ScoutRuns }): PanelView {
   const nowMs = o.nowMs
   const follows = followsOf(v, o.name ?? DEFAULT_NAME, nowMs)
   const tasks = (v.tasks ?? []) as BoardTask[]
@@ -401,8 +442,18 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const deps = depIndex(tasks, open, v.archived_done ?? [])
   const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, tasks: day.tasks.map(t => panelTask(t, nowMs, o.checkers, deps)) }))
-  const scouts = (v.scouts ?? []).map(
-    (s: SymccScout): PanelScout => ({
+  const rawScouts = v.scouts ?? []
+  const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0, scoutFindingsOf(v as { scout_findings?: unknown }))
+  const allRuns = o.scoutRuns ?? (v as { scout_runs?: ScoutRuns }).scout_runs ?? {}
+  const scouts = rawScouts.map(
+    (s: SymccScout, i: number): PanelScout => {
+      const r = rows[i]!
+      const last = r.last.trim()
+      const start = last && !s.running && !isNothing(s.last_report) ? reportStart(s.last_report) : ''
+      const state = r.state.trim()
+      const runs = panelRuns(Array.isArray(allRuns[s.name]) ? allRuns[s.name] : undefined, nowMs)
+      const problem = s.running ? '' : scoutLastRunProblem([...(allRuns[s.name] ?? [])].reverse().map(x => x.run))
+      return {
       name: s.name,
       ...(s.summary ? { summary: s.summary } : {}),
       every: onDemand(s) ? 'on demand' : everyText(s.every_minutes, s.cron),
@@ -418,7 +469,14 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
       ...(s.findings ? { findings: s.findings } : {}),
       ...(s.projects?.length ? { projects: [...s.projects] } : {}),
       file: scoutFile(s.name, o.name ?? DEFAULT_NAME),
-    }),
+      ...(last ? { last, lastTone: r.lastTone } : {}),
+      ...(start ? { start } : {}),
+      ...(r.stateTone === 'warning' && state ? { bad: state } : {}),
+      ...(s.prompt?.trim() ? { prompt: s.prompt.trim() } : {}),
+      ...(runs.length ? { runs } : {}),
+      ...(problem ? { problem } : {}),
+      }
+    },
   )
   const off = v.on_here === false ? (v.off_here === 'new' ? 'symcc is not set up in this project yet.' : typeof v.off_here === 'string' ? v.off_here : 'symcc is off in this project.') : undefined
   return {

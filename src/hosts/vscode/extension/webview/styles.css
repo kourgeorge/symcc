@@ -2720,6 +2720,93 @@ vscode-collapsible.view > [slot='decorations'] {
 .item-head .codicon-loading {
   color: var(--run);
 }
+/* T-1803: the Scouts list, one line per scout as Claude Code's (name, how often, state, "last:" and the start of its
+   last report, cut with "…"); on a narrow pane the "last:" part goes to a second line */
+.scout-rows {
+  padding: 0 20px;
+  display: flex;
+  flex-direction: column;
+}
+.scout-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.scout-row .codicon-loading {
+  color: var(--run);
+}
+.scout-name {
+  flex: none;
+  font-weight: 600;
+}
+.scout-every,
+.scout-state {
+  flex: none;
+}
+.scout-last {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scout-row .icon-btn {
+  flex: none;
+  margin-left: auto;
+}
+@media (max-width: 420px) {
+  .scout-row {
+    flex-wrap: wrap;
+    padding: 2px 0;
+  }
+  .scout-last {
+    order: 9;
+    flex-basis: 100%;
+    padding-left: 24px;
+  }
+}
+.tone-warning {
+  color: var(--warn);
+}
+.tone-error {
+  color: var(--bad);
+}
+.tone-inactive {
+  color: var(--dim);
+}
+.scout-page {
+  padding: 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.scout-runs-head {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin-top: 6px;
+}
+.scout-runs {
+  display: flex;
+  flex-direction: column;
+}
+.scout-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: var(--row);
+  border-bottom: 1px solid var(--line);
+}
+.scout-run .task-ref + .task-ref {
+  margin-left: 6px;
+}
+.scout-run-why {
+  flex-basis: 100%;
+}
 .filters {
   display: flex;
   flex-wrap: wrap;

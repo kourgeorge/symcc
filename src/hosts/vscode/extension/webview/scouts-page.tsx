@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import type { PanelScout } from '../../protocol'
+import type { PanelScout, PanelScoutRun } from '../../protocol'
 import type { Say } from './App'
-import { ask } from './bridge'
+import { ask, tell } from './bridge'
 import { Icon, Linked, Markdown, ago, duration, useNow } from './parts'
 import { Button } from './ui'
 
@@ -16,47 +16,150 @@ export function Scouts({ scouts, onSay, onTask }: { scouts: PanelScout[]; onSay:
       .then(t => onSay(t), (e: Error) => onSay(e.message, true))
       .finally(() => setRunning(null))
   }
+  const [open, setOpen] = useState<string | null>(null)
+  const shown = open ? scouts.find(s => s.name === open) : undefined
+  if (shown) return <ScoutPage s={shown} now={now} busy={running === shown.name} onRun={run} onBack={() => setOpen(null)} onTask={onTask} />
   return (
     <div className="page scouts">
       <p className="page-about dim">Scouts look over the project on a timer and report what they find; the lead turns findings into tasks. Ask the lead to add or change one.</p>
       {!scouts.length && <p className="empty">No scouts yet. Ask the lead to add one, for example “add a scout that looks for missing tests every day”.</p>}
-      <ul className="cards-list">
+      <ul className="scout-rows">
         {scouts.map(s => (
-          <li key={s.name} className="item">
-            <div className="item-head">
-              <Icon name={s.running ? 'loading' : s.paused ? 'debug-pause' : 'telescope'} />
-              <b>{s.name}</b>
-              <span className="dim">{s.running ? 'running' : s.paused ? 'paused' : s.every}</span>
-              <span className="gap" />
-              <Button secondary disabled={s.running || running === s.name} onClick={() => run(s.name)} icon={running === s.name ? 'loading' : 'play'} iconSpin={running === s.name}>
-                Run now
-              </Button>
-            </div>
-            {s.summary && (
-              <p>
-                <Linked text={s.summary} onTask={onTask} />
-              </p>
-            )}
-            <p className="facts">
-              <span>{s.lastRunMs ? `last run ${ago(s.lastRunMs, now)} ago`.replace('now ago', 'just now') : 'not run yet'}</span>
-              {s.nextRunMs && !s.paused && <span>{s.nextRunMs > now ? `next in ${duration(s.nextRunMs - now).replace(/ \d+s$/, '')}` : 'next: now'}</span>}
-            </p>
-            {s.warning && (
-              <p className="bad">
-                <Icon name="warning" /> {s.warning}
-              </p>
-            )}
-            {s.lastReport && (
-              <details className="fold-box">
-                <summary>
-                  <Icon name="chevron-right" /> Last report
-                </summary>
-                <Markdown text={s.lastReport} onTask={onTask} />
-              </details>
-            )}
+          <li key={s.name} className="scout-row" data-scout={s.name}>
+            <Icon name={s.running ? 'loading' : s.paused ? 'debug-pause' : 'telescope'} />
+            <button type="button" className="link scout-name" title={`Open ${s.name}`} onClick={() => setOpen(s.name)}>
+              {s.name}
+            </button>
+            <span className="scout-every dim">{s.every}</span>
+            <span className={`scout-state${s.bad ? ' bad' : ' dim'}`}>{stateWord(s, now)}</span>
+            <span className="scout-last" title={s.start ? `${s.last}: ${s.start}` : s.last}>
+              {s.last && <span className={`tone-${s.lastTone ?? 'inactive'}`}>{s.last}</span>}
+              {s.start && <span className="dim">: {s.start}</span>}
+            </span>
+            <button type="button" className="icon-btn" title={`Run ${s.name} now`} disabled={s.running || running === s.name} onClick={() => run(s.name)}>
+              <Icon name={running === s.name ? 'loading' : 'play'} />
+            </button>
           </li>
         ))}
       </ul>
     </div>
+  )
+}
+
+/** The row's state: running, paused, its file's problem, else when it runs next. */
+function stateWord(s: PanelScout, now: number): string {
+  if (s.running) return 'running'
+  if (s.paused) return 'paused'
+  if (s.bad) return s.bad
+  if (!s.nextRunMs) return ''
+  return s.nextRunMs > now ? `next in ${duration(s.nextRunMs - now).replace(/ \d+s$/, '').replace(/h 0m$/, 'h')}` : 'next: now'
+}
+
+const lastRunText = (s: PanelScout, now: number) => (s.lastRunMs ? `last run ${ago(s.lastRunMs, now)} ago`.replace('now ago', 'just now') : 'not run yet')
+
+/** One scout's page, as Claude Code's: its facts, what it looks for, its recent runs and its last report. */
+function ScoutPage({ s, now, busy, onRun, onBack, onTask }: { s: PanelScout; now: number; busy: boolean; onRun: (name: string) => void; onBack: () => void; onTask: (id: string) => void }) {
+  return (
+    <div className="page scouts scout-page" data-scout={s.name}>
+      <div className="item-head scout-page-head">
+        <button type="button" className="link" data-action="scouts-back" onClick={onBack} title="Back to Scouts">
+          <Icon name="arrow-left" /> Scouts
+        </button>
+        <Icon name={s.running ? 'loading' : s.paused ? 'debug-pause' : 'telescope'} />
+        <b>{s.name}</b>
+        <span className="gap" />
+        <Button secondary disabled={s.running || busy} onClick={() => onRun(s.name)} icon={busy ? 'loading' : 'play'} iconSpin={busy}>
+          Run now
+        </Button>
+      </div>
+      {s.summary && (
+        <p>
+          <Linked text={s.summary} onTask={onTask} />
+        </p>
+      )}
+      <p className="facts">
+        <span>{s.every}</span>
+        {stateWord(s, now) && <span className={s.bad ? 'bad' : undefined}>{stateWord(s, now)}</span>}
+        <span>{lastRunText(s, now)}</span>
+        {s.model && <span>model {s.model}</span>}
+        {s.agents && <span>agents {s.agents}</span>}
+        {s.findings && <span>findings: {s.findings}</span>}
+        {s.projects?.length ? <span>projects {s.projects.join(', ')}</span> : null}
+        {s.file && (
+          <button type="button" className="link" onClick={() => tell({ type: 'open-file', path: s.file! })}>
+            <Icon name="go-to-file" /> {s.file}
+          </button>
+        )}
+      </p>
+      {s.warning && (
+        <p className="bad">
+          <Icon name="warning" /> {s.warning}
+        </p>
+      )}
+      {s.problem && (
+        <p className="bad">
+          <Icon name="error" /> {s.problem}
+        </p>
+      )}
+      {s.prompt && (
+        <details className="fold-box">
+          <summary>
+            <Icon name="chevron-right" /> Instructions
+          </summary>
+          <Markdown text={s.prompt} onTask={onTask} />
+        </details>
+      )}
+      <h4 className="scout-runs-head">Runs</h4>
+      {s.runs?.length ? (
+        <ul className="scout-runs">
+          {s.runs.map((r, i) => (
+            <RunRow key={`${r.ended}-${i}`} r={r} now={now} onTask={onTask} />
+          ))}
+        </ul>
+      ) : (
+        <p className="empty">(no runs yet)</p>
+      )}
+      {s.lastReport && (
+        <details className="fold-box">
+          <summary>
+            <Icon name="chevron-right" /> Last report
+          </summary>
+          <Markdown text={s.lastReport} onTask={onTask} />
+        </details>
+      )}
+    </div>
+  )
+}
+
+/** One run: when, its outcome, its findings, the tasks made from it and its report file. */
+function RunRow({ r, now, onTask }: { r: PanelScoutRun; now: number; onTask: (id: string) => void }) {
+  const when = ago(r.endedMs, now)
+  return (
+    <li className="scout-run" data-outcome={r.outcome}>
+      <span className="dim" title={r.ended}>
+        {when === 'now' ? 'just now' : `${when} ago`}
+      </span>
+      <span className={`tone-${r.tone}`}>{r.outcome}</span>
+      <span className="dim">
+        {r.findings} finding{r.findings === 1 ? '' : 's'}
+      </span>
+      {r.tasks.length ? (
+        <span>
+          {r.tasks.map(id => (
+            <button key={id} type="button" className="task-ref" onClick={() => onTask(id)}>
+              {id}
+            </button>
+          ))}
+        </span>
+      ) : (
+        <span className="dim">no tasks</span>
+      )}
+      {r.report && (
+        <button type="button" className="link" title={r.report} onClick={() => tell({ type: 'open-file', path: r.report! })}>
+          <Icon name="go-to-file" /> Report
+        </button>
+      )}
+      {r.why && <span className="dim scout-run-why">{r.why}</span>}
+    </li>
   )
 }

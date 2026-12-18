@@ -173,7 +173,28 @@ export type PanelScout = {
   findings?: 'auto' | 'backlog'
   projects?: string[]
   file?: string
+  /** its Scouts list row's "last:" cell, as Claude Code's list has it ("last: found 5", "last: nothing", "never ran"); none while it runs */
+  last?: string
+  /** the color of `last` (a theme tone: warning when it found something, else inactive) */
+  lastTone?: string
+  /** the first line of its last report that says something, plain (the row shows it after `last`) */
+  start?: string
+  /** the row's short state when its file has a problem ("bad every_minutes", "bad cron", "unknown project") */
+  bad?: string
+  /** what it is told to look for (its file's body) */
+  prompt?: string
+  /** T-1803: its recent runs, newest first, as the scout's page lists them */
+  runs?: PanelScoutRun[]
+  /** what the page says when its last run ended on an API error, a refusal or couldn't start */
+  problem?: string
 }
+
+/**
+ * One run of a scout, from its runs file (core/scouts.ts ScoutRunRecord): when it ended, its `outcome` in words
+ * ("found", "nothing", "API error", …) and color, how many findings, the tasks made from it, and its report file
+ * (relative to the project) when it wrote one.
+ */
+export type PanelScoutRun = { ended: string; endedMs: number; outcome: string; tone: string; findings: number; tasks: string[]; report?: string; why?: string }
 
 /** A board setting's kind (src/engine/core/settings.ts SettingKind): shell lines, test sets, a whole number, on/off, or one of its choices. */
 export type PanelSettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested' | 'text'

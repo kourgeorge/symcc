@@ -10,7 +10,7 @@ import { sdkAgents, type SdkAgents } from './agents'
 import { leadChat, type LeadChat, type LeadChoice, type LeadEvent, type LeadSent } from './lead'
 import { handBackNote } from './scope'
 import type { Sdk, SdkImage, SdkModelInfo, SdkStep, SdkTool } from './sdk'
-import { checkerOf, panelView } from './view'
+import { checkerOf, panelScoutRuns, panelView } from './view'
 import { panelSettings, type DefLists } from './settings'
 import { LEAD_AGENT, addStep, isWords, sessionPath } from './steps'
 import { listSkills, skillMessage } from './skills'
@@ -394,7 +394,9 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
         })
       : undefined
     const rawScouts = new Map((v.scouts ?? []).map(s => [s.name, s]))
-    const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers) })
+    // each scout's recent runs, for its page (the runs history Claude Code's scout page shows)
+    const scoutRuns = await panelScoutRuns(ref.host!, v).catch(() => undefined)
+    const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers), ...(scoutRuns ? { scoutRuns } : {}) })
     const scouts = baseView.scouts.map(s => {
       const raw = rawScouts.get(s.name)
       return raw?.agents ? { ...s, agents: raw.agents } : s

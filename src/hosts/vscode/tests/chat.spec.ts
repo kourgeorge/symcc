@@ -11,6 +11,8 @@ import { createWebviewStateStore, normalizeWebviewState } from '../extension/web
 // input-history.ts has no React, so its tests import it directly, without the React mocks loadChat sets up
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
 import { TURN_START, addStep, turnSteps } from '../steps'
+import { panelView } from '../view'
+import type { PaneView, ScoutRuns } from '../../../engine/engine'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -3032,17 +3034,24 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     askCalls.length = 0
 
     const scoutNav: string[] = []
-    const scoutsTree = Scouts({
-      scouts: [{ name: 'big-files', summary: 'Suggests splitting T-12.', every: 'every day', running: false, paused: false }],
-      onSay: () => undefined,
-      onTask: id => scoutNav.push(id),
-    })
+    const scoutList = [{ name: 'big-files', summary: 'Suggests splitting T-12.', every: 'every day', running: false, paused: false }]
+    const scoutsTree = Scouts({ scouts: scoutList, onSay: () => undefined, onTask: id => scoutNav.push(id) })
     expect(renderToHtml(scoutsTree)).toContain('big-files')
-    for (const btn of taskRefs(scoutsTree)) (btn.props.onClick as () => void)()
-    expect(scoutNav).toEqual(['T-12'])
-    const runNow = findVNode(scoutsTree, v => v.type === 'button' && v.props.children === 'Run now')
+    // the list's row has a run button; the scout's own page (Scouts' hooks: now, running, open) has its summary's links
+    const runNow = findVNode(scoutsTree, v => v.type === 'button' && v.props.title === 'Run big-files now')
     ;(runNow!.props.onClick as () => void)()
     expect(askCalls).toEqual([{ type: 'scout', name: 'big-files' }])
+    hookSlots = [Date.now(), null, 'big-files']
+    hookIndex = 0
+    let pageTree: unknown
+    try {
+      pageTree = Scouts({ scouts: scoutList, onSay: () => undefined, onTask: id => scoutNav.push(id) })
+    } finally {
+      hookSlots = null
+    }
+    for (const btn of taskRefs(pageTree)) (btn.props.onClick as () => void)()
+    expect(scoutNav).toEqual(['T-12'])
+    expect(findVNode(pageTree as VNode, v => v.type === 'button' && v.props.children === 'Run now')).toBeTruthy()
     expect(renderToHtml(Scouts({ scouts: [], onSay: () => undefined, onTask: () => undefined }))).toContain('No scouts yet.')
 
     const memNav: string[] = []
@@ -3667,5 +3676,85 @@ describe("T-1789: a running lane's second line and its queue place", () => {
   test('a queued lane shows its place "#2" at the right instead of its time', async () => {
     expect(renderToHtml(await draw(lane({ at: 2, place: 2, agent: false })))).toContain('<span class="row-end">#2</span>')
     expect(renderToHtml(await draw(lane({ at: 2, agent: false })))).toMatch(/<span class="row-end">[^#<]+<\/span>/)
+  })
+})
+
+describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a scout's runs", () => {
+  type ScoutsExports = { Scouts: (props: { scouts: PanelView['scouts']; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable }
+  const nowMs = Date.UTC(2026, 11, 18, 12, 0)
+  const iso = (agoMin: number) => new Date(nowMs - agoMin * 60_000).toISOString()
+  const raw = [
+    { name: 'missing-tests', every_minutes: 1440, last_run: iso(60), running: false, last_report: '## Findings\n1. **No test** for `parseArgs` in src/cli.ts\n2. Another', next_run: new Date(nowMs + 3 * 3600_000).toISOString(), prompt: 'Look for code without tests.' },
+    { name: 'deps', every_minutes: 60, last_run: iso(30), running: false, last_report: 'nothing', paused: true },
+    { name: 'fresh', every_minutes: 0, last_run: null, running: false },
+  ]
+  const runs: ScoutRuns = {
+    'missing-tests': [
+      { run: { started: iso(62), ended: iso(60), outcome: 'found', findings: 2, report: '.symcc/reports/scouts/missing-tests-1.md' }, tasks: ['T-7', 'T-9'] },
+      { run: { started: iso(1500), ended: iso(1490), outcome: 'error', findings: 0, why: 'HTTP 529' }, tasks: [] },
+    ],
+  }
+  const view = (scoutRuns?: ScoutRuns) => panelView({ tasks: [], on_here: true, scouts: raw } as unknown as PaneView, { project: 'p', dir: '.symcc', nowMs, ...(scoutRuns ? { scoutRuns } : {}) })
+  const load = async () => {
+    await loadChat()
+    return (await import(resolve(root, 'src/hosts/vscode/extension/webview/scouts-page.tsx'))) as ScoutsExports
+  }
+  /** The page drawn with `open` the scout whose page is open (null = the list); Scouts' hooks are now, running, open. */
+  const draw = async (scouts: PanelView['scouts'], open: string | null) => {
+    const { Scouts } = await load()
+    hookSlots = [nowMs, null, open]
+    hookIndex = 0
+    try {
+      return renderToHtml(Scouts({ scouts, onSay: () => undefined, onTask: () => undefined }))
+    } finally {
+      hookSlots = null
+    }
+  }
+  const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+
+  test("the panel data has each scout's list facts and its runs, newest first", () => {
+    const [tests, deps, fresh] = view(runs).scouts
+    expect([tests!.last, tests!.lastTone, tests!.start]).toEqual(['last: found 2', 'warning', 'No test for parseArgs in src/cli.ts'])
+    expect([deps!.last, deps!.start]).toEqual(['last: nothing', undefined])
+    expect(fresh!.last).toBe('never ran')
+    expect(tests!.prompt).toBe('Look for code without tests.')
+    expect(tests!.runs!.map(r => [r.outcome, r.tone, r.findings, r.tasks, r.report ?? ''])).toEqual([
+      ['found', 'warning', 2, ['T-7', 'T-9'], '.symcc/reports/scouts/missing-tests-1.md'],
+      ['API error', 'error', 0, [], ''],
+    ])
+    expect(deps!.runs).toBeUndefined()
+  })
+
+  test('the list draws one row per scout with its name, how often, state, last result and the start of its report', async () => {
+    const html = await draw(view(runs).scouts, null)
+    const rows = html.match(/<li class="scout-row"[\s\S]*?<\/li>/g) ?? []
+    expect(rows.length).toBe(3)
+    expect(html).not.toContain('cards-list')
+    expect(plain(rows[0]!)).toContain('missing-tests every day next in 3h last: found 2 : No test for parseArgs in src/cli.ts')
+    expect(plain(rows[1]!)).toContain('deps every hour paused last: nothing')
+    expect(plain(rows[2]!)).toContain('fresh on demand')
+    expect(plain(rows[2]!)).toContain('never ran')
+    // no report text and no runs on the list
+    expect(html).not.toContain('scout-run')
+  })
+
+  test("a scout's page draws its runs: when, outcome, findings, the tasks made from it and its report file", async () => {
+    const html = await draw(view(runs).scouts, 'missing-tests')
+    expect(html).toContain('data-action="scouts-back"')
+    expect(html).toContain('Look for code without tests.')
+    const items = html.match(/<li class="scout-run"[\s\S]*?<\/li>/g) ?? []
+    expect(items.length).toBe(2)
+    expect(plain(items[0]!)).toBe('1h ago found 2 findings T-7 T-9 Report')
+    expect(items[0]!).toContain('title=".symcc/reports/scouts/missing-tests-1.md"')
+    expect(items[0]!).toContain('class="tone-warning"')
+    expect(plain(items[1]!)).toContain('API error 0 findings no tasks')
+    expect(plain(items[1]!)).toContain('HTTP 529')
+    expect(items[1]!).not.toContain('Report')
+    // its newest run found something, so no problem line; one whose newest run hit an API error says so
+    expect(plain(html)).not.toContain('Its last run')
+    const failed = view({ 'missing-tests': [...runs['missing-tests']!].reverse() }).scouts
+    expect(plain(await draw(failed, 'missing-tests'))).toContain('Its last run ended on an API error, so nothing was reported.')
+    // a scout without runs says so
+    expect(await draw(view(runs).scouts, 'deps')).toContain('(no runs yet)')
   })
 })
