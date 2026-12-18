@@ -238,10 +238,44 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     const n = CHOICE_KEYS.indexOf(key as ChoiceKey)
     if (n >= 0) return pick(n + 1, sessionID)
     if (key !== 'a' || !panelKeys(f, open).some(k => k.word === 'answer')) return
-    const choices = answerOptions(f, open)
+    const choices = answerOptions(f, open, picksOf(open))
     const notice = file()?.view.questions?.find(x => x.id === open)?.notice
+    if (multiOf(open)) {
+      // T-1796: the pick list ticks or sends as the page's choices do
+      const n = await ctx.ui.dialog.select({ title: `Answer ${open}`, options: choices.map((c, i) => ({ title: c, value: String(i + 1) })) })
+      if (n) await pick(Number(n), sessionID)
+      return
+    }
     const picked = choices.length > 1 ? await ctx.ui.dialog.select({ title: `Answer ${open}`, options: choices.map(c => ({ title: c, value: c })) }) : notice ? choices[0] : OWN_ANSWER
     if (picked) await answerWith(picked, sessionID)
+  }
+  /** T-1796: the open question `id` lets the owner pick several options; its options with a choice on the page (the rest wait for Answer…). */
+  const multiOf = (id: string): readonly string[] | undefined => {
+    const q = file()?.view.questions?.find(x => x.id === id)
+    // the page lists those options, then Send picks and Answer…
+    return q?.multiSelect === true && !q.notice ? q.options.slice(0, answerOptions(file(), id).length - 2) : undefined
+  }
+  /** T-1796: the options ticked so far on question `id`'s page. */
+  const picksOf = (id: string): readonly string[] => (s.picks()?.id === id ? s.picks()!.options : [])
+  /** T-1796: a multiSelect answer: the ticked options in their order, then the owner's own words, joined with ", " (as the pop-up joins them). */
+  const joinPicks = (options: readonly string[], picks: readonly string[], typed = '') => [...options.filter(o => picks.includes(o)), typed.trim()].filter(Boolean).join(', ')
+  /** T-1796: choice `n` of multiSelect question `open` (`options`: its options with a choice): an option ticks or unticks,
+   *  Send picks sends the ticked ones together, Answer… sends the owner's words after them. */
+  const pickMulti = async (n: number, open: string, options: readonly string[], sessionID: string) => {
+    const picks = picksOf(open)
+    const all = file()?.view.questions?.find(x => x.id === open)?.options ?? options
+    if (n <= options.length) {
+      const o = options[n - 1]!
+      return void s.setPicks({ id: open, options: picks.includes(o) ? picks.filter(x => x !== o) : [...picks, o] })
+    }
+    const typed = n === options.length + 2 ? (await ctx.ui.dialog.prompt({ title: `Your answer to ${open}`, placeholder: 'type and press Enter' }))?.trim() : ''
+    if (typed === undefined || n > options.length + 2) return
+    const answer = joinPicks(all, picks, typed)
+    if (!answer) return s.say('pick one or more options first')
+    if ((await sendOk(sessionID, { kind: 'answer', id: open, answer })) && opened() === open) {
+      setSent({ id: open, answer })
+      s.setPicks(undefined)
+    }
   }
   /** A click on a task page's button without a key (T-680: Drop in review): the open task's action `id`, when its
    *  page still offers it. */
@@ -307,6 +341,8 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
   const pick = async (n: number, sessionID: string) => {
     const open = opened()
     if (tab() !== 'tasks' || !open) return
+    const multi = multiOf(open)
+    if (multi) return pickMulti(n, open, multi, sessionID)
     const choices = answerOptions(file(), open)
     const c = choices[n - 1]
     if (c) await answerWith(c, sessionID)

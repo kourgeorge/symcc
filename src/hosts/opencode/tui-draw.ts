@@ -245,6 +245,9 @@ export type TuiState = {
   readonly approving: () => ApproveSent | undefined
   readonly setApproving: (a: ApproveSent | undefined) => void
   readonly setSent: (s: { id: string; answer: string } | undefined) => void
+  /** T-1796: the options ticked so far on a multiSelect question's page */
+  readonly picks: () => { id: string; options: readonly string[] } | undefined
+  readonly setPicks: (p: { id: string; options: readonly string[] } | undefined) => void
   readonly setBacklogAll: (all: boolean) => void
   /** T-1281: the range of the Live tab's Today section (not saved) */
   readonly range: () => TodayRange

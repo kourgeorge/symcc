@@ -26,10 +26,46 @@ function asPopupResult(input: unknown, raw: OcToolResult) {
   return { result: { answers }, raw }
 }
 
+/** The call's questions as they are (objects; anything else as {}), in order. */
+const rawQuestions = (input: unknown): Record<string, unknown>[] => {
+  const qs = (input as { questions?: unknown } | null)?.questions
+  return Array.isArray(qs) ? qs.map(q => (q && typeof q === 'object' ? (q as Record<string, unknown>) : {})) : []
+}
+
+/** T-1796: the call as popupCall reads it: OpenCode names "several answers allowed" `multiple`, Claude Code's
+ *  pop-up (which the engine reads) `multiSelect`; a question with `multiple: true` gets `multiSelect: true` too. */
+export function asPopupInput(input: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(input.questions)) return input
+  return { ...input, questions: (input.questions as unknown[]).map(q => (q && typeof q === 'object' && (q as { multiple?: unknown }).multiple === true ? { ...(q as object), multiSelect: true } : q)) }
+}
+
+/** T-1796: a board answer to a `multiple` question as OpenCode's list of picks: the board joins the picked labels
+ *  with ", "; split back at each ", " that ends one of the question's labels (so a label with a comma stays whole),
+ *  and any words after the picks are one more entry. */
+export function splitPicks(answer: string, labels: readonly string[]): string[] {
+  const out: string[] = []
+  let rest = answer
+  while (rest) {
+    const hit = [...labels].sort((a, b) => b.length - a.length).find(l => rest === l || rest.startsWith(`${l}, `))
+    if (!hit) {
+      out.push(rest)
+      break
+    }
+    out.push(hit)
+    rest = rest.slice(hit.length + 2)
+  }
+  return out
+}
+
 /** The tool result when the board answered: the answers in the shape the form's tool declares, and the words the lead reads. */
 function boardResult(input: unknown, answers: Record<string, string>, context: readonly string[]): OcToolResult {
   const asked = questionsOf(input)
-  const list = asked.map(q => (answers[q] ? [answers[q]!] : []))
+  const raw = rawQuestions(input)
+  const labelsOf = (i: number): string[] => {
+    const os = raw[i]?.options
+    return Array.isArray(os) ? os.map(o => (o && typeof (o as { label?: unknown }).label === 'string' ? (o as { label: string }).label : '')).filter(Boolean) : []
+  }
+  const list = asked.map((q, i) => (!answers[q] ? [] : raw[i]?.multiple === true ? splitPicks(answers[q]!, labelsOf(i)) : [answers[q]!]))
   const said = asked.map((q, i) => `"${q}"="${list[i]!.length ? list[i]!.join(', ') : 'Unanswered'}"`).join(', ')
   return { output: { answers: list }, content: `The owner answered on the board: ${said}. ${context.join(' ')}`.trim(), metadata: { answers: list } }
 }
@@ -47,7 +83,7 @@ export function questionWrap(host: Host, lead: () => string | undefined): (tool:
       const stop = new AbortController()
       const signal = c.signal ? AbortSignal.any([c.signal, stop.signal]) : stop.signal
       try {
-        const r = await popupCall(host, undefined, input as Record<string, unknown>, async () => asPopupResult(input, await run(input, { ...c, signal })), () => {})
+        const r = await popupCall(host, undefined, asPopupInput(input as Record<string, unknown>), async () => asPopupResult(input, await run(input, { ...c, signal })), () => {})
         if ('raw' in r) {
           const notes = (r as { context?: readonly string[] }).context ?? []
           return notes.length ? { ...r.raw, content: `${r.raw.content ?? ''}\n${notes.join('\n')}`.trim() } : r.raw

@@ -120,6 +120,8 @@ export type PanelChoice = {
   settingsOpen?: readonly string[]
   /** the answer the owner just sent from this panel (T-583): the open page says it was sent */
   sent?: { id: string; answer: string }
+  /** T-1796: the options ticked so far on question `id`'s page when it lets the owner pick several (multiSelect) */
+  picks?: { id: string; options: readonly string[] }
   /** the open task's latest report (T-580), read from its file: its text undefined while it is read, null when it can't be */
   taskReport?: { file: string; text: string | null | undefined }
   /** T-1104: the agent picked in the Runs section whose report the Report section shows (left out: the latest worker report) */
@@ -363,7 +365,7 @@ export function panelLines(f: ViewFile | null, choice: PanelChoice, nowMs: numbe
     const t = choice.opened ? f.view.tasks.find(x => x.id === choice.opened) : undefined
     // the approve in progress takes the same buttons and keys away (approveInProgress)
     const busy = !!t && approveInProgress(f, t, choice.approving, nowMs)
-    const page = choice.opened ? openedPage(f, choice.opened, nowMs, w, choice.sent?.id === choice.opened ? choice.sent.answer : '', choice.taskReport, choice.approving?.id === choice.opened && approveSent(f, choice.approving, nowMs), busy, choice.from ?? 'tasks', choice.search ?? '', choice.searchMore, choice.taskPick, choice.pageCursor ?? 0) : null
+    const page = choice.opened ? openedPage(f, choice.opened, nowMs, w, choice.sent?.id === choice.opened ? choice.sent.answer : '', choice.taskReport, choice.approving?.id === choice.opened && approveSent(f, choice.approving, nowMs), busy, choice.from ?? 'tasks', choice.search ?? '', choice.searchMore, choice.taskPick, choice.pageCursor ?? 0, choice.picks?.id === choice.opened ? choice.picks.options : []) : null
     body = page ?? listBody(f, choice.cursor, { ...GROUPS_OPEN, ...choice.groups }, nowMs, w, choice.search ?? '', choice.searchMore, choice.backlogAll ?? false, choice.openDays ?? [])
     keys = panelKeys(f, page ? choice.opened : '', 'tasks', '', false, !!page && busy)
     if (!page) modeRow = modeLines(f, !!choice.search?.trim(), w)
@@ -676,12 +678,12 @@ export const SECTION_LINES: Partial<Record<TaskSection['id'], number>> = { timel
  *  and the answer just sent (`sent`); then a task's sections as on Claude Code's task page (core's taskSections,
  *  T-580: Why it failed, Answer, Details, Changes, What to do, Timeline, Runs, Report), with the latest report's text
  *  (`report`, read by the TUI) and the changed files from the view file; null when it is gone. */
-function openedPage(f: ViewFile, id: string, nowMs: number, w: number, sent = '', report?: PanelChoice['taskReport'], merging = false, busy = false, from: PageFrom = 'tasks', search = '', more?: SearchMore, pick?: ReportPick, pageCursor = 0): Body | null {
+function openedPage(f: ViewFile, id: string, nowMs: number, w: number, sent = '', report?: PanelChoice['taskReport'], merging = false, busy = false, from: PageFrom = 'tasks', search = '', more?: SearchMore, pick?: ReportPick, pageCursor = 0, picks: readonly string[] = []): Body | null {
   const v = f.view
   const b = bodyMaker()
   const addAll = (ls: Line[]) => ls.forEach(l => b.add(l))
   const choices = () => {
-    answerOptions(f, id).forEach((c, i) => choiceLine(c, i, w).forEach(l => b.add(l, { choice: i + 1 })))
+    answerOptions(f, id, picks).forEach((c, i) => choiceLine(c, i, w).forEach(l => b.add(l, { choice: i + 1 })))
     if (sent) addAll(wrapSegs([{ text: '  answer sent: ', color: 'success', bold: true }, { text: sent, color: 'text' }], w))
   }
   const q = v.questions?.find(x => x.id === id)
@@ -694,6 +696,7 @@ function openedPage(f: ViewFile, id: string, nowMs: number, w: number, sent = ''
     const head = b.lines.length
     b.add([{ text: ' ', color: 'text' }])
     addAll(wrapSegs([{ text: q.text, color: 'text', bold: true }], w))
+    if (isMultiPick(q)) addAll(wrapSegs([{ text: `pick one or more, then ${SEND_PICKS}`, color: 'inactive' }], w))
     choices()
     return { ...b, ids: [], selected: id, head }
   }
@@ -763,10 +766,24 @@ const choiceLine = (c: string, i: number, w: number): Line[] => choiceLines(c, i
 /** The last choice of a question: the owner types their own answer. */
 export const OWN_ANSWER = 'Answer…'
 
+/** T-1796: the choice that sends a multiSelect question's ticked options together (the one after its options). */
+const SEND_PICKS = 'Send picks'
+
+/** T-1796: the marks before a multiSelect question's options: ticked or not (as on Claude Code's question page). */
+const PICK_MARK = { on: '[x] ', off: '[ ] ' } as const
+
+/** T-1796: how many of a multiSelect question's options get a choice (with Send picks and Answer… they fit keys 1-9). */
+const MULTI_PICK_MAX = 7
+
+/** T-1796: question `q` lets the owner pick several options. */
+const isMultiPick = (q: Pick<OwnerQuestion, 'multiSelect' | 'notice'>) => q.multiSelect === true && !q.notice
+
 /** The choices to answer task or question `id` with (a task's from core's taskAsks; a question's own options),
- *  OWN_ANSWER last; [] when it asks nothing. */
-export function answerOptions(f: ViewFile | null, id: string): string[] {
+ *  OWN_ANSWER last; [] when it asks nothing. A multiSelect question's options carry PICK_MARK (ticked: in `picks`),
+ *  then SEND_PICKS, then OWN_ANSWER (T-1796). */
+export function answerOptions(f: ViewFile | null, id: string, picks: readonly string[] = []): string[] {
   const q = f?.view.questions?.find(x => x.id === id)
+  if (q && isMultiPick(q)) return [...q.options.slice(0, MULTI_PICK_MAX).map(o => `${picks.includes(o) ? PICK_MARK.on : PICK_MARK.off}${o}`), SEND_PICKS, OWN_ANSWER]
   if (q) return q.notice ? [...q.options] : [...q.options.slice(0, 8), OWN_ANSWER]
   const t: BoardTask | undefined = f?.view.tasks.find(x => x.id === id)
   const asks = t ? taskAsks(t, f?.view.max_minutes) : null

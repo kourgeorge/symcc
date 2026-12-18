@@ -2194,6 +2194,82 @@ test('T-583: on a waiting task\'s and a question\'s page each choice is a clicka
   board.stop()
 })
 
+test('T-1796: a multiSelect question\'s page ticks options and Send picks sends them together; Answer… sends typed words after the picks; a single-choice page is unchanged', async () => {
+  const f0 = viewFile()
+  const multi = { id: 'Q-5', by: 'lead' as const, text: 'Which parts?', options: ['A', 'B', 'C', 'D'], asked_at: AT, multiSelect: true as const }
+  const single = { id: 'Q-6', by: 'lead' as const, text: 'Which one?', options: ['A', 'B'], asked_at: AT }
+  const f: ViewFile = { ...f0, view: { ...f0.view, questions: [multi, single] } }
+  // the drawn page: marks before the options, then Send picks and Answer…; ticked ones (picks) are [x]
+  const page = (id: string, picks?: { id: string; options: string[] }) => panelLines(f, { opened: id, cursor: 0, ...(picks ? { picks } : {}) }, NOW, 100).lines.map(lineText)
+  /** the lines of `want` missing from `lines` */
+  const missing = (lines: readonly string[], want: readonly string[]) => want.filter(w => !lines.includes(w))
+  expect(missing(page('Q-5'), ['pick one or more, then Send picks', '  1. [ ] A', '  4. [ ] D', '  5. Send picks', `  6. ${OWN_ANSWER}`])).toEqual([])
+  expect(missing(page('Q-5', { id: 'Q-5', options: ['B'] }), ['  1. [ ] A', '  2. [x] B'])).toEqual([])
+  expect(missing(page('Q-6'), ['  1. A', '  2. B', `  3. ${OWN_ANSWER}`])).toEqual([])
+  expect(page('Q-6').some(l => l.includes('Send picks') || l.includes('[ ]'))).toBe(false)
+  const files = new Map([['/work/proj/.symcc/view.json', viewFileText(f)]])
+  const sent: { sessionID: string; name: string; text: string }[] = []
+  const slots: { append: string; render: (input: never) => unknown }[] = []
+  const answers = { prompt: 'and E' as string | undefined }
+  const ctx: TuiContext = {
+    location: { directory: '/work/proj' },
+    theme: {},
+    renderer: { width: 120, height: 200 },
+    client: { session: { command: async input => void sent.push(unmarked(input)) } },
+    keymap: { layer: () => undefined },
+    ui: {
+      toast: { show: () => undefined },
+      dialog: { prompt: async () => answers.prompt, select: async () => undefined },
+      panel: { open: () => true, close: () => undefined, current: () => undefined },
+      slot: claim => (slots.push(claim as never), () => undefined),
+    },
+  }
+  const board = startTui(ctx, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
+  await board.refresh()
+  const panel = slots.find(s => s.append === 'session.panel')!.render({ name: BOARD_PANEL, sessionID: 'ses_1', width: 100, focused: true, close: () => undefined, focus: () => undefined } as never) as El
+  const settle = () => new Promise<void>(res => setTimeout(res, 0))
+  const rows = () => rowEls(panel).map(r => r.text)
+  const clickChoice = async (text: string) => {
+    const r = rowEls(panel).find(x => x.text === text)!
+    ;(r.el.props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0, stopPropagation: () => undefined })
+    await settle()
+  }
+  const openPage = async (id: string) => {
+    const r = rowEls(panel).find(x => x.text.includes(`${id} `))!
+    ;(r.el.props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0 })
+    await settle()
+    expect(board.state().opened).toBe(id)
+  }
+  await openPage('Q-5')
+  // Send picks with nothing ticked sends nothing
+  await clickChoice('  5. Send picks')
+  expect(sent).toEqual([])
+  // ticking (a click or a number key) sends nothing yet; a second press unticks
+  await clickChoice('  4. [ ] D')
+  await board.press('1', 'ses_1')
+  await board.press('3', 'ses_1')
+  await board.press('2', 'ses_1')
+  await board.press('2', 'ses_1')
+  expect(sent).toEqual([])
+  expect(missing(rows(), ['  1. [x] A', '  2. [ ] B', '  3. [x] C', '  4. [x] D'])).toEqual([])
+  // Send picks sends the ticked ones together, in the options' order; the ticks clear
+  await clickChoice('  5. Send picks')
+  expect(sent.map(x => `${x.name} ${x.text}`)).toEqual(['symcc-answer Q-5 A, C, D'])
+  expect(rows().some(r => r.includes('answer sent: A, C, D'))).toBe(true)
+  expect(rows()).toContain('  1. [ ] A')
+  // Answer… sends typed words after the picks
+  await board.press('2', 'ses_1')
+  await board.press('6', 'ses_1')
+  expect(sent.map(x => x.text)[1]).toBe('Q-5 B, and E')
+  // a single-choice question still answers with one press
+  await board.press('back', 'ses_1')
+  await openPage('Q-6')
+  await clickChoice('  2. B')
+  expect(sent.map(x => x.text)[2]).toBe('Q-6 B')
+  expect(sent.length).toBe(3)
+  board.stop()
+})
+
 test('T-585: the Settings tab\'s groups open and close like the Claude Code board\'s: all closed at first, each "▸ title · summary"; Enter or a click opens one ("▾ title" and its rows); a closed group\'s rows are not in the cursor list; closing a group cancels its open pick list', async () => {
   const f = viewFile()
   // the start state: every group closed, as the Claude Code board's S.settingsOpen

@@ -1614,6 +1614,62 @@ test("T-1423: the lead's question form is tied to the board: an answer on the bo
   }
 }, TEST_MS)
 
+test("T-1796: an OpenCode question with multiple: true is a multiSelect board question, and a board answer of 3 picks reaches OpenCode's tool as 3 entries; a single-choice question is unchanged", async () => {
+  reset()
+  const p = await project()
+  try {
+    const f = fakeSessions()
+    let host: Host | undefined
+    const plugin = symccServer({ engine: SYMCC_ENGINE, host: o => (host = opencodeHost(o)), hostOptions: { say: () => undefined, sessionId: 'opencode-multiple' } })
+    const c = fakeCtx(p.main, f.api)
+    // OpenCode's own form: open until its signal aborts (the board answered)
+    const inputs: unknown[] = []
+    c.builtins.set('question', {
+      execute: (input, ctx) => {
+        inputs.push(input)
+        return new Promise<OcToolResult>((_, rej) => ctx.signal?.addEventListener('abort', () => rej(new Error('The user dismissed this question'))))
+      },
+    } as OcEditableTool)
+    const end = await plugin.setup(c.ctx)
+    await until(() => S.startupDone === true)
+    const lead = f.lead(p.main)
+    await c.hooks.prompt!({ sessionID: lead })
+    const wrapped = c.builtins.get('question')!
+    const options = [{ label: 'Red' }, { label: 'Blue, dark' }, { label: 'Green' }, { label: 'Gold' }]
+    const ask = (question: string, multiple: boolean) => wrapped.execute({ questions: [{ header: 'Color', question, options, ...(multiple ? { multiple: true } : {}) }] }, { sessionID: lead, agent: 'build', messageID: 'msg_1', id: 'call_1' })
+    const open = async (text: string, n: number) => {
+      // the board question and OpenCode's own form (its n-th call) are both open
+      await until(async () => inputs.length >= n && (await load(host!)).questions?.some(q => q.text === text && !q.answered_at) === true)
+      return (await load(host!)).questions!.find(q => q.text === text && !q.answered_at)!
+    }
+
+    // several answers allowed: the board question is multiSelect; 3 picks come back as 3 entries (a label with a comma stays whole)
+    const many = ask('Which colors?', true)
+    const q1 = await open('Which colors?', 1)
+    expect(q1.multiSelect).toBe(true)
+    // OpenCode's own form still gets the input as the lead made it
+    expect(inputs[0]).toEqual({ questions: [{ header: 'Color', question: 'Which colors?', options, multiple: true }] })
+    await answerOnBoard(host!, q1.id, 'Red, Blue, dark, Gold')
+    const r1 = await many
+    expect(r1.output).toEqual({ answers: [['Red', 'Blue, dark', 'Gold']] })
+    expect(r1.metadata).toEqual({ answers: [['Red', 'Blue, dark', 'Gold']] })
+    expect(r1.content).toContain('"Which colors?"="Red, Blue, dark, Gold"')
+
+    // a single-choice question: not multiSelect, and its answer is one entry even with a comma in it
+    const one = ask('Which color?', false)
+    const q2 = await open('Which color?', 2)
+    expect('multiSelect' in q2).toBe(false)
+    await answerOnBoard(host!, q2.id, 'Red, Green')
+    const r2 = await one
+    expect(r2.output).toEqual({ answers: [['Red, Green']] })
+    await settle()
+    await end!()
+    await settle()
+  } finally {
+    await finish(p)
+  }
+}, TEST_MS)
+
 test("T-1423: a board answer for a TASK's question (answer, approve) closes the lead's open form for it, and the form's result has the answer", async () => {
   reset()
   const p = await project()
