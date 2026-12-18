@@ -411,6 +411,15 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   gap: 2px;
   margin-left: -6px;
 }
+/* "symcc v0.7.17 ·" before the project, like the CLI board's first line; it never shrinks, the project truncates first */
+.head-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
+  margin-left: -8px;
+}
 .head-version {
   flex: none;
   white-space: nowrap;

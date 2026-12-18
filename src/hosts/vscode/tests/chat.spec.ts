@@ -3512,6 +3512,23 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     }
   })
 
+  test('T-1813: the header reads like the CLI: logo, symcc, version, ·, project; no version when none is known', async () => {
+    const { render, done } = await app()
+    try {
+      const words = () =>
+        renderToHtml(findVNode(render(), v => v.type === 'div' && v.props.className === 'head')!)
+          .replace(/<[^>]*>/g, ' ')
+          .split(/\s+/)
+          .filter(Boolean)
+      const project = (findVNode(render(), v => v.type === 'span' && v.props.className === 'head-project')!.props.children as { props: { children: string } }[])[0]!.props.children
+      expect(words().slice(0, 4)).toEqual(['\u{1D11E}', 'symcc', '·', project])
+      toWebview!({ type: 'editor', version: '0.7.17', settings: {}, folders: [], symcc: { version: '0.7.17', from: 'claude', root: '/x' } })
+      expect(words().slice(0, 5)).toEqual(['\u{1D11E}', 'symcc', 'v0.7.17', '·', project])
+    } finally {
+      done()
+    }
+  })
+
   for (const [where, pick] of [
     ['the progress strip', (v: VNode) => v.type === 'button' && v.props['data-task-chip'] === 'T-2'],
     ['the Running row', (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && 'aria-pressed' in v.props],

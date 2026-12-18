@@ -382,11 +382,15 @@ function Header({
       <button type="button" className={`head-logo${playing ? ' playing' : ''}`} title="Double-click to hear this board's sound" aria-label="symcc" onClick={() => click.current()}>
         {'\u{1D11E}'}
       </button>
-      {version && (
-        <span className="head-version dim" title={version.title}>
-          {version.text}
-        </span>
-      )}
+      <span className="head-name">
+        <span className="head-product">symcc</span>
+        {version && (
+          <span className="head-version dim" title={version.title}>
+            {version.text}
+          </span>
+        )}
+        <span className="head-sep dim">·</span>
+      </span>
       <span className="head-project" title={view.branch ? `New tasks merge into ${view.branch}` : undefined}>
         <b>{view.project}</b>
         {view.branch && (
