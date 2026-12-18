@@ -5,6 +5,7 @@ import {
   dataDir,
   reportPickId, reportPickOf, pagePlace, panelKeys, panelTaskActions, approveInProgress, panelRoleChoices, TASK_ACTION_COMMANDS, hasPage, answerOptions, moveCursor, OWN_ANSWER, groupOf, groupId, BACKLOG_MORE_ID, dayOfId, dayId, settingsPlace, TEST_SETS_PAGE, orgMemNoteOf, ORG_MEM_PAGE, orgMemPageId, orgMemPageTopic, LIVE_OM_ALL_ID, liveNoteId, liveTopicId, branchIdTask, orgMemIn, defPageId, rolePromptId, settingGroupOf, settingGroupId, PANEL_TABS, CHOICE_KEYS, editOf, editBoxId, boardPageOf, removeAsk, resetAsk, EDIT_SAVE_ID, EDIT_CANCEL_ID, type ChoiceKey, type PanelHit, type PanelKey, type PanelTab,
   taskReports, taskActions, type TaskAction, type TaskActionId, isSettingPage, nextFindings, nextMode, modeOf, promptsOfRole, showsHeader, showsDriveButton, defEditFields, parseTestSetId, deleteTestSetAsk, setsOfScope, type SettingName,
+  isMultiPick, joinPicks, MULTI_PICK_MAX,
   nextRange, orgMemDeleteAsk, orgMemFile, orgMemNoteKey, orgMemTopicCounts, runNowQuestion, runNowWaits, RUN_NOW_NO, RUN_NOW_YES,
 } from '../../engine/engine'
 import { WHEEL_LINES, type TuiContext, type TuiMouseEvent, type TuiState } from './tui-draw'
@@ -252,13 +253,10 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
   /** T-1796: the open question `id` lets the owner pick several options; its options with a choice on the page (the rest wait for Answer…). */
   const multiOf = (id: string): readonly string[] | undefined => {
     const q = file()?.view.questions?.find(x => x.id === id)
-    // the page lists those options, then Send picks and Answer…
-    return q?.multiSelect === true && !q.notice ? q.options.slice(0, answerOptions(file(), id).length - 2) : undefined
+    return q && isMultiPick(q) ? q.options.slice(0, MULTI_PICK_MAX) : undefined
   }
   /** T-1796: the options ticked so far on question `id`'s page. */
   const picksOf = (id: string): readonly string[] => (s.picks()?.id === id ? s.picks()!.options : [])
-  /** T-1796: a multiSelect answer: the ticked options in their order, then the owner's own words, joined with ", " (as the pop-up joins them). */
-  const joinPicks = (options: readonly string[], picks: readonly string[], typed = '') => [...options.filter(o => picks.includes(o)), typed.trim()].filter(Boolean).join(', ')
   /** T-1796: choice `n` of multiSelect question `open` (`options`: its options with a choice): an option ticks or unticks,
    *  Send picks sends the ticked ones together, Answer… sends the owner's words after them. */
   const pickMulti = async (n: number, open: string, options: readonly string[], sessionID: string) => {

@@ -12,6 +12,7 @@ import { change } from '../engine/app/store'
 import { answerCommand } from '../engine/app/answer'
 import { taskAsks, rowExtra, liveNeeds, gitRequestQuestion } from '../engine/board'
 import { CLAUDE_WORDS } from '../hosts/claude/host'
+import { joinPicks } from '../engine/core/questions'
 
 const ROOT = '/repo'
 const ISO = '2026-11-18T10:00:00.000Z'
@@ -843,4 +844,14 @@ test('T-1508: the "more time?" answer is sent to the lead as a board update too'
   await pause(0)
   expect(w.toLead.filter(t => t.includes('"more time?"')).length).toBe(1)
   expect(meanwhile.length).toBe(0)
+})
+
+// T-1805: the one shared joinPicks (core/questions.ts) every board sends a pick-several answer with: the picks in
+// the question's option order (not the order ticked), then the owner's typed words last, joined with ", ".
+test('joinPicks keeps the option order and puts the typed words last', () => {
+  const options = ['red', 'green', 'blue']
+  expect(joinPicks(options, ['blue', 'red'])).toBe('red, blue')
+  expect(joinPicks(options, new Set(['blue', 'green']), '  and pink ')).toBe('green, blue, and pink')
+  expect(joinPicks(options, [], 'only words')).toBe('only words')
+  expect(joinPicks(options, ['not an option'])).toBe('')
 })

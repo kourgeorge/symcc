@@ -20,7 +20,7 @@
 // role, + New kind and + New scout, and the banner's Set up git (g); each a click on it presses its key.
 import type { SymccTask, SymccScout, SymccMode } from '../types'
 import type { PaneView } from './app/state'
-import type { OwnerQuestion } from './core/questions'
+import { isMultiPick, MULTI_PICK_MAX, type OwnerQuestion, PICK_MARK, SEND_PICKS } from './core/questions'
 import {
   gitNotice, isFinished, boardBrand, modeLabel, modeOf,
   bannerLines, bannerRule, footerRule, type BannerTone, panelSections, localOffset, when, SECTION_LABEL, BACKLOG_SHOWN, foldedRow, backlogMoreLabel, ALL_CLEAR,
@@ -765,18 +765,6 @@ const choiceLine = (c: string, i: number, w: number): Line[] => choiceLines(c, i
 
 /** The last choice of a question: the owner types their own answer. */
 export const OWN_ANSWER = 'Answer…'
-
-/** T-1796: the choice that sends a multiSelect question's ticked options together (the one after its options). */
-const SEND_PICKS = 'Send picks'
-
-/** T-1796: the marks before a multiSelect question's options: ticked or not (as on Claude Code's question page). */
-const PICK_MARK = { on: '[x] ', off: '[ ] ' } as const
-
-/** T-1796: how many of a multiSelect question's options get a choice (with Send picks and Answer… they fit keys 1-9). */
-const MULTI_PICK_MAX = 7
-
-/** T-1796: question `q` lets the owner pick several options. */
-const isMultiPick = (q: Pick<OwnerQuestion, 'multiSelect' | 'notice'>) => q.multiSelect === true && !q.notice
 
 /** The choices to answer task or question `id` with (a task's from core's taskAsks; a question's own options),
  *  OWN_ANSWER last; [] when it asks nothing. A multiSelect question's options carry PICK_MARK (ticked: in `picks`),

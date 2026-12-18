@@ -261,7 +261,7 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/core/prompts`**: `basePromptFor`, `SCOUT_BASE`, `WORKER_BASE`
 
-**`src/engine/core/questions`**: `isOpenQuestion`
+**`src/engine/core/questions`**: `isMultiPick`, `isOpenQuestion`, `joinPicks`, `MULTI_PICK_MAX`, `PICK_MARK`, `SEND_PICKS`
 
 **`src/engine/core/role-changes`**: `CHANGED_HEADING`, `changeLines`, `changesOfRole`, `type RolePageFacts`, `roleStateGroups`
 

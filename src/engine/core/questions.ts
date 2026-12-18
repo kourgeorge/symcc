@@ -26,6 +26,25 @@ export type OwnerQuestion = SymccAsk & {
   drop_note?: string
 }
 
+/** T-1794, T-1796: the marks before a multiSelect question's options on the boards: ticked or not. */
+export const PICK_MARK = { on: '[x] ', off: '[ ] ' } as const
+
+/** T-1794, T-1796: the choice that sends a multiSelect question's ticked options together (the one after its options). */
+export const SEND_PICKS = 'Send picks'
+
+/** T-1796: how many of a multiSelect question's options get a choice on the terminal boards (with Send picks and Answer… they fit keys 1-9). */
+export const MULTI_PICK_MAX = 7
+
+/** T-1794: question `q` lets the owner pick several options (a notice never does). */
+export const isMultiPick = (q: Pick<OwnerQuestion, 'multiSelect' | 'notice'>): boolean => q.multiSelect === true && !q.notice
+
+/** T-1794: a multiSelect answer: the picked options in their order in `options`, then the owner's own words, joined
+ *  with ", " (as the pop-up joins them). The lead is told this format (app/questions.ts) and OpenCode splits it back. */
+export function joinPicks(options: readonly string[], picks: Iterable<string>, typed = ''): string {
+  const on = new Set(picks)
+  return [...options.filter(o => on.has(o)), typed.trim()].filter(Boolean).join(', ')
+}
+
 const strs = (v: unknown): string[] | undefined => (Array.isArray(v) && v.every(x => typeof x === 'string') ? (v as string[]) : undefined)
 
 /**

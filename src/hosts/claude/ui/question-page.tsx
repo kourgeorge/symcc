@@ -1,7 +1,7 @@
 // The board panel's page for one question for the owner (see core/questions.ts): the question, one button per
 // option and "Answer…" for their own words (the same answer box as a waiting task's page). An answer closes it,
 // the lead hears it in its next board update, and the page goes back to the list.
-import { answerChoices, type OwnerQuestion, type KeyHint, S, when, answerOnBoard } from '../../../engine/engine'
+import { answerChoices, type OwnerQuestion, type KeyHint, S, when, answerOnBoard, isMultiPick, joinPicks, PICK_MARK, SEND_PICKS } from '../../../engine/engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
 import { answerBox } from './answer-box'
@@ -14,22 +14,12 @@ export const questionKeys = (): KeyHint[] => [{ key: 'b', word: 'back' }]
 /** T-1794: the options picked so far on a multiSelect question's page, by question id (kept over redraws until sent). */
 const picked = new Map<string, Set<string>>()
 
-/** T-1794: the marks before a multiSelect question's options: picked or not. */
-export const PICK_MARK = { on: '[x] ', off: '[ ] ' } as const
-
-/** T-1794: the choice that sends a multiSelect question's picks. */
-export const SEND_PICKS = 'Send picks'
-
-/** T-1794: a multiSelect answer: the picked options in their order, then the owner's own words, joined with ", " (as the pop-up joins them). */
-export const joinPicks = (options: readonly string[], picks: ReadonlySet<string>, typed = ''): string =>
-  [...options.filter(o => picks.has(o)), typed.trim()].filter(Boolean).join(', ')
-
 /** One question for the owner opened: what the lead asks, with a button per option and Answer…. A multiSelect
  *  question (T-1794): each option is ticked or unticked by its button, Send picks sends the picks together, and
  *  words typed in Answer… are sent after the picks. */
 export function questionPage($: $, pane: PaneParts, q: OwnerQuestion) {
   const { Box, Text, Button, act, C, footer, buttonRows } = pane
-  const multi = !!q.multiSelect && !q.notice
+  const multi = isMultiPick(q)
   const picks = picked.get(q.id) ?? new Set<string>()
   const options = multi ? [...q.options.map(o => `${picks.has(o) ? PICK_MARK.on : PICK_MARK.off}${o}`), SEND_PICKS] : q.options
   const choices = q.notice ? [...q.options] : answerChoices(false, options)
