@@ -305,6 +305,15 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
   return { url: `http://127.0.0.1:${port}/?token=${token}`, port, token, close }
 }
 
+/** A startWebServer failure as the one line the command prints: what to fix, no stack trace. */
+export function startupError(e: unknown, o: WebOptions): string {
+  const err = (e ?? {}) as { code?: unknown; path?: unknown; port?: unknown; message?: unknown }
+  const onRoot = typeof err.path !== 'string' || resolve(err.path) === resolve(o.root)
+  if ((err.code === 'ENOENT' || err.code === 'ENOTDIR') && onRoot) return `symcc web: ${o.root} is not a folder`
+  if (err.code === 'EADDRINUSE') return `symcc web: port ${typeof err.port === 'number' ? err.port : (o.port ?? 0)} is in use; pick another --port, or 0 for any free port`
+  return `symcc web: ${typeof err.message === 'string' ? err.message : String(e)}`
+}
+
 function parseArgs(argv: string[]): WebOptions | string {
   const o: WebOptions = { root: '', args: [] }
   for (let i = 0; i < argv.length; i++) {
@@ -337,7 +346,13 @@ if ((import.meta as { main?: boolean }).main) {
     process.stderr.write(`${o}\n`)
     process.exit(o.startsWith('usage') ? 0 : 2)
   }
-  const web = await startWebServer(o)
+  let web: WebServer
+  try {
+    web = await startWebServer(o)
+  } catch (e) {
+    process.stderr.write(`${startupError(e, o)}\n`)
+    process.exit(2)
+  }
   process.stdout.write(`symcc board for ${o.root}: ${web.url}\n`)
   const stop = () => void web.close().then(() => process.exit(0))
   process.on('SIGINT', stop)
