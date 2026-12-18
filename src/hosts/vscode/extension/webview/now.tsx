@@ -37,6 +37,7 @@ function useStacked() {
 export function Now({
   view,
   chat,
+  clearedMs,
   busy,
   steps,
   lead,
@@ -56,6 +57,8 @@ export function Now({
   onTodayRange?: (range: PanelTodayRange) => void
   view: PanelView
   chat: ChatItem[]
+  /** when /clear last emptied the chat (the chat leaves out older board news) */
+  clearedMs?: number
   busy: boolean
   steps: Steps
   lead: Lead
@@ -112,6 +115,7 @@ export function Now({
         <LeadChat
           chat={chat}
           news={view.news}
+          clearedMs={clearedMs}
           lanes={view.lanes}
           busy={busy}
           lead={steps[LEAD_AGENT] ?? []}

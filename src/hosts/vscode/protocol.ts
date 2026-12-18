@@ -485,7 +485,8 @@ export type AgentChoice = { id: string; name: string }
 export type ToWebview =
   | ExtensionToWebview
   | { type: 'view'; view: PanelView }
-  | { type: 'chat'; items: ChatItem[]; busy: boolean }
+  /** `clearedMs`: when /clear last emptied the chat; the chat leaves out board news from before it */
+  | { type: 'chat'; items: ChatItem[]; busy: boolean; clearedMs?: number }
   | { type: 'network'; problem: NetworkProblem | null }
   | { type: 'steps'; all: Record<string, PanelStep[]> }
   | { type: 'step'; agent: string; step: PanelStep }

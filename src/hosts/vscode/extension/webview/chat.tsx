@@ -91,6 +91,8 @@ const ChatCtx = createContext<Ctx>({ onTask: () => undefined })
 export type LeadChatProps = {
   chat: ChatItem[]
   news: PanelNews[]
+  /** when /clear last emptied the chat: board news from before it isn't shown */
+  clearedMs?: number
   lanes: PanelLane[]
   busy: boolean
   lead: PanelStep[]
@@ -109,11 +111,12 @@ export type LeadChatProps = {
 }
 
 /** The stream as assistant-ui messages in time order, each with its row (and its day, on the first of a day); the lead's
- *  running turn comes last while it is busy, with `turn`, the steps of that turn only (turnSteps). */
-export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number): ThreadMessageLike[] {
+ *  running turn comes last while it is busy, with `turn`, the steps of that turn only (turnSteps). Board news from
+ *  before `clearedMs` (when /clear last emptied the chat) is left out. */
+export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs = 0): ThreadMessageLike[] {
   const lines: { m: ThreadMessageLike; atMs: number; row: Row }[] = [
     ...chat.map(c => ({ m: chatMessage(c), atMs: c.atMs, row: { kind: 'chat', item: c } as Row })),
-    ...news.map(n => ({
+    ...news.filter(n => n.atMs > clearedMs).map(n => ({
       m: { id: `news-${n.key}`, role: 'system' as const, content: [{ type: 'text' as const, text: `${n.task} ${n.title}` }], createdAt: new Date(n.atMs) },
       atMs: n.atMs,
       row: { kind: 'news', news: n, ...(n.kind === 'merged' ? { lane: lanes.find(x => x.id === n.task && x.doneMs !== undefined) } : {}) } as Row,
@@ -131,13 +134,13 @@ export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNe
 }
 
 /** The stream and the composer, as one assistant-ui thread. */
-export function LeadChat({ chat, news, lanes, busy, lead, ready, settings, models, slash, agents, draft = '', onDraftChange, onSay, onTask, onOpenSession }: LeadChatProps) {
+export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, settings, models, slash, agents, draft = '', onDraftChange, onSay, onTask, onOpenSession }: LeadChatProps) {
   const now = useNow(60_000)
   const turn = useMemo(() => liveTurnSteps(chat, lead), [chat, lead])
   const history = useMemo(() => ownerHistory(chat), [chat])
   const queueNext = useRef(false)
   const resetHistory = useRef<(() => void) | null>(null)
-  const messages = useMemo(() => streamMessages(chat, news, lanes, busy, turn, now), [chat, news, lanes, busy, turn, now])
+  const messages = useMemo(() => streamMessages(chat, news, lanes, busy, turn, now, clearedMs), [chat, news, lanes, busy, turn, now, clearedMs])
 
   const onNew = async (m: AppendMessage) => {
     resetHistory.current?.()
