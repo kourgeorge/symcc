@@ -318,8 +318,10 @@ function loadViews() {
   loadedViews = (async () => {
     const chat = await loadChat()
     const now = await import(resolve(root, 'src/hosts/vscode/extension/webview/now.tsx'))
+    const needs = await import(resolve(root, 'src/hosts/vscode/extension/webview/now-needs.tsx'))
+    const lanes = await import(resolve(root, 'src/hosts/vscode/extension/webview/now-lanes.tsx'))
     const board = await import(resolve(root, 'src/hosts/vscode/extension/webview/board-page.tsx'))
-    const pages = { ...now, ...board } as PageExports
+    const pages = { ...now, ...needs, ...lanes, ...board } as PageExports
     const sidebar = (await import(resolve(root, 'src/hosts/vscode/extension/webview/sidebar.tsx'))) as SidebarExports
     return { chat, pages, sidebar }
   })()
@@ -2478,7 +2480,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
 
   test('T-1778: Branches is drawn as a graph: main a line of commit dots, task rows hang off it by tees and a last corner; a row click opens its task', async () => {
     await loadChat()
-    const { BranchesView } = await import('../extension/webview/now')
+    const { BranchesView } = await import('../extension/webview/now-branches')
     const row = (id: string, kind: 'branch' | 'new', text: string) => ({ id, kind, segs: [{ text: id, tone: 'id' }, { text, tone: 'text' }] })
     const blocks = [{ name: 'main', commits: 7, right: '7ec3026 · 3 h ago', rows: [row('T-1774', 'branch', ' ⊛ test · +1 commit · 0 behind'), row('T-1775', 'branch', ' ⧗ queue · +1 commit · 0 behind'), row('T-1777', 'new', ' ▶ running · +0 commits · 0 behind'), { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }] as PanelView['branches']
     const opened: string[] = []
@@ -2503,7 +2505,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
 
   test('T-1793: main\'s line draws the real number of recent commits, not always 7', async () => {
     await loadChat()
-    const { BranchesView } = await import('../extension/webview/now')
+    const { BranchesView } = await import('../extension/webview/now-branches')
     const dots = (commits: number) => {
       const html = renderToHtml(BranchesView({ blocks: [{ name: 'main', commits, right: 'abc · 1 h ago', rows: [] }], onTask: () => undefined }))
       return html.match(/class="branch-commit"/g)?.length ?? 0
@@ -2692,7 +2694,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
 
   test("Today's range choices switch the heading and rows; a range missing from the view falls back to the first", async () => {
     await loadChat()
-    const { TodayView } = await import('../extension/webview/now')
+    const { TodayView } = await import('../extension/webview/now-today')
     const slots: unknown[] = []
     const draw = (today: PanelView['today']) => {
       hookSlots = slots
@@ -2719,7 +2721,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
 
   test("T-1785: Today's range choices sit on the section's header row (slot decorations, one line); a click switches the range and never folds the section", async () => {
     await loadChat()
-    const { TodayView } = await import('../extension/webview/now')
+    const { TodayView } = await import('../extension/webview/now-today')
     const slots: unknown[] = []
     const draw = (stacked = false) => {
       hookSlots = slots
@@ -2757,7 +2759,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
 
   test('T-1769: the Hours row is a 24-bar chart: heights to the busiest hour, the hours to come empty, a tooltip per hour, ticks and the busiest line', async () => {
     await loadChat()
-    const { TodayView } = await import('../extension/webview/now')
+    const { TodayView } = await import('../extension/webview/now-today')
     const hours = [0, 0, 0, 0, 0, 0, 0, 0, 0, 2_000_000, 8_000_000, 4_000_000]
     const chart = { hours, days: 7, tips: hours.map((n, h) => `${String(h).padStart(2, '0')}:00 · ${n / 1e6}M`), busiest: 'busiest 10:00 · 8M', current: true }
     const today: PanelView['today'] = [{ range: 'today', label: 'today', name: 'Today', rows: [{ key: 'hours', label: 'Hours', segs: [{ text: '00▕▁█▏24', tone: 'dim' }], chart }] }]
@@ -2786,7 +2788,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
 
   test('T-1786: the Tokens row draws a stacked bar, one part per who as wide as its share, in its color, with the text shares kept', async () => {
     await loadChat()
-    const { TodayView } = await import('../extension/webview/now')
+    const { TodayView } = await import('../extension/webview/now-today')
     const bar = [
       { who: 'workers', tokens: 63_000_000, share: '63%' },
       { who: 'checkers', tokens: 20_000_000, share: '20%' },
@@ -2873,15 +2875,17 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
 
   test('blue T-n task references navigate across Markdown (plain and inline code), Chat, Needs, Timeline, Worktrees, Scouts, Memory, and Board', async () => {
     await loadChat()
-    const [partsMod, nowMod, boardMod, timelineMod, worktreesMod] = await Promise.all([
+    const [partsMod, nowMod, needsMod, boardMod, timelineMod, worktreesMod] = await Promise.all([
       import('../extension/webview/parts'),
       import('../extension/webview/now'),
+      import('../extension/webview/now-needs'),
       import('../extension/webview/board-page'),
       import('../extension/webview/timeline'),
       import('../extension/webview/worktrees'),
     ])
     const { Markdown } = partsMod
-    const { NeedBody, WorkViews } = nowMod
+    const { WorkViews } = nowMod
+    const { NeedBody } = needsMod
     const { Board } = boardMod
     const { TaskTimelinePanel } = timelineMod
     const { Worktrees } = worktreesMod

@@ -4,7 +4,8 @@
 // task on the Tasks tab.
 import type { BoardPage, PanelView } from '../../protocol'
 import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, useNotice, useSymcc, type Say } from './App'
-import { LANE_ICON, NEED_ICON } from './now'
+import { LANE_ICON } from './now-lanes'
+import { NEED_ICON } from './now-needs'
 import { tell } from './bridge'
 import { Icon, IdleNote, STATION_WORD, ago, useNow } from './parts'
 import { Badge, Collapsible } from './ui'

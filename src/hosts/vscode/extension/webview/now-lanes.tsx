@@ -1,0 +1,176 @@
+import { useState, type CSSProperties } from 'react'
+import type { PanelAction, PanelActionId, PanelLane, PanelStep, PanelTask, PanelView } from '../../protocol'
+import type { Say } from './App'
+import { ask } from './bridge'
+import { Segs, segsText } from './now-segs'
+import { Icon, STATION_WORD, Size, ago, duration, tokensWord, useNow } from './parts'
+import { stepIcon, stepWords } from './session'
+import { TaskStageStepper } from './timeline'
+import { Button, Textfield, focusMe, valueOf } from './ui'
+
+/** T-1770: at most this many Next up tasks under the running ones; the rest are "+N more". */
+const NEXT_SHOWN = 3
+
+/**
+ * T-1770: the Running view's Next up, under all the running tasks, like the Live tab's next up: the tasks free to start
+ * and the stuck ones ("waits T-3, failed"), in start order, at most NEXT_SHOWN, then "+N more" for the other todo tasks.
+ */
+export function UpNextList({ view, selectedTask, onTask }: { view: PanelView; selectedTask: string | null; onTask: (id: string) => void }) {
+  const up = view.upNext ?? { tasks: view.next.map(t => ({ id: t.id, title: t.title })), more: 0 }
+  if (!up.tasks.length && !up.more) return null
+  const shown = up.tasks.slice(0, NEXT_SHOWN)
+  const more = up.tasks.length - shown.length + up.more
+  const firstHidden = up.tasks[shown.length]?.id ?? up.firstMore
+  return (
+    <div className="up-next">
+      <p className="row-sub dim" style={{ padding: '4px 12px 2px 16px', margin: 0, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+        Up next
+      </p>
+      <ul className="rows" aria-label="Up next">
+        {shown.map(t => (
+          <li key={t.id}>
+            <button type="button" className={`row${selectedTask === t.id ? ' selected' : ''}`} onClick={() => onTask(t.id)} title={t.stuck ? `${t.id} ${t.title} (${t.stuck})` : `${t.id} ${t.title}`}>
+              <Icon name="circle-large-outline" />
+              <span className="id">{t.id}</span>
+              <span className="title">{t.title}</span>
+              {t.stuck && <span className="row-end stuck" style={{ color: 'var(--warn)' }}>({t.stuck})</span>}
+            </button>
+          </li>
+        ))}
+        {more > 0 && (
+          <li>
+            {firstHidden ? (
+              <button type="button" className="row more dim" onClick={() => onTask(firstHidden)}>
+                +{more} more
+              </button>
+            ) : (
+              <span className="empty">+{more} more</span>
+            )}
+          </li>
+        )}
+      </ul>
+    </div>
+  )
+}
+
+export const LANE_ICON: Partial<Record<string, string>> = { queue: 'clock', tests: 'beaker', you: 'bell-dot' }
+
+/**
+ * A running or just merged task as one row: where it is and for how long, and under it what its agent does now. A
+ * running one always shows the board's own Pause and Drop (the engine stops its worker either way); Drop asks first.
+ */
+export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: { lane: PanelLane; step?: PanelStep; task?: PanelTask; selected?: boolean; onSay: Say; onTask: (id: string) => void }) {
+  const now = useNow(1000)
+  const [confirm, setConfirm] = useState(false)
+  const [why, setWhy] = useState('')
+  const [sending, setSending] = useState<PanelActionId | null>(null)
+  const station = lane.stations[lane.at]
+  const done = lane.doneMs !== undefined
+  // T-1792: a merged lane says when, as the Live tab's: "merged 3m ago" ("merged just now" in its first minute)
+  const mergedAgo = done ? (ago(lane.doneMs, now) === 'now' ? 'merged just now' : `merged ${ago(lane.doneMs, now)} ago`) : ''
+  const what = done ? '' : station === 'you' ? 'waits for you' : station === 'queue' && lane.place ? `#${lane.place}` : `${STATION_WORD[station!]}${lane.sinceMs !== undefined ? ` ${duration(now - lane.sinceMs)}` : ''}`
+  const facts = [lane.tries > 1 ? `try ${lane.tryNo} of ${lane.tries}` : '', lane.tokens ? `${tokensWord(lane.tokens)} tokens` : ''].filter(Boolean).join(' · ')
+  const pause = done ? undefined : task?.actions.find(a => a.id === 'pause')
+  const drop = done ? undefined : task?.actions.find(a => a.id === 'drop')
+  const act = (a: PanelAction, words = '') => {
+    setSending(a.id)
+    ask({ type: 'act', task: lane.id, action: a.id, ...(words ? { text: words } : {}) })
+      .then(t => (t && onSay(t), setConfirm(false), setWhy('')), (e: Error) => onSay(e.message, true))
+      .finally(() => setSending(null))
+  }
+  return (
+    <li className={`lane${done ? ' merged' : ''}${selected ? ' selected' : ''}`}>
+      <div className="row-line">
+        <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${facts ? ` · ${facts}` : ''}`}>
+          <Icon name={done ? 'check' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
+          <span className="id">{lane.id}</span>
+          <span className="title">{lane.title}</span>
+          {what && <span className="row-end">{what}</span>}
+        </button>
+        {(pause || drop) && (
+          <span className="row-actions">
+            {pause && (
+              <button type="button" className="icon-btn" title={`Pause ${lane.id}: its worker stops, and Resume starts it again`} aria-label={`Pause ${lane.id}`} disabled={!!sending} onClick={() => act(pause)}>
+                <Icon name={sending === 'pause' ? 'loading' : 'debug-pause'} />
+              </button>
+            )}
+            {drop && (
+              <button type="button" className="icon-btn" title={`Stop ${lane.id} and drop it`} aria-label={`Stop and drop ${lane.id}`} aria-expanded={confirm} disabled={!!sending} onClick={() => setConfirm(c => !c)}>
+                <Icon name="debug-stop" />
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+      {!done && lane.meta && (
+        <p className="row-sub lane-meta" title={segsText(lane.meta)}>
+          <span>
+            <Segs segs={lane.meta} />
+          </span>
+        </p>
+      )}
+      {!done && task && (
+        <div className="lane-stepper">
+          <TaskStageStepper task={task} lane={lane} compact />
+        </div>
+      )}
+      {step && !done && (
+        <p className="row-sub" title={stepWords(step)}>
+          <Icon name={stepIcon(step)} />
+          <span>{stepWords(step)}</span>
+        </p>
+      )}
+      {confirm && drop && (
+        <div className="row-confirm">
+          <p>
+            Stop {lane.id} and drop it? Its worker stops now and the task leaves the board.
+          </p>
+          <Textfield aria-label={drop.ask ?? 'Why (optional)'} placeholder={drop.ask ?? 'Why (optional)'} value={why} ref={focusMe} onInput={e => setWhy(valueOf(e))} onKeyDown={e => (e.key === 'Enter' ? act(drop, why.trim()) : e.key === 'Escape' && setConfirm(false))} />
+          <div className="actions">
+            <Button disabled={!!sending} onClick={() => act(drop, why.trim())} {...(sending === 'drop' ? { icon: 'loading', iconSpin: true } : {})}>
+              Drop it
+            </Button>
+            <Button secondary onClick={() => setConfirm(false)}>
+              Keep it
+            </Button>
+          </div>
+        </div>
+      )}
+      {done && (
+        <p className="row-sub lane-meta dim" title={`${mergedAgo}${lane.meta ? ` · ${segsText(lane.meta)}` : ''}`}>
+          <span>
+            {mergedAgo}
+            {lane.meta ? (
+              <>
+                {' · '}
+                <Segs segs={lane.meta.map(s => ({ ...s, tone: 'dim' }))} />
+              </>
+            ) : lane.size ? (
+              <>
+                {' · '}
+                <Size size={lane.size} />
+              </>
+            ) : null}
+          </span>
+        </p>
+      )}
+      {!done && !!lane.waiting?.length && (
+        <ul className="rows lane-waiting" aria-label={`Waiting on ${lane.id}`}>
+          {lane.waiting.map((w, i) => (
+            <li key={w.id ?? `more-${i}`} style={{ '--train-depth': w.depth } as CSSProperties}>
+              {w.id ? (
+                <button type="button" className="row train" onClick={() => onTask(w.id!)} title={segsText(w.segs)}>
+                  <span>
+                    <Segs segs={w.segs} />
+                  </span>
+                </button>
+              ) : (
+                <span className="row train more dim">{segsText(w.segs)}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
