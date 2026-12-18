@@ -3476,6 +3476,24 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
 
   const tabHeaders = (html: string) => [...html.matchAll(/<button slot="header" panel aria-selected="(true|false)">([^<]*)<\/button>/g)].map(m => `${m[2]}:${m[1]}`)
 
+  test('T-1804: the header shows the symcc version after the logo, and no version when none is known', async () => {
+    const { render, done } = await app()
+    try {
+      const head = () => renderToHtml(findVNode(render(), v => v.type === 'div' && v.props.className === 'head')!)
+      expect(head()).not.toContain('head-version')
+      expect(head()).not.toMatch(/v\d+\.\d+/)
+      toWebview!({ type: 'editor', version: '0.7.14', settings: {}, folders: [], symcc: { version: '0.7.15', from: 'claude', root: '/x' } })
+      const html = head()
+      expect(html).toContain('<span class="head-version dim" title="symcc 0.7.15 (from claude), extension 0.7.14">v0.7.15</span>')
+      expect(html.indexOf('head-project')).toBeGreaterThan(html.indexOf('v0.7.15'))
+      expect(html.indexOf('v0.7.15')).toBeGreaterThan(html.indexOf('head-logo'))
+      toWebview!({ type: 'editor', version: '0.7.15', settings: {}, folders: [] })
+      expect(head()).not.toContain('head-version')
+    } finally {
+      done()
+    }
+  })
+
   for (const [where, pick] of [
     ['the progress strip', (v: VNode) => v.type === 'button' && v.props['data-task-chip'] === 'T-2'],
     ['the Running row', (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && 'aria-pressed' in v.props],
