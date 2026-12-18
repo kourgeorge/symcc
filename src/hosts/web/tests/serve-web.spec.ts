@@ -4,8 +4,9 @@ import { afterAll, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { startWebServer, type WebServer } from '../serve-web'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { startupError, startWebServer, type WebServer } from '../serve-web'
 
 // Bun's fetch and TextDecoder, typed here only: a global declaration would reach the engine's own code too
 type WebResponse = {
@@ -143,3 +144,40 @@ test('the board page needs the token; a ready posted in gets the view back on th
   await after.waitFor(e => e.data.type === 'view' && after.events.indexOf(e) >= seen, 60_000)
   await after.stop()
 }, 120_000)
+
+/** What startWebServer threw, or undefined when it started. */
+async function failed(starting: Promise<WebServer>): Promise<unknown> {
+  try {
+    servers.push(await starting)
+  } catch (e) {
+    return e
+  }
+  return undefined
+}
+
+test('a missing --root and a busy --port each give one plain line', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'symcc-web-'))
+  dirs.push(tmp)
+  const missing = join(tmp, 'does-not-exist')
+  const noRoot = { root: missing, code: false, log: () => undefined }
+  expect(startupError(await failed(startWebServer(noRoot)), noRoot)).toBe(`symcc web: ${missing} is not a folder`)
+
+  const first = await start()
+  const { root, state } = await project()
+  const busy = { root, port: first.port, args: ['--state-dir', state], code: false, log: () => undefined }
+  expect(startupError(await failed(startWebServer(busy)), busy)).toBe(`symcc web: port ${first.port} is in use; pick another --port, or 0 for any free port`)
+  // the first server still answers after the second one failed
+  expect((await fetch(first.url)).status).toBe(200)
+  expect(startupError(new Error('boom'), busy)).toBe('symcc web: boom')
+}, 60_000)
+
+test('the command exits 2 with that line and no stack trace for a missing --root', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'symcc-web-'))
+  dirs.push(tmp)
+  const missing = join(tmp, 'does-not-exist')
+  const script = join(dirname(dirname(fileURLToPath(import.meta.url))), 'serve-web.ts')
+  const r = spawnSync(process.execPath, [script, '--root', missing], { encoding: 'utf8' })
+  expect(r.status).toBe(2)
+  expect(r.stderr).toBe(`symcc web: ${missing} is not a folder\n`)
+  expect(r.stdout).toBe('')
+}, 30_000)
