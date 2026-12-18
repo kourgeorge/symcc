@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.7.16
+
+- Carries symcc 0.7.16 (see symcc's CHANGELOG).
+- **Questions with several answers**: on Now and in the Claude Code surface you can tick more than one option and send
+  them together.
+- **Running**: each running task has a second line (try, time, tokens, split, send-backs) and lists the tasks waiting
+  on it; Just merged sits under Running.
+- **Now line**: shows the agents that are busy and the running or next scout.
+- **Today**: a stacked token-share bar in the Tokens row; the range you picked is kept, its choices sit on the heading
+  row; a zero Agent time is hidden; a key explains ⌀ and ⌕.
+- **Branches**: the real commit count, and the graph drawn like Claude Code's.
+- **Tasks tab**: earlier days' done tasks go inside the one Done group; task words match Claude Code's.
+- **Chat**: `/clear`-style slash commands are drawn as file links.
+
 ## 0.7.15
 
 - Carries symcc 0.7.15 (see symcc's CHANGELOG).

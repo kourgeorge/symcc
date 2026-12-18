@@ -4,6 +4,38 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.16 (2026-12-18)
+
+The board's data shape stays 4; nothing is migrated. Questions gain an optional `multiSelect` field; an older symcc
+just shows such a question as single-choice.
+
+### Added
+- Questions that allow several answers stay that way on the board: in Claude Code (terminal, desktop and the VS Code
+  surface), the VS Code/Cursor Now panel and OpenCode you can tick more than one option and send them together.
+- VS Code/Cursor Now pane: each running task has a second line (try, time, tokens, split, send-backs).
+- VS Code/Cursor Now pane: a "Now:" line with the agents that are busy and the running or next scout.
+- VS Code/Cursor Now pane: Just merged sits under Running, and each running task lists the tasks waiting on it.
+- VS Code/Cursor Now pane: Today's Tokens row has a stacked bar showing each role's share.
+- VS Code/Cursor Now pane: a key that explains the ⌀ and ⌕ marks.
+- A new blog post: don't talk over the person (routine news waits for your turn).
+
+### Changed
+- VS Code/Cursor Now pane: Branches shows the real commit count, a zero Agent time is hidden, the Today range you
+  picked is kept, and the range choices sit right-aligned on the heading row.
+- VS Code Tasks tab: done tasks from earlier days go inside the one Done group instead of separate groups.
+- VS Code: task words match Claude Code's; "done" shows only when the task is done.
+- VS Code Branches view: the branch graph is drawn like Claude Code's, and the main branch name stays whole when the
+  graph is narrow.
+- VS Code extension: `/clear`-style slash commands in the chat are drawn as file links.
+- The board's lock and save no longer start extra processes on hosts that have node:fs.
+- A broken merge-line.json now says its path and "if no merge is running, remove it".
+- Docs: a test failing in 2 or more other tasks wakes the lead; scout agents cleared with none; the extension's tab
+  is Tasks, not Board; the board-update list mentions the 30 s window and the turn hold.
+- Inside: the VS Code view drops six unused lane fields and works out the running lanes once. Nothing changes for you.
+
+### Fixed
+- The flaky MCP test "serve then the MCP server, serve stops", which failed other tasks' merges.
+
 ## 0.7.15 (2026-12-17)
 
 The board's data shape stays 4; nothing is migrated.

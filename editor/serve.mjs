@@ -52097,6 +52097,7 @@ function cleanQuestions(v) {
     if (typeof r.answered_at === "string" && r.answered_at) q.answered_at = r.answered_at;
     if (r.answered_by === "board" || r.answered_by === "chat") q.answered_by = r.answered_by;
     if (r.notice === true) q.notice = true;
+    if (r.multiSelect === true && !q.notice) q.multiSelect = true;
     if (r.dropped === true) {
       q.dropped = true;
       if (typeof r.drop_note === "string" && r.drop_note) q.drop_note = r.drop_note;
@@ -52116,14 +52117,14 @@ function trimmed(qs) {
   const gone = new Set(closed.slice(0, extra).map((q) => q.id));
   return qs.filter((q) => !gone.has(q.id));
 }
-function addQuestion(b, text3, options, at3) {
+function addQuestion(b, text3, options, at3, multiSelect = false) {
   const words = clean(squash(String(text3 ?? "")), QUESTION_MAX);
   if (!words) throw new Error("text is missing: the question for the owner, plain and short");
   const opts = [...new Set((Array.isArray(options) ? options : []).map((o) => clean(squash(String(o ?? "")), OPTION_MAX)).filter(Boolean))];
   if (opts.length < QUESTION_OPTIONS.min || opts.length > QUESTION_OPTIONS.max)
     throw new Error(`options: give ${QUESTION_OPTIONS.min} to ${QUESTION_OPTIONS.max} short choices (the owner can always type their own answer too); got ${opts.length}`);
   const n = nextNumber(b);
-  const q = { id: `Q-${n}`, by: "lead", text: words, options: opts, asked_at: at3 };
+  const q = { id: `Q-${n}`, by: "lead", text: words, options: opts, asked_at: at3, ...multiSelect ? { multiSelect: true } : {} };
   return [{ ...b, questions: trimmed([...b.questions ?? [], q]), next_question: n + 1 }, q];
 }
 function addNotice(b, text3, at3) {
@@ -58869,7 +58870,7 @@ function liveTodayLines(v, nowMs, width, offsetMin = localOffset(nowMs), range =
   const past = pastLines(pastDays(v.tasks, nowMs, 1, offsetMin, v.today_team?.past?.yesterday), pastDays(v.tasks, nowMs, 7, offsetMin, v.today_team?.past?.week), width);
   return [...first, ...todayMoreLines(more, width), ...past.length ? [[]] : [], ...past];
 }
-var TODAY_ROW = { results: "Results", tokens: "Tokens", time: "Agent time", perTask: "Per task", hours: "Hours", yesterday: "Yesterday", week: "7 days" };
+var TODAY_ROW = { results: "Results", tokens: "Tokens", time: "Agent time", cost: "Cost", perTask: "Per task", hours: "Hours", yesterday: "Yesterday", week: "7 days" };
 function liveTodayRows(v, nowMs, offsetMin = localOffset(nowMs), range = "today") {
   const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin, range, v.archived);
   const d = liveToday(v.tasks, nowMs, offsetMin, range, v.archived);
@@ -58882,9 +58883,12 @@ function liveTodayRows(v, nowMs, offsetMin = localOffset(nowMs), range = "today"
   rows.push({
     key: "tokens",
     label: TODAY_ROW.tokens,
-    segs: [{ text: fmtTokens(tokens), tone: "text" }, ...more.who.flatMap((x, i) => [dot2, { text: `${x.who} ${sh[i]}`, tone: x.who }]), ...more.teamKnown ? [] : [{ text: TRIES_ONLY, tone: "dim" }]]
+    segs: [{ text: fmtTokens(tokens), tone: "text" }, ...more.who.flatMap((x, i) => [dot2, { text: `${x.who} ${sh[i]}`, tone: x.who }]), ...more.teamKnown ? [] : [{ text: TRIES_ONLY, tone: "dim" }]],
+    ...more.who.length ? { bar: more.who.map((x, i) => ({ who: x.who, tokens: x.tokens, share: sh[i] })) } : {}
   });
-  rows.push({ key: "time", label: TODAY_ROW.time, segs: [{ text: fmtDuration(more.workMs), tone: "text" }, ...more.usd !== void 0 ? [dot2, { text: todayCostText(more.usd, !more.past), tone: "dim" }] : []] });
+  const cost = more.usd !== void 0 ? [{ text: todayCostText(more.usd, !more.past), tone: "dim" }] : [];
+  if (more.workMs > 0) rows.push({ key: "time", label: TODAY_ROW.time, segs: [{ text: fmtDuration(more.workMs), tone: "text" }, ...cost.length ? [dot2, ...cost] : []] });
+  else if (cost.length) rows.push({ key: "cost", label: TODAY_ROW.cost, segs: cost });
   const per = more.perTask;
   const perParts = [
     ...per?.tokens !== void 0 ? [`\u2300 ${fmtTokens(per.tokens)}/task`] : [],
@@ -61370,7 +61374,7 @@ function signal() {
 var lineFile = () => path(`${S.N.dir}/${MERGE_LINE_FILE}`);
 var MergeQueueError = class extends Error {
   constructor(detail) {
-    super(`merge queue is unreadable or invalid; merge turn blocked and merge-line.json left unchanged (${detail})`);
+    super(`the merge queue file ${lineFile()} can't be read (${detail.slice(0, 120)}); if no merge is running, remove it and retry the task`);
     this.name = "MergeQueueError";
   }
 };
@@ -62949,7 +62953,7 @@ The task now waits for the owner, who can allow the files from the board (Allow 
     const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
     await letGo?.();
     const first = checkerOn(b) && hasCheckStep(workflowOf(t)) ? checkerFirst(host, t, b, w.worktree, made, stop) : void 0;
-    const r = await checkAndMerge(host, t, w.worktree, b, "finish", made, stop, false, release, limit, first).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
+    const r = await checkAndMerge(host, t, w.worktree, b, "finish", made, stop, false, release, limit, first).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e instanceof MergeQueueError ? e.message : e.message.slice(0, 300)}` }));
     if (r.again) return false;
     await finishTail(host, t, b, r, made, summary, w.worktree, agentId, gaveUp);
   }
@@ -73568,9 +73572,12 @@ function newsOf(tasks, nowMs) {
   }
   return out.sort((a, b) => a.atMs - b.atMs).slice(-NEWS_MAX);
 }
-function panelLane(l, t) {
+var META_WIDTH = 1e3;
+function panelLane(l, t, nowMs, trains = []) {
   const now2 = t ? taskSessions(t).find((x) => x.running) : void 0;
   const reportResult = reportResultOf(t);
+  const meta2 = panelSegs(laneLines(l, liveLayout([l], l.stations, META_WIDTH), { nowMs, frame: 0, steady: true, ...l.done ? { noTime: true } : {} })[1]);
+  const waiting2 = l.done ? [] : trainRows(trains, META_WIDTH).map((r) => ({ ...r.id ? { id: r.id } : {}, depth: r.depth, segs: panelSegs(r.segs) }));
   return {
     id: l.id,
     title: l.title,
@@ -73582,6 +73589,9 @@ function panelLane(l, t) {
     tryNo: l.tryNo,
     tries: l.tries,
     ...l.tokens ? { tokens: l.tokens } : {},
+    ...l.station === "queue" && l.place ? { place: l.place } : {},
+    ...meta2.length ? { meta: meta2 } : {},
+    ...waiting2.length ? { waiting: waiting2 } : {},
     agent: l.agent,
     ...now2 ? { agentId: now2.agent } : {},
     ...l.done ? { doneMs: l.done.atMs } : {},
@@ -73606,9 +73616,23 @@ function panelIdle(view, nowMs) {
   const hint = f.kind === "done" ? liveIdle(view, nowMs, Infinity)[1] : void 0;
   return { kind: f.kind, text: f.text, ...hint ? { hint } : {}, next: f.next, more: f.more };
 }
-function panelUpNext(view, nowMs) {
-  const t = liveTrains(view, nowMs);
-  return { tasks: t.next.map((x) => ({ id: x.id, title: x.title, ...x.stuck.length ? { stuck: `waits ${x.stuck.map((s) => `${s.id}, ${s.status}`).join("; ")}` } : {} })), more: t.more + t.hung };
+function panelUpNext(t, lanes, todo) {
+  const count4 = (xs) => xs.reduce((n, x) => n + 1 + count4(x.trains), 0);
+  const unshown = lanes.filter((l) => l.station === "you").reduce((n, l) => n + count4(t.lanes[l.id] ?? []), 0);
+  const more = t.more + unshown;
+  const skip = new Set(t.next.map((x) => x.id));
+  const hang = (xs) => xs.forEach((x) => (skip.add(x.id), hang(x.trains)));
+  for (const l of lanes) if (l.station !== "you") hang(t.lanes[l.id] ?? []);
+  const firstMore = more > 0 ? todo.find((x) => !skip.has(x.id))?.id : void 0;
+  return { tasks: t.next.map((x) => ({ id: x.id, title: x.title, ...x.stuck.length ? { stuck: `waits ${x.stuck.map((s) => `${s.id}, ${s.status}`).join("; ")}` } : {} })), more, ...firstMore ? { firstMore } : {} };
+}
+function panelNow(view, lanes, scouts, nowMs) {
+  const tail = liveNowSegs({ ...view, scouts }, lanes, nowMs).slice(2);
+  return {
+    busy: lanes.filter((l) => l.agent).length,
+    max: view.max_parallel ?? emptyBoard().max_parallel,
+    scouts: (tail[0]?.text.trim() === "\xB7" ? tail.slice(1) : tail).map((x) => ({ text: x.text, tone: x.tone }))
+  };
 }
 function panelSegs(xs) {
   return xs.map((x, i) => ({ text: i ? x.text : x.text.replace(/^\s+/, ""), tone: x.tone })).filter((x) => x.text);
@@ -73617,13 +73641,14 @@ function panelBranches(view, nowMs) {
   return liveBranchBlocks(view, nowMs, 200).map((b) => ({
     ...b.repoHead ? { repo: panelSegs(b.repoHead) } : {},
     name: b.name,
+    commits: b.commits.length,
     right: b.right,
     rows: b.rows.map((r) => ({ ...r.id ? { id: r.id } : {}, kind: r.kind, segs: panelSegs(r.label) }))
   }));
 }
 function panelToday(view, nowMs) {
   const offset = localOffset(nowMs);
-  return TODAY_RANGES.map((r) => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map((x) => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...x.chart ? { chart: x.chart } : {} })) }));
+  return TODAY_RANGES.map((r) => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map((x) => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...x.chart ? { chart: x.chart } : {}, ...x.bar ? { bar: x.bar } : {} })) }));
 }
 function followsOf(v, name, nowMs) {
   if (!showsDriveButton(v, v.driving ?? true)) return void 0;
@@ -73640,12 +73665,14 @@ function panelView(v, o) {
   const tasks = v.tasks ?? [];
   const questions = (v.questions ?? []).filter((q) => isOpenQuestion(q));
   const needs = [
-    ...questions.map((q) => ({ id: q.id, kind: "question", title: q.text, meta: meta(q.id, q.notice ? "notice from the lead" : "question from the lead"), choices: q.notice ? [...q.options] : [...q.options, "Answer\u2026"], actions: [], ...ms2(q.asked_at) !== void 0 ? { sinceMs: ms2(q.asked_at) } : {} })),
+    ...questions.map((q) => ({ id: q.id, kind: "question", title: q.text, meta: meta(q.id, q.notice ? "notice from the lead" : "question from the lead", q.multiSelect && !q.notice ? "pick one or more" : void 0), choices: q.notice ? [...q.options] : [...q.options, "Answer\u2026"], ...q.multiSelect && !q.notice ? { multiSelect: true } : {}, actions: [], ...ms2(q.asked_at) !== void 0 ? { sinceMs: ms2(q.asked_at) } : {} })),
     ...tasks.filter((t) => needsYou(t, nowMs)).sort(newestFirst).map((t) => taskNeed(t, v, o.changes ?? {}))
   ];
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...v.archived_done ? { archived_done: v.archived_done } : {} };
   const byId2 = new Map(tasks.map((t) => [t.id, t]));
-  const lanes = [...liveLanes(view, nowMs), ...liveFinishedLanes(view, nowMs)].map((l) => panelLane(l, byId2.get(l.id)));
+  const runningLanes = liveLanes(view, nowMs);
+  const trains = liveTrains(view, nowMs, runningLanes);
+  const lanes = [...runningLanes.map((l) => panelLane(l, byId2.get(l.id), nowMs, trains.lanes[l.id])), ...liveFinishedLanes(view, nowMs).map((l) => panelLane(l, byId2.get(l.id), nowMs))];
   const branches = panelBranches({ ...view, ...v.branches ? { branches: v.branches } : {} }, nowMs);
   const today = panelToday({ tasks, ...v.today_team ? { today_team: v.today_team } : {}, ...v.archived ? { archived: v.archived } : {} }, nowMs);
   const sections = panelSections(tasks, nowMs, localOffset(nowMs));
@@ -73704,7 +73731,8 @@ function panelView(v, o) {
       backlog: tasks.filter((t) => t.status === "backlog").length
     },
     idle: panelIdle(view, nowMs),
-    upNext: panelUpNext(view, nowMs),
+    upNext: panelUpNext(trains, runningLanes, next),
+    now: panelNow(view, runningLanes, v.scouts ?? [], nowMs),
     ...branches.length ? { branches } : {},
     today,
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),

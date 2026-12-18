@@ -1815,6 +1815,8 @@ function cleanQuestions(v) {
       q.answered_by = r.answered_by;
     if (r.notice === true)
       q.notice = true;
+    if (r.multiSelect === true && !q.notice)
+      q.multiSelect = true;
     if (r.dropped === true) {
       q.dropped = true;
       if (typeof r.drop_note === "string" && r.drop_note)
@@ -1836,7 +1838,7 @@ function trimmed(qs) {
   const gone = new Set(closed.slice(0, extra).map((q) => q.id));
   return qs.filter((q) => !gone.has(q.id));
 }
-function addQuestion(b, text, options, at) {
+function addQuestion(b, text, options, at, multiSelect = false) {
   const words = clean(squash(String(text ?? "")), QUESTION_MAX);
   if (!words)
     throw new Error("text is missing: the question for the owner, plain and short");
@@ -1844,7 +1846,7 @@ function addQuestion(b, text, options, at) {
   if (opts.length < QUESTION_OPTIONS.min || opts.length > QUESTION_OPTIONS.max)
     throw new Error(`options: give ${QUESTION_OPTIONS.min} to ${QUESTION_OPTIONS.max} short choices (the owner can always type their own answer too); got ${opts.length}`);
   const n = nextNumber(b);
-  const q = { id: `Q-${n}`, by: "lead", text: words, options: opts, asked_at: at };
+  const q = { id: `Q-${n}`, by: "lead", text: words, options: opts, asked_at: at, ...multiSelect ? { multiSelect: true } : {} };
   return [{ ...b, questions: trimmed([...b.questions ?? [], q]), next_question: n + 1 }, q];
 }
 function addNotice(b, text, at) {
@@ -12122,7 +12124,7 @@ var lineFile = () => path(`${S.N.dir}/${MERGE_LINE_FILE}`);
 
 class MergeQueueError extends Error {
   constructor(detail) {
-    super(`merge queue is unreadable or invalid; merge turn blocked and merge-line.json left unchanged (${detail})`);
+    super(`the merge queue file ${lineFile()} can't be read (${detail.slice(0, 120)}); if no merge is running, remove it and retry the task`);
     this.name = "MergeQueueError";
   }
 }
@@ -12164,7 +12166,7 @@ async function editLine($, fn) {
       if (after.length)
         await safeWrite($, lineFile(), mergeLineText(after), "the merge queue");
       else
-        await $.run(["rm", "-f", lineFile()]);
+        await removeFile($, lineFile());
       return after;
     });
   } catch (e) {
@@ -13938,7 +13940,7 @@ The task now waits for the owner, who can allow the files from the board (Allow 
     const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
     await letGo?.();
     const first = checkerOn(b) && hasCheckStep(workflowOf(t)) ? checkerFirst(host, t, b, w.worktree, made, stop) : undefined;
-    const r = await checkAndMerge(host, t, w.worktree, b, "finish", made, stop, false, release, limit, first).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
+    const r = await checkAndMerge(host, t, w.worktree, b, "finish", made, stop, false, release, limit, first).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e instanceof MergeQueueError ? e.message : e.message.slice(0, 300)}` }));
     if (r.again)
       return false;
     await finishTail(host, t, b, r, made, summary, w.worktree, agentId, gaveUp);
@@ -18963,7 +18965,7 @@ async function saveArchive(host, a) {
       await safeWrite(host, file, chunks[i], i ? `the archive (${fileName(file)})` : "the archive");
   }
   for (const file of (await archiveFiles(host)).slice(chunks.length))
-    await host.run(["rm", "-f", file]).catch(() => {
+    await removeFile(host, file).catch(() => {
       return;
     });
 }
@@ -20172,7 +20174,7 @@ async function disableHere(host) {
       await locked(host, async () => {
         const l = await readLead(host);
         if (l && l.session === S.me)
-          await host.run(["rm", "-f", path(S.N.leadFile)]);
+          await removeFile(host, path(S.N.leadFile));
       });
     } finally {
       handing = false;
@@ -20184,7 +20186,7 @@ async function disableHere(host) {
       if (!l)
         return;
       if (l.session === S.me && l.handFrom)
-        await host.run(["rm", "-f", path(S.N.leadFile)]);
+        await removeFile(host, path(S.N.leadFile));
       else if (l.handTo === S.me)
         await writeLead(host, noHandRequest(text));
     }).catch(() => {
@@ -20228,7 +20230,7 @@ async function offHereBeat(host) {
   await locked(host, async () => {
     const l = await readLead(host);
     if (l && l.session === S.me && l.handFrom)
-      await host.run(["rm", "-f", path(S.N.leadFile)]);
+      await removeFile(host, path(S.N.leadFile));
   }).catch(() => {
     return;
   });
@@ -20247,7 +20249,7 @@ async function releaseLead(host) {
     if (!l)
       return;
     if (l.session === S.me)
-      await host.run(["rm", "-f", path(S.N.leadFile)]);
+      await removeFile(host, path(S.N.leadFile));
     else if (l.handTo === S.me)
       await writeLead(host, noHandRequest(text));
   }).catch(() => {
@@ -20639,6 +20641,35 @@ function cantRun(host, e) {
   } catch {}
 }
 var tmpCount = 0;
+var asRun = (p) => p.then(() => ({ exitCode: 0, stdout: "", stderr: "" }), (e) => ({ exitCode: 1, stdout: "", stderr: String(e?.message ?? e) }));
+function linkFile(host, from, to) {
+  return host.fs.link ? asRun(host.fs.link(from, to)) : host.run(["ln", from, to]);
+}
+var BUSY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
+async function renameFile(host, from, to) {
+  if (!host.fs.rename)
+    return host.run(["mv", "-f", from, to]);
+  for (let i = 0;; i++) {
+    try {
+      await host.fs.rename(from, to);
+      return { exitCode: 0, stdout: "", stderr: "" };
+    } catch (e) {
+      if (!BUSY_CODES.has(String(e?.code)))
+        return { exitCode: 1, stdout: "", stderr: String(e?.message ?? e) };
+      if (i >= 3)
+        return host.run(["mv", "-f", from, to]);
+      await host.clock.sleep(20 * (i + 1));
+    }
+  }
+}
+async function removeFile(host, file) {
+  if (host.fs.remove)
+    await host.fs.remove(file).catch(() => {
+      return;
+    });
+  else
+    await host.run(["rm", "-f", file]);
+}
 var tmpFor = (file) => tmpName(file, S.me || "unknown", `${++tmpCount}-${Math.random().toString(36).slice(2, 8)}`);
 async function safeWrite(host, file, text, what, defer) {
   const tmp = tmpFor(file);
@@ -20653,12 +20684,12 @@ async function safeWrite(host, file, text, what, defer) {
       defer.final = { tmp, file, what, done: false };
       return;
     }
-    r = await host.run(["mv", "-f", tmp, file]).catch((e) => {
+    r = await renameFile(host, tmp, file).catch((e) => {
       cantRun(host, e);
       throw e;
     });
   } catch (e) {
-    await host.run(["rm", "-f", tmp]).catch(() => {
+    await removeFile(host, tmp).catch(() => {
       return;
     });
     throw e;
@@ -20667,7 +20698,7 @@ async function safeWrite(host, file, text, what, defer) {
     saveProblem.reason = "";
     return;
   }
-  await host.run(["rm", "-f", tmp]).catch(() => {
+  await removeFile(host, tmp).catch(() => {
     return;
   });
   throw new Error(`couldn't save ${what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`);
@@ -20890,14 +20921,14 @@ async function takeLock(host) {
     const until = Date.now() + 5000;
     let noLock = 0;
     for (;; ) {
-      const ln = await host.run(["ln", tmp, lock]).catch((e) => {
+      const ln = await linkFile(host, tmp, lock).catch((e) => {
         cantRun(host, e);
         throw e;
       });
       if (ln.exitCode === 0) {
         saveProblem.reason = "";
         linked = true;
-        await host.run(["rm", "-f", tmp]).catch(() => {
+        await removeFile(host, tmp).catch(() => {
           return;
         });
         return mine;
@@ -20923,7 +20954,7 @@ async function takeLock(host) {
     }
   } finally {
     if (!linked)
-      await host.run(["rm", "-f", tmp]).catch(() => {
+      await removeFile(host, tmp).catch(() => {
         return;
       });
   }
@@ -20948,7 +20979,7 @@ async function dropLock(host, mine) {
 }
 async function dropIfSame(host, file, text) {
   if (await host.fs.read(file).catch(() => null) === text)
-    await host.run(["rm", "-f", file]).catch(() => {
+    await removeFile(host, file).catch(() => {
       return;
     });
 }
@@ -21021,7 +21052,7 @@ async function saveBoard(host, b, defer) {
     if (want.has(file) || !file.startsWith(partsDir))
       continue;
     partsSeen.delete(file);
-    await host.run(["rm", "-f", file]).catch(() => {
+    await removeFile(host, file).catch(() => {
       return;
     });
   }
@@ -21104,24 +21135,23 @@ async function commitFinal(host, mine, fin) {
   fin.done = true;
   const lock = path(S.N.lockFile);
   const ours = await host.fs.read(lock).catch(() => null) === mine;
-  const cmd = ["mv", "-f", fin.tmp, fin.file];
   let r;
   try {
-    r = await host.run(cmd);
+    r = await renameFile(host, fin.tmp, fin.file);
   } catch (e) {
-    await host.run(["rm", "-f", fin.tmp]).catch(() => {
+    await removeFile(host, fin.tmp).catch(() => {
       return;
     });
     throw e;
   }
   if (r.exitCode !== 0) {
-    await host.run(["rm", "-f", fin.tmp]).catch(() => {
+    await removeFile(host, fin.tmp).catch(() => {
       return;
     });
     throw new Error(`couldn't save ${fin.what}: ${(r.stderr || r.stdout).trim().slice(0, 200) || `mv exit ${r.exitCode}`}`);
   }
   if (ours && await host.fs.read(lock).catch(() => null) === mine)
-    await host.run(["rm", "-f", lock]).catch(() => {
+    await removeFile(host, lock).catch(() => {
       return;
     });
   await noteMtime(host, true);
@@ -21137,7 +21167,7 @@ function locked(host, fn, defer) {
       return v;
     } catch (e) {
       if (defer?.final && !defer.final.done)
-        await host.run(["rm", "-f", defer.final.tmp]).catch(() => {
+        await removeFile(host, defer.final.tmp).catch(() => {
           return;
         });
       throw e;
@@ -22163,7 +22193,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
   /${S.N.name}-scout NAME resume   resume a paused scout${features.panel ? " (p on its page does both)" : ""}
   /${S.N.name}-scout NAME every N  run it every N minutes (0: only on demand)
   /${S.N.name}-scout NAME cron 0 9 * * 1-5  run it at set times, local time (none clears it)
-  /${S.N.name}-scout NAME agents A  set its agent SDK (cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; empty, inherit or default clears it)
+  /${S.N.name}-scout NAME agents A  set its agent SDK (cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; none, inherit or default clears it)
   /${S.N.name}-scout NAME model M  set its model (none clears it)
   /${S.N.name}-scout NAME prompt TEXT  change what it does
   /${S.N.name}-scout NAME findings auto|backlog|default  where its findings go: auto (the lead decides),
@@ -22462,7 +22492,7 @@ Talk like a team lead about the board. News first: the first line says what happ
 - Board update: one line per task, "<mark> T-n  <what happened>   <what it means, ≤ 8 words>". Marks: ✓ merged, ✗ failed, ↺ sent back / retrying, ▶ started, ⌕ checker, ◐ needs your review. Then, only if something needs the owner, one line saying what. E.g.
     ✓ T-743  merged (b089022)    a reopen keeps the same try
     ▶ T-745  started             catch up with main before each try
-- Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile" and need no message to the owner. "also failed T-x": make one fix task.
+- Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile", need no reply. "Add one fix task now": do it; "may save retries": you pick.
 - Out of work (last task merged, nothing to do, running or waiting) with a backlog: name 2-3 backlog items to move to todo (bugs and safety first), so the owner can pick.
 - A quiet update (only starts, or only "✓ merged" lines) asks for one short line per task: give just that, nothing else.
 - New task: "Added T-n  <title in ≤ 10 words>", then one line for what waits on what, if anything.
@@ -25380,6 +25410,7 @@ async function startCopilot(o) {
 
 // src/hosts/node/host.ts
 import { readFile as readFile2, writeFile, mkdir, readdir, lstat, stat, realpath, access } from "node:fs/promises";
+import * as fsPromises from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25416,6 +25447,7 @@ timed out after ${init.timeoutMs} ms` })), init.timeoutMs) : null;
   });
 }
 var kindOf2 = (s) => s.isFile() ? "file" : s.isDirectory() ? "dir" : "other";
+var moreFs = fsPromises;
 var nodeFs = {
   read: (p) => readFile2(p, "utf8"),
   async write(p, text) {
@@ -25445,7 +25477,13 @@ var nodeFs = {
     const real = await stat(p);
     const out = { kind: kindOf2(real), size: real.size, mtimeMs: real.mtimeMs, isLink: link, realPath: await realpath(p) };
     return out;
-  }
+  },
+  link: (from, to) => moreFs.link(from, to),
+  rename: (from, to) => moreFs.rename(from, to),
+  remove: (p) => moreFs.unlink(p).catch((e) => {
+    if (e?.code !== "ENOENT")
+      throw e;
+  })
 };
 var realPs = {
   runSync(argv) {
