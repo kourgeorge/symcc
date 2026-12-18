@@ -89,13 +89,14 @@ export async function questionTool(host: Host, a: In): Promise<string> {
   }
   if (action === 'add') {
     const [q, b] = await change(host, x => {
-      const [y, q] = addQuestion(x, a.text, a.options, now())
+      const [y, q] = addQuestion(x, a.text, a.options, now(), a.multiSelect === true)
       return [y, [q, y]] as [Board, [typeof q, Board]]
     })
     sayQuestion(host, b, q.id)
+    const picks = q.multiSelect ? ` The owner may pick more than one: the answer is their picks joined with ", " (e.g. "${q.options.slice(0, 2).join(', ')}").` : ''
     if (popup())
-      return `added ${q.id} "${q.text}" with the options ${q.options.join(' | ')} (the owner can also type their own). It shows on the board under "Questions for you" until it is answered. Ask it briefly in the chat too, offering the options ${optionsVia(q.options.length)}, with the same question text: ${S.N.name} ties that pop-up to ${q.id}, so whichever the owner answers first closes the other, and a board answer comes back as the pop-up's answer. (Next time just ask with ${popup()}: it puts the question on the board by itself.)`
-    return `added ${q.id} "${q.text}" with the options ${q.options.join(' | ')} (the owner can also type their own). It shows on the board under "Questions for you" until it is answered. Ask it briefly in the chat too, offering the options ${optionsVia(q.options.length)}, plus "${answerTail()}". If the owner answers in the chat, close it with ${S.N.name} question action answer, id ${q.id} and their answer; a board answer reaches you at once in a board update ("The owner answered your question ${q.id} …: … Act on it.").`
+      return `added ${q.id} "${q.text}" with the options ${q.options.join(' | ')} (the owner can also type their own).${picks} It shows on the board under "Questions for you" until it is answered. Ask it briefly in the chat too, offering the options ${optionsVia(q.options.length)}, with the same question text: ${S.N.name} ties that pop-up to ${q.id}, so whichever the owner answers first closes the other, and a board answer comes back as the pop-up's answer. (Next time just ask with ${popup()}: it puts the question on the board by itself.)`
+    return `added ${q.id} "${q.text}" with the options ${q.options.join(' | ')} (the owner can also type their own).${picks} It shows on the board under "Questions for you" until it is answered. Ask it briefly in the chat too, offering the options ${optionsVia(q.options.length)}, plus "${answerTail()}". If the owner answers in the chat, close it with ${S.N.name} question action answer, id ${q.id} and their answer; a board answer reaches you at once in a board update ("The owner answered your question ${q.id} …: … Act on it.").`
   }
   if (action === 'answer' || action === 'drop') {
     const id = normQid(a.id)
