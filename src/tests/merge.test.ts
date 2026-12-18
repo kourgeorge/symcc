@@ -9205,6 +9205,35 @@ test('T-1538: a container program that fails itself (exit 125, or cannot run) fa
   expect((await checkAndMerge(w.$, t, WT, { ...b0, container: 'img' })).reason).toBe('tests')
 })
 
+test('T-1800: a container program the host reports as missing (exit 127, not thrown) stops the merge turn once as other, no test runs; a 127 inside a working container is a failing test', async () => {
+  for (const code of [127, 126]) {
+    const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })
+    const run = w.$.run.bind(w.$)
+    const seen: string[] = []
+    ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: unknown) => {
+      if (argv[0] === 'podman' && argv[1] === 'info') return Promise.resolve({ exitCode: 127, stdout: '', stderr: 'Executable not found in $PATH: "podman"' })
+      if (argv[0] === 'docker') { seen.push(argv.slice(0, 2).join(' ')); return Promise.resolve({ exitCode: code, stdout: '', stderr: 'Executable not found in $PATH: "docker"' }) }
+      return run(argv as string[], o as never)
+    }
+    const [b0, t] = boardWith('auto', ['npm test', 'npm run lint'])
+    const r = await checkAndMerge(w.$, t, WT, { ...b0, container: 'img-x' })
+    expect(r.ok).toBe(false)
+    expect(r.reason).toBe('other')
+    expect(r.detail).toBe('the test container could not start (docker, image img-x): Executable not found in $PATH: "docker"')
+    expect(r.testOutput).toBeUndefined()
+    expect(seen).toEqual(['docker version'])
+    expect(ranTests(w)).toEqual([])
+  }
+  // the program is there, but the test command is missing from the image: /bin/sh -c gives 127, a real failing test
+  const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })
+  const run = w.$.run.bind(w.$)
+  ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: unknown) => (argv[1] === 'run' ? Promise.resolve({ exitCode: 127, stdout: '', stderr: '/bin/sh: npm: not found' }) : run(argv as string[], o as never))
+  const [b0, t] = boardWith('auto', ['npm test'])
+  const r = await checkAndMerge(w.$, t, WT, { ...b0, container: 'img' })
+  expect(r.reason).toBe('tests')
+  expect(r.detail).toContain('(exit 127)')
+})
+
 test('T-1520: with the container setting a merge test command runs in a container (task folder rw, repo folder ro, same time limit); a failing one still fails with its output; with it empty tests run as before', async () => {
   const seen: { argv: readonly string[]; timeoutMs?: number }[] = []
   const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })

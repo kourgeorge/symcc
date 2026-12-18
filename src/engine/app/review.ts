@@ -498,8 +498,7 @@ export async function markStep($: Host, t: SymccTask, step: TurnStep, stopped: (
  * long run is never taken as stale). `noVerdict`: the checker gave no verdict (why), so after the tests it stops for review.
  */
 /** T-1520: merge test command `cmd` as a container command of `image`: folder `dir` read-write at its own path, the repo's .git read-only. */
-async function testContainer($: Host, image: string, id: string, dir: string, cmd: string): Promise<{ argv: string[]; name: string }> {
-  const prog = programFor((await $.run(['podman', 'info'], { timeoutMs: 15_000 }).catch(() => ({ exitCode: 1 }))).exitCode === 0)
+async function testContainer($: Host, prog: string, image: string, id: string, dir: string, cmd: string): Promise<{ argv: string[]; name: string }> {
   const g = await git($, ['rev-parse', '--path-format=absolute', '--git-common-dir'], dir)
   const gitDir = g.exitCode === 0 ? g.stdout.trim() : ''
   const mounts: { path: string; mode: 'rw' | 'ro' }[] = [{ path: dir, mode: 'rw' }]
@@ -547,11 +546,24 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
     // Only this task's tests run now: it holds the front of the merge line.
     const failed = await (async (): Promise<CheckResult | undefined> => {
       await markStep($, t, 'testing', stopped)
+      // T-1520: the container program (podman when it answers, else docker), picked once per merge turn
+      const image = containerOf(b)
+      const prog = image ? programFor((await $.run(['podman', 'info'], { timeoutMs: 15_000 }).catch(() => ({ exitCode: 1 }))).exitCode === 0) : ''
+      if (image) {
+        // T-1800: a missing program comes back as exit 126/127 from the host (or a throw), not a failing test: checked once, before any
+        // test runs. A 127 from a test command inside a working container still is a failing test, so this is not done on the test run.
+        let thrown: string | undefined
+        const v = await $.run([prog, 'version'], { timeoutMs: 15_000 }).catch((e: Error) => ((thrown = String(e?.message ?? e)), { exitCode: 1, stdout: '', stderr: thrown }))
+        if (thrown !== undefined || v.exitCode === 126 || v.exitCode === 127) {
+          const first = `${v.stderr}\n${v.stdout}`.split('\n').map(l => l.trim()).find(l => l) ?? `exit ${v.exitCode}`
+          return stopped() ?? { ok: false, reason: 'other', command: cmds[0], ...testsOn(0), detail: `the test container could not start (${prog}, image ${image}): ${first}` }
+        }
+      }
       for (const [at, cmd] of cmds.entries()) {
         await refresh()
         let thrown: string | undefined
         // T-1520: with the container setting, the command runs in a container of that image: the task's folder read-write, the repo's .git read-only
-        const container = containerOf(b) ? await testContainer($, containerOf(b), t.id, dir, cmd) : undefined
+        const container = image ? await testContainer($, prog, image, t.id, dir, cmd) : undefined
         const r = await timed($, `${t.id} test run`, () => $.run(container?.argv ?? ['/bin/sh', '-c', cmd], { cwd: dir, timeoutMs: testTimeoutMs(b) })).catch((e: Error) => ((thrown = String(e?.message ?? e)), { exitCode: 1, stdout: '', stderr: thrown }))
         // a timed-out container is still running: remove it by name
         if (container && r.exitCode !== 0 && ranOutOfTime(r, thrown)) await $.run([container.argv[0]!, 'rm', '-f', container.name], { timeoutMs: 30_000 }).catch(() => undefined)
