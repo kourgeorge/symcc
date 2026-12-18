@@ -3,7 +3,8 @@
 // stands in for VS Code's webview API (postMessage → POST /post, serve's messages back on the event stream /events).
 //
 // Run:  bun src/hosts/web/serve-web.ts --root <project> [--port <n>] [--node <node>] [--symcc <folder with editor/>]
-//       (or `npm run web -- --root <project>`), then open the URL it prints. Only that URL's token gets in: every
+//       then open the URL it prints (no package.json script: the root one must stay script-free, T-497).
+//       Only that URL's token gets in: every
 //       request and the event stream must carry it, from this machine (127.0.0.1) and from a page of this server.
 //       Any other argument (--agents cursor, --state-dir <dir>, ...) is passed on to serve. Ctrl-C stops both.
 

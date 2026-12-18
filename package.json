@@ -6,8 +6,5 @@
   "exports": {
     "./server": "./opencode/server.ts",
     "./tui": "./opencode/tui.ts"
-  },
-  "scripts": {
-    "web": "bun src/hosts/web/serve-web.ts"
   }
 }
