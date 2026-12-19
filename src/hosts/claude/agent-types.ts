@@ -61,6 +61,13 @@ export function isWorkerType(type: string | undefined, name: string = DEFAULT_NA
   return t === `${name}:worker` || t.startsWith(`${name}:worker-`)
 }
 
+/** Whether agent type `type` is one of symcc's own under plugin name `name`: a worker type, the scout, the checker or the starter (hidden from the lead). */
+export const isOwnAgentType = (type: unknown, name: string = DEFAULT_NAME): boolean => {
+  const t = typeof type === 'string' ? type : ''
+  const n = claudeNames(name)
+  return isWorkerType(t, name) || t === n.scout || t === n.checker || t === n.starter
+}
+
 /**
  * Every worker agent type to register: the base one, and one per set of tool words a role can ask for, with the
  * Claude Code tools those words map to; then each of those again as a prose-only type (`prose`, "-prose", T-900).
