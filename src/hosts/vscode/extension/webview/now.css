@@ -85,25 +85,30 @@
 }
 vscode-collapsible.view {
   --vscode-sideBar-background: transparent;
+}
+vscode-collapsible.view + vscode-collapsible.view {
+  border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--line));
+}
+/* only the Now pane's views: the Board, Dependencies and Guide pages use the same class and keep main's look */
+.now-views vscode-collapsible.view {
   --vscode-sideBarSectionHeader-background: var(--now-head-bg);
   --vscode-sideBarTitle-foreground: var(--now-head-fg);
 }
-vscode-collapsible.view::part(body) {
+.now-views vscode-collapsible.view::part(body) {
   padding-top: 4px;
 }
-vscode-collapsible.view + vscode-collapsible.view {
+.now-views vscode-collapsible.view + vscode-collapsible.view {
   margin-top: 6px;
-  border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--line));
 }
 /* the stacked layout's 28vh band: rows keep 22px and the gaps stay small */
 @media (max-width: 720px) {
   .now-views {
     --row: 22px;
   }
-  vscode-collapsible.view::part(body) {
+  .now-views vscode-collapsible.view::part(body) {
     padding-top: 2px;
   }
-  vscode-collapsible.view + vscode-collapsible.view {
+  .now-views vscode-collapsible.view + vscode-collapsible.view {
     margin-top: 2px;
   }
 }
