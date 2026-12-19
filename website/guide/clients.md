@@ -637,10 +637,14 @@ hard to use on a small screen.
 
 ### 7. The web board in your phone's browser
 
-The web board is the VS Code board in a plain browser tab, with no editor. Start it on your computer:
+The web board is the VS Code board in a plain browser tab, with no editor. To start it, type `/symcc-web`
+in Claude Code, OpenCode, Copilot CLI or VS Code chat. It starts the board for this project in the background
+(its log is `.symcc/web.log`) and answers with its links. Type it again later, even in a new session, and
+you get the same links; `/symcc-web stop` stops it. You can also start it yourself in a terminal; `--root`
+defaults to the folder you run it in:
 
 ```sh
-bun src/hosts/web/serve-web.ts --root <project> --port 8123
+bun <symcc folder>/src/hosts/web/serve-web.ts --port 8123
 ```
 
 It prints one link for this computer (`http://127.0.0.1:8123/?token=…`) and one for each of its network

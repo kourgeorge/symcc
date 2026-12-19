@@ -6,6 +6,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ### Changed
 - The web board can be opened from other devices on your network (a phone on the same Wi-Fi), still only with its token; it prints every link, and `--local` keeps it on this machine.
+- Type `/symcc-web` to start the web board for this project in the background and get its links (`/symcc-web stop` stops it); `serve-web.ts` without `--root` uses the current folder.
 
 ## 0.7.18 (2026-12-19)
 

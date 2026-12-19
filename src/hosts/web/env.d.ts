@@ -6,11 +6,15 @@ declare const process: {
   env: Record<string, string | undefined>
   execPath: string
   argv: string[]
+  pid: number
   exitCode?: number
   stdout: { write(text: string): boolean }
   stderr: { write(text: string): boolean }
   on(event: 'SIGINT' | 'SIGTERM', fn: () => void): void
   exit(code?: number): never
+  cwd(): string
+  uptime(): number
+  kill(pid: number, signal?: string | number): true
 }
 interface ImportMeta {
   url: string
@@ -37,12 +41,19 @@ declare module 'node:child_process' {
     stderr: Readable | null
     stdin: Writable | null
     kill(signal?: string): boolean
+    unref(): void
     on(event: 'exit', fn: (code: number | null, signal: string | null) => void): void
     on(event: 'error', fn: (err: Error) => void): void
     once(event: 'exit', fn: () => void): void
   }
-  export function spawn(cmd: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined>; detached?: boolean; stdio?: readonly ('pipe' | 'ignore' | 'inherit')[] | 'ignore' }): ChildProcess
-  export function spawnSync(cmd: string, args: readonly string[], options: { cwd?: string; encoding: 'utf8' }): { status: number | null; stdout: string; stderr: string }
+  export function spawn(cmd: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined>; detached?: boolean; stdio?: readonly ('pipe' | 'ignore' | 'inherit' | number)[] | 'ignore' }): ChildProcess
+  export function spawnSync(cmd: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined>; encoding: 'utf8'; timeout?: number }): { status: number | null; stdout: string; stderr: string }
+}
+
+declare module 'node:fs' {
+  export function openSync(path: string, flags: 'w' | 'a'): number
+  export function closeSync(fd: number): void
+  export function mkdirSync(path: string, options: { recursive: true }): string | undefined
 }
 
 declare module 'node:readline' {
@@ -85,6 +96,8 @@ declare module 'node:fs/promises' {
   export function readFile(path: string, encoding: 'utf8'): Promise<string>
   export function writeFile(path: string, text: string, encoding?: 'utf8'): Promise<void>
   export function realpath(path: string): Promise<string>
+  export function rename(from: string, to: string): Promise<void>
+  export function unlink(path: string): Promise<void>
   export function mkdtemp(prefix: string): Promise<string>
   export function mkdir(path: string, options: { recursive: true }): Promise<string | undefined>
   export function rm(path: string, options: { recursive: true; force: true }): Promise<void>

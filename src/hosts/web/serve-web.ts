@@ -2,8 +2,11 @@
 // one project and gives a browser the board's own webview (editor/webview/webview.js, as built) in page.html, which
 // stands in for VS Code's webview API (postMessage → POST /post, serve's messages back on the event stream /events).
 //
-// Run:  bun src/hosts/web/serve-web.ts --root <project> [--port <n>] [--local] [--node <node>] [--symcc <folder with editor/>]
+// Run:  bun src/hosts/web/serve-web.ts [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder with editor/>]
 //       then open one of the URLs it prints (no package.json script: the root one must stay script-free, T-497).
+//       --root defaults to the current folder. Or type /symcc-web in a client: it runs this with --background, which
+//       starts the server as a process of its own (its output in <project>/.symcc/web.log), waits until it writes
+//       --info (<project>/.symcc/web.json: its pid, port and URLs), prints the URLs and exits (T-1829).
 //       It listens on every network address (a phone on the same Wi-Fi can open the board); --local keeps it on
 //       127.0.0.1. Only that URL's token gets in: every request and the event stream must carry it, name this
 //       machine in its Host (one of its addresses or its hostname) and, for a page, come from a page of this server.
@@ -11,7 +14,8 @@
 
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFile, realpath } from 'node:fs/promises'
+import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { hostname, networkInterfaces } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
@@ -40,7 +44,15 @@ export type WebOptions = {
   log?: (line: string) => void
   /** false: open-file does not run `code -g` (tests) */
   code?: boolean
+  /** the command line only: start the server as a process of its own and exit once it is up (see background) */
+  background?: boolean
+  /** the command line only: the file the running server keeps its WebInfo in (removed when it stops) */
+  info?: string
+  /** the command line only, with background: the file the server's output goes to */
+  logFile?: string
 }
+/** What a running server keeps in its --info file (/symcc-web reads it): who it is, where, and the URLs it printed. */
+export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string }
 export type WebServer = {
   /** the 127.0.0.1 URL, with the token */
   url: string
@@ -404,7 +416,10 @@ export function startupError(e: unknown, o: WebOptions): string {
   return `symcc web: ${typeof err.message === 'string' ? err.message : String(e)}`
 }
 
-export function parseArgs(argv: string[]): WebOptions | string {
+export const USAGE = 'usage: bun src/hosts/web/serve-web.ts [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--background] [serve options]'
+
+/** The command line as WebOptions, or the line to print instead; --root defaults to `cwd` (the current folder). */
+export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptions | string {
   const o: WebOptions = { root: '', args: [] }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -418,24 +433,103 @@ export function parseArgs(argv: string[]): WebOptions | string {
     else if (a === '--local') o.local = true
     else if (a === '--node') o.node = value()
     else if (a === '--symcc') o.symcc = value()
-    else if (a === '--help' || a === '-h') return 'usage: bun src/hosts/web/serve-web.ts --root <project> [--port <n>] [--local] [--node <node>] [--symcc <folder>] [serve options]'
+    else if (a === '--background') o.background = true
+    else if (a === '--info') o.info = value()
+    else if (a === '--log') o.logFile = value()
+    else if (a === '--help' || a === '-h') return USAGE
     else if (a !== undefined) o.args!.push(a)
   }
-  if (!o.root) return 'symcc web: --root <project> is needed'
+  if (!o.root) o.root = cwd
   if (o.port !== undefined && !(Number.isInteger(o.port) && o.port >= 0 && o.port < 65536)) return 'symcc web: --port takes a number from 0 to 65535'
   return o
 }
 
+/** The WebInfo in `text`, or undefined when it is not one. */
+export function parseWebInfo(text: string): WebInfo | undefined {
+  let j: unknown
+  try {
+    j = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  const i = j as Partial<WebInfo> | null
+  if (!i || typeof i !== 'object' || !Number.isInteger(i.pid) || typeof i.started !== 'number' || typeof i.port !== 'number' || !Array.isArray(i.urls)) return undefined
+  return { pid: i.pid!, started: i.started, port: i.port, root: String(i.root ?? ''), urls: i.urls.map(String), warning: typeof i.warning === 'string' ? i.warning : '' }
+}
+
+/** Writes `info` to `file` whole (a temp file renamed over it), making its folder when needed. */
+export async function writeWebInfo(file: string, info: WebInfo): Promise<void> {
+  mkdirSync(dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  await writeFile(tmp, `${JSON.stringify(info)}\n`)
+  await rename(tmp, file)
+}
+
+/** Removes `file` if it still names process `pid` (a newer server may have written over it). */
+export async function removeWebInfo(file: string, pid: number): Promise<void> {
+  const now = parseWebInfo(await readFile(file, 'utf8').catch(() => ''))
+  if (now?.pid === pid) await unlink(file).catch(() => undefined)
+}
+
+/** How long --background waits for the server to write its info file. */
+const BACKGROUND_WAIT_MS = 25_000
+
+/**
+ * --background: starts this script again, with the same options, as a process of its own (detached: it keeps running
+ * after this one exits; its output goes to the log file), and waits until it writes its info file. Answers the lines
+ * to print and the exit code: the URLs and 0, or why it did not start (the log's last lines) and 2.
+ */
+export async function startInBackground(argv: string[], o: WebOptions, wait: number = BACKGROUND_WAIT_MS): Promise<{ lines: string[]; code: number }> {
+  const root = await realpath(resolve(o.root))
+  const info = resolve(o.info ?? join(root, '.symcc', 'web.json'))
+  const logFile = resolve(o.logFile ?? join(dirname(info), 'web.log'))
+  mkdirSync(dirname(logFile), { recursive: true })
+  const fd = openSync(logFile, 'w')
+  const script = fileURLToPath(import.meta.url)
+  const rest = argv.filter(a => a !== '--background')
+  const child = spawn(process.execPath, [script, ...rest, '--root', root, '--info', info], { cwd: root, detached: true, stdio: ['ignore', fd, fd] })
+  closeSync(fd)
+  let exited = false
+  child.on('exit', () => void (exited = true))
+  child.on('error', () => void (exited = true))
+  child.unref()
+  const until = Date.now() + wait
+  while (Date.now() < until) {
+    const now = parseWebInfo(await readFile(info, 'utf8').catch(() => ''))
+    if (now && now.pid === child.pid) return { lines: [`symcc board for ${now.root}:`, ...now.urls.map(u => `  ${u}`), ...(now.warning ? [now.warning] : [])], code: 0 }
+    if (exited) break
+    await new Promise<void>(done => setTimeout(done, 100))
+  }
+  if (!exited) {
+    try {
+      child.kill()
+    } catch {}
+  }
+  const tail = (await readFile(logFile, 'utf8').catch(() => '')).trim().split('\n').slice(-5).filter(Boolean)
+  return { lines: tail.length ? tail : [`symcc web: the server did not start in ${Math.round(wait / 1000)} s; see ${logFile}`], code: 2 }
+}
+
 if ((import.meta as { main?: boolean }).main) {
+  const argv = process.argv.slice(2)
   let o: WebOptions | string
   try {
-    o = parseArgs(process.argv.slice(2))
+    o = parseArgs(argv)
   } catch (e) {
     o = `symcc web: ${(e as Error).message}`
   }
   if (typeof o === 'string') {
     process.stderr.write(`${o}\n`)
     process.exit(o.startsWith('usage') ? 0 : 2)
+  }
+  if (o.background) {
+    let r: { lines: string[]; code: number }
+    try {
+      r = await startInBackground(argv, o)
+    } catch (e) {
+      r = { lines: [startupError(e, o)], code: 2 }
+    }
+    ;(r.code ? process.stderr : process.stdout).write(`${r.lines.join('\n')}\n`)
+    process.exit(r.code)
   }
   let web: WebServer
   try {
@@ -444,8 +538,18 @@ if ((import.meta as { main?: boolean }).main) {
     process.stderr.write(`${startupError(e, o)}\n`)
     process.exit(2)
   }
-  process.stdout.write(`${startLines(o.root, web).join('\n')}\n`)
-  const stop = () => void web.close().then(() => process.exit(0))
+  const lines = startLines(o.root, web)
+  process.stdout.write(`${lines.join('\n')}\n`)
+  const info = o.info ? resolve(o.info) : undefined
+  if (info) {
+    const root = await realpath(resolve(o.root))
+    await writeWebInfo(info, { pid: process.pid, started: Date.now() - process.uptime() * 1000, port: web.port, root, urls: web.urls(), warning: web.address !== '127.0.0.1' ? LAN_WARNING : '' })
+  }
+  const stop = () =>
+    void web
+      .close()
+      .then(() => (info ? removeWebInfo(info, process.pid) : undefined))
+      .then(() => process.exit(0))
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
 }

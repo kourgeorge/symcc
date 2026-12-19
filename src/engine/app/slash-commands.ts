@@ -25,6 +25,7 @@ import { manual } from './manual'
 import { openPane } from './open'
 import { setSymcc } from './board-mode'
 import { doctor } from './doctor'
+import { webBoardCommand } from './web-board'
 import { guardOnlyText, refreshFresh, initProject } from './session-start'
 
 /** What /symcc answers after opening the board. No Esc hint: Esc doesn't reach the panel (T-158). */
@@ -47,6 +48,7 @@ export function COMMANDS(features: HostFeatures = ALL_FEATURES): { name: string;
     { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects; set up git afterwards (the board's Set up git button, /${S.N.name}-settings git setup, or a yes to the lead); where a board exists it changes nothing` },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
     { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
+    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; when it already runs, show its URLs; stop stops it`, argumentHint: '[stop]' },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: '[topic]' },
   ]
 }
@@ -107,7 +109,8 @@ export async function runCommand(host: Host, command: string, args: string): Pro
   const isStats = command === `${S.N.name}-stats`
   const isDoctor = command === `${S.N.name}-doctor`
   const isUpdate = command === `${S.N.name}-update`
-  if (!isStats && !isDoctor && !isUpdate && !commandNames(S.N.name).includes(command)) return null
+  const isWeb = command === `${S.N.name}-web`
+  if (!isStats && !isDoctor && !isUpdate && !isWeb && !commandNames(S.N.name).includes(command)) return null
   // T-1284: needs no board and no project folder
   if (isUpdate) {
     await loadVersion(host)
@@ -118,10 +121,12 @@ export async function runCommand(host: Host, command: string, args: string): Pro
   if (!(await findRoot(host))) return { text: startingText(), isTextDisplayOnly: true }
   if (S.guardOnly) return { text: guardOnlyText(), isTextDisplayOnly: true }
   // T-858: with no board nothing is read or written (no stats file, no git): both point to /<name>-init
-  if (isStats || isDoctor) {
+  if (isStats || isDoctor || isWeb) {
     await refreshFresh(host)
     if (S.fresh) return { text: notSetUpAnswer(S.N.name), isTextDisplayOnly: true }
   }
+  // /<name>-web (T-1829): starts the web board for this project (or answers the running one's URLs); stop stops it
+  if (isWeb) return { text: await webBoardCommand(host, args ?? '').catch((err: Error) => `Could not run the web board: ${err.message}`), isTextDisplayOnly: true }
   // /<name>-stats: a read-only text report (see statsText); it changes nothing on the board.
   if (isStats) return { text: await statsText(host, args ?? '').catch((err: Error) => `Could not build the stats: ${err.message}`), isTextDisplayOnly: true }
   // /<name>-doctor (T-676): checks .<name>/ and git; cleans up only with "fix" (all) or "fix <id> ..." (those)

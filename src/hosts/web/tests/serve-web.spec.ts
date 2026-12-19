@@ -2,11 +2,11 @@
 // webview's ready posted in gets the board's view back on the event stream.
 import { afterAll, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { LAN_WARNING, machineNetwork, parseArgs, startLines, startupError, startWebServer, type WebOptions, type WebServer } from '../serve-web'
+import { LAN_WARNING, machineNetwork, parseArgs, parseWebInfo, startLines, startupError, startWebServer, type WebOptions, type WebServer } from '../serve-web'
 
 // Bun's fetch and TextDecoder, typed here only: a global declaration would reach the engine's own code too
 type WebResponse = {
@@ -183,6 +183,47 @@ test('the command exits 2 with that line and no stack trace for a missing --root
   expect(r.stderr).toBe(`symcc web: ${missing} is not a folder\n`)
   expect(r.stdout).toBe('')
 }, 30_000)
+
+test('T-1829: --root defaults to the current folder', () => {
+  expect(parseArgs([], '/here')).toEqual({ root: '/here', args: [] })
+  expect(parseArgs(['--local'])).toEqual({ root: process.cwd(), local: true, args: [] })
+  expect(parseArgs(['--root', '/p'], '/here')).toEqual({ root: '/p', args: [] })
+})
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+test('T-1829: --background with no --root starts the board for the current folder as a process of its own, which keeps .symcc/web.json until it stops', async () => {
+  const { root, state } = await project()
+  const script = join(dirname(dirname(fileURLToPath(import.meta.url))), 'serve-web.ts')
+  const dead = 'http://127.0.0.1:9'
+  const env = { ...process.env, SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead }
+  const r = spawnSync(process.execPath, [script, '--background', '--local', '--state-dir', state], { cwd: root, env, encoding: 'utf8', timeout: 60_000 })
+  const infoFile = join(root, '.symcc', 'web.json')
+  const info = parseWebInfo(await readFile(infoFile, 'utf8').catch(() => ''))
+  try {
+    expect(r.status).toBe(0)
+    expect(info).toBeDefined()
+    expect(info!.root).toBe(await realpath(root))
+    expect(info!.urls.length).toBe(1)
+    expect(info!.urls[0]).toMatch(new RegExp(`^http://127\\.0\\.0\\.1:${info!.port}/\\?token=\\w+`))
+    expect(r.stdout).toContain(info!.urls[0]!)
+    expect(alive(info!.pid)).toBe(true)
+    expect((await fetch(info!.urls[0]!)).status).toBe(200)
+    expect(await readFile(join(root, '.symcc', 'web.log'), 'utf8')).toContain(info!.urls[0]!)
+  } finally {
+    if (info && alive(info.pid)) process.kill(info.pid, 'SIGTERM')
+  }
+  for (let i = 0; i < 100 && alive(info!.pid); i++) await new Promise<void>(done => setTimeout(done, 100))
+  expect(alive(info!.pid)).toBe(false)
+  expect(await readFile(infoFile, 'utf8').catch(() => 'gone')).toBe('gone')
+}, 90_000)
 
 test("close() ends quickly for a server whose --node can't be started", async () => {
   const { root, state } = await project()

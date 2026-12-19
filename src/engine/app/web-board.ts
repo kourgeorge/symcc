@@ -1,0 +1,114 @@
+// /<name>-web (T-1829): the web board (src/hosts/web/serve-web.ts) for this project, in one command. It starts the
+// server as a process of its own (serve-web --background, through the host's process runner) and answers with the
+// URLs it printed; the server keeps its pid, port and URLs in <data dir>/web.json, so a second call (or a new
+// session) finds it and answers the same URLs. A file whose process is gone is ignored and replaced.
+// `/<name>-web stop` stops it. Where the server cannot be started from here, the answer is the one-line command.
+
+import { etimeArgv, holderFromPs, type Host } from '../host'
+import { S } from './state'
+import { path, removeFile } from './store'
+
+/** What a running web board keeps in web.json (serve-web.ts writes it: its WebInfo). */
+export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string }
+
+/** How long serve-web --background may take (it waits up to 25 s for the server). */
+const START_MS = 40_000
+const STOP_WAIT_MS = 5_000
+
+export const webInfoFile = () => path(`${S.N.dir}/web.json`)
+export const webLogFile = () => path(`${S.N.dir}/web.log`)
+export const webScript = (host: Host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`
+
+const quoted = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`)
+/** The command that starts the web board by hand, paths filled in. */
+export const webCommandLine = (host: Host) => `bun ${quoted(webScript(host))} --root ${quoted(S.root)}`
+
+export function parseWebInfo(text: string): WebInfo | undefined {
+  let j: unknown
+  try {
+    j = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  const i = j as Partial<WebInfo> | null
+  if (!i || typeof i !== 'object' || !Number.isInteger(i.pid) || typeof i.started !== 'number' || typeof i.port !== 'number' || !Array.isArray(i.urls)) return undefined
+  return { pid: i.pid!, started: i.started, port: i.port, root: String(i.root ?? ''), urls: i.urls.map(String), warning: typeof i.warning === 'string' ? i.warning : '' }
+}
+
+async function readInfo(host: Host): Promise<WebInfo | undefined> {
+  const text = await host.fs.read(webInfoFile()).catch(() => '')
+  return text ? parseWebInfo(text) : undefined
+}
+
+/** Whether the process in `info` still runs (the same process: its start time matches); can't tell counts as yes. */
+async function alive(host: Host, info: WebInfo): Promise<boolean> {
+  const p = { pid: info.pid, started: info.started }
+  const seen = host.processes ? await host.processes.alive(p).catch(() => undefined) : undefined
+  if (seen !== undefined) return seen
+  const r = await host.run(etimeArgv(info.pid), { timeoutMs: 5_000 }).catch(() => undefined)
+  return holderFromPs(r, info.started) ?? true
+}
+
+/** The web board running for this project, or undefined (a stale web.json is removed). */
+async function running(host: Host): Promise<WebInfo | undefined> {
+  const info = await readInfo(host)
+  if (!info) return undefined
+  if (await alive(host, info)) return info
+  await removeFile(host, webInfoFile())
+  return undefined
+}
+
+const stopHint = () => `Stop it with /${S.N.name}-web stop.`
+const urlsText = (info: WebInfo) => [...info.urls.map(u => `  ${u}`), ...(info.warning ? [info.warning] : [])].join('\n')
+
+function byHand(host: Host, why: string): string {
+  return [`Could not start the web board from here (${why}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(host)}`].join('\n')
+}
+
+const lastLine = (s: string) => s.trim().split('\n').filter(Boolean).slice(-1)[0]?.trim() ?? ''
+
+async function start(host: Host): Promise<string> {
+  const now = await running(host)
+  if (now) return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), stopHint()].join('\n')
+  const script = webScript(host)
+  if (!(await host.fs.exists(script))) return byHand(host, `${script} is missing`)
+  const r = await host
+    .run(['bun', script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile()], { cwd: S.root, timeoutMs: START_MS })
+    .catch((e: unknown) => ({ exitCode: 127, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
+  if (r.exitCode !== 0) {
+    const why = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr) ? 'bun was not found' : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`
+    return byHand(host, why)
+  }
+  const info = await readInfo(host)
+  if (!info) return byHand(host, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`)
+  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), stopHint()].join('\n')
+}
+
+async function stop(host: Host): Promise<string> {
+  const info = await readInfo(host)
+  if (!info || !(await alive(host, info))) {
+    if (info) await removeFile(host, webInfoFile())
+    return `No web board is running for this project.`
+  }
+  const k = await host.run(['kill', String(info.pid)], { timeoutMs: 5_000 }).catch((e: unknown) => ({ exitCode: 1, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
+  if (k.exitCode !== 0) return `Could not stop the web board (pid ${info.pid}): ${lastLine(k.stderr) || `exit ${k.exitCode}`}.`
+  for (let waited = 0; (await alive(host, info)) && waited < STOP_WAIT_MS; waited += 200) await host.clock.sleep(200)
+  await removeFile(host, webInfoFile())
+  return `Stopped the web board (pid ${info.pid}).`
+}
+
+let busy: Promise<string> | undefined
+
+/** /<name>-web [stop]: the answer (see the top of this file). One call at a time, so two quick calls start one board. */
+export async function webBoardCommand(host: Host, args: string): Promise<string> {
+  const a = args.trim().toLowerCase()
+  if (a !== '' && a !== 'stop') return `Usage: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs); /${S.N.name}-web stop stops it.`
+  while (busy) await busy.catch(() => undefined)
+  const p = a === 'stop' ? stop(host) : start(host)
+  busy = p
+  try {
+    return await p
+  } finally {
+    if (busy === p) busy = undefined
+  }
+}
