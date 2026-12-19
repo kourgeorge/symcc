@@ -46,6 +46,24 @@ export function isUsageLimit(error: string | null | undefined): boolean {
 /** The note of a try whose worker ended its turn while the host saw a background command of it still running (TurnEnd.background). */
 export const ENDED_EARLY_NOTE = 'the worker ended its turn before its work finished'
 
+/** T-1817: the pause before the one automatic retry of a try whose turn ended on an API error. */
+export const API_RETRY_PAUSE_MIN = 10
+
+/**
+ * T-1817: whether a try of task `t` whose turn ended with note `why` gets an automatic retry: an API error that is not a
+ * usage, quota, login or key problem, with automatic retries left (counted in test_tries, as for failing tests), and
+ * only one in a row (its previous try was not such a retry already).
+ */
+export function apiErrorRetries(t: { attempts: number | string; test_tries?: number; api_retried?: number }, why: string, retries: number): boolean {
+  if (failedHow({ note: why, timeline: [] }) !== 'api error') return false
+  if (/^the worker's turn ended on an error \(usage limit\)/i.test(why) || isUsageLimit(why)) return false
+  if ((t.test_tries ?? 0) >= retries) return false
+  return t.api_retried === undefined || t.api_retried !== Number(t.attempts) - 1
+}
+
+/** T-1817: the note (and the lead's line) of a task going back to to do after an API error: `n` of `max` automatic retries. */
+export const apiRetryNote = (n: number, max: number) => `the worker's turn ended on an error; retrying on its own in ${API_RETRY_PAUSE_MIN} min (${n} of ${max})`
+
 /** "something is still running / going / in progress" (or "running in the background"). */
 const STILL = /\bstill (?:running|going|in progress)\b|\brunning in the background\b/i
 /**

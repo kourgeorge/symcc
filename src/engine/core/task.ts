@@ -116,6 +116,8 @@ export function patchTask(b: Board, id: string, patch: TaskPatch, now: string, d
   // "merge it in first" is stored only when true; why a task failed only while it is failed
   if (!next.merge_main) delete next.merge_main
   if (next.status !== 'failed' || !next.failed_on) delete next.failed_on
+  // T-1817: the pause before an automatic retry holds only while it waits in to do
+  if (next.status !== 'todo' || !next.not_before) delete next.not_before
   // Where a task came from never changes once it is made.
   if ('origin' in patch) {
     if (t.origin) next.origin = t.origin
@@ -162,10 +164,11 @@ export function patchTask(b: Board, id: string, patch: TaskPatch, now: string, d
 /** Board `b` with the task of the same id as `t` swapped for `t`. */
 export const putTask = (b: Board, t: BoardTask): Board => ({ ...b, tasks: b.tasks.map(x => (x.id === t.id ? t : x)) })
 
-/** Tasks a worker could start now: to do (never backlog), and everything they wait for is done (an archived done task counts). */
-export function ready(b: Board): SymccTask[] {
+/** Tasks a worker could start now: to do (never backlog), everything they wait for is done (an archived done task counts),
+ *  and past their not_before time (T-1817) at `nowMs`. */
+export function ready(b: Board, nowMs: number = Date.now()): SymccTask[] {
   return b.tasks
-    .filter(t => t.status === 'todo' && t.after.every(a => depDone(b, a)))
+    .filter(t => t.status === 'todo' && t.after.every(a => depDone(b, a)) && !(Date.parse(t.not_before ?? '') > nowMs))
     .sort(byRunOrder)
 }
 

@@ -184,7 +184,7 @@ const PHASES: readonly Phase[] = ['claimed', 'worker', 'checker']
  * A task as the board file keeps it: `live`: what only one running try holds (see Live). `failed_on`: why a "failed" task failed, when a later step needs to
  * know (only "clash": its branch conflicts with the one it merges into, so its next try merges that in first).
  */
-export type BoardTask = SymccTask & { /** T-1479: its question may carry a git request (see Ask) */ ask?: Ask; /** T-1490: git commands the owner allowed for this task's workers, kept for every try (see GitAllow) */ git_allows?: GitAllow[]; /** T-1137: the folder below the board folder (a repo of its own) the task belongs to; missing = no project */ project?: string; live?: Live; failed_on?: 'clash'; answer?: string; suggested?: string[]; size?: ChangeSize; done?: string; /** T-1351: the word of the worker's `Result:` line; only shown, never used to decide anything */ report_result?: 'done' | 'partial' | 'blocked' }
+export type BoardTask = SymccTask & { /** T-1479: its question may carry a git request (see Ask) */ ask?: Ask; /** T-1490: git commands the owner allowed for this task's workers, kept for every try (see GitAllow) */ git_allows?: GitAllow[]; /** T-1137: the folder below the board folder (a repo of its own) the task belongs to; missing = no project */ project?: string; live?: Live; failed_on?: 'clash'; answer?: string; suggested?: string[]; size?: ChangeSize; done?: string; /** T-1351: the word of the worker's `Result:` line; only shown, never used to decide anything */ report_result?: 'done' | 'partial' | 'blocked'; /** T-1817: a to-do task starts no sooner than this ISO time (the pause before an automatic retry after an API error); only while "todo" */ not_before?: string; /** T-1817: the try whose API error got the one automatic retry, so a second one in a row fails */ api_retried?: number }
 
 /** T-1490: a git command the owner allowed for a task: the exact command text (trimmed). It passes the guard only as the same text. */
 export type GitAllow = { command: string }
@@ -556,6 +556,8 @@ function cleanTask(t: unknown, fixed: string[] = []): BoardTask | null {
   if ('report_result' in x && !(x.report_result === 'done' || x.report_result === 'partial' || x.report_result === 'blocked')) delete x.report_result
   if (x.merge_main !== true) delete x.merge_main
   if (x.failed_on !== 'clash' || x.status !== 'failed') delete x.failed_on
+  if ('not_before' in x && !(x.status === 'todo' && typeof x.not_before === 'string' && Number.isFinite(Date.parse(x.not_before)))) delete x.not_before
+  if ('api_retried' in x && !(Number.isInteger(x.api_retried) && (x.api_retried as number) > 0)) delete x.api_retried
   const live = cleanLive(x.live, x.status as SymccStatus)
   if (live) x.live = live
   else delete x.live

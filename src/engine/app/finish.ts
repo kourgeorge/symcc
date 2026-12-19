@@ -7,6 +7,7 @@ import { publish } from './lead'
 import { type BeforeLine, type CheckResult, checkAndMerge, recordCommits, alreadyMerged } from './review'
 import { MergeQueueError, type TurnLimit } from './merge-line'
 import { timedOutRetryNote } from '../core/test-timeout'
+import { apiErrorRetries, apiRetryNote, API_RETRY_PAUSE_MIN } from '../core/failure'
 import { withRunTests } from '../core/run-tests'
 import { logNeedsFiles } from './evidence'
 import { runChecker, checkerName, STOPPED_AGAIN, turnEndWhy } from './checker'
@@ -327,9 +328,19 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
     tellLead(host, `${t.id} "${t.title}": the worker was stopped before finishing.`)
   } else if (end.reason === 'error' || end.reason === 'refusal') {
     const why = endFailure(end)
+    const retries = b.auto_retries ?? DEFAULT_AUTO_RETRIES
+    if (end.reason === 'error' && !isUsageLimit(end.error) && apiErrorRetries(t, why, retries)) {
+      // T-1817: a passing API error: one automatic retry, after a pause (not_before, kept on the board)
+      const n = (t.test_tries ?? 0) + 1
+      const said = apiRetryNote(n, retries)
+      const at = new Date(Date.parse(now()) + API_RETRY_PAUSE_MIN * 60_000).toISOString()
+      if (await writeIfSame(host, t, cur => ({ status: 'todo', note: said, test_tries: n, test_output: undefined, not_before: at, api_retried: Number(t.attempts), timeline: withTimeline(cur.timeline, now(), tryEntry(t, 'failed', `${why}; retrying on its own in ${API_RETRY_PAUSE_MIN} min (${n} of ${retries})`, { reason: 'other' })), ...endedBy(cur, now(), 'stopped', why) }))) return false
+      noteForLead(`${t.id} "${t.title}": ${said}. Nothing to do.`)
+    } else {
     if (await writeIfSame(host, t, cur => ({ status: 'failed', note: why, timeline: withTimeline(cur.timeline, now(), tryEntry(t, 'failed', `${why}; nothing was checked or merged`, { reason: 'other' })), ...endedBy(cur, now(), 'stopped', why) }))) return false
     const limited = end.reason === 'error' && isUsageLimit(end.error)
     tellLead(host, `${t.id} "${t.title}": ${why}, so nothing was checked or merged and the task failed.${limited ? ` This is a usage, login or provider problem: a retry will likely fail the same way until the owner fixes it (or switches models), so tell the owner instead of retrying.` : ''} Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${t.id}); ${S.N.name} retry ${t.id} starts a fresh try that continues from there. Or change, split or drop it.`)
+    }
   } else if (end.background?.length && !answer.trim()) {
     // The host saw a background command of it still running when its turn ended with no report: its work isn't done.
     if (await writeIfSame(host, t, cur => ({ status: 'failed', note: ENDED_EARLY_NOTE, timeline: withTimeline(cur.timeline, now(), resultEntry(t, 'failed', cutLine(summary, 300), `${ENDED_EARLY_NOTE}; nothing was checked or merged`, { reason: 'other', agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), 'stopped', ENDED_EARLY_NOTE) }))) return false

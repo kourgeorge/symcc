@@ -9,6 +9,7 @@ import { makeAsk, asksAllow } from '../engine/core/questions'
 import { liveIdle } from '../engine/core/live'
 import { boardEvents, withTransitionTimeline } from '../engine/core/events'
 import { allowFiles } from '../engine/core/task'
+import { failNext } from '../engine/core/failure'
 import { markFromBoard } from '../engine/core/timeline'
 import { bannerCounts } from '../engine/core/banner'
 import { YOUR_EDITS, isGitName } from '../engine/core/review'
@@ -3036,11 +3037,11 @@ test('an archived task can still be looked up, is read-only, and an archived dro
  * T-1's worker (files src/; its folder holds edits in src/a.ts) hands back `answer`. `ask` / `requested`: what its
  * try recorded (an ask_owner call, edits refused as outside its files); `end`: why its turn ended.
  */
-async function workerAnswers(answer: string, o: { notify?: Notify; driving?: boolean; git?: Partial<Git>; ask?: WorkerQuestion; requested?: string[]; end?: TurnEnd; mode?: 'auto' | 'review'; before?: (w: ReturnType<typeof world>) => void } = {}) {
+async function workerAnswers(answer: string, o: { notify?: Notify; driving?: boolean; git?: Partial<Git>; ask?: WorkerQuestion; requested?: string[]; end?: TurnEnd; mode?: 'auto' | 'review'; before?: (w: ReturnType<typeof world>) => void; retries?: number; task?: Partial<BoardTask> } = {}) {
   const w = world(o.git)
   o.before?.(w)
-  const [b0] = boardWith(o.mode ?? 'auto', ['npm test'], { timeline: hist('created by the lead') })
-  await saveBoard(w.$, recorded({ ...b0, notify: o.notify ?? 'voice' }, { question: o.ask, requested: o.requested }))
+  const [b0] = boardWith(o.mode ?? 'auto', ['npm test'], { timeline: hist('created by the lead'), ...o.task })
+  await saveBoard(w.$, recorded({ ...b0, notify: o.notify ?? 'voice', ...(o.retries !== undefined ? { auto_retries: o.retries } : {}) }, { question: o.ask, requested: o.requested }))
   w.put(`${WT}/.git`, 'gitdir: x')
   S.driving = o.driving ?? true
   sayQueue.splice(0)
@@ -3201,7 +3202,7 @@ test('a hand-back whose text says "QUESTION:" or "NEED FILES:", with no ask_owne
 })
 
 test("a turn that ended on an API error or a refusal fails the task with the reason, and nothing is merged", async () => {
-  const err = await workerAnswers('half done', { notify: 'off', end: { reason: 'error' } })
+  const err = await workerAnswers('half done', { notify: 'off', end: { reason: 'error' }, retries: 0 })
   expect(err.t.status).toBe('failed')
   expect(err.t.note).toBe("the worker's turn ended on an error (retries used up or the context limit)")
   expect(err.t.timeline.at(-1)?.text).toContain("the worker's turn ended on an error (retries used up or the context limit)")
@@ -3224,7 +3225,7 @@ test("a turn that ended on an API error or a refusal fails the task with the rea
   expect(leadQueue.join('\n')).toContain('tell the owner instead of retrying')
   expect(movedMain(lim.w)).toBe(false)
   leadQueue.splice(0)
-  const other = await workerAnswers('half done', { notify: 'off', end: { reason: 'error', error: 'Internal server error' } })
+  const other = await workerAnswers('half done', { notify: 'off', end: { reason: 'error', error: 'Internal server error' }, retries: 0 })
   expect(other.t.note).toBe("the worker's turn ended on an error: Internal server error")
   expect(leadQueue.join('\n')).not.toContain('usage, login or provider problem')
   const refused = await workerAnswers('', { notify: 'off', end: { reason: 'refusal', refusal: { category: 'cyber', explanation: 'not allowed here' } } })
@@ -3264,10 +3265,66 @@ test('T-883: a worker that symcc stopped (a reload or takeover in another copy) 
 })
 
 test('T-883: a real API error with no symcc stop still fails the try', async () => {
-  const { t } = await workerAnswers('', { notify: 'off', end: { reason: 'error' }, before: w => w.put(LEAD, leadText(S.me, Date.now())) })
+  const { t } = await workerAnswers('', { notify: 'off', end: { reason: 'error' }, retries: 0, before: w => w.put(LEAD, leadText(S.me, Date.now())) })
   expect(t.status).toBe('failed')
   expect(t.attempts).toBe(1)
   expect(t.note).toBe("the worker's turn ended on an error (retries used up or the context limit)")
+})
+
+const API_RETRY_SAID = "the worker's turn ended on an error; retrying on its own in 10 min (1 of 2)"
+
+test('T-1817: a turn that ended on a passing API error goes back to to do for one automatic retry, which starts only after a 10 min pause', async () => {
+  meanwhile.splice(0)
+  leadQueue.splice(0)
+  const before = Date.now()
+  const { w, t } = await workerAnswers('half done', { notify: 'off', end: { reason: 'error', error: 'API Error: 500 Internal server error' } })
+  expect(t.status).toBe('todo')
+  expect(t.note).toBe(API_RETRY_SAID)
+  expect(t.test_tries).toBe(1)
+  expect(t.api_retried).toBe(1)
+  expect(t.timeline.at(-1)?.text).toContain("the worker's turn ended on an error: API Error: 500 Internal server error; retrying on its own in 10 min (1 of 2)")
+  expect(meanwhile.join('\n')).toContain(`T-1 "Do it": ${API_RETRY_SAID}. Nothing to do.`)
+  expect(leadQueue.join('\n')).not.toContain('the task failed')
+  expect(movedMain(w)).toBe(false)
+  // the pause is on the board (it survives a reload) and the scheduler keeps to it
+  const wait = Date.parse(t.not_before ?? '') - before
+  expect(wait >= 10 * 60_000 - 1000 && wait <= 10 * 60_000 + 60_000).toBe(true)
+  const b = await load(w.$)
+  expect(ready(b).map(x => x.id)).toEqual([])
+  expect(ready(b, Date.parse(t.not_before!) - 1).map(x => x.id)).toEqual([])
+  expect(ready(b, Date.parse(t.not_before!) + 1).map(x => x.id)).toEqual(['T-1'])
+  expect(find(parseBoard(JSON.stringify(b)), 'T-1')?.not_before).toBe(t.not_before)
+  // the pump starts nothing while it waits
+  await pump(w.$)
+  expect(find(await load(w.$), 'T-1')?.status).toBe('todo')
+  // once it starts (it leaves to do), the pause is gone
+  expect(patchTask(b, 'T-1', { status: 'doing' }, ISO).tasks[0]?.not_before).toBeUndefined()
+})
+
+test('T-1817: a second API error in a row fails the task as before; a usage-limit error, or no retries left, fails at once', async () => {
+  const fail = "the worker's turn ended on an error (retries used up or the context limit)"
+  // try 2 was the automatic retry of try 1's API error
+  const again = await workerAnswers('', { notify: 'off', end: { reason: 'error' }, task: { attempts: 2, test_tries: 1, api_retried: 1 } })
+  expect(again.t.status).toBe('failed')
+  expect(again.t.note).toBe(fail)
+  expect(again.t.not_before).toBeUndefined()
+  expect(failNext(again.t)).toBe('Retry to start a fresh try (it goes on from the work so far), ask the lead in the chat to make it smaller, or Drop it.')
+  // an API error after a try that was not an API-error retry still gets its one retry
+  const later = await workerAnswers('', { notify: 'off', end: { reason: 'error' }, task: { attempts: 3, test_tries: 1, api_retried: 1 } })
+  expect(later.t.status).toBe('todo')
+  expect(later.t.note).toBe("the worker's turn ended on an error; retrying on its own in 10 min (2 of 2)")
+  // usage, quota and login problems fail at once
+  for (const error of ['Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going.', 'quota exceeded for this month', 'Please run /login · API Error: 403']) {
+    const lim = await workerAnswers('', { notify: 'off', end: { reason: 'error', error } })
+    expect(lim.t.status).toBe('failed')
+    expect(lim.t.not_before).toBeUndefined()
+  }
+  // no automatic retries left: fails at once
+  const none = await workerAnswers('', { notify: 'off', end: { reason: 'error' }, retries: 0 })
+  expect(none.t.status).toBe('failed')
+  const used = await workerAnswers('', { notify: 'off', end: { reason: 'error' }, task: { test_tries: 2 } })
+  expect(used.t.status).toBe('failed')
+  expect(used.t.note).toBe(fail)
 })
 
 test('a stopped turn (aborted) still fails the task as stopped, and nothing is merged', async () => {

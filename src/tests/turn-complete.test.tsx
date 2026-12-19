@@ -447,12 +447,12 @@ test("an investigation's edits are never refused (it has no file list), and its 
   expect(w.task('T-1').status).toBe('review')
 })
 
-test('a turn that ended on an error or a refusal fails the task with the reason, through the hook; nothing is merged', async ($, on) => {
+test('a turn that ended on an error goes back to to do for one automatic retry, through the hook; nothing is merged', async ($, on) => {
   const w = await trackedWorker($, on)
   const main = w.git.state.main
   await finish($, 'a1', 'half way', false, { reason: 'error' })
   await w.clock.settle()
-  expect(w.task('T-1')).toMatchObject({ status: 'failed', note: "the worker's turn ended on an error (retries used up or the context limit)" })
+  expect(w.task('T-1')).toMatchObject({ status: 'todo', note: "the worker's turn ended on an error; retrying on its own in 10 min (1 of 2)" })
   expect(w.git.state.main).toBe(main)
 })
 
