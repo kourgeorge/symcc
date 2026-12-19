@@ -141,12 +141,31 @@ last run ended on an API error, so nothing was reported."). Each scout keeps its
 `.symcc/reports/scouts/<name>-<time>.md`. Older runs and their report files are removed.
 
 You can also make and change scouts right in the board panel: on the Scouts view, "New
-scout" asks for a name, and "Edit" on a scout's page opens its edit page. It shows the same
-header line, then the same names in the same order, one box each: **Runs every** (in
-minutes, 0 = only on demand), **Model**, **Projects** (names separated by commas, like `api, web`; empty: every project, or this board's own repo on a board with no projects; an unknown name is refused and nothing is saved), **Findings** (a pick list: board default, `auto` or `backlog`), **Summary** (empty: the first line of the
-instructions is used) and **Instructions**. The name is the file's name, so the edit page
-can't change it: to rename a scout, rename its file. Save writes the file (other front
-matter keys are kept) and the new timing applies at once. `/symcc-scout <name>` runs a scout now.
+scout" asks for a name, and "Edit" on a scout's page opens its edit page.
+
+A scout's settings are the same in every client (Claude Code, VS Code or Cursor, and
+OpenCode), with the same names in the same order:
+
+1. **How often** (`every_minutes`): minutes between runs, 0 = only on demand.
+2. **Cron**: set times, like `0 9 * * 1-5` for weekdays at 9:00 (see below). Empty or `none`
+   removes it. A cron that isn't 5 fields, or that never happens (like `0 0 31 2 *`), is
+   refused with the same words as the lead's `scouts` tool, and nothing is saved.
+3. **Model**: empty or `none` means the session's model.
+4. **Agents**: which agent runs it. Only VS Code and Cursor can choose it; the other clients
+   don't show this row.
+5. **Findings**: where the tasks from its findings go: `auto`, `backlog`, or default (the
+   board setting).
+6. **Projects**: names separated by commas, like `api, web`. Empty means every project. An
+   unknown name is refused and nothing is saved. The row shows only on a board with projects (or when
+   the scout already names some).
+7. **Instructions**: what the scout looks for.
+
+There's also a pause/resume button. Claude Code's edit page also has a **Summary** box after
+the list; when it's empty, the first line of the instructions is used.
+
+The name is the file's name, so you can't change it on the edit page: to rename a scout,
+rename its file. Saving writes the file (other front matter keys are kept), and the new timing
+applies at once. `/symcc-scout <name>` runs a scout now.
 
 Or just ask the lead. It has a `scouts` tool that can:
 
@@ -181,12 +200,12 @@ Lists (`1,3`), ranges (`1-5`), steps (`*/15`) and names (`mon`, `jan`) work.
   start (spread out like other overdue scouts), not once per missed time.
 
 The next run shows on the Scouts list, the scout's page and the status line, as for any timer.
-In the lead's `scouts` tool, `add` and `edit` take `cron` (an empty text removes it), and
-`/symcc-scout <name> cron <cron|none>` changes it.
+In the lead's `scouts` tool, `add` and `edit` take `cron` (an empty text removes it). The
+**Cron** box of a scout's edit settings and `/symcc-scout <name> cron <cron|none>` change it too.
 
 ### Scouts that run only on demand
 
-`every_minutes: 0` (or 0 in the panel's "Runs every" box) means the scout runs only
+`every_minutes: 0` (or 0 in the panel's "How often" box) means the scout runs only
 on demand: never on the timer, only when you press "run now" on its page or run
 `/symcc-scout <name>`. The Scouts list and its page say "on demand" instead of "every N"
 and show no "next in …", for example `◎ secrets  on demand  last: nothing`, and the status

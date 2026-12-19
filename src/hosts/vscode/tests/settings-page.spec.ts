@@ -382,6 +382,29 @@ test("a scout changed on the page goes as /symcc-scout NAME ... does: paused, re
   })
 }, 60_000)
 
+test('T-1826: the Settings page\'s Cron saves to the scout\'s file and shows "weekdays at 9:00"; none removes it; a bad cron says what the lead\'s tool says; Instructions go as /symcc-scout NAME prompt', async () => {
+  await withSession(async (s, root) => {
+    await s.command('symcc-init')
+    const bugs = () => s.view().scouts.find(x => x.name === 'bugs')
+    const file = () => readFile(`${root}/.symcc/scouts/bugs.md`, 'utf8')
+    expect((await s.scoutSet({ name: 'bugs', field: 'every', value: '0' })).ok).toBe(true)
+    const set = await s.scoutSet({ name: 'bugs', field: 'cron', value: '0 9 * * 1-5' })
+    expect(set.ok).toBe(true)
+    expect(set.text).toContain('weekdays at 9:00')
+    expect(await file()).toContain('cron: 0 9 * * 1-5')
+    await until(() => bugs()?.cron === '0 9 * * 1-5' && bugs()?.every === 'weekdays at 9:00', 10_000, 'the page to show the cron')
+    expect(await s.scoutSet({ name: 'bugs', field: 'cron', value: '0 9 *' })).toEqual({ ok: false, text: 'cron must be 5 fields (minute hour day-of-month month day-of-week), e.g. 0 9 * * 1-5 for weekdays at 9:00; "" removes it' })
+    expect(await s.scoutSet({ name: 'bugs', field: 'cron', value: '0 0 31 2 *' })).toEqual({ ok: false, text: 'cron 0 0 31 2 * never happens (no such date); "" removes it' })
+    expect(await file()).toContain('cron: 0 9 * * 1-5')
+    expect((await s.scoutSet({ name: 'bugs', field: 'cron', value: '' })).ok).toBe(true)
+    expect(await file()).not.toContain('cron:')
+    await until(() => !!bugs() && bugs()!.cron === undefined, 10_000, 'the cron gone from the page')
+    expect(await s.command('symcc-scout', 'bugs prompt Look for slow tests.')).toContain('saved scout bugs')
+    expect(await file()).toContain('Look for slow tests.')
+    await until(() => bugs()?.prompt === 'Look for slow tests.', 10_000, 'the page to show the new instructions')
+  })
+}, 60_000)
+
 test("in a folder with no board yet the page's changes are refused in the engine's words, and nothing is written there; /symcc-settings opens the board panel at its Settings page", async () => {
   await withSession(async (s, repo, { opened }) => {
     const notSetUp = { ok: false, text: 'no symcc board in this folder · /symcc-init to create one here' }

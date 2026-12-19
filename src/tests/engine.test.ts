@@ -71,6 +71,7 @@ import * as m_core_role_changes from '../engine/core/role-changes'
 import * as m_core_roles from '../engine/core/roles'
 import * as m_core_run_now from '../engine/core/run-now'
 import * as m_core_runs from '../engine/core/runs'
+import * as m_core_scout_settings from '../engine/core/scout-settings'
 import * as m_core_scouts from '../engine/core/scouts'
 import * as m_core_search_parts from '../engine/core/search-parts'
 import * as m_core_setting_notes from '../engine/core/setting-notes'
@@ -157,6 +158,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./core/roles', m_core_roles],
   ['./core/run-now', m_core_run_now],
   ['./core/runs', m_core_runs],
+  ['./core/scout-settings', m_core_scout_settings],
   ['./core/scouts', m_core_scouts],
   ['./core/search-parts', m_core_search_parts],
   ['./core/setting-notes', m_core_setting_notes],

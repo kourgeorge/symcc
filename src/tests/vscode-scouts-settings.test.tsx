@@ -509,7 +509,14 @@ test("T-460 a scout's edit page in VS Code: one Save Button and a Cancel link, n
   await ui.press({ key: 'scout-edit' })
   tidy(await ui.drawn(), 'scout edit')
   expect((await ui.find({ key: 'scout-save' }))?.type).toBe('Button')
-  expect((await ui.find({ key: 'scout-every' }))?.props.label).toBe('Runs every')
+  expect((await ui.find({ key: 'scout-every' }))?.props.label).toBe('How often')
+  // T-1826: the shared scout settings, in their order, then Claude Code's own Summary
+  const labels: string[] = []
+  for (const k of ['scout-every', 'scout-cron', 'scout-model', 'scout-findings', 'scout-projects', 'scout-body', 'scout-summary']) {
+    const el = await ui.find({ key: k })
+    if (el) labels.push(String(el.props.label))
+  }
+  expect(labels).toEqual(['How often', 'Cron', 'Model', 'Findings', 'Instructions', 'Summary'])
   await follow(ui, 'scout-cancel', vsHref('do', 'scout-edit/cancel'))
   expect(await ui.find({ key: 'scout-save' })).toBeUndefined()
   await ui.unmount()

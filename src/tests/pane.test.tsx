@@ -1072,10 +1072,11 @@ test('"Edit" on a scout\'s page opens its edit mode, and "Cancel" goes back', as
   expect(await ui.find({ key: 'scout-save' })).toBeDefined()
   // under the box, a hint that 0 means only on demand
   expect(await ui.find({ type: 'Text', text: /^in minutes · 0 = only on demand$/ })).toBeDefined()
-  // the same section names, in the same order, as the scout's page
+  // T-1826: the shared scout settings, named and ordered as on every client, then Claude Code's own Summary;
+  // no Projects on a board without projects
   const heads = (await ui.findAll({ type: 'Text', text: /^▍/ })).map(x => x.text)
-  expect(heads).toEqual(['▍Runs every', '▍Model', '▍Projects', '▍Findings', '▍Summary', '▍Instructions'])
-  expect(await ui.find({ type: 'Text', text: /^empty: this board's own repo$/ })).toBeDefined()
+  expect(heads).toEqual(['▍How often', '▍Cron', '▍Model', '▍Findings', '▍Instructions', '▍Summary'])
+  expect(await ui.find({ key: 'scout-projects' })).toBeUndefined()
   // no summary in the file: its box is empty and says the scouts list uses the first line of the instructions
   const summary = await ui.find({ key: 'scout-summary' })
   expect(summary?.props.value).toBe('')
@@ -1085,7 +1086,7 @@ test('"Edit" on a scout\'s page opens its edit mode, and "Cancel" goes back', as
   // a bad every_minutes is refused with a short error
   await ui.input({ key: 'scout-every', text: '-5' })
   await ui.press({ key: 'scout-save' })
-  expect(await ui.find({ type: 'Text', text: /^Runs every must be a whole number of minutes: 0 for only on demand, or 1 or more$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^How often must be a whole number of minutes: 0 for only on demand, or 1 or more$/ })).toBeDefined()
   expect(await ui.find({ key: 'scout-save' })).toBeDefined()
   await ui.press({ key: 'scout-cancel' })
   expect(await ui.find({ key: 'scout-save' })).toBeUndefined()

@@ -892,7 +892,7 @@ test('a new scout name and every_minutes are checked', async () => {
   expect(everyMinutesOf('')).toBeNull()
   expect(scoutDraftError({ every: '30', body: 'Look.' })).toBe('')
   expect(scoutDraftError({ every: '0', body: 'Look.' })).toBe('')
-  expect(scoutDraftError({ every: '-5', body: 'Look.' })).toBe('Runs every must be a whole number of minutes: 0 for only on demand, or 1 or more')
+  expect(scoutDraftError({ every: '-5', body: 'Look.' })).toBe('How often must be a whole number of minutes: 0 for only on demand, or 1 or more')
   expect(scoutDraftError({ every: '1.5', body: 'Look.' })).toMatch(/0 for only on demand/)
   expect(scoutDraftError({ every: '30', body: '  ' })).toMatch(/looks for/)
 })

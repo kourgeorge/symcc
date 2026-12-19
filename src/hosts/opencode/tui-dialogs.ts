@@ -5,7 +5,7 @@ import {
   dataDir, settingsPlace, TEST_SETS_PAGE, defPageId, defDraftOf, draftChanges, draftError, boardPageOf, DEF_EDIT_BOXES, SETUP_GIT_ASK, newNameError, EDIT_FIRST_BOX,
   WORKFLOW_NAMES, type WorkflowName,
   type TestSetField, type TestSetEdit, TEST_SET_FIELD_LABEL, TEST_SET_FIELD_HELP, fieldEditText, testSetFieldRefusal, editTestSets, replaceTestSets, setsOfScope, testSetsRawText, deleteTestSetAsk, parseSettingValue, settingChoices, settingInfo, settingShown, settingValue, viewAsBoard, everyText, everyMinutesOf, SEARCH_WORDS, NEW_SCOUT_EVERY, showsHeader, type SettingName, type ScoutEditField, type DefEditField,
-  choiceNote, settingAbout,
+  choiceNote, settingAbout, scoutSettingsFor, scoutSettingValue, scoutCronError, scoutCronOf,
 } from '../../engine/engine'
 import type { SymccScout } from '../../engine/engine'
 import type { TuiContext, TuiState } from './tui-draw'
@@ -45,19 +45,23 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
     if (!ok.ok) return say(ok.message, 'error')
     await send(sessionID, { kind: 'setting', setting, value })
   }
-  /** Edits scout `sc` (e on its page): pick what to change (how often, model, instructions), then type the new value;
-   *  /<name>-scout <name> every|model|prompt VALUE saves it in the scout's file. */
+  /** Edits scout `sc` (e on its page): pick a setting from the shared scout settings list (scoutSettingsFor, the same
+   *  names and order as Claude Code's and VS Code's), then type or pick the new value;
+   *  /<name>-scout <name> every|cron|model|projects|findings|prompt VALUE saves it in the scout's file. */
   const editScout = async (sc: SymccScout, sessionID: string) => {
+    const shown: Record<ScoutEditField, string> = {
+      every: everyText(sc.every_minutes, sc.cron),
+      cron: scoutSettingValue('cron', sc.cron),
+      model: scoutSettingValue('model', sc.model),
+      agents: '',
+      findings: scoutSettingValue('findings', sc.findings),
+      projects: scoutSettingValue('projects', sc.projects?.join(', ')),
+      prompt: '',
+    }
+    const settings = scoutSettingsFor({ agents: false, projects: Object.keys(file()?.view.projects ?? {}).length > 0 || !!sc.projects?.length })
     const field = await ctx.ui.dialog.select<ScoutEditField>({
       title: `Change scout ${sc.name}`,
-      options: [
-        { title: `How often: ${everyText(sc.every_minutes, sc.cron)}`, value: 'every' },
-        { title: `Cron: ${sc.cron || 'none'}`, value: 'cron' },
-        { title: `Model: ${sc.model || "the session's model"}`, value: 'model' },
-        { title: `Projects: ${sc.projects?.join(', ') || 'every project'}`, value: 'projects' },
-        { title: `Findings: ${sc.findings ?? 'default (the board setting)'}`, value: 'findings' },
-        { title: 'Instructions', value: 'prompt' },
-      ],
+      options: settings.map(x => ({ title: shown[x.id as ScoutEditField] ? `${x.label}: ${shown[x.id as ScoutEditField]}` : x.label, value: x.id as ScoutEditField })),
     })
     if (!field) return
     if (field === 'findings') {
@@ -77,8 +81,10 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
             : { title: `${sc.name}: new instructions`, description: (sc.prompt ?? '').split('\n').find(l => l.trim())?.trim() ?? '', placeholder: 'what to look for, in plain words (longer ones: edit its file)' }
     const value = (await ctx.ui.dialog.prompt(ask))?.trim()
     if (!value) return
-    if (field === 'every' && everyMinutesOf(value) === null) return say('every must be a whole number of minutes: 0 for only on demand, or 1 or more', 'error')
-    await send(sessionID, { kind: 'scout-edit', scout: sc.name, field, value: (field === 'model' || field === 'cron') && value.toLowerCase() === 'none' ? '' : value })
+    if (field === 'every' && everyMinutesOf(value) === null) return say('How often must be a whole number of minutes: 0 for only on demand, or 1 or more', 'error')
+    const cronError = field === 'cron' ? scoutCronError(scoutCronOf(value)) : ''
+    if (cronError) return say(cronError, 'error')
+    await send(sessionID, { kind: 'scout-edit', scout: sc.name, field, value: field === 'cron' ? scoutCronOf(value) : field === 'model' && value.toLowerCase() === 'none' ? '' : value })
   }
   /** Opens the edit mode of the open role or task type, with the cursor on its first box (Claude Code's autoFocus). */
   const openEdit = (list: 'roles' | 'kinds', x: Parameters<typeof defDraftOf>[1]) => {
