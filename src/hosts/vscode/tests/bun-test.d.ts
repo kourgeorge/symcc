@@ -7,6 +7,8 @@ declare module 'bun:test' {
     function skip(name: string, fn: () => unknown | Promise<unknown>, timeoutMs?: number): void
     function skipIf(condition: boolean): (name: string, fn: () => unknown | Promise<unknown>, timeoutMs?: number) => void
   }
+  /** sets what Date.now() answers (no argument: the real time again) */
+  export function setSystemTime(time?: Date | number): void
   export const mock: {
     module(specifier: string, factory: () => Record<string, unknown> | Promise<Record<string, unknown>>): void
   }

@@ -111,6 +111,8 @@ export type CursorSessionOptions = {
   agents?: AgentChoice
   /** whose agents run default workers, checkers and scouts when different from `agents` */
   workerAgentChoice?: AgentChoice
+  /** the host's timers (Node's when absent); a test passes its own to step the board's 30 s redraw */
+  clock?: Host['clock']
 }
 
 export type CursorSession = {
@@ -402,8 +404,14 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       return raw?.agents ? { ...s, agents: raw.agents } : s
     })
     shown = { ...baseView, scouts, ...(settings ? { settings } : {}) }
+    // the whole view (MBs on a big board) goes to each surface only when it changed: on an idle board only nowMs,
+    // which no surface reads, differs from one 30 s redraw to the next
+    const text = JSON.stringify({ ...shown, nowMs: 0 })
+    if (text === lastSent) return
+    lastSent = text
     o.onView?.(shown)
   }
+  let lastSent = ''
   let drawing: Promise<void> = Promise.resolve()
   const redraw = () => void (drawing = drawing.then(draw).catch(err => log(`couldn't draw the board panel: ${(err as Error).message}`)))
   const memo = { opened: '', tab: '', scout: '' }
@@ -429,6 +437,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
   }
   const host: Host = {
     ...base,
+    ...(o.clock ? { clock: o.clock } : {}),
     features: o.features ?? CURSOR_FEATURES,
     lead: { send: (text, how) => lead.send(text, 'symcc', how), usage: async () => ({}) },
     ui: {
