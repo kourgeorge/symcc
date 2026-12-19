@@ -1749,7 +1749,9 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
       return { synthetic, prompts, added: synthetic.length + prompts.length - before }
     }
     // every command answers in the lead's chat
-    for (const name of c.commands.keys()) expect([name, (await run(name)).added]).toEqual([name, 1])
+    // (T-1829) /symcc-web alone starts a real detached web board; "stop" answers without starting one
+    for (const name of c.commands.keys()) expect([name, (await run(name, name === 'symcc-web' ? 'stop' : '')).added]).toEqual([name, 1])
+    expect(await host!.fs.exists(`${p.main}/.symcc/web.json`)).toBe(false)
     // its args are the text after the command, with or without the command in front
     const helpText = (await symccCommand(host!, 'symcc-help', 'commands'))!.text
     // T-888: typed (in the TUI, or the web page, which sends it through the same session command path), the answer
