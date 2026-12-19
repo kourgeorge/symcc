@@ -71598,7 +71598,12 @@ var webInfoFile = () => path(`${S.N.dir}/web.json`);
 var webLogFile = () => path(`${S.N.dir}/web.log`);
 var webBundle = (host) => `${host.plugin.root}/editor/serve-web.mjs`;
 var webScript = (host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`;
-var webRuntime = () => globalThis.process?.execPath || "node";
+function webRuntime(p = globalThis.process) {
+  const exe = p?.execPath ?? "";
+  const name = exe.split(/[\\/]/).pop() ?? "";
+  if (exe && (/^(node|nodejs|bun)(\.exe)?$/i.test(name) || p?.env?.ELECTRON_RUN_AS_NODE)) return exe;
+  return "node";
+}
 async function webStart(host) {
   const bundle = webBundle(host);
   return await host.fs.exists(bundle) ? { runtime: webRuntime(), script: bundle } : { runtime: "bun", script: webScript(host) };

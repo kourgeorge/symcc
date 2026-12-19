@@ -23,11 +23,21 @@ export const webBundle = (host: Host) => `${host.plugin.root}/editor/serve-web.m
 /** the source, run with bun only when the bundle is missing */
 export const webScript = (host: Host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`
 
+type Proc = { execPath?: string; env?: Record<string, string | undefined> }
+
 /**
  * The Node (or bun) symcc itself runs in: in VS Code and Cursor that is the symcc.nodePath setting's Node when it is
- * set, as serve runs with it. A host with no `process` (Claude Code) has none to name: `node` on the PATH.
+ * set, as serve runs with it, or the editor's Electron run as Node (ELECTRON_RUN_AS_NODE, which the child inherits).
+ * Copilot CLI and OpenCode run symcc inside their own program, whose execPath is that program (copilot, opencode),
+ * which can't run a script: only a program named node or bun counts. Otherwise, or with no `process` (Claude Code),
+ * `node` on the PATH.
  */
-export const webRuntime = (): string => (globalThis as { process?: { execPath?: string } }).process?.execPath || 'node'
+export function webRuntime(p: Proc | undefined = (globalThis as { process?: Proc }).process): string {
+  const exe = p?.execPath ?? ''
+  const name = exe.split(/[\\/]/).pop() ?? ''
+  if (exe && (/^(node|nodejs|bun)(\.exe)?$/i.test(name) || p?.env?.ELECTRON_RUN_AS_NODE)) return exe
+  return 'node'
+}
 
 /** How to start the web board: the bundle with webRuntime, or bun with the source when the bundle is missing. */
 async function webStart(host: Host): Promise<{ runtime: string; script: string }> {

@@ -153,6 +153,18 @@ test('T-1836: with the Node build there, /symcc-web starts it with the runtime s
   expect(old.starts[0]!.slice(0, 3)).toEqual(['bun', SCRIPT, '--background'])
 })
 
+test('T-1836: the runtime is a real node or bun (or Electron run as Node), never the copilot or opencode program', () => {
+  expect(webRuntime({ execPath: '/usr/local/bin/node', env: {} })).toBe('/usr/local/bin/node')
+  expect(webRuntime({ execPath: '/Users/me/.bun/bin/bun', env: {} })).toBe('/Users/me/.bun/bin/bun')
+  expect(webRuntime({ execPath: 'C:\\Program Files\\nodejs\\node.exe', env: {} })).toBe('C:\\Program Files\\nodejs\\node.exe')
+  const electron = '/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)'
+  expect(webRuntime({ execPath: electron, env: { ELECTRON_RUN_AS_NODE: '1' } })).toBe(electron)
+  expect(webRuntime({ execPath: '/opt/homebrew/bin/copilot', env: {} })).toBe('node')
+  expect(webRuntime({ execPath: '/Users/me/.opencode/bin/opencode', env: {} })).toBe('node')
+  expect(webRuntime({})).toBe('node')
+  expect(webRuntime(undefined)).toBe('node')
+})
+
 test('T-1836: where the runtime is not found, /symcc-web answers the Node command to run by hand; the next call still works', async () => {
   const w = world({ bundle: true, bun: false })
   const text = await web(w)
