@@ -79,7 +79,7 @@ export async function saveScout(host: Host) {
     host.ui.refresh()
     return
   }
-  const text = scoutText(old, { every_minutes: everyMinutesOf(d.every)!, cron, model: d.model, summary: d.summary, findings: findingsOf(d.findings), projects }, d.body)
+  const text = scoutText(old, { every_minutes: everyMinutesOf(d.every)!, cron, model: modelOf(d.model), summary: d.summary, findings: findingsOf(d.findings), projects }, d.body)
   await host.run(['mkdir', '-p', path(S.N.scouts)])
   await host.fs.write(path(rel), text)
   S.draft = null
@@ -93,6 +93,9 @@ export async function saveScout(host: Host) {
 
 /** What the lead's scouts tool gets: action (list by default), name, every_minutes, agents, model, prompt. */
 export type LeadScoutInput = { action?: unknown; name?: unknown; every_minutes?: unknown; cron?: unknown; agents?: unknown; model?: unknown; findings?: unknown; projects?: unknown; prompt?: unknown }
+
+/** The Model box as typed: empty or "none" (any case) means the session's model, so no model line. */
+const modelOf = (v: string): string => (v.trim().toLowerCase() === 'none' ? '' : v.trim())
 
 /** A findings choice as typed: auto or backlog; empty or "default" means none (follow the board setting). */
 const findingsOf = (v: string): ScoutFindings | '' => scoutFindingsChoice(v) ?? ''
