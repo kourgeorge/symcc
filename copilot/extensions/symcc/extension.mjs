@@ -5037,7 +5037,7 @@ function settingAbout(name) {
     case "max_minutes":
       return `How long a worker runs before symcc asks you for more time: ${range}.`;
     case "auto_retries":
-      return `How many new tries a task gets on its own after failing tests: ${range}.`;
+      return `How many new tries a task gets on its own after failing tests or a passing API error: ${range}.`;
     case "archive_days":
       return `Done and dropped tasks older than this move to the archive: ${range}${zero}.`;
     case "open_on_start":
@@ -9091,6 +9091,8 @@ function liveTrains(view, nowMs, lanes = liveLanes(view, nowMs)) {
   let more = 0;
   for (const t of todo) {
     if (parent.has(t.id))
+      continue;
+    if (Date.parse(t.not_before ?? "") > nowMs)
       continue;
     const waits = open.get(t.id);
     const stuck2 = waits.every((a) => !laneOf.has(a) && byId2.get(a)?.status !== "todo");
@@ -21238,6 +21240,21 @@ async function recordLeadUsage(host, range, nowMs) {
   return { usage, file: parseLeadUsage(saved ? next : text) };
 }
 
+// src/engine/core/scout-settings.ts
+var scoutCronOf = (text) => {
+  const t = text.trim().replace(/\s+/g, " ");
+  return /^none$/i.test(t) ? "" : t;
+};
+function scoutCronError(cron) {
+  if (!cron)
+    return "";
+  if (cronNeverHappens(cron))
+    return `cron ${cron} never happens (no such date); "" removes it`;
+  if (!parseCron(cron))
+    return 'cron must be 5 fields (minute hour day-of-month month day-of-week), e.g. 0 9 * * 1-5 for weekdays at 9:00; "" removes it';
+  return "";
+}
+
 // src/engine/app/scout-edit.ts
 async function readScoutFile(host, scout) {
   const rel = safeScoutFile(scout, S.N.name);
@@ -21306,12 +21323,10 @@ async function leadScouts(host, a) {
     return `no scout named ${name} (${have()})`;
   const def = old === null ? null : parseScout(name, old);
   const cronGiven = a.cron !== undefined && a.cron !== null;
-  const cronText = cronGiven ? String(a.cron).trim().replace(/\s+/g, " ") : def?.cron ?? "";
-  const cron = /^none$/i.test(cronText) ? "" : cronText;
-  if (cronGiven && cron && cronNeverHappens(cron))
-    return `cron ${cron} never happens (no such date); "" removes it`;
-  if (cronGiven && cron && !parseCron(cron))
-    return 'cron must be 5 fields (minute hour day-of-month month day-of-week), e.g. 0 9 * * 1-5 for weekdays at 9:00; "" removes it';
+  const cron = scoutCronOf(cronGiven ? String(a.cron) : def?.cron ?? "");
+  const cronBad = cronGiven ? scoutCronError(cron) : "";
+  if (cronBad)
+    return cronBad;
   const everyGiven = a.every_minutes !== undefined && a.every_minutes !== null && a.every_minutes !== "";
   const every = everyGiven ? leadEvery(a.every_minutes) : def && !def.bad_every ? def.bad_cron_every ?? def.every_minutes : cron ? 0 : null;
   if (every === null)
@@ -22288,6 +22303,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        branch (they can't be got back); for other tasks such work is only listed
   /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
                        (the extension: prints the steps)
+  /${S.N.name}-web [stop]          start the web board for this project in the background and show its URLs; stop stops it
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks · l live · s scouts · c settings · m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify, scout_findings and
@@ -22357,7 +22373,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   changed a file its "when" lists, a set with no "when" always runs; none by default), test_minutes (how many minutes each test
   command may run before merging, 1-120, 10 by default), container (a container image name: on every host, agents and merge tests then run in a podman or docker container of that image, and agents are not shown in the host's own agent list, only on the board; they need CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY set; empty = off, the default), max_parallel (agents at once, workers and checkers, 1-8),
   max_minutes (a worker running longer makes symcc ask you for more time), auto_retries (new tries on their own
-  after failing tests, 2 by default), archive_days (done and dropped tasks older than this
+  after failing tests or a passing API error, 2 by default), archive_days (done and dropped tasks older than this
   many days move to the archive, 14 by default, 0 = never), ${features.panel ? `open_on_start (open the board panel when a
   session starts, on by default), ` : `open_on_start (OpenCode only: the board panel opens by itself once a
   session is shown, on by default), `}notify (voice, sound 1 to sound 7 or off: when a task is merged or a worker
@@ -22507,7 +22523,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - A worker that tries to edit a file outside its task's files is refused (${S.N.name} records the path as a request) and stops. In mode auto the task waits for you, the lead: decide it yourself. If the files fit the task (its tests, a shared file the change needs, docs that describe what it changed), ${S.N.name} change the task with the wider files (it goes back to work) and tell the owner in one line; if they don't make sense, narrow the plan, drop it, or ${S.N.name} ask the owner (only then it needs them). In mode review the task waits for the owner, asking to allow those files. The owner can allow the files from the board at any time (Allow on the task's page: the files are added and it goes back to work; you are told at once) or not allow them (you are told: then drop it or narrow the plan). If they allow it here in the chat, ${S.N.name} change the task with the wider files (it goes back to work); otherwise ${S.N.name} drop it or change it to a narrower plan. A worker that changes such files another way (e.g. a shell command) fails its try at the merge's scope check. A git command the guard refuses a change or errand worker is a request in the same way (the task waits: "T-n wants to run \`<command>\`, which the guard refuses. Allow it?"): Allow saves that exact command for the task and sends it back to work, Don't allow leaves it refused (you are told); ask with the Allow | Don't allow choice and put their pick in with change and answer: "Allow" or "Don't allow". A typed "yes" in a plain answer does not change the guard; never pass it on as if it did.
 - To bring a task's branch up to date with main, start a new try: ${S.N.name} change T-n with stage: work. ${S.N.name} merges the target branch into the task branch at the start of every try; never tell a worker to run git merge.
 - A worker that needs the owner to decide something calls its own question tool, ${toolName("ask_owner")} (maybe with options, which the board shows as buttons), and stops; that tool is for workers only: you never call it (to make a task wait with your own question, use ${S.N.name} ask). The task then waits for the owner (NEEDS YOU) with that question, and with notify on the owner hears "symcc: T-5 needs you" (the project's name first) (or a chime). You are told too. Answer it yourself only if the owner already clearly said the answer: then ${S.N.name} change the task with answer: that answer, and tell the owner what you answered. Otherwise always ask the owner in the chat, plain and short; if there are options, offer them ${form() ? `with the ${form()} tool (one question, the options as its choices; if they dismiss the form, put nothing in: the question stays on the board)` : `as numbered plain chat text, plus "${answerTail()}"`}. Put their chat answer into the task with ${S.N.name} change and answer: their words. If they answer on the board first (a "Meanwhile" line), don't ask again. If ${S.N.name} change says the task was already answered, tell the owner their board answer was used.
-- A worker whose run ended on an API error (retries used up, the context limit) or a refusal fails its try with that reason, and nothing is checked or merged; its work stays in its folder and branch, so ${S.N.name} retry continues from there. But when ${S.N.name} itself stopped that worker (a reload, a takeover, driving moved to another session), the try does not fail: a new worker goes on with the same try. What a worker writes in its hand-back is only its report: symcc never reads a question or a file request out of it.
+- A worker whose run ended on a passing API error (not a usage, login or context-limit error), on a task with automatic retries left, does not fail at once: the task goes back to todo on its own and starts again after a ${API_RETRY_PAUSE_MIN}-minute pause, using one of the auto_retries. Don't offer or start a retry while that pause runs. A second API error in a row, a usage, login or context-limit error, a refusal, or no retries left fails its try with that reason, and nothing is checked or merged; its work stays in its folder and branch, so ${S.N.name} retry continues from there. But when ${S.N.name} itself stopped that worker (a reload, a takeover, driving moved to another session), the try does not fail: a new worker goes on with the same try. What a worker writes in its hand-back is only its report: symcc never reads a question or a file request out of it.
 - A worker that runs past its time limit (max_minutes, plus any time the owner added) is not stopped: it keeps working, its task stays doing with the note "over time; asked the owner", and you are told "T-5 has run 45 min. Give it more time?" with the options +30 min | +60 min | Stop it (the owner hears "needs you" too, and the board shows them as buttons). Ask the owner in the chat, offering those choices ${form() ? `with the ${form()} tool (a dismissed form puts nothing in: the question stays on the board)` : `as numbered plain chat text, plus "${answerTail()}"`}; put their pick into the task with ${S.N.name} change and answer: "+30 min", "+60 min" (any "+N min" works) or "Stop it". More time moves that task's limit later and the worker goes on. Stop it (or no answer by the limit plus max_minutes again) tells the worker to write down what it has and hand back; a few minutes later it is stopped and the task fails, with its work kept in its folder, branch and report, so a retry continues from there.
 - Details are limited to 8,000 characters; add and change refuse longer text (never cut it). Put long pasted material (a draft, a log) in a file and name the file in the details.
 - To add a note or one more line to a task's details, use ${S.N.name} change add_details: the note (added at the end as "Note (lead, <date>): ...", the rest kept, written in its timeline). On a running worker a note alone (with an answer, priority, after or needs_review) is sent to it as a message and it carries on with the same try, no restart (if it can't be sent, the task restarts with the note). A change to a running task's files, title or a full details rewrite still restarts its try, so put a note in the same change as an answer instead of sending it a moment later. A retry under a minute old that restarts starts again with the change on the same try number (no lost try); later, a restart is a new try. Changing only its priority or after-list keeps it running (saved for its next try). details rewrites the whole text, so use it only for a full rewrite, never both at once.
@@ -22522,6 +22538,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. Each scout can have its own findings choice (${S.N.name} scouts, findings: auto, backlog or default); it wins over the board. A scout set to "backlog" puts every task you add with origin_by that scout in the backlog, whatever you ask (the answer says "<scout>'s findings go to the backlog"); a scout set to "auto" lets you decide even when the board is on backlog. A scout with no choice (or default) follows the scout_findings setting (${S.N.name} settings), the board's default for scouts: "auto" (the default) lets you decide where a scout finding goes; "backlog" puts every task you add with origin_by scout in the backlog, whatever you ask (the answer says "scout_findings is backlog: added to the backlog"). A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). With backlog, still tell the owner what the scout found, so they can decide. ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
 ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts: every task you add goes to the backlog (the answer says "plan mode: ... added to the backlog"), and no new worker or scout starts; workers already running keep going. When plan mode ends you are told once which tasks were added to the backlog during it: ask the owner which to move to todo; don't move them yourself.
 ` : ""}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
+- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; /${S.N.name}-web stop stops it).
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
@@ -23968,6 +23985,113 @@ ${r.stderr}`);
 `);
 }
 
+// src/engine/app/web-board.ts
+var START_MS = 40000;
+var STOP_WAIT_MS = 5000;
+var webInfoFile = () => path(`${S.N.dir}/web.json`);
+var webLogFile = () => path(`${S.N.dir}/web.log`);
+var webScript = (host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`;
+var quoted2 = (p) => /^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
+var webCommandLine = (host) => `bun ${quoted2(webScript(host))} --root ${quoted2(S.root)}`;
+function parseWebInfo(text) {
+  let j;
+  try {
+    j = JSON.parse(text);
+  } catch {
+    return;
+  }
+  const i = j;
+  if (!i || typeof i !== "object" || !Number.isInteger(i.pid) || typeof i.started !== "number" || typeof i.port !== "number" || !Array.isArray(i.urls))
+    return;
+  return { pid: i.pid, started: i.started, port: i.port, root: String(i.root ?? ""), urls: i.urls.map(String), warning: typeof i.warning === "string" ? i.warning : "" };
+}
+async function readInfo(host) {
+  const text = await host.fs.read(webInfoFile()).catch(() => "");
+  return text ? parseWebInfo(text) : undefined;
+}
+async function alive(host, info) {
+  const p = { pid: info.pid, started: info.started };
+  const seen2 = host.processes ? await host.processes.alive(p).catch(() => {
+    return;
+  }) : undefined;
+  if (seen2 !== undefined)
+    return seen2;
+  const r = await host.run(etimeArgv(info.pid), { timeoutMs: 5000 }).catch(() => {
+    return;
+  });
+  return holderFromPs(r, info.started) ?? true;
+}
+async function running(host) {
+  const info = await readInfo(host);
+  if (!info)
+    return;
+  if (await alive(host, info))
+    return info;
+  await removeFile(host, webInfoFile());
+  return;
+}
+var stopHint = () => `Stop it with /${S.N.name}-web stop.`;
+var urlsText = (info) => [...info.urls.map((u) => `  ${u}`), ...info.warning ? [info.warning] : []].join(`
+`);
+function byHand(host, why) {
+  return [`Could not start the web board from here (${why}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(host)}`].join(`
+`);
+}
+var lastLine = (s) => s.trim().split(`
+`).filter(Boolean).slice(-1)[0]?.trim() ?? "";
+async function start(host) {
+  const now2 = await running(host);
+  if (now2)
+    return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), stopHint()].join(`
+`);
+  const script = webScript(host);
+  if (!await host.fs.exists(script))
+    return byHand(host, `${script} is missing`);
+  const r = await host.run(["bun", script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile()], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
+  if (r.exitCode !== 0) {
+    const why = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr) ? "bun was not found" : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`;
+    return byHand(host, why);
+  }
+  const info = await readInfo(host);
+  if (!info)
+    return byHand(host, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`);
+  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), stopHint()].join(`
+`);
+}
+async function stop(host) {
+  const info = await readInfo(host);
+  if (!info || !await alive(host, info)) {
+    if (info)
+      await removeFile(host, webInfoFile());
+    return `No web board is running for this project.`;
+  }
+  const k = await host.run(["kill", String(info.pid)], { timeoutMs: 5000 }).catch((e) => ({ exitCode: 1, stdout: "", stderr: e?.message ?? String(e) }));
+  if (k.exitCode !== 0)
+    return `Could not stop the web board (pid ${info.pid}): ${lastLine(k.stderr) || `exit ${k.exitCode}`}.`;
+  for (let waited = 0;await alive(host, info) && waited < STOP_WAIT_MS; waited += 200)
+    await host.clock.sleep(200);
+  await removeFile(host, webInfoFile());
+  return `Stopped the web board (pid ${info.pid}).`;
+}
+var busy;
+async function webBoardCommand(host, args) {
+  const a = args.trim().toLowerCase();
+  if (a !== "" && a !== "stop")
+    return `Usage: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs); /${S.N.name}-web stop stops it.`;
+  while (busy)
+    await busy.catch(() => {
+      return;
+    });
+  const p = a === "stop" ? stop(host) : start(host);
+  busy = p;
+  try {
+    return await p;
+  } finally {
+    if (busy === p)
+      busy = undefined;
+  }
+}
+
 // src/engine/app/slash-commands.ts
 var BOARD_OPENED = "Board opened: ↑↓ to move, Enter to open, f to search, t tasks, s scouts, c settings.";
 var boardOpened = () => S.W.backToBoard ? `${BOARD_OPENED} (${S.W.backToBoard} goes back to it.)` : BOARD_OPENED;
@@ -23984,6 +24108,7 @@ function COMMANDS(features = ALL_FEATURES) {
     { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects; set up git afterwards (the board's Set up git button, /${S.N.name}-settings git setup, or a yes to the lead); where a board exists it changes nothing` },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
     { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
+    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; when it already runs, show its URLs; stop stops it`, argumentHint: "[stop]" },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: "[topic]" }
   ];
 }
@@ -24041,7 +24166,8 @@ async function runCommand(host, command, args) {
   const isStats = command === `${S.N.name}-stats`;
   const isDoctor = command === `${S.N.name}-doctor`;
   const isUpdate = command === `${S.N.name}-update`;
-  if (!isStats && !isDoctor && !isUpdate && !commandNames(S.N.name).includes(command))
+  const isWeb = command === `${S.N.name}-web`;
+  if (!isStats && !isDoctor && !isUpdate && !isWeb && !commandNames(S.N.name).includes(command))
     return null;
   if (isUpdate) {
     await loadVersion(host);
@@ -24051,11 +24177,13 @@ async function runCommand(host, command, args) {
     return { text: startingText(), isTextDisplayOnly: true };
   if (S.guardOnly)
     return { text: guardOnlyText(), isTextDisplayOnly: true };
-  if (isStats || isDoctor) {
+  if (isStats || isDoctor || isWeb) {
     await refreshFresh(host);
     if (S.fresh)
       return { text: notSetUpAnswer(S.N.name), isTextDisplayOnly: true };
   }
+  if (isWeb)
+    return { text: await webBoardCommand(host, args ?? "").catch((err) => `Could not run the web board: ${err.message}`), isTextDisplayOnly: true };
   if (isStats)
     return { text: await statsText(host, args ?? "").catch((err) => `Could not build the stats: ${err.message}`), isTextDisplayOnly: true };
   if (isDoctor)

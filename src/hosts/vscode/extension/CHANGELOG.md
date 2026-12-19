@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.7.19
+
+- Carries symcc 0.7.19 (see symcc's CHANGELOG). 0.7.18 was not published on its own, so this includes its changes too.
+- **Now pane**: more space and clearer separation between its sections.
+- **Board view**: not sent again when nothing in it changed.
+- **Retry pause**: a task waiting out its API-error retry pause shows "starts again at HH:MM".
+- **Scouts**: the same scout settings as in the other clients.
+
 ## 0.7.18
 
 - Carries symcc 0.7.18 (see symcc's CHANGELOG).
