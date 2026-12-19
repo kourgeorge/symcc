@@ -3982,13 +3982,13 @@ var require_infra = __commonJS({
     }
     function collectASequenceOfCodePointsFast(char, input, position) {
       const idx = input.indexOf(char, position.position);
-      const start = position.position;
+      const start2 = position.position;
       if (idx === -1) {
         position.position = input.length;
-        return input.slice(start);
+        return input.slice(start2);
       }
       position.position = idx;
-      return input.slice(start, position.position);
+      return input.slice(start2, position.position);
     }
     var ASCII_WHITESPACE_REPLACE_REGEX = /[\u0009\u000A\u000C\u000D\u0020]/g;
     var nonASCIIRegex = /[^\x00-\x7F]/;
@@ -6263,11 +6263,11 @@ var require_formdata_parser = __commonJS({
       }
     }
     function collectASequenceOfBytes(condition, input, position) {
-      let start = position.position;
-      while (start < input.length && condition(input[start])) {
-        ++start;
+      let start2 = position.position;
+      while (start2 < input.length && condition(input[start2])) {
+        ++start2;
       }
-      return input.subarray(position.position, position.position = start);
+      return input.subarray(position.position, position.position = start2);
     }
     function removeChars(buf, leading, trailing, predicate) {
       let lead = 0;
@@ -6280,12 +6280,12 @@ var require_formdata_parser = __commonJS({
       }
       return lead === 0 && trail === buf.length - 1 ? buf : buf.subarray(lead, trail + 1);
     }
-    function bufferStartsWith(buffer, start, position) {
-      if (buffer.length < start.length) {
+    function bufferStartsWith(buffer, start2, position) {
+      if (buffer.length < start2.length) {
         return false;
       }
-      for (let i = 0; i < start.length; i++) {
-        if (start[i] !== buffer[position.position + i]) {
+      for (let i = 0; i < start2.length; i++) {
+        if (start2[i] !== buffer[position.position + i]) {
           return false;
         }
       }
@@ -6735,8 +6735,8 @@ var require_client_h1 = __commonJS({
            */
           wasm_on_status: (p, at3, len) => {
             assert(currentParser.ptr === p);
-            const start = at3 - currentBufferPtr + currentBufferRef.byteOffset;
-            return currentParser.onStatus(new FastBuffer(currentBufferRef.buffer, start, len));
+            const start2 = at3 - currentBufferPtr + currentBufferRef.byteOffset;
+            return currentParser.onStatus(new FastBuffer(currentBufferRef.buffer, start2, len));
           },
           /**
            * @param {number} p
@@ -6754,8 +6754,8 @@ var require_client_h1 = __commonJS({
            */
           wasm_on_header_field: (p, at3, len) => {
             assert(currentParser.ptr === p);
-            const start = at3 - currentBufferPtr + currentBufferRef.byteOffset;
-            return currentParser.onHeaderField(new FastBuffer(currentBufferRef.buffer, start, len));
+            const start2 = at3 - currentBufferPtr + currentBufferRef.byteOffset;
+            return currentParser.onHeaderField(new FastBuffer(currentBufferRef.buffer, start2, len));
           },
           /**
            * @param {number} p
@@ -6765,8 +6765,8 @@ var require_client_h1 = __commonJS({
            */
           wasm_on_header_value: (p, at3, len) => {
             assert(currentParser.ptr === p);
-            const start = at3 - currentBufferPtr + currentBufferRef.byteOffset;
-            return currentParser.onHeaderValue(new FastBuffer(currentBufferRef.buffer, start, len));
+            const start2 = at3 - currentBufferPtr + currentBufferRef.byteOffset;
+            return currentParser.onHeaderValue(new FastBuffer(currentBufferRef.buffer, start2, len));
           },
           /**
            * @param {number} p
@@ -6787,8 +6787,8 @@ var require_client_h1 = __commonJS({
            */
           wasm_on_body: (p, at3, len) => {
             assert(currentParser.ptr === p);
-            const start = at3 - currentBufferPtr + currentBufferRef.byteOffset;
-            return currentParser.onBody(new FastBuffer(currentBufferRef.buffer, start, len));
+            const start2 = at3 - currentBufferPtr + currentBufferRef.byteOffset;
+            return currentParser.onBody(new FastBuffer(currentBufferRef.buffer, start2, len));
           },
           /**
            * @param {number} p
@@ -9374,8 +9374,8 @@ var require_pool_base = __commonJS({
       }
       get [kRunning]() {
         let ret = 0;
-        for (const { [kRunning]: running } of this[kClients]) {
-          ret += running;
+        for (const { [kRunning]: running2 } of this[kClients]) {
+          ret += running2;
         }
         return ret;
       }
@@ -11322,8 +11322,8 @@ var require_retry_handler = __commonJS({
             });
           }
           validatePartialResponseContentLength(headers, contentRange, statusCode, this.retryCount);
-          const { start, size, end: end2 = size ? size - 1 : null } = contentRange;
-          if (this.start !== start || this.end != null && this.end !== end2) {
+          const { start: start2, size, end: end2 = size ? size - 1 : null } = contentRange;
+          if (this.start !== start2 || this.end != null && this.end !== end2) {
             throw new RequestRetryError("Content-Range mismatch", statusCode, {
               headers,
               data: { count: this.retryCount }
@@ -11345,13 +11345,13 @@ var require_retry_handler = __commonJS({
               return;
             }
             validatePartialResponseContentLength(headers, range, statusCode, this.retryCount);
-            const { start, size, end: end2 = size ? size - 1 : null } = range;
+            const { start: start2, size, end: end2 = size ? size - 1 : null } = range;
             assert(
-              start != null && Number.isFinite(start),
+              start2 != null && Number.isFinite(start2),
               "content-range mismatch"
             );
             assert(end2 != null && Number.isFinite(end2), "invalid content-length");
-            this.start = start;
+            this.start = start2;
             this.end = end2;
           }
           if (this.end == null) {
@@ -11835,9 +11835,9 @@ var require_readable = __commonJS({
       }
       const { _readableState: state } = consume2.stream;
       if (state.bufferIndex) {
-        const start = state.bufferIndex;
+        const start2 = state.bufferIndex;
         const end2 = state.buffer.length;
-        for (let n = start; n < end2; n++) {
+        for (let n = start2; n < end2; n++) {
           consumePush(consume2, state.buffer[n]);
         }
       } else {
@@ -11862,11 +11862,11 @@ var require_readable = __commonJS({
       }
       const buffer = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, length);
       const bufferLength = buffer.length;
-      const start = bufferLength > 2 && buffer[0] === 239 && buffer[1] === 187 && buffer[2] === 191 ? 3 : 0;
+      const start2 = bufferLength > 2 && buffer[0] === 239 && buffer[1] === 187 && buffer[2] === 191 ? 3 : 0;
       if (!encoding || encoding === "utf8" || encoding === "utf-8") {
-        return buffer.utf8Slice(start, bufferLength);
+        return buffer.utf8Slice(start2, bufferLength);
       } else {
-        return buffer.subarray(start, bufferLength).toString(encoding);
+        return buffer.subarray(start2, bufferLength).toString(encoding);
       }
     }
     function chunksConcat(chunks, length) {
@@ -15582,9 +15582,9 @@ var require_cache = __commonJS({
     function trimOWSEnd(value) {
       return value.replace(/[\t ]+$/, "");
     }
-    function findUnescapedQuote(value, start) {
+    function findUnescapedQuote(value, start2) {
       let escaped = false;
-      for (let i = start; i < value.length; i++) {
+      for (let i = start2; i < value.length; i++) {
         if (escaped) {
           escaped = false;
         } else if (value[i] === "\\") {
@@ -15597,7 +15597,7 @@ var require_cache = __commonJS({
     }
     function splitCacheControlHeaderValue(value) {
       const directives = [];
-      let start = 0;
+      let start2 = 0;
       let quoteStart = -1;
       let inQuote = false;
       let escaped = false;
@@ -15615,16 +15615,16 @@ var require_cache = __commonJS({
           inQuote = true;
           quoteStart = i;
         } else if (value[i] === ",") {
-          directives.push({ value: value.substring(start, i), fromMalformedQuote: false });
-          start = i + 1;
+          directives.push({ value: value.substring(start2, i), fromMalformedQuote: false });
+          start2 = i + 1;
         }
       }
       if (!inQuote) {
-        directives.push({ value: value.substring(start), fromMalformedQuote: false });
+        directives.push({ value: value.substring(start2), fromMalformedQuote: false });
         return directives;
       }
-      const tail = value.substring(start);
-      const quoteOffset = quoteStart - start;
+      const tail = value.substring(start2);
+      const quoteOffset = quoteStart - start2;
       let tailStart = 0;
       for (let i = 0; i < tail.length; i++) {
         if (tail[i] === ",") {
@@ -25771,19 +25771,19 @@ var require_eventsource_stream = __commonJS({
     var minParserItems = 1024;
     var maxParserItems = 131072;
     var bytesPerParserItem = 128;
-    function isASCIINumberBytes(buffer2, start) {
-      if (start >= buffer2.length) {
+    function isASCIINumberBytes(buffer2, start2) {
+      if (start2 >= buffer2.length) {
         return false;
       }
-      for (let i = start; i < buffer2.length; i++) {
+      for (let i = start2; i < buffer2.length; i++) {
         if (buffer2[i] < 48 || buffer2[i] > 57) {
           return false;
         }
       }
       return true;
     }
-    function isValidLastEventIdBytes(buffer2, start) {
-      for (let i = start; i < buffer2.length; i++) {
+    function isValidLastEventIdBytes(buffer2, start2) {
+      for (let i = start2; i < buffer2.length; i++) {
         if (buffer2[i] === 0) {
           return false;
         }
@@ -26087,9 +26087,9 @@ ${value}`;
         let length = 0;
         for (let i = this.lineChunkIndex; i <= this.chunkIndex; i++) {
           const chunk = this.chunks[i];
-          const start = i === this.lineChunkIndex ? this.linePos : 0;
+          const start2 = i === this.lineChunkIndex ? this.linePos : 0;
           const end2 = i === this.chunkIndex ? this.pos : chunk.length;
-          const slice = chunk.subarray(start, end2);
+          const slice = chunk.subarray(start2, end2);
           length += slice.length;
           chunks.push(slice);
         }
@@ -41247,11 +41247,11 @@ function splitNumber(value) {
   exponent += dot2 !== -1 ? dot2 - 1 : digitsStr.length - 1;
   const coefficient = digitsStr.replace(".", "");
   const {
-    start,
+    start: start2,
     end: end2
   } = getSignificantDigitRange(coefficient);
-  exponent -= start;
-  const digits = coefficient.slice(start, end2);
+  exponent -= start2;
+  const digits = coefficient.slice(start2, end2);
   return digits.length > 0 ? {
     sign,
     digits,
@@ -41285,21 +41285,21 @@ function compareNumber(a, b) {
 }
 function countSignificantDigits(value) {
   const {
-    start,
+    start: start2,
     end: end2
   } = getSignificantDigitRange(value);
   const dot2 = value.indexOf(".");
-  if (dot2 === -1 || dot2 < start || dot2 > end2) {
-    return end2 - start;
+  if (dot2 === -1 || dot2 < start2 || dot2 > end2) {
+    return end2 - start2;
   }
-  return end2 - start - 1;
+  return end2 - start2 - 1;
 }
 function extractSignificantDigits(value) {
   const {
-    start,
+    start: start2,
     end: end2
   } = getSignificantDigitRange(value);
-  const digits = value.substring(start, end2);
+  const digits = value.substring(start2, end2);
   const dot2 = digits.indexOf(".");
   if (dot2 === -1) {
     return digits;
@@ -41307,12 +41307,12 @@ function extractSignificantDigits(value) {
   return digits.substring(0, dot2) + digits.substring(dot2 + 1);
 }
 function getSignificantDigitRange(value) {
-  let start = 0;
+  let start2 = 0;
   if (value[0] === "-") {
-    start++;
+    start2++;
   }
-  while (value[start] === "0" || value[start] === ".") {
-    start++;
+  while (value[start2] === "0" || value[start2] === ".") {
+    start2++;
   }
   let end2 = value.lastIndexOf("e");
   if (end2 === -1) {
@@ -41321,11 +41321,11 @@ function getSignificantDigitRange(value) {
   if (end2 === -1) {
     end2 = value.length;
   }
-  while ((value[end2 - 1] === "0" || value[end2 - 1] === ".") && end2 > start) {
+  while ((value[end2 - 1] === "0" || value[end2 - 1] === ".") && end2 > start2) {
     end2--;
   }
   return {
-    start,
+    start: start2,
     end: end2
   };
 }
@@ -41508,7 +41508,7 @@ function parse(text3, reviver, options) {
         } else {
           initial = false;
         }
-        const start = i;
+        const start2 = i;
         const key = parseString();
         if (key === void 0) {
           throwObjectKeyExpected();
@@ -41524,7 +41524,7 @@ function parse(text3, reviver, options) {
         if (Object.prototype.hasOwnProperty.call(object, key) && !isDeepEqual(value2, object[key])) {
           const returnedValue = onDuplicateKey({
             key,
-            position: start + 1,
+            position: start2 + 1,
             oldValue: object[key],
             newValue: value2
           });
@@ -41618,10 +41618,10 @@ function parse(text3, reviver, options) {
     }
   }
   function parseNumeric() {
-    const start = i;
+    const start2 = i;
     if (text3.charCodeAt(i) === codeMinus) {
       i++;
-      expectDigit(start);
+      expectDigit(start2);
     }
     if (text3.charCodeAt(i) === codeZero) {
       i++;
@@ -41635,7 +41635,7 @@ function parse(text3, reviver, options) {
     }
     if (text3.charCodeAt(i) === codeDot) {
       i++;
-      expectDigit(start);
+      expectDigit(start2);
       while (isDigit(text3.charCodeAt(i))) {
         i++;
       }
@@ -41645,13 +41645,13 @@ function parse(text3, reviver, options) {
       if (text3.charCodeAt(i) === codeMinus || text3.charCodeAt(i) === codePlus) {
         i++;
       }
-      expectDigit(start);
+      expectDigit(start2);
       while (isDigit(text3.charCodeAt(i))) {
         i++;
       }
     }
-    if (i > start) {
-      return parseNumber(text3.slice(start, i));
+    if (i > start2) {
+      return parseNumber(text3.slice(start2, i));
     }
   }
   function eatComma() {
@@ -41681,9 +41681,9 @@ function parse(text3, reviver, options) {
       throw new SyntaxError(`Expected end of input ${gotAt()}`);
     }
   }
-  function expectDigit(start) {
+  function expectDigit(start2) {
     if (!isDigit(text3.charCodeAt(i))) {
-      const numSoFar = text3.slice(start, i);
+      const numSoFar = text3.slice(start2, i);
       throw new SyntaxError(`Invalid number '${numSoFar}', expecting a digit ${gotAt()}`);
     }
   }
@@ -41710,15 +41710,15 @@ function parse(text3, reviver, options) {
   function throwInvalidCharacter(char) {
     throw new SyntaxError(`Invalid character '${char}' ${pos()}`);
   }
-  function throwInvalidEscapeCharacter(start) {
-    const chars2 = text3.slice(start, start + 2);
+  function throwInvalidEscapeCharacter(start2) {
+    const chars2 = text3.slice(start2, start2 + 2);
     throw new SyntaxError(`Invalid escape character '${chars2}' ${pos()}`);
   }
   function throwObjectValueExpected() {
     throw new SyntaxError(`Object value expected after ':' ${pos()}`);
   }
-  function throwInvalidUnicodeCharacter(start) {
-    const chars2 = text3.slice(start, start + 6);
+  function throwInvalidUnicodeCharacter(start2) {
+    const chars2 = text3.slice(start2, start2 + 6);
     throw new SyntaxError(`Invalid unicode character '${chars2}' ${pos()}`);
   }
   function pos() {
@@ -54095,9 +54095,9 @@ function splitCommands(s, out, budget) {
     for (const doc of docs) {
       while (p < s.length) {
         const e = s.indexOf("\n", p);
-        const stop = e < 0 ? s.length : e;
-        const line = s.slice(p, stop);
-        p = stop + 1;
+        const stop2 = e < 0 ? s.length : e;
+        const line = s.slice(p, stop2);
+        p = stop2 + 1;
         if ((doc.tabs ? line.replace(/^\t+/, "") : line) === doc.end) break;
         splitCommands(line, out, budget);
       }
@@ -54145,9 +54145,9 @@ function splitCommands(s, out, budget) {
         plain3 = false;
       } else if (c === "'") {
         const e = s.indexOf("'", p + 1);
-        const stop = e < 0 ? s.length : e;
-        v += s.slice(p + 1, stop);
-        p = stop + 1;
+        const stop2 = e < 0 ? s.length : e;
+        v += s.slice(p + 1, stop2);
+        p = stop2 + 1;
         plain3 = false;
       } else if (c === '"') {
         v += doubleQuoted();
@@ -54864,7 +54864,7 @@ function settingAbout(name) {
     case "max_minutes":
       return `How long a worker runs before symcc asks you for more time: ${range}.`;
     case "auto_retries":
-      return `How many new tries a task gets on its own after failing tests: ${range}.`;
+      return `How many new tries a task gets on its own after failing tests or a passing API error: ${range}.`;
     case "archive_days":
       return `Done and dropped tasks older than this move to the archive: ${range}${zero}.`;
     case "open_on_start":
@@ -55790,8 +55790,8 @@ function dayMatches(c, day) {
 }
 function cronNext(c, fromMs) {
   const from = Math.ceil(fromMs / 6e4) * 6e4;
-  const start = new Date(from);
-  let day = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const start2 = new Date(from);
+  let day = new Date(start2.getFullYear(), start2.getMonth(), start2.getDate());
   for (let i = 0; i < 3e3; i++, day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) {
     if (!dayMatches(c, day)) continue;
     for (const h of c.hour) {
@@ -56665,8 +56665,8 @@ function firstProblem(report) {
   const head = lines.findIndex(isProblemsHead);
   let part;
   if (head >= 0) {
-    const stop = lines.findIndex((l, i) => i > head && isPassHead(l));
-    part = lines.slice(head + 1, stop < 0 ? void 0 : stop);
+    const stop2 = lines.findIndex((l, i) => i > head && isPassHead(l));
+    part = lines.slice(head + 1, stop2 < 0 ? void 0 : stop2);
   } else {
     let inPass = false;
     part = lines.filter((l) => {
@@ -57127,8 +57127,8 @@ var DETAIL_LABEL_WIDTH = "Research: ".length;
 // ../../engine/core/panel.ts
 var SECTION_LABEL = { needsYou: "NEEDS YOU" };
 function nextScoutText(scouts, nowMs) {
-  const running = scouts.find((s) => s.running);
-  if (running) return `running: ${running.name}`;
+  const running2 = scouts.find((s) => s.running);
+  if (running2) return `running: ${running2.name}`;
   const next = scouts.filter((s) => !s.paused && !(s.every_minutes !== void 0 && onDemand({ every_minutes: s.every_minutes, cron: s.cron }))).map((s) => ({ name: s.name, at: Date.parse(s.next_run ?? "") })).filter((s) => Number.isFinite(s.at)).sort((a, b) => a.at - b.at || a.name.localeCompare(b.name))[0];
   if (!next) return "";
   return next.at <= nowMs ? `next: ${next.name} now` : `next: ${next.name} in ${fmtDuration(next.at - nowMs)}`;
@@ -57313,9 +57313,9 @@ function driverFacts(l) {
 }
 function driverWhen(d, nowMs, withStart = true) {
   if (!d) return "";
-  const start = withStart && d.since !== void 0 ? `started ${startedText(d.since)}` : "";
+  const start2 = withStart && d.since !== void 0 ? `started ${startedText(d.since)}` : "";
   const act = d.active !== void 0 ? `active ${agoShort(nowMs - d.active)}` : `checked in ${agoShort(nowMs - d.heartbeat)}`;
-  return [start, act].filter(Boolean).join(", ");
+  return [start2, act].filter(Boolean).join(", ");
 }
 var brackets = (s) => s ? ` (${s})` : "";
 function followForms(name, d, nowMs, idle = false) {
@@ -57353,8 +57353,8 @@ var splits = (t) => isFinished(t);
 function partsFileOf(id) {
   const m = /^T-(\d+)$/.exec(String(id ?? ""));
   if (!m) return "";
-  const start = Math.floor(Number(m[1]) / PARTS_PER_FILE) * PARTS_PER_FILE;
-  return `${PARTS_DIR}/T-${start}.json`;
+  const start2 = Math.floor(Number(m[1]) / PARTS_PER_FILE) * PARTS_PER_FILE;
+  return `${PARTS_DIR}/T-${start2}.json`;
 }
 function partsText(tasks) {
   const ids = Object.keys(tasks).sort((a, b) => idNumber(a) - idNumber(b) || a.localeCompare(b));
@@ -58358,9 +58358,9 @@ function liveFinishedLanes(view, nowMs) {
   });
 }
 function liveTaskLanes(view, nowMs) {
-  const running = liveLanes(view, nowMs);
-  const ids = new Set(running.map((l) => l.id));
-  return [...running, ...liveFinishedLanes(view, nowMs).filter((l) => !ids.has(l.id))];
+  const running2 = liveLanes(view, nowMs);
+  const ids = new Set(running2.map((l) => l.id));
+  return [...running2, ...liveFinishedLanes(view, nowMs).filter((l) => !ids.has(l.id))];
 }
 function liveHeader(view, lanes) {
   const max = view.max_parallel ?? emptyBoard().max_parallel;
@@ -58567,6 +58567,7 @@ function liveTrains(view, nowMs, lanes = liveLanes(view, nowMs)) {
   let more = 0;
   for (const t of todo) {
     if (parent.has(t.id)) continue;
+    if (Date.parse(t.not_before ?? "") > nowMs) continue;
     const waits = open.get(t.id);
     const stuck2 = waits.every((a) => !laneOf.has(a) && byId2.get(a)?.status !== "todo");
     if (stuck2) next.push({ id: t.id, title: rowTitle(t), stuck: waits.map((a) => ({ id: a, status: byId2.has(a) && waitsForLead(byId2.get(a)) ? "waits for the lead" : STUCK_WORD[byId2.get(a)?.status ?? "done"] ?? (byId2.has(a) ? byId2.get(a).status : "not found") })) });
@@ -58704,10 +58705,10 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs), range = "
   let usdSum = 0;
   for (const t of tasks) {
     for (const r of t.runs ?? []) {
-      const start = ms(r.started);
+      const start2 = ms(r.started);
       const end2 = ms(r.ended);
       workMs += agentMs(r, nowMs, span.from, span.to);
-      const at3 = end2 ?? start;
+      const at3 = end2 ?? start2;
       const cost = tryCost(r);
       if (range !== "today" && typeof cost === "number" && Number.isFinite(cost) && isToday(at3)) usdSum += cost;
       if (!tryTokens(r) || !isToday(at3)) continue;
@@ -58850,7 +58851,7 @@ function todayMoreLines(m, width) {
     return out;
   };
   const busiest = m.hours.length ? m.hours.indexOf(Math.max(...m.hours)) : -1;
-  const line4 = (cost, busy, per2, label3 = "short") => {
+  const line4 = (cost, busy2, per2, label3 = "short") => {
     const out = [];
     const gap = () => out.length && out.push({ text: "   ", tone: "text" });
     if (m.workMs > 0) out.push({ text: "\u23F1 ", tone: "dim" }, { text: `${fmtDuration(m.workMs)} agent work`, tone: "text" });
@@ -58858,7 +58859,7 @@ function todayMoreLines(m, width) {
       if (out.length) out.push({ text: " \xB7 ", tone: "dim" });
       out.push({ text: todayCostText(m.usd, !m.past), tone: "text" });
     }
-    if (busy && busiest >= 0) {
+    if (busy2 && busiest >= 0) {
       gap();
       out.push({ text: `busiest hour ${busiestText(m, busiest, true)}`, tone: "dim" });
     }
@@ -58909,10 +58910,10 @@ function pastDays(tasks, nowMs, days, offsetMin = localOffset(nowMs), teamTokens
   for (const t of tasks) {
     if (marksOf(t).some((h) => h.kind === "merged" && inside4(ms(h.at)))) merged++;
     for (const r of t.runs ?? []) {
-      const start = ms(r.started);
+      const start2 = ms(r.started);
       const end2 = ms(r.ended);
-      if (tryTokens(r) && inside4(end2 ?? start)) tokens += tokenCount(tryTokens(r));
-      if (start === void 0) continue;
+      if (tryTokens(r) && inside4(end2 ?? start2)) tokens += tokenCount(tryTokens(r));
+      if (start2 === void 0) continue;
       workMs += agentMs(r, nowMs, from, to);
     }
   }
@@ -59129,9 +59130,9 @@ function askChoices(t, a) {
   if (!a || a.overtime) return a?.choices ?? [];
   return t.ask?.lead?.options?.length ? t.ask.lead.options : t.ask?.options ?? [];
 }
-function taskLines(t, all, nowMs, running = false) {
-  const detail = running ? runningState(t, nowMs) : "";
-  const head = `${t.id} ${running ? "running" : stateWord2(t, all)}: ${detail ? `${detail}: ` : ""}${cut(rowTitle(t), TITLE_MAX)}`;
+function taskLines(t, all, nowMs, running2 = false) {
+  const detail = running2 ? runningState(t, nowMs) : "";
+  const head = `${t.id} ${running2 ? "running" : stateWord2(t, all)}: ${detail ? `${detail}: ` : ""}${cut(rowTitle(t), TITLE_MAX)}`;
   const out = [head];
   if (needsYou(t, nowMs) && (t.status === "waiting" || asksMoreTime(t))) {
     const a = taskAsks(t);
@@ -59249,8 +59250,8 @@ function rowEndText(t, phase, note2 = shownNote(t)) {
 var STATUS_WIDTH = 80;
 var statusRoom = (name = DEFAULT_NAME) => STATUS_WIDTH - `\u26A0 ${name}: `.length;
 function nextScoutPart(scouts, nowMs, quiet = false) {
-  const running = scouts.find((s) => s.running);
-  if (running) return `scout ${running.name} running`;
+  const running2 = scouts.find((s) => s.running);
+  if (running2) return `scout ${running2.name} running`;
   if (quiet) return "";
   const m = /^next: (.+?) (now|in .+)$/.exec(nextScoutText(scouts, nowMs));
   return m ? `next scout ${m[1]} ${m[2]}` : "";
@@ -61748,9 +61749,9 @@ async function noteAgain($, t, why2) {
   }).catch(() => void 0);
 }
 var goneResult = (target) => ({ ok: false, gone: true, reason: "notmerged", detail: `not merged: branch ${target} is gone` });
-async function checkAndMerge($, t, dir, b, mode = "finish", made = [], stop = () => void 0, retest = false, release, limit, first) {
+async function checkAndMerge($, t, dir, b, mode = "finish", made = [], stop2 = () => void 0, retest = false, release, limit, first) {
   const stopped2 = () => {
-    const why2 = stop();
+    const why2 = stop2();
     return why2 ? taskWasResult(why2) : void 0;
   };
   const target = intoOf(t);
@@ -62440,15 +62441,15 @@ async function boardAbove(host, dir) {
 }
 var isAbsolute = (p) => /^([\\/]|[A-Za-z]:[\\/])/.test(p);
 function normalPath(p) {
-  const start = /^[A-Za-z]:[\\/]/.test(p) ? p.slice(0, 3) : /^[\\/]{2}[^\\/]/.test(p) ? p.slice(0, 2) : p.startsWith("/") ? "/" : "";
+  const start2 = /^[A-Za-z]:[\\/]/.test(p) ? p.slice(0, 3) : /^[\\/]{2}[^\\/]/.test(p) ? p.slice(0, 2) : p.startsWith("/") ? "/" : "";
   const out = [];
-  for (const part of p.slice(start.length).split(/[\\/]/)) {
+  for (const part of p.slice(start2.length).split(/[\\/]/)) {
     if (!part || part === ".") continue;
     if (part === "..") out.pop();
     else out.push(part);
   }
-  const sep4 = start.includes("\\") ? "\\" : "/";
-  return `${start}${out.join(sep4)}` || "/";
+  const sep4 = start2.includes("\\") ? "\\" : "/";
+  return `${start2}${out.join(sep4)}` || "/";
 }
 async function findRoot(host) {
   if (S.root) return true;
@@ -62724,9 +62725,9 @@ async function withLimit(host, ms3, run2) {
 function stepLimit(host, ms3, over) {
   let fired = false;
   let timer = null;
-  const stop = () => void (timer?.cancel(), timer = null);
+  const stop2 = () => void (timer?.cancel(), timer = null);
   const fire = () => void (fired || (fired = true, over()));
-  return { start: () => void (stop(), fired || (timer = afterMs(host, ms3, fire))), stop };
+  return { start: () => void (stop2(), fired || (timer = afterMs(host, ms3, fire))), stop: stop2 };
 }
 function afterMs(host, ms3, f) {
   try {
@@ -62866,11 +62867,11 @@ async function landedLate(host, t, sha, made, kind, status) {
   tellLead(host, `${t.id} "${t.title}": its checking and merging (${tryLabel(t)}) was given up as stuck, but it ended late and its work was merged into ${into} (${short3}) after all. The task moved on meanwhile (${now_}), so I left it as it is: decide whether it is done (then drop the new try) or still needs work.`);
 }
 async function stopLeftovers(host, t, end2) {
-  const running = end2.background?.length ?? 0;
-  if (!running) return;
+  const running2 = end2.background?.length ?? 0;
+  if (!running2) return;
   const stopped2 = end2.stopBackground ? await end2.stopBackground().catch(() => 0) : 0;
   const cmds = (n) => plural(n, "command");
-  const text3 = stopped2 >= running ? `stopped ${cmds(stopped2)} still running at hand-back` : stopped2 > 0 ? `stopped ${cmds(stopped2)} of ${running} still running at hand-back` : `${cmds(running)} still running at hand-back (could not stop ${running === 1 ? "it" : "them"})`;
+  const text3 = stopped2 >= running2 ? `stopped ${cmds(stopped2)} still running at hand-back` : stopped2 > 0 ? `stopped ${cmds(stopped2)} of ${running2} still running at hand-back` : `${cmds(running2)} still running at hand-back (could not stop ${running2 === 1 ? "it" : "them"})`;
   await change(host, (x) => {
     const cur2 = find(x, t.id);
     return cur2 && cur2.status === t.status && cur2.attempts === t.attempts ? patchTask(x, t.id, { timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "step", text3)) }, now()) : x;
@@ -63046,10 +63047,10 @@ The task now waits for the owner, who can allow the files from the board (Allow 
     if (await waitIfBranchGone(host, b, t, "merge")) return true;
     await change(host, (x) => find(x, t.id)?.status === "doing" && !gaveUp() ? patchTask(x, t.id, { note: PREP_NOTE }, now()) : x);
     const made = [];
-    const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
+    const stop2 = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
     await letGo?.();
-    const first = checkerOn(b) && hasCheckStep(workflowOf(t)) ? checkerFirst(host, t, b, w.worktree, made, stop) : void 0;
-    const r = await checkAndMerge(host, t, w.worktree, b, "finish", made, stop, false, release, limit, first).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e instanceof MergeQueueError ? e.message : e.message.slice(0, 300)}` }));
+    const first = checkerOn(b) && hasCheckStep(workflowOf(t)) ? checkerFirst(host, t, b, w.worktree, made, stop2) : void 0;
+    const r = await checkAndMerge(host, t, w.worktree, b, "finish", made, stop2, false, release, limit, first).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e instanceof MergeQueueError ? e.message : e.message.slice(0, 300)}` }));
     if (r.again) return false;
     await finishTail(host, t, b, r, made, summary, w.worktree, agentId, gaveUp);
   }
@@ -63073,7 +63074,7 @@ async function reportSummary(host, t) {
   const text3 = rel ? await host.fs.read(path(rel)).catch(() => "") : "";
   return cutLine(text3, 600) || "(no summary)";
 }
-var checkerFirst = (host, t, b, dir, made, stop, restarted = false) => async (changed) => {
+var checkerFirst = (host, t, b, dir, made, stop2, restarted = false) => async (changed) => {
   if (docsOnly(changed)) {
     await change(host, (x) => {
       const cur2 = find(x, t.id);
@@ -63083,11 +63084,11 @@ var checkerFirst = (host, t, b, dir, made, stop, restarted = false) => async (ch
     }).catch(() => void 0);
     return void 0;
   }
-  const why2 = stop();
+  const why2 = stop2();
   if (why2) return { result: taskWasResult(why2) };
-  return afterChecker(host, t, b, dir, made, stop, restarted);
+  return afterChecker(host, t, b, dir, made, stop2, restarted);
 };
-async function afterChecker(host, t, b, dir, made, stop, restarted = false) {
+async function afterChecker(host, t, b, dir, made, stop2, restarted = false) {
   if (!adoptedCheckers.has(t.id)) await recordCommits(host, t.id, made);
   const tryLater = () => {
     const misses = checkerNotReady.get(t.id) ?? 0;
@@ -63095,17 +63096,17 @@ async function afterChecker(host, t, b, dir, made, stop, restarted = false) {
     checkerNotReady.set(t.id, misses + 1);
     return true;
   };
-  const c = await runChecker(host, t, b, dir, stop, restarted ? tryLater : void 0);
+  const c = await runChecker(host, t, b, dir, stop2, restarted ? tryLater : void 0);
   const stoppedResult = (why3) => ({ result: taskWasResult(why3) });
   if (c.stopped) {
-    const why3 = stop();
+    const why3 = stop2();
     if (why3) return stoppedResult(why3);
     checkerAgain.add(t.id);
     return { result: { ok: false, again: true, detail: "the checker was stopped before its verdict; a new checker starts" } };
   }
   if (c.verdict && "report" in c.verdict && handBackEnd(c.verdict.report) !== void 0) {
     await unsayProblems(host, t, c.verdict.report);
-    const why3 = stop();
+    const why3 = stop2();
     if (why3) return stoppedResult(why3);
     checkerAgain.add(t.id);
     return { result: { ok: false, again: true, detail: "the checker was stopped before its verdict; a new checker starts" } };
@@ -63114,7 +63115,7 @@ async function afterChecker(host, t, b, dir, made, stop, restarted = false) {
   checkerNotReady.delete(t.id);
   if (c.verdict?.ok) return void 0;
   if (c.verdict && "report" in c.verdict) return { result: { ok: false, checker: true, reason: "checker", detail: `the checker found problems: ${cutLine(c.verdict.report, 300)}`, testOutput: checkerOutput(c.verdict.report) } };
-  const why2 = stop();
+  const why2 = stop2();
   if (why2) return stoppedResult(why2);
   return { noVerdict: `the checker gave no verdict (${c.why ?? "no answer"})` };
 }
@@ -63558,12 +63559,12 @@ async function deleteMergedBranch($, branch, into, repo = S.root) {
 async function cleanupMerged($, b) {
   const agents = await agentsNow($);
   if (!agents) return;
-  const busy = new Set([...workers.values()].map((w) => w.task));
+  const busy2 = new Set([...workers.values()].map((w) => w.task));
   const existing = [];
   for (const t of b.tasks) if (isFinished(t) && await $.fs.exists(`${worktreeDir(t.id)}/.git`)) existing.push(t.id);
   let dirs = 0;
   for (const t of b.tasks) {
-    if (!isFinished(t) || busy.has(t.id) || starting.has(t.id) || finishing.has(t.id) || approving.has(t.id)) continue;
+    if (!isFinished(t) || busy2.has(t.id) || starting.has(t.id) || finishing.has(t.id) || approving.has(t.id)) continue;
     if (!await $.fs.exists(worktreeDir(t.id)) || await $.fs.exists(`${worktreeDir(t.id)}/.git`)) continue;
     if (liveWorkersFor({ id: t.id, runs: t.runs }, agents.map(agentState), S.N.name).length) continue;
     if (!await madeAsPlain($, worktreeDir(t.id))) {
@@ -63574,7 +63575,7 @@ async function cleanupMerged($, b) {
   }
   for (const id of worktreesToRemove(b.tasks, existing)) {
     const t = find(b, id);
-    if (busy.has(id) || starting.has(id) || finishing.has(id) || approving.has(id) || liveWorkersFor({ id, runs: t?.runs }, agents.map(agentState), S.N.name).length) continue;
+    if (busy2.has(id) || starting.has(id) || finishing.has(id) || approving.has(id) || liveWorkersFor({ id, runs: t?.runs }, agents.map(agentState), S.N.name).length) continue;
     const dir = worktreeDir(id);
     const st = await git($, ["status", "--porcelain"], dir);
     if (st.exitCode !== 0) continue;
@@ -64201,8 +64202,8 @@ async function waitEnded(host, ids, ms3) {
   const until = Date.now() + ms3;
   for (let waited = 0; ; waited += 500) {
     const agents = await agentsNow(host);
-    const alive = agents ? agents.filter((a) => ids.includes(a.id) && !ENDED_STATUSES.includes(a.status)) : ids.map((id) => ({ id, kind: "worker", status: "running" }));
-    if (!alive.length || waited >= ms3 || Date.now() > until) return alive;
+    const alive2 = agents ? agents.filter((a) => ids.includes(a.id) && !ENDED_STATUSES.includes(a.status)) : ids.map((id) => ({ id, kind: "worker", status: "running" }));
+    if (!alive2.length || waited >= ms3 || Date.now() > until) return alive2;
     aboutToWait();
     await host.clock.sleep(500);
   }
@@ -64366,9 +64367,9 @@ async function restartCheckers(host, agents) {
   if (!b || !onHere(b)) return;
   const live = liveDriver(await readLeadText(host), Date.now());
   const adoptedIds = new Set([...adoptedCheckers.values()].map((v) => v.id));
-  const running = new Set([...checkerRuns].filter(([id]) => !adoptedIds.has(id)).map(([, r]) => r.task));
+  const running2 = new Set([...checkerRuns].filter(([id]) => !adoptedIds.has(id)).map(([, r]) => r.task));
   const checkerAlive = (id) => agents.some((a) => a.name === checkerName(S.N.name, id) && !stopped.has(a.id) && !ENDED_STATUSES.includes(a.status));
-  const lost = b.tasks.filter((t) => t.status === "doing" && t.live?.phase === "checker" && handedBack(t) && ownedHere(t, S.me, live) && !busyHere(t.id) && !running.has(t.id) && !onPurpose.has(t.id) && (adoptedCheckers.has(t.id) || !checkedAnywhere(t.id, t.attempts, Date.now())) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)));
+  const lost = b.tasks.filter((t) => t.status === "doing" && t.live?.phase === "checker" && handedBack(t) && ownedHere(t, S.me, live) && !busyHere(t.id) && !running2.has(t.id) && !onPurpose.has(t.id) && (adoptedCheckers.has(t.id) || !checkedAnywhere(t.id, t.attempts, Date.now())) && (!checkerAlive(t.id) || adoptedCheckers.has(t.id)));
   for (const t of lost) {
     checkingTries().set(checkingKey(t.id, t.attempts), { until: Date.now() + (b.max_minutes + 1) * 6e4, held: () => finishing.has(t.id) || busyHere(t.id) });
     void checkAgain(host, t).catch(() => void 0);
@@ -64421,14 +64422,14 @@ async function folderGone(host, t0, note2, tell) {
   return true;
 }
 async function checkerStepAgain(host, t, b, dir, fromChecker, gaveUp, release, limit, moved = false) {
-  const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
+  const stop2 = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
   const made = [];
-  const why2 = fromChecker ? stop() : void 0;
+  const why2 = fromChecker ? stop2() : void 0;
   if (fromChecker && !moved && !why2 && !adoptedCheckers.has(t.id)) await cleanFolder(host, dir);
   const adoptedWas = fromChecker && !why2 && adoptedCheckers.has(t.id);
-  const waited = adoptedWas ? await afterChecker(host, t, b, dir, made, stop, true) : void 0;
+  const waited = adoptedWas ? await afterChecker(host, t, b, dir, made, stop2, true) : void 0;
   const checker = fromChecker || checkerOn(b) && hasCheckStep(workflowOf(t)) && !t.timeline.some((h) => h.kind === "checker-ok" && h.try === (Number(t.attempts) || 0));
-  const r = why2 ? taskWasResult(why2) : await checkAndMerge(host, t, dir, b, "finish", made, stop, false, release, limit, adoptedWas ? async () => waited : checker ? checkerFirst(host, t, b, dir, made, stop, true) : void 0).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
+  const r = why2 ? taskWasResult(why2) : await checkAndMerge(host, t, dir, b, "finish", made, stop2, false, release, limit, adoptedWas ? async () => waited : checker ? checkerFirst(host, t, b, dir, made, stop2, true) : void 0).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
   if (r.again) return;
   await finishTail(host, t, b, r, made, await reportSummary(host, t), dir, workerIdOf(t), gaveUp);
 }
@@ -64741,17 +64742,17 @@ var gitFoundText = () => "Git is ready here now: this folder is a git repo with 
 // ../../engine/app/checker.ts
 var STOPPED_AGAIN = "it was stopped; a new checker starts";
 var checkerName = (name, id) => agentSafeName(`${name}-${id}-checker`);
-async function runChecker($, t, b, dir, stop = () => void 0, tryLater) {
+async function runChecker($, t, b, dir, stop2 = () => void 0, tryLater) {
   const key = checkingKey(t.id, t.attempts);
   const mark = { until: Date.now() + (b.max_minutes + 1) * 6e4, held: () => busyHere(t.id) || [...checkerRuns.values()].some((r) => r.task === t.id) };
   checkingTries().set(key, mark);
   try {
-    return await runCheckerOn($, t, b, dir, stop, tryLater);
+    return await runCheckerOn($, t, b, dir, stop2, tryLater);
   } finally {
     if (checkingTries().get(key) === mark) checkingTries().delete(key);
   }
 }
-async function runCheckerOn($, t, b, dir, stop, tryLater) {
+async function runCheckerOn($, t, b, dir, stop2, tryLater) {
   const adopted2 = adoptedCheckers.get(t.id);
   adoptedCheckers.delete(t.id);
   const held = adopted2 ? checkerRuns.get(adopted2.id)?.held : void 0;
@@ -64772,7 +64773,7 @@ async function runCheckerOn($, t, b, dir, stop, tryLater) {
     const tests = checkerTestsText(S.N.name, testCommandsFor(b, t, changed), testSetsOf(b, t).length > 0, known ? void 0 : testSetsOf(b, t));
     const facts = { ...changeValues(t, b, dir), test_command: tests };
     const prompt = checkerPrompt({ name: S.N.name, task_id: t.id, title: t.title, branch: taskBranch(t), folder: dir, details: t.details, into, role: roleSection(role, facts, t), kind_name: t.kind ?? "change", diff: checkerDiff(d && d.exitCode === 0 ? d.stdout : ""), changed_files: checkerChangedFiles(changed), tests, org_mem: await orgMemText($, find(b, t.id)?.project), learned: learnedAsk($) }, t);
-    const early = stop();
+    const early = stop2();
     if (early) {
       const why3 = `not started: the task was ${early}`;
       await record($, t, null, why3);
@@ -64819,7 +64820,7 @@ async function runCheckerOn($, t, b, dir, stop, tryLater) {
       timer = null;
     }
     if (adopted2?.early) done(adopted2.early);
-    const late = stop();
+    const late = stop2();
     if (late) {
       void halt($, agentId, `the task was ${late}`);
       done({ answer: null, why: `the task was ${late}` });
@@ -64837,7 +64838,7 @@ async function runCheckerOn($, t, b, dir, stop, tryLater) {
   const bySymcc = !overTime && (replaced || stopped.has(agentId) || haltedAnywhere().has(agentId) || movedRefused().has(agentId) || handBack === "stopped");
   if (bySymcc) {
     const own = end2.answer === null && end2.why ? end2.why : void 0;
-    const late = own ? void 0 : stop();
+    const late = own ? void 0 : stop2();
     const why3 = own ?? (late ? `the task was ${late}` : void 0);
     await record($, t, null, why3 ?? STOPPED_AGAIN, end2.tokens, void 0, agentId);
     return { verdict: null, why: why3 ?? "it was stopped", stopped: true };
@@ -65565,8 +65566,8 @@ async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false
       return patchTask(x, t.id, { note: PREP_NOTE, ...edits.length ? { timeline: withTimeline(cur3.timeline, now(), ["files-widened", ownerEditedLine(edits)]) } : {} }, now());
     });
     const made = [];
-    const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
-    const r = await checkAndMerge(host, t, dir, b, force && kind === "merge" ? "finish" : kind, made, stop, retest, release, limit).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
+    const stop2 = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
+    const r = await checkAndMerge(host, t, dir, b, force && kind === "merge" ? "finish" : kind, made, stop2, retest, release, limit).catch((e) => ({ ok: false, reason: "other", detail: `checking failed: ${e.message.slice(0, 300)}` }));
     if (gaveUp()) {
       await landIfMerged(host, t, r.merged, made, kind, status);
       return "";
@@ -65751,10 +65752,10 @@ var CHANGE_FIELDS2 = ["title", "details", "add_details", "answer", "files", "aft
 var givenOnly = (a, allowed) => CHANGE_FIELDS2.every((k) => allowed.includes(k) || a[k] === void 0);
 function alreadyAnsweredText(t, a) {
   const earlier = [...t.timeline].reverse().find((l) => l.kind === "answer")?.text.match(/(?:you|the owner) answered: .*$/s)?.[0];
-  const quoted2 = earlier ? `, ${earlier}` : "";
+  const quoted3 = earlier ? `, ${earlier}` : "";
   const others = CHANGE_FIELDS2.filter((k) => k !== "answer" && a[k] !== void 0);
   const also = others.length ? ` The other changes (${others.join(", ")}) were not made either; send them again without answer.` : "";
-  return `${t.id} was already answered (it is ${STATUS_WORD[t.status]} now${quoted2}); nothing changed. To add something, use add_details.${also}`;
+  return `${t.id} was already answered (it is ${STATUS_WORD[t.status]} now${quoted3}); nothing changed. To add something, use add_details.${also}`;
 }
 function priorityIn(a) {
   if (a.order !== void 0) throw new Error("Nothing changed: order is gone; use priority (-20 to 19, lower runs first)");
@@ -66092,8 +66093,8 @@ async function runNowTool($, id, anyway) {
   if (workspaceNow() && !isProjectName(t.project ?? "") && workflowOf(t).end === "merge") return `${noProjectText({ ...b, tasks: [t] })}; nothing started`;
   if (projectGone(t)) return `${t.id} didn't start: ${projectGone(t)}`;
   if (S.gitState === "no-git" || !plainTask(t) && !await taskGitReady($, b, t)) return `${t.id} didn't start: git isn't set up ${t.project ? `in ${t.project}` : "here"} yet`;
-  const busy = agentsBusy();
-  const over = busy >= b.max_parallel ? { busy, max: b.max_parallel } : void 0;
+  const busy2 = agentsBusy();
+  const over = busy2 >= b.max_parallel ? { busy: busy2, max: b.max_parallel } : void 0;
   const paused = modeOf(b) === "paused";
   await change($, (x) => {
     const cur2 = find(x, t.id);
@@ -66110,7 +66111,7 @@ async function runNowTool($, id, anyway) {
   return [
     `${t.id} started now`,
     anyway && waits.length ? ` without waiting for ${waits.map((w) => w.id).join(", ")}` : "",
-    over ? `; it runs one over the limit (${busy + 1}/${b.max_parallel} agents busy), and nothing else starts until the count is back under` : "",
+    over ? `; it runs one over the limit (${busy2 + 1}/${b.max_parallel} agents busy), and nothing else starts until the count is back under` : "",
     paused ? "; the board stays paused: only this task runs" : "",
     shares2.length ? `; note: it shares files with ${shares2.join(", ")} (running)` : ""
   ].join("");
@@ -67492,12 +67493,12 @@ async function runScout(host, s, misses = 0) {
   const q = await queueScout(host, s, misses);
   return typeof q === "string" ? q : q.started;
 }
-async function queueScout(host, s, misses = 0, byHand = false) {
+async function queueScout(host, s, misses = 0, byHand2 = false) {
   const st = scoutState.get(s.name);
   if (!st) return `no scout named ${s.name}`;
   if (!st.running) await pausedNow(host, st);
   const b = await load(host);
-  const why2 = scoutWhyNot(st, { driving: S.driving || S.followOnly && byHand, gitOk: S.gitState === "ok" || S.followOnly, mode: modeOf(b), on: onHere(b), plan: inPlan(S.plan), newerData: S.newerData }, S.N.name);
+  const why2 = scoutWhyNot(st, { driving: S.driving || S.followOnly && byHand2, gitOk: S.gitState === "ok" || S.followOnly, mode: modeOf(b), on: onHere(b), plan: inPlan(S.plan), newerData: S.newerData }, S.N.name);
   if (why2) return why2;
   if (S.followOnly) return sendToDriver(host, { action: "scout", id: s.name });
   const badProject = scoutProjectsError(s.projects ?? [], S.projects);
@@ -67514,9 +67515,9 @@ async function queueScout(host, s, misses = 0, byHand = false) {
     return scoutWhyNot(st, { driving: false, gitOk: true, mode: modeOf(b), on: true }, S.N.name);
   }
   const spawn3 = startAgent(host, { kind: "scout", prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...s.agents ? { agents: s.agents } : {}, ...namedModel(s.model) ? { model: namedModel(s.model) } : {} }, () => drivesHere(host));
-  return { started: scoutStarted(host, s, st, spawn3, lastRun, misses, byHand) };
+  return { started: scoutStarted(host, s, st, spawn3, lastRun, misses, byHand2) };
 }
-async function scoutStarted(host, s, st, spawn3, lastRun, misses, byHand) {
+async function scoutStarted(host, s, st, spawn3, lastRun, misses, byHand2) {
   let agentId;
   try {
     const spawned = await spawn3;
@@ -67536,7 +67537,7 @@ async function scoutStarted(host, s, st, spawn3, lastRun, misses, byHand) {
     }
     const text3 = `scout ${s.name} didn't start: ${msg}`;
     await addRunToHistory(host, s.name, { started: null, ended: now(), outcome: "not started", findings: 0, why: msg.slice(0, 300) }, "");
-    if (byHand || !startWarned.has(s.name)) {
+    if (byHand2 || !startWarned.has(s.name)) {
       startWarned.add(s.name);
       host.ui.toast(S.N.toast(text3));
     }
@@ -67803,7 +67804,7 @@ async function playLogo(host, move, v) {
   if (isPlaying(logo.play, logo.t)) return false;
   logo.play = startMove(logo.play, move, logo.t);
   logo.last = Date.now();
-  const stop = () => {
+  const stop2 = () => {
     logo.ticker?.();
     logo.ticker = null;
     logo.play = null;
@@ -67811,12 +67812,12 @@ async function playLogo(host, move, v) {
   try {
     const timer = host.clock.every(LOGO_FRAME_MS, () => {
       logo.t += LOGO_FRAME_MS;
-      if (!isPlaying(logo.play, logo.t)) stop();
+      if (!isPlaying(logo.play, logo.t)) stop2();
       host.ui.refresh();
     });
     logo.ticker = () => timer.cancel();
   } catch {
-    stop();
+    stop2();
     return false;
   }
   host.ui.refresh();
@@ -68153,11 +68154,11 @@ async function claimLeadNow(host, fresh) {
   if (S.driving && (!was || fresh)) {
     const orphans = await stopOrphans(host, leadBefore);
     if (orphans.length) host.ui.toast(S.N.toast(`stopped ${orphans.length} old worker${orphans.length > 1 ? "s" : ""} left behind`));
-    const alive = await waitEnded(host, orphans, ORPHAN_WAIT_MS);
+    const alive2 = await waitEnded(host, orphans, ORPHAN_WAIT_MS);
     const note2 = move === "claim" ? HANDOVER_NOTE : move === "takeover" ? "restarted: the session driving the board stopped answering" : move === "keep" ? "restarted: the plugin reloaded and the old worker was gone" : `restarted after ${S.W.app} was reopened`;
     if (await host.fs.exists(path(S.N.boardFile)))
       await change(host, (b) => {
-        const keep = b.tasks.filter((t) => liveWorkersFor(t, alive.map(agentState), S.N.name).length > 0 || hasWorker(t.id) || queuedWorkers.has(t.id)).map((t) => t.id);
+        const keep = b.tasks.filter((t) => liveWorkersFor(t, alive2.map(agentState), S.N.name).length > 0 || hasWorker(t.id) || queuedWorkers.has(t.id)).map((t) => t.id);
         const unqueued = unclaimQueued(b, S.me, liveDriver(leadBefore, Date.now()), now(), keep);
         return resetDoing(unqueued, S.me, leadBefore, Date.now(), note2, now(), keep);
       });
@@ -68241,8 +68242,8 @@ async function driveHere(host) {
   }
   const driverLead = parseLead(text3);
   const driver = driverLead.session;
-  const running = (await load(host).catch(() => null))?.tasks.filter((t) => t.status === "doing" && t.live?.session === driver).map((t) => t.id) ?? [];
-  const restart = running.length ? ` Its ${running.length} running ${running.length === 1 ? "worker" : "workers"} (${running.join(", ")}) ${running.length === 1 ? "stops" : "stop"} and ${running.length === 1 ? "is" : "are"} restarted here from the kept folder and branch; that doesn't use up a try.` : "";
+  const running2 = (await load(host).catch(() => null))?.tasks.filter((t) => t.status === "doing" && t.live?.session === driver).map((t) => t.id) ?? [];
+  const restart = running2.length ? ` Its ${running2.length} running ${running2.length === 1 ? "worker" : "workers"} (${running2.join(", ")}) ${running2.length === 1 ? "stops" : "stop"} and ${running2.length === 1 ? "is" : "are"} restarted here from the kept folder and branch; that doesn't use up a try.` : "";
   const who = driverLead.name ? `session "${driverLead.name}" (${shortSession(driver)})` : `session ${shortSession(driver)}`;
   const head = ask === "asked" ? `Already asked ${who} to hand over` : `Asked ${who} to hand over`;
   return `${head}; it will within 30 s, and this session drives the board within 30 s after that.${restart} If it doesn't answer within a few minutes, this session takes over anyway.`;
@@ -68393,8 +68394,8 @@ async function readTodayTeam(host, scouts, nowMs) {
     for (const r of runs) {
       const end2 = Date.parse(r.ended);
       if (!Number.isFinite(end2) || dayOf(end2, off) !== day) continue;
-      const start = Date.parse(r.started ?? "");
-      if (Number.isFinite(start) && end2 > start) scoutMs += end2 - Math.max(start, dayStart);
+      const start2 = Date.parse(r.started ?? "");
+      if (Number.isFinite(start2) && end2 > start2) scoutMs += end2 - Math.max(start2, dayStart);
       if (r.tokens) {
         const n = tokenCount(r.tokens);
         scoutTok += n;
@@ -69141,6 +69142,18 @@ async function recordLeadUsage(host, range, nowMs) {
   return { usage, file: parseLeadUsage(saved ? next : text3) };
 }
 
+// ../../engine/core/scout-settings.ts
+var scoutCronOf = (text3) => {
+  const t = text3.trim().replace(/\s+/g, " ");
+  return /^none$/i.test(t) ? "" : t;
+};
+function scoutCronError(cron) {
+  if (!cron) return "";
+  if (cronNeverHappens(cron)) return `cron ${cron} never happens (no such date); "" removes it`;
+  if (!parseCron(cron)) return 'cron must be 5 fields (minute hour day-of-month month day-of-week), e.g. 0 9 * * 1-5 for weekdays at 9:00; "" removes it';
+  return "";
+}
+
 // ../../engine/app/scout-edit.ts
 async function readScoutFile(host, scout) {
   const rel = safeScoutFile(scout, S.N.name);
@@ -69194,10 +69207,9 @@ async function leadScouts(host, a) {
   if (action === "edit" && old === null) return `no scout named ${name} (${have()})`;
   const def = old === null ? null : parseScout(name, old);
   const cronGiven = a.cron !== void 0 && a.cron !== null;
-  const cronText = cronGiven ? String(a.cron).trim().replace(/\s+/g, " ") : def?.cron ?? "";
-  const cron = /^none$/i.test(cronText) ? "" : cronText;
-  if (cronGiven && cron && cronNeverHappens(cron)) return `cron ${cron} never happens (no such date); "" removes it`;
-  if (cronGiven && cron && !parseCron(cron)) return 'cron must be 5 fields (minute hour day-of-month month day-of-week), e.g. 0 9 * * 1-5 for weekdays at 9:00; "" removes it';
+  const cron = scoutCronOf(cronGiven ? String(a.cron) : def?.cron ?? "");
+  const cronBad = cronGiven ? scoutCronError(cron) : "";
+  if (cronBad) return cronBad;
   const everyGiven = a.every_minutes !== void 0 && a.every_minutes !== null && a.every_minutes !== "";
   const every = everyGiven ? leadEvery(a.every_minutes) : def && !def.bad_every ? def.bad_cron_every ?? def.every_minutes : cron ? 0 : null;
   if (every === null) return everyGiven || action === "add" ? "every_minutes must be a whole number: 0 for only on demand, or 1 or more" : `${name}'s every_minutes in its file is not valid; give every_minutes`;
@@ -69937,15 +69949,15 @@ function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width = 80, off
   const under = (xs) => out.push((LIVE_INDENT + segText(xs)).trimEnd());
   const heading2 = (label3) => (out.length && out.push(""), line(liveHeading(label3, w)));
   const lanes = liveTaskLanes(view, nowMs);
-  const running = lanes.filter((l) => !l.done);
+  const running2 = lanes.filter((l) => !l.done);
   const needs = liveNeeds(view, nowMs, inner);
   if (needs.length) {
     heading2(LIVE_SECTIONS.needs);
     for (const n of needs) under(n.segs);
   }
   heading2(LIVE_SECTIONS.tasks);
-  if (!running.length) for (const x of liveIdle(view, nowMs, inner)) out.push(LIVE_INDENT + x);
-  if (!running.length && lanes.length) out.push("");
+  if (!running2.length) for (const x of liveIdle(view, nowMs, inner)) out.push(LIVE_INDENT + x);
+  if (!running2.length && lanes.length) out.push("");
   if (lanes.length) {
     const room = Math.max(0, ...lanes.map((l) => l.done ? 0 : tryText(l.tryNo).length));
     const layout = liveLayout(lanes, liveColumns(lanes, view.checker === true), Math.max(1, inner - room));
@@ -70084,6 +70096,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
                        branch (they can't be got back); for other tasks such work is only listed
   /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
                        (the extension: prints the steps)
+  /${S.N.name}-web [stop]          start the web board for this project in the background and show its URLs; stop stops it
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 c settings \xB7 m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify, scout_findings and
@@ -70153,7 +70166,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   changed a file its "when" lists, a set with no "when" always runs; none by default), test_minutes (how many minutes each test
   command may run before merging, 1-120, 10 by default), container (a container image name: on every host, agents and merge tests then run in a podman or docker container of that image, and agents are not shown in the host's own agent list, only on the board; they need CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY set; empty = off, the default), max_parallel (agents at once, workers and checkers, 1-8),
   max_minutes (a worker running longer makes symcc ask you for more time), auto_retries (new tries on their own
-  after failing tests, 2 by default), archive_days (done and dropped tasks older than this
+  after failing tests or a passing API error, 2 by default), archive_days (done and dropped tasks older than this
   many days move to the archive, 14 by default, 0 = never), ${features.panel ? `open_on_start (open the board panel when a
   session starts, on by default), ` : `open_on_start (OpenCode only: the board panel opens by itself once a
   session is shown, on by default), `}notify (voice, sound 1 to sound 7 or off: when a task is merged or a worker
@@ -70299,7 +70312,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - A worker that tries to edit a file outside its task's files is refused (${S.N.name} records the path as a request) and stops. In mode auto the task waits for you, the lead: decide it yourself. If the files fit the task (its tests, a shared file the change needs, docs that describe what it changed), ${S.N.name} change the task with the wider files (it goes back to work) and tell the owner in one line; if they don't make sense, narrow the plan, drop it, or ${S.N.name} ask the owner (only then it needs them). In mode review the task waits for the owner, asking to allow those files. The owner can allow the files from the board at any time (Allow on the task's page: the files are added and it goes back to work; you are told at once) or not allow them (you are told: then drop it or narrow the plan). If they allow it here in the chat, ${S.N.name} change the task with the wider files (it goes back to work); otherwise ${S.N.name} drop it or change it to a narrower plan. A worker that changes such files another way (e.g. a shell command) fails its try at the merge's scope check. A git command the guard refuses a change or errand worker is a request in the same way (the task waits: "T-n wants to run \`<command>\`, which the guard refuses. Allow it?"): Allow saves that exact command for the task and sends it back to work, Don't allow leaves it refused (you are told); ask with the Allow | Don't allow choice and put their pick in with change and answer: "Allow" or "Don't allow". A typed "yes" in a plain answer does not change the guard; never pass it on as if it did.
 - To bring a task's branch up to date with main, start a new try: ${S.N.name} change T-n with stage: work. ${S.N.name} merges the target branch into the task branch at the start of every try; never tell a worker to run git merge.
 - A worker that needs the owner to decide something calls its own question tool, ${toolName("ask_owner")} (maybe with options, which the board shows as buttons), and stops; that tool is for workers only: you never call it (to make a task wait with your own question, use ${S.N.name} ask). The task then waits for the owner (NEEDS YOU) with that question, and with notify on the owner hears "symcc: T-5 needs you" (the project's name first) (or a chime). You are told too. Answer it yourself only if the owner already clearly said the answer: then ${S.N.name} change the task with answer: that answer, and tell the owner what you answered. Otherwise always ask the owner in the chat, plain and short; if there are options, offer them ${form() ? `with the ${form()} tool (one question, the options as its choices; if they dismiss the form, put nothing in: the question stays on the board)` : `as numbered plain chat text, plus "${answerTail()}"`}. Put their chat answer into the task with ${S.N.name} change and answer: their words. If they answer on the board first (a "Meanwhile" line), don't ask again. If ${S.N.name} change says the task was already answered, tell the owner their board answer was used.
-- A worker whose run ended on an API error (retries used up, the context limit) or a refusal fails its try with that reason, and nothing is checked or merged; its work stays in its folder and branch, so ${S.N.name} retry continues from there. But when ${S.N.name} itself stopped that worker (a reload, a takeover, driving moved to another session), the try does not fail: a new worker goes on with the same try. What a worker writes in its hand-back is only its report: symcc never reads a question or a file request out of it.
+- A worker whose run ended on a passing API error (not a usage, login or context-limit error), on a task with automatic retries left, does not fail at once: the task goes back to todo on its own and starts again after a ${API_RETRY_PAUSE_MIN}-minute pause, using one of the auto_retries. Don't offer or start a retry while that pause runs. A second API error in a row, a usage, login or context-limit error, a refusal, or no retries left fails its try with that reason, and nothing is checked or merged; its work stays in its folder and branch, so ${S.N.name} retry continues from there. But when ${S.N.name} itself stopped that worker (a reload, a takeover, driving moved to another session), the try does not fail: a new worker goes on with the same try. What a worker writes in its hand-back is only its report: symcc never reads a question or a file request out of it.
 - A worker that runs past its time limit (max_minutes, plus any time the owner added) is not stopped: it keeps working, its task stays doing with the note "over time; asked the owner", and you are told "T-5 has run 45 min. Give it more time?" with the options +30 min | +60 min | Stop it (the owner hears "needs you" too, and the board shows them as buttons). Ask the owner in the chat, offering those choices ${form() ? `with the ${form()} tool (a dismissed form puts nothing in: the question stays on the board)` : `as numbered plain chat text, plus "${answerTail()}"`}; put their pick into the task with ${S.N.name} change and answer: "+30 min", "+60 min" (any "+N min" works) or "Stop it". More time moves that task's limit later and the worker goes on. Stop it (or no answer by the limit plus max_minutes again) tells the worker to write down what it has and hand back; a few minutes later it is stopped and the task fails, with its work kept in its folder, branch and report, so a retry continues from there.
 - Details are limited to 8,000 characters; add and change refuse longer text (never cut it). Put long pasted material (a draft, a log) in a file and name the file in the details.
 - To add a note or one more line to a task's details, use ${S.N.name} change add_details: the note (added at the end as "Note (lead, <date>): ...", the rest kept, written in its timeline). On a running worker a note alone (with an answer, priority, after or needs_review) is sent to it as a message and it carries on with the same try, no restart (if it can't be sent, the task restarts with the note). A change to a running task's files, title or a full details rewrite still restarts its try, so put a note in the same change as an answer instead of sending it a moment later. A retry under a minute old that restarts starts again with the change on the same try number (no lost try); later, a restart is a new try. Changing only its priority or after-list keeps it running (saved for its next try). details rewrites the whole text, so use it only for a full rewrite, never both at once.
@@ -70314,6 +70327,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. Each scout can have its own findings choice (${S.N.name} scouts, findings: auto, backlog or default); it wins over the board. A scout set to "backlog" puts every task you add with origin_by that scout in the backlog, whatever you ask (the answer says "<scout>'s findings go to the backlog"); a scout set to "auto" lets you decide even when the board is on backlog. A scout with no choice (or default) follows the scout_findings setting (${S.N.name} settings), the board's default for scouts: "auto" (the default) lets you decide where a scout finding goes; "backlog" puts every task you add with origin_by scout in the backlog, whatever you ask (the answer says "scout_findings is backlog: added to the backlog"). A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). With backlog, still tell the owner what the scout found, so they can decide. ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
 ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts: every task you add goes to the backlog (the answer says "plan mode: ... added to the backlog"), and no new worker or scout starts; workers already running keep going. When plan mode ends you are told once which tasks were added to the backlog during it: ask the owner which to move to todo; don't move them yourself.
 ` : ""}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
+- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; /${S.N.name}-web stop stops it).
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
@@ -70349,7 +70363,7 @@ function chatArchivedTaskText(t, page) {
   return `${t.id} is archived (read-only).
 ${chatTaskText(t, void 0, Date.now(), page)}`;
 }
-function taskText(t, running, all = [], report, archivedDone = []) {
+function taskText(t, running2, all = [], report, archivedDone = []) {
   const word2 = STATUS_WORD;
   const L = [`${t.id}  [${statusWordOf(t)}]  ${t.title}`, `added ${when(t.created_at)} \xB7 changed ${when(t.updated_at)} \xB7 tries ${t.attempts}`];
   const size = sizeSegs(t);
@@ -70384,7 +70398,7 @@ function taskText(t, running, all = [], report, archivedDone = []) {
   if (report?.checker) L.push("", `Checker (try ${report.try}${report.checker.agent ? ` \xB7 ${report.checker.agent}` : ""}, ${report.checker.file}):`, ...report.checker.text === null ? ["  (could not read the file)"] : reportPreview(report.checker.text, report.checker.file).map((l) => l ? `  ${l}` : ""));
   const older = taskReports(t).filter((r) => r.try !== report?.try);
   if (report && older.length) L.push("", "Older tries' reports:", ...older.map((r) => `  try ${r.try}: ${r.file}`));
-  if (running) L.push("", "A worker is on it now: open it from the agents list to watch.");
+  if (running2) L.push("", "A worker is on it now: open it from the agents list to watch.");
   return L.join("\n");
 }
 var KIND_PARAM = () => ({ type: "string", description: `The task type: ${[.../* @__PURE__ */ new Set([...BUILT_IN_KINDS.filter((n) => !S.kinds.some((k) => k.name === n && k.off)), ...kindNames(S.kinds)])].join(", ")}, or the owner's own (see your instructions for what each is for); change when unsure. Every task type but investigation and errand runs like change (the default, a general coding task): the worker changes project files, which are committed, tested and merged. investigation: the worker finds an answer and hands it back; nothing is committed, tested or merged, and it always waits for the owner to read it (even in mode auto). errand: work outside the project or with nothing to merge (make or tidy files elsewhere such as ~/Desktop, gather, write, run something); name an outside folder in its files (an absolute path) so the worker may write there; the task ends done on its own after the worker hands back, and nothing is merged. A researcher task is an investigation unless you give kind; use change (or docs) for a researcher when the owner wants a lasting document that later tasks will read.` });
@@ -71154,8 +71168,8 @@ function digestText(tasks, sinceMs, nowMs, seen2 = /* @__PURE__ */ new Map()) {
     head.forEach((t) => shown.set(t.id, key(t)));
     return head.map(what).join(", ") + (items.length > 3 ? ` and ${items.length - 3} more` : "");
   };
-  const running = (t) => t.status === "doing" || t.status === "review";
-  const tries = open.filter((t) => t.status !== "backlog" && Number(t.attempts) >= 3 && (running(t) || fresh(t)));
+  const running2 = (t) => t.status === "doing" || t.status === "review";
+  const tries = open.filter((t) => t.status !== "backlog" && Number(t.attempts) >= 3 && (running2(t) || fresh(t)));
   if (tries.length) lines.push(`On try 3 or more: ${list2(tries, (t) => `${short(t)} (try ${t.attempts})`)}.`);
   const testFails = (t) => (t.timeline ?? []).filter((h) => h.kind === "failed" && h.reason === "tests");
   const testTasks = tasks.filter((t) => testFails(t).some((h) => since(h.at, sinceMs)));
@@ -71260,7 +71274,7 @@ function processAgents(runner, onEnd, o) {
       r.child.kill(sig);
     }
   };
-  const stop = (r) => {
+  const stop2 = (r) => {
     if (r.agent.status !== "running") return;
     r.killed = true;
     signal2(r, "SIGTERM");
@@ -71290,13 +71304,13 @@ function processAgents(runner, onEnd, o) {
     } : {},
     async stop(agentId) {
       const r = runs.get(agentId);
-      if (r) stop(r);
+      if (r) stop2(r);
     },
     running: () => [...runs.values()].filter((r) => r.agent.status === "running").length,
     cost: () => cost,
     async stopAll(graceMs = 5e3) {
       const live = [...runs.values()].filter((r) => r.agent.status === "running" || r.killed);
-      for (const r of live) stop(r);
+      for (const r of live) stop2(r);
       await Promise.all(
         live.map(async (r) => {
           await Promise.race([r.closed, sys.sleep(graceMs)]);
@@ -71577,6 +71591,89 @@ ${r.stderr}`);
   return out.join("\n");
 }
 
+// ../../engine/app/web-board.ts
+var START_MS = 4e4;
+var STOP_WAIT_MS = 5e3;
+var webInfoFile = () => path(`${S.N.dir}/web.json`);
+var webLogFile = () => path(`${S.N.dir}/web.log`);
+var webScript = (host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`;
+var quoted2 = (p) => /^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
+var webCommandLine = (host) => `bun ${quoted2(webScript(host))} --root ${quoted2(S.root)}`;
+function parseWebInfo(text3) {
+  let j;
+  try {
+    j = JSON.parse(text3);
+  } catch {
+    return void 0;
+  }
+  const i = j;
+  if (!i || typeof i !== "object" || !Number.isInteger(i.pid) || typeof i.started !== "number" || typeof i.port !== "number" || !Array.isArray(i.urls)) return void 0;
+  return { pid: i.pid, started: i.started, port: i.port, root: String(i.root ?? ""), urls: i.urls.map(String), warning: typeof i.warning === "string" ? i.warning : "" };
+}
+async function readInfo(host) {
+  const text3 = await host.fs.read(webInfoFile()).catch(() => "");
+  return text3 ? parseWebInfo(text3) : void 0;
+}
+async function alive(host, info) {
+  const p = { pid: info.pid, started: info.started };
+  const seen2 = host.processes ? await host.processes.alive(p).catch(() => void 0) : void 0;
+  if (seen2 !== void 0) return seen2;
+  const r = await host.run(etimeArgv(info.pid), { timeoutMs: 5e3 }).catch(() => void 0);
+  return holderFromPs(r, info.started) ?? true;
+}
+async function running(host) {
+  const info = await readInfo(host);
+  if (!info) return void 0;
+  if (await alive(host, info)) return info;
+  await removeFile(host, webInfoFile());
+  return void 0;
+}
+var stopHint = () => `Stop it with /${S.N.name}-web stop.`;
+var urlsText = (info) => [...info.urls.map((u) => `  ${u}`), ...info.warning ? [info.warning] : []].join("\n");
+function byHand(host, why2) {
+  return [`Could not start the web board from here (${why2}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(host)}`].join("\n");
+}
+var lastLine = (s) => s.trim().split("\n").filter(Boolean).slice(-1)[0]?.trim() ?? "";
+async function start(host) {
+  const now2 = await running(host);
+  if (now2) return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), stopHint()].join("\n");
+  const script = webScript(host);
+  if (!await host.fs.exists(script)) return byHand(host, `${script} is missing`);
+  const r = await host.run(["bun", script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile()], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
+  if (r.exitCode !== 0) {
+    const why2 = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr) ? "bun was not found" : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`;
+    return byHand(host, why2);
+  }
+  const info = await readInfo(host);
+  if (!info) return byHand(host, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`);
+  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), stopHint()].join("\n");
+}
+async function stop(host) {
+  const info = await readInfo(host);
+  if (!info || !await alive(host, info)) {
+    if (info) await removeFile(host, webInfoFile());
+    return `No web board is running for this project.`;
+  }
+  const k = await host.run(["kill", String(info.pid)], { timeoutMs: 5e3 }).catch((e) => ({ exitCode: 1, stdout: "", stderr: e?.message ?? String(e) }));
+  if (k.exitCode !== 0) return `Could not stop the web board (pid ${info.pid}): ${lastLine(k.stderr) || `exit ${k.exitCode}`}.`;
+  for (let waited = 0; await alive(host, info) && waited < STOP_WAIT_MS; waited += 200) await host.clock.sleep(200);
+  await removeFile(host, webInfoFile());
+  return `Stopped the web board (pid ${info.pid}).`;
+}
+var busy;
+async function webBoardCommand(host, args) {
+  const a = args.trim().toLowerCase();
+  if (a !== "" && a !== "stop") return `Usage: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs); /${S.N.name}-web stop stops it.`;
+  while (busy) await busy.catch(() => void 0);
+  const p = a === "stop" ? stop(host) : start(host);
+  busy = p;
+  try {
+    return await p;
+  } finally {
+    if (busy === p) busy = void 0;
+  }
+}
+
 // ../../engine/app/slash-commands.ts
 var BOARD_OPENED = "Board opened: \u2191\u2193 to move, Enter to open, f to search, t tasks, s scouts, c settings.";
 var boardOpened = () => S.W.backToBoard ? `${BOARD_OPENED} (${S.W.backToBoard} goes back to it.)` : BOARD_OPENED;
@@ -71593,6 +71690,7 @@ function COMMANDS(features = ALL_FEATURES) {
     { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects; set up git afterwards (the board's Set up git button, /${S.N.name}-settings git setup, or a yes to the lead); where a board exists it changes nothing` },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
     { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
+    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; when it already runs, show its URLs; stop stops it`, argumentHint: "[stop]" },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: "[topic]" }
   ];
 }
@@ -71650,17 +71748,19 @@ async function runCommand(host, command, args) {
   const isStats = command === `${S.N.name}-stats`;
   const isDoctor = command === `${S.N.name}-doctor`;
   const isUpdate = command === `${S.N.name}-update`;
-  if (!isStats && !isDoctor && !isUpdate && !commandNames(S.N.name).includes(command)) return null;
+  const isWeb = command === `${S.N.name}-web`;
+  if (!isStats && !isDoctor && !isUpdate && !isWeb && !commandNames(S.N.name).includes(command)) return null;
   if (isUpdate) {
     await loadVersion(host);
     return { text: await updateText(host).catch((err) => `Could not update: ${err.message}`), isTextDisplayOnly: true };
   }
   if (!await findRoot(host)) return { text: startingText(), isTextDisplayOnly: true };
   if (S.guardOnly) return { text: guardOnlyText(), isTextDisplayOnly: true };
-  if (isStats || isDoctor) {
+  if (isStats || isDoctor || isWeb) {
     await refreshFresh(host);
     if (S.fresh) return { text: notSetUpAnswer(S.N.name), isTextDisplayOnly: true };
   }
+  if (isWeb) return { text: await webBoardCommand(host, args ?? "").catch((err) => `Could not run the web board: ${err.message}`), isTextDisplayOnly: true };
   if (isStats) return { text: await statsText(host, args ?? "").catch((err) => `Could not build the stats: ${err.message}`), isTextDisplayOnly: true };
   if (isDoctor) return { text: await doctor(host, args ?? "").catch((err) => `${S.N.name} doctor failed: ${err.message}`), isTextDisplayOnly: true };
   const early = parseCommand(command, args, S.N.name);
@@ -73224,7 +73324,7 @@ function cursorSdk(o = {}) {
 function leadChat(o) {
   let agent;
   let run2;
-  let running = false;
+  let running2 = false;
   let guided = false;
   let closed = false;
   let stopped2 = false;
@@ -73263,13 +73363,13 @@ function leadChat(o) {
     await run2?.cancel().catch(() => void 0);
   }
   function settled() {
-    if (running || waiting2.length) return;
+    if (running2 || waiting2.length) return;
     const w = idleWaiters;
     idleWaiters = [];
     for (const f of w) f();
   }
-  async function start(text3, from, images) {
-    running = true;
+  async function start2(text3, from, images) {
+    running2 = true;
     o.onStep?.({ ...TURN_START });
     o.onEvent({ type: "busy", busy: true });
     o.onEvent({ type: "message", from, text: text3 });
@@ -73358,16 +73458,16 @@ ${body}` : body;
     }
     run2 = void 0;
     if (!closed && !waiting2.some((m) => m.from === "owner")) o.onTurnEnd?.();
-    running = false;
+    running2 = false;
     o.onEvent({ type: "busy", busy: false });
     ended();
     next();
   }
   function next() {
-    if (closed || running || holding || !waiting2.length) return settled();
+    if (closed || running2 || holding || !waiting2.length) return settled();
     const batch = waiting2.splice(0);
     const from = batch.some((m) => m.from === "owner") ? "owner" : "symcc";
-    void start(
+    void start2(
       batch.map((m) => m.text).join("\n\n"),
       from,
       batch.flatMap((m) => m.images ?? [])
@@ -73376,8 +73476,8 @@ ${body}` : body;
   return {
     async send(text3, from, how) {
       if (closed) throw new Error("the lead chat is closed");
-      if (!running && !holding) {
-        void start(text3, from, how?.images);
+      if (!running2 && !holding) {
+        void start2(text3, from, how?.images);
         return "started";
       }
       if (how?.urgent && run2?.steer && !how.images?.length) {
@@ -73388,19 +73488,19 @@ ${body}` : body;
         }
       }
       waiting2.push({ text: text3, from, ...how?.images?.length ? { images: how.images } : {} });
-      if (!running) next();
+      if (!running2) next();
       return "queued";
     },
-    busy: () => running,
+    busy: () => running2,
     configure: (c) => choice = { ...choice, ...c },
     choice: () => choice,
     stop: cancelTurn,
     async summarize() {
-      if (running) return "the lead is working: summarize once its turn is done";
+      if (running2) return "the lead is working: summarize once its turn is done";
       if (!agent) return "there is nothing to summarize yet";
       const a = await agent.catch(() => void 0);
       if (!a?.summarize) return "the lead's chat can't be summarized here";
-      running = true;
+      running2 = true;
       o.onStep?.({ ...TURN_START });
       o.onEvent({ type: "busy", busy: true });
       let why2;
@@ -73413,7 +73513,7 @@ ${body}` : body;
         why2 = `couldn't summarize: ${err.message}`;
       }
       run2 = void 0;
-      running = false;
+      running2 = false;
       o.onEvent({ type: "busy", busy: false });
       ended();
       next();
@@ -73423,7 +73523,7 @@ ${body}` : body;
       if (closed) return;
       holding = true;
       try {
-        while (running) {
+        while (running2) {
           const end2 = new Promise((r) => endWaiters.push(r));
           await cancelTurn();
           await end2;
@@ -73434,7 +73534,7 @@ ${body}` : body;
         next();
       }
     },
-    idle: () => running || waiting2.length ? new Promise((r) => idleWaiters.push(r)) : Promise.resolve(),
+    idle: () => running2 || waiting2.length ? new Promise((r) => idleWaiters.push(r)) : Promise.resolve(),
     async close() {
       closed = true;
       waiting2.length = 0;
@@ -73818,7 +73918,7 @@ function panelView(v, o) {
     (s, i) => {
       const r = rows[i];
       const last = r.last.trim();
-      const start = last && !s.running && !isNothing(s.last_report) ? reportStart(s.last_report) : "";
+      const start2 = last && !s.running && !isNothing(s.last_report) ? reportStart(s.last_report) : "";
       const state = r.state.trim();
       const runs = panelRuns(Array.isArray(allRuns[s.name]) ? allRuns[s.name] : void 0, nowMs);
       const problem = s.running ? "" : scoutLastRunProblem([...allRuns[s.name] ?? []].reverse().map((x) => x.run));
@@ -73839,7 +73939,7 @@ function panelView(v, o) {
         ...s.projects?.length ? { projects: [...s.projects] } : {},
         file: scoutFile(s.name, o.name ?? DEFAULT_NAME),
         ...last ? { last, lastTone: r.lastTone } : {},
-        ...start ? { start } : {},
+        ...start2 ? { start: start2 } : {},
         ...r.stateTone === "warning" && state ? { bad: state } : {},
         ...s.prompt?.trim() ? { prompt: s.prompt.trim() } : {},
         ...runs.length ? { runs } : {},
@@ -74014,7 +74114,7 @@ var BWRAP_BASE = [
   "TMPDIR",
   "/tmp"
 ];
-function bwrapArgs(p, start, o = {}) {
+function bwrapArgs(p, start2, o = {}) {
   const write = [p.worktree, ..."plain" in p ? [] : [join5(p.git, "objects"), p.own, ...refFolders(p)], ...o.write ?? []];
   const back = "plain" in p ? [] : [p.checkout ?? p.git].filter((d) => inside2("/tmp", d));
   const shown = [...back.map((at3) => ({ at: at3, how: "--ro-bind" })), ...write.map((at3) => ({ at: at3, how: "--bind" })), ...closedFiles(p).map((at3) => ({ at: at3, how: "--ro-bind" }))];
@@ -74026,7 +74126,7 @@ function bwrapArgs(p, start, o = {}) {
     ...shown.flatMap((m) => [m.how, m.at, m.at]),
     ...(o.hide ?? []).flatMap((d) => ["--tmpfs", d]),
     "--chdir",
-    start
+    start2
   ];
 }
 var sbString = (path2) => `"${path2.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
@@ -74070,10 +74170,10 @@ function startFolder(s, cwd) {
   return base === void 0 ? at3 : real3 + at3.slice(base.length);
 }
 function sandboxedCommand(s, command, cwd) {
-  const start = startFolder(s, cwd);
+  const start2 = startFolder(s, cwd);
   const bwrap = s.tool.kind === "bwrap";
-  const words = bwrap ? [s.tool.path, ...bwrapArgs(s.places, start, s), "--"] : [s.tool.path, "-p", seatbeltProfile(s.places, s.tmpdir, s), ...s.unset.length ? ["/usr/bin/env", ...s.unset.flatMap((name) => ["-u", name])] : []];
-  return { line: `${[...words, s.shell, "-c"].map(shellQuote).join(" ")} ${shQuote(command)}`, cwd: bwrap ? s.places.worktree : start };
+  const words = bwrap ? [s.tool.path, ...bwrapArgs(s.places, start2, s), "--"] : [s.tool.path, "-p", seatbeltProfile(s.places, s.tmpdir, s), ...s.unset.length ? ["/usr/bin/env", ...s.unset.flatMap((name) => ["-u", name])] : []];
+  return { line: `${[...words, s.shell, "-c"].map(shellQuote).join(" ")} ${shQuote(command)}`, cwd: bwrap ? s.places.worktree : start2 };
 }
 function hintFor(said) {
   if (/uid map/i.test(said)) return " On Ubuntu 24.04 and later this is most likely AppArmor, which keeps bwrap from setting up its sandbox: give bwrap an AppArmor profile, or run sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0.";
@@ -74388,8 +74488,8 @@ var cursorGuard = (agent) => async (call) => {
   const { host, dir, agentId } = agent;
   try {
     useName(host);
-    const stop = await toolCall(host, `cursor:${call.toolName || "unknown"}`, agentId, {});
-    if (stop && "deny" in stop) return { deny: stop.deny };
+    const stop2 = await toolCall(host, `cursor:${call.toolName || "unknown"}`, agentId, {});
+    if (stop2 && "deny" in stop2) return { deny: stop2.deny };
     const touch = await cursorTouch(dir, call);
     if (!touch) return agentId ? { deny: unreadText2(call.toolName) } : void 0;
     const why2 = await toolCheck(host, agentId, touch, async () => "symcc");
@@ -74875,8 +74975,8 @@ async function openCursorSession(o) {
     for (const t of v.tasks ?? []) {
       const c = checkerOf(t);
       if (!c || checkers.has(c.file)) continue;
-      const text3 = await ref.host.fs.read(join7(o.root, c.file)).catch(() => null);
-      if (text3 !== null) checkers.set(c.file, text3);
+      const text4 = await ref.host.fs.read(join7(o.root, c.file)).catch(() => null);
+      if (text4 !== null) checkers.set(c.file, text4);
     }
     const orgMem = await orgMemNow(ref.host).catch(() => void 0);
     const lists = await defLists2().catch((err) => void log(`couldn't read the roles and task types: ${err.message}`));
@@ -74898,8 +74998,12 @@ async function openCursorSession(o) {
       return raw?.agents ? { ...s, agents: raw.agents } : s;
     });
     shown = { ...baseView, scouts, ...settings ? { settings } : {} };
+    const text3 = JSON.stringify({ ...shown, nowMs: 0 });
+    if (text3 === lastSent) return;
+    lastSent = text3;
     o.onView?.(shown);
   };
+  let lastSent = "";
   let drawing = Promise.resolve();
   const redraw = () => void (drawing = drawing.then(draw).catch((err) => log(`couldn't draw the board panel: ${err.message}`)));
   const memo = { opened: "", tab: "", scout: "" };
@@ -74923,6 +75027,7 @@ async function openCursorSession(o) {
   };
   const host = {
     ...base,
+    ...o.clock ? { clock: o.clock } : {},
     features: o.features ?? CURSOR_FEATURES,
     lead: { send: (text3, how) => lead.send(text3, "symcc", how), usage: async () => ({}) },
     ui: {
@@ -75567,7 +75672,7 @@ function copilotSdk(o = {}) {
   const config2 = () => o.models?.() ?? { providers: [], keys: {} };
   const runtime = () => client ??= (async () => {
     const m = await (o.load ?? loadCopilot)();
-    const start = async (path2) => {
+    const start2 = async (path2) => {
       const c2 = new m.CopilotClient({ mode: "coding-agent", runtime: m.RuntimeConnection.forSpawnedStdio(path2 ? { path: path2 } : void 0) });
       try {
         await c2.start();
@@ -75579,13 +75684,13 @@ function copilotSdk(o = {}) {
       }
     };
     let c;
-    if (env.COPILOT_CLI_PATH) c = await start();
+    if (env.COPILOT_CLI_PATH) c = await start2();
     else
-      c = await start().catch(async (own) => {
+      c = await start2().catch(async (own) => {
         if (/protocol/.test(own.message)) throw own;
         const cli = (o.cli ?? (() => copilotCli(env)))();
         if (!cli) throw new Error(o.noCli ?? NO_CLI);
-        return start(cli);
+        return start2(cli);
       });
     return c;
   })().catch((err) => {
@@ -76049,7 +76154,7 @@ function openBoard(o) {
   const leadFile = `lead-${o.agents.replace(/[^a-z0-9-]/gi, "_")}.json`;
   let chat = [];
   let clearedMs = 0;
-  let busy = false;
+  let busy2 = false;
   let turnLog = [];
   let lead = { mode: "agent" };
   let models = [];
@@ -76065,7 +76170,7 @@ function openBoard(o) {
   let nextConfirm = 1;
   const confirms = /* @__PURE__ */ new Map();
   const post = (m, surface) => o.toWebview(m, surface);
-  const postChat = (surface) => post({ type: "chat", items: chat, busy, ...clearedMs ? { clearedMs } : {} }, surface);
+  const postChat = (surface) => post({ type: "chat", items: chat, busy: busy2, ...clearedMs ? { clearedMs } : {} }, surface);
   let writing = Promise.resolve();
   const keep = (file, data) => {
     if (!o.stateDir) return;
@@ -76366,8 +76471,8 @@ function openBoard(o) {
     say: (text3) => sendLead(text3),
     onLead(e) {
       if (e.type === "busy") {
-        if (e.busy && !busy || !e.busy) turnLog = [];
-        busy = e.busy;
+        if (e.busy && !busy2 || !e.busy) turnLog = [];
+        busy2 = e.busy;
         return postChat();
       }
       if (e.type === "message") return;
@@ -76376,7 +76481,7 @@ function openBoard(o) {
         const m = models.find((x) => x.id === e.model);
         return void addChat("note", `The lead starts a new conversation on ${m ? `${m.label}${m.provider ? ` (${m.provider})` : ""}` : e.model}: ${e.why}.`);
       }
-      busy = false;
+      busy2 = false;
       if (e.type === "stopped") return addChat("note", "You stopped the lead.", leadTurn2());
       if (e.type === "summarized") return void addChat("note", "The lead summarized the chat so far to free its memory. The summary is in its session.");
       if (e.type === "error" && NETWORK_ERROR.test(e.text)) setNetwork({ text: e.text, proxy: o.proxy, service });
@@ -76660,7 +76765,7 @@ var word = (v, what) => {
   if (typeof v !== "string" || !v.trim()) throw new Error(`${what} is missing`);
   return v.trim();
 };
-async function handle(s, r, stop) {
+async function handle(s, r, stop2) {
   switch (r.op) {
     case "act": {
       const action = word(r.action, "action");
@@ -76696,7 +76801,7 @@ async function handle(s, r, stop) {
     case "worktree-remove":
       return s.worktrees.remove(word(r.path, "path"));
     case "stop":
-      stop();
+      stop2();
       return "stopping";
     default:
       throw new Error(`unknown op: ${String(r.op)}`);
@@ -76833,16 +76938,16 @@ async function main() {
     ...workerAgentsId ? { workerAgentChoice: AGENT_CHOICES.find((c) => c.id === workerAgentsId) } : {}
   });
   let stopping;
-  const stop = (why2) => void (stopping ??= s.close(why2).catch((err) => void process.stderr.write(`[symcc] close failed: ${models.scrub(err.message)}
+  const stop2 = (why2) => void (stopping ??= s.close(why2).catch((err) => void process.stderr.write(`[symcc] close failed: ${models.scrub(err.message)}
 `)).finally(() => process.exit(0)));
-  process.on("SIGTERM", () => stop("the editor stopped symcc"));
-  process.on("SIGINT", () => stop("symcc got Ctrl-C"));
-  process.stdout.on("error", () => stop("the editor closed symcc"));
+  process.on("SIGTERM", () => stop2("the editor stopped symcc"));
+  process.on("SIGINT", () => stop2("symcc got Ctrl-C"));
+  process.stdout.on("error", () => stop2("the editor closed symcc"));
   const listen = (take) => {
     onLine = take;
     for (const line of early.splice(0)) take(line);
-    lines.on("close", () => stop("the editor closed symcc"));
-    if (ended) stop("the editor closed symcc");
+    lines.on("close", () => stop2("the editor closed symcc"));
+    if (ended) stop2("the editor closed symcc");
   };
   if (!tty) {
     out(ready2);
@@ -76878,7 +76983,7 @@ async function main() {
       if (r.op === "worktrees") return answer(s.worktrees.list().then((worktrees) => ({ worktrees })));
       if (r.op === "worktree-base") return answer(Promise.resolve().then(() => s.worktrees.base(word(r.path, "path"), word(r.file, "file"))));
       if (r.op === "lead-set") return answer(Promise.resolve({ lead: s.lead.configure(choiceOf(r)) }));
-      handle(s, r, () => stop()).then((text3) => out({ id: r.id ?? null, ok: true, text: text3 })).catch((err) => out({ id: r.id ?? null, ok: false, error: err.message }));
+      handle(s, r, () => stop2()).then((text3) => out({ id: r.id ?? null, ok: true, text: text3 })).catch((err) => out({ id: r.id ?? null, ok: false, error: err.message }));
     });
     return;
   }
@@ -76888,7 +76993,7 @@ async function main() {
     const t = line.trim();
     if (!t) return;
     const run2 = async () => {
-      if (t === "/quit") return void stop();
+      if (t === "/quit") return void stop2();
       const tool = /^\/tool\s+(\S+)\s*(.*)$/.exec(t);
       if (tool) return s.tool(tool[1], tool[2] ? JSON.parse(tool[2]) : {});
       const cmd = /^\/(\S+)\s*(.*)$/.exec(t);

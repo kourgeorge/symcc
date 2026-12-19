@@ -4,9 +4,27 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.19 (2026-12-19)
+
+0.7.18 was bumped but not published on its own, so 0.7.19 includes everything in 0.7.18 below. The board's data
+shape stays 4; nothing is migrated.
+
 ### Changed
-- The web board can be opened from other devices on your network (a phone on the same Wi-Fi), still only with its token; it prints every link, and `--local` keeps it on this machine.
+- **Changed default:** the web board is now reachable from other devices on your network by default (a phone on the
+  same Wi-Fi). Its token is still required; it prints every link, and `--local` keeps it on this machine only.
 - Type `/symcc-web` to start the web board for this project in the background and get its links (`/symcc-web stop` stops it); `serve-web.ts` without `--root` uses the current folder.
+- Scout settings are the same in every client: Claude Code's scout edit page gets Cron and the other missing fields,
+  and "none" in its Model box clears the model, as the guide and the other clients do.
+- A task waiting out its API-error retry pause shows "starts again at HH:MM", not "next to start".
+- VS Code/Cursor Now pane: more space and clearer separation between its sections.
+- Docs and the lead's guide: a passing API error retries once on its own and uses one of the `auto_retries`.
+
+### Fixed
+- Web board on a phone: every page checked at phone width and what broke is fixed.
+- VS Code/Cursor and the web board no longer resend the whole board view when nothing in it changed.
+
+### Internal
+- A test for a given-up merge that lands after the task moved on: the task is left alone and the lead is told once.
 
 ## 0.7.18 (2026-12-19)
 
