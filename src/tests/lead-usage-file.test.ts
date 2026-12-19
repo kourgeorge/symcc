@@ -4,6 +4,7 @@ import { test } from './reset'
 import { fakeHost, memoryFs } from './fake-host'
 import { readTodayTeam, resetTodayTeam } from '../engine/app/lead'
 import { statsText } from '../engine/app/tools'
+import { recordLeadUsage } from '../engine/app/lead-usage-file'
 import { S } from '../engine/app/state'
 import { addLeadCalls, parseLeadUsage, leadDayTotals } from '../engine/core/lead-usage'
 import { addScoutRun } from '../engine/core/scout-usage'
@@ -50,7 +51,8 @@ test('an old day saved partly gets an earlier call of another session later; a s
 function world(lead: () => { session: string; id: string; atMs: number; tokens: { input: number } }[], features = {}) {
   const files = new Map<string, string>()
   files.set('/repo/.symcc/scouts.json', addScoutRun(null, 'bugs', { endMs: AGO3, ms: 1, tokens: { input: 7 } }))
-  const g = fakeHost({ features, fs: memoryFs(files), lead: { send: async () => undefined, usage: async () => ({ lead: lead() }) } })
+  const fs = { ...memoryFs(files), rename: async (a: string, b: string) => void (files.set(b, files.get(a)!), files.delete(a)), remove: async (p: string) => void files.delete(p) }
+  const g = fakeHost({ features, fs, lead: { send: async () => undefined, usage: async () => ({ lead: lead() }) } })
   return { g, files }
 }
 
@@ -129,4 +131,45 @@ test('a lead-usage.json the host cannot read is not overwritten', async () => {
   g.host.fs.read = async (p: string) => (p.endsWith('lead-usage.json') ? Promise.reject(new Error('too big')) : read(p))
   await readTodayTeam(g.host, [], now)
   expect(files.get('/repo/.symcc/lead-usage.json')).toBe('{}')
+})
+
+test('T-1814: a cut-off lead-usage.json is kept byte for byte; the host usage is still given', async () => {
+  S.root = '/repo'
+  const { g, files } = world(() => [{ session: 's', id: 'y', atMs: YEST, tokens: { input: 1000 } }])
+  const cut = '{"days":{"2026-12-01":{"calls":5'
+  files.set('/repo/.symcc/lead-usage.json', cut)
+  const r = await recordLeadUsage(g.host, { kind: 'all' }, now)
+  expect(files.get('/repo/.symcc/lead-usage.json')).toBe(cut)
+  expect(r.usage?.lead?.length).toBe(1)
+  expect(r.file.days).toEqual({})
+  // the next call still refuses, and saves again once the file is fixed
+  await recordLeadUsage(g.host, { kind: 'all' }, now)
+  expect(files.get('/repo/.symcc/lead-usage.json')).toBe(cut)
+  files.set('/repo/.symcc/lead-usage.json', '{}')
+  expect((await recordLeadUsage(g.host, { kind: 'all' }, now)).file.days[dayOf(YEST, 0)!]?.calls).toBe(1)
+})
+
+test('T-1814: board data newer than this symcc leaves lead-usage.json unchanged', async () => {
+  S.root = '/repo'
+  const { g, files } = world(() => [{ session: 's', id: 'y', atMs: YEST, tokens: { input: 1000 } }])
+  files.set('/repo/.symcc/lead-usage.json', '{}')
+  S.newerData = 99
+  try {
+    await recordLeadUsage(g.host, { kind: 'all' }, now)
+  } finally {
+    S.newerData = 0
+  }
+  expect(files.get('/repo/.symcc/lead-usage.json')).toBe('{}')
+})
+
+test('T-1814: a normal save goes through a temp file and leaves none behind', async () => {
+  S.root = '/repo'
+  const { g, files } = world(() => [{ session: 's', id: 'y', atMs: YEST, tokens: { input: 1000 } }])
+  const writes: string[] = []
+  const write = g.host.fs.write
+  g.host.fs.write = async (p: string, t: string) => (writes.push(p), write(p, t))
+  await recordLeadUsage(g.host, { kind: 'all' }, now)
+  expect(writes.includes('/repo/.symcc/lead-usage.json')).toBe(false)
+  expect([...files.keys()].filter(k => k.includes('lead-usage') && k !== '/repo/.symcc/lead-usage.json')).toEqual([])
+  expect(parseLeadUsage(files.get('/repo/.symcc/lead-usage.json')!).days[dayOf(YEST, 0)!]?.calls).toBe(1)
 })

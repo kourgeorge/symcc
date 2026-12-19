@@ -15,6 +15,9 @@ export type LeadUsageFile = { days: Record<string, LeadDay>; sessions: Record<st
 
 const KEEP_SESSIONS = 1000
 
+/** T-1814: true when `text` has content that isn't a JSON object (e.g. cut off mid-write): it must never be written over. */
+export const leadUsageBroken = (text: string | null | undefined): boolean => !!text?.trim() && jsonObj(text) === null
+
 /** The saved file's text read; empty days and sessions for a missing or broken file. */
 export function parseLeadUsage(text: string | null | undefined): LeadUsageFile {
   const raw = jsonObj(text)
