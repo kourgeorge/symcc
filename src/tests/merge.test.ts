@@ -6508,6 +6508,62 @@ test('a finish step given up while it moves main, which then lands, ends with th
   expect(leadQueue.filter(m => m.includes('T-1') && m.includes('done after all')).length).toBe(1)
 })
 
+test('an approve given up as stuck that lands after the task was dropped leaves it dropped and tells the lead once', async () => {
+  const w = await inReview({ upToDate: false }, {}, ['npm test'], { timeline: [], runs: [{ started: ISO, ended: ISO, ended_by: 'finished', ended_note: 'ready for review' }] })
+  const { free, moving } = hangOnMove(w)
+  let out: string | undefined
+  void runTool(w.$, 'approve', { task: 'T-1' }).then(x => (out = String(x)))
+  await turns(w, () => out !== undefined)
+  expect(moving()).toBe(true)
+  await runTool(w.$, 'drop', { task: 'T-1' })
+  expect(find(await load(w.$), 'T-1')!.status).toBe('dropped')
+  free()
+  await turns(w, () => leadQueue.some(m => m.includes('T-1') && m.includes('moved on meanwhile')))
+  for (let i = 0; i < 500; i++) await Promise.resolve()
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('dropped')
+  expect(t.merged).toBeUndefined()
+  expect(leadQueue.filter(m => m.includes('T-1') && m.includes('moved on meanwhile (it is now dropped)')).length).toBe(1)
+  expect(leadQueue.filter(m => m.includes('T-1') && m.includes('done after all')).length).toBe(0)
+})
+
+test('a finish step given up as stuck that lands after a new try started leaves the task on its new try and tells the lead once', async () => {
+  try {
+    S.me = 'me'
+    const w = world()
+    const spawned: string[] = []
+    const x = w.$
+    x.agents.spawn = async e => (spawned.push(String(e.name)), { agentId: `ag${spawned.length + 1}` })
+    x.plugin = { name: 'symcc', root: '/plugin' }
+    x.fs.list = async () => []
+    const { free, moving } = hangOnMove(w)
+    await aboutToFinish(w)
+    S.startupDone = true
+    S.driving = true
+    let ended = false
+    void workerFinished(w.$, 'ag1', 'made the change').then(() => (ended = true))
+    await turns(w, () => ended && spawned.length === 1)
+    for (let i = 0; i < 500; i++) await Promise.resolve()
+    expect(moving()).toBe(true)
+    let t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('doing')
+    expect(t.attempts).toBe(2)
+    free()
+    await turns(w, () => leadQueue.some(m => m.includes('T-1') && m.includes('moved on meanwhile')))
+    for (let i = 0; i < 500; i++) await Promise.resolve()
+    t = find(await load(w.$), 'T-1')!
+    expect(t.status).not.toBe('done')
+    expect(t.merged).toBeUndefined()
+    expect(t.attempts).toBe(2)
+    const told = leadQueue.filter(m => m.includes('T-1') && m.includes('moved on meanwhile (it is now '))
+    expect(told.length).toBe(1)
+    expect(told[0]).toContain('on try 2')
+    expect(leadQueue.filter(m => m.includes('T-1') && m.includes('done after all')).length).toBe(0)
+  } finally {
+    cleanUp()
+  }
+})
+
 // ---------------- waiting in line to merge, and retests after main moved, don't count toward the limit (T-226) ----------------
 
 /**
