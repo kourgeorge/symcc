@@ -29,6 +29,13 @@ const RESTARTS = 3
 /** How many lines wait for serve while it starts; older ones are dropped. */
 const QUEUED = 200
 
+/** A child's 'close' (the web host's hand-written ChildProcess type, src/hosts/web/env.d.ts, has only 'exit'). */
+const closing = (child: ChildProcess) =>
+  child as unknown as {
+    on(event: 'close', fn: (code: number | null, signal: string | null) => void): void
+    once(event: 'close', fn: () => void): void
+  }
+
 export class Engine {
   private child: ChildProcess | undefined
   private next = 1
@@ -56,19 +63,41 @@ export class Engine {
     this.child = child
     createInterface({ input: child.stdout! }).on('line', line => this.line(line))
     createInterface({ input: child.stderr! }).on('line', line => this.on.log(line))
-    child.on('error', err => this.on.log(`couldn't start symcc: ${err.message}`))
+    // a Node that can't be started (a mistyped path) gives 'error' and 'close' but never 'exit': this child ends once,
+    // on whichever comes first, and not at all once stop() has let go of it
+    let ended = false
+    const end = () => {
+      if (ended || this.child !== child) return false
+      ended = true
+      this.child = undefined
+      this.rejectPending()
+      return true
+    }
+    child.on('error', err => {
+      if (child.pid !== undefined) return this.on.log(`symcc: ${err.message}`)
+      this.on.log(`couldn't start symcc: ${err.message}`)
+      if (!end()) return
+      this.queue = []
+      if (this.stopping) return this.set({ state: 'stopped' })
+      this.set({ state: 'failed', text: `couldn't start symcc: ${err.message}. Check symcc.nodePath.` })
+    })
     child.stdin?.on('error', err => this.on.log(`couldn't write to symcc: ${err.message}`))
     const first = this.o.first?.()
     if (first) child.stdin?.write(`${JSON.stringify(first)}\n`)
-    child.on('exit', (code, signal) => {
-      this.child = undefined
-      for (const p of this.pending.values()) p.reject(new Error('symcc stopped'))
-      this.pending.clear()
+    const exited = (code: number | null, signal: string | null) => {
+      if (!end()) return
       this.on.log(`symcc ended (${signal ?? `exit ${code}`})`)
       if (this.stopping) return this.set({ state: 'stopped' })
       if (++this.crashes > RESTARTS) return this.set({ state: 'failed', text: `symcc stopped ${RESTARTS + 1} times. Its log has the reason.` })
       setTimeout(() => this.start(), 1000 * this.crashes)
-    })
+    }
+    child.on('exit', exited)
+    closing(child).on('close', exited)
+  }
+
+  private rejectPending() {
+    for (const p of this.pending.values()) p.reject(new Error('symcc stopped'))
+    this.pending.clear()
   }
 
   private set(s: EngineState) {
@@ -123,7 +152,16 @@ export class Engine {
     this.queue = []
     if (!child) return
     this.stopping = true
-    const ended = new Promise<void>(r => child.once('exit', () => r()))
+    if (child.pid === undefined) {
+      // never started: nothing to kill or wait for
+      this.child = undefined
+      this.rejectPending()
+      return this.set({ state: 'stopped' })
+    }
+    const ended = new Promise<void>(r => {
+      child.once('exit', () => r())
+      closing(child).once('close', () => r())
+    })
     child.kill('SIGTERM')
     const late = setTimeout(() => child.kill('SIGKILL'), 20_000)
     await ended

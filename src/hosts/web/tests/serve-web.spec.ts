@@ -181,3 +181,13 @@ test('the command exits 2 with that line and no stack trace for a missing --root
   expect(r.stderr).toBe(`symcc web: ${missing} is not a folder\n`)
   expect(r.stdout).toBe('')
 }, 30_000)
+
+test("close() ends quickly for a server whose --node can't be started", async () => {
+  const { root, state } = await project()
+  const web = await startWebServer({ root, node: join(state, 'no-such-node'), args: ['--state-dir', state], code: false, log: () => undefined })
+  servers.push(web)
+  await new Promise<void>(r => setTimeout(r, 300))
+  const at = Date.now()
+  await web.close()
+  expect(Date.now() - at < 1000).toBe(true)
+}, 30_000)
