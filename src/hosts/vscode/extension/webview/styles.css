@@ -489,6 +489,60 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
     display: none;
   }
 }
+/* a phone (the web board, T-1828): the header gets its own row above the tabs, so the tabs keep the whole width;
+   rows, buttons and tabs grow to a finger's size. Every page's CSS keeps its phone rules under this same query
+   (narrow and touch), so VS Code's mouse-driven panel and sidebar stay as they are at any width */
+@media (max-width: 480px) and (pointer: coarse) {
+  :root {
+    --row: 40px;
+  }
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+  vscode-tabs.pages {
+    position: relative;
+    padding-top: 44px;
+  }
+  .tab-addons {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 44px;
+    padding-right: 8px;
+  }
+  .head {
+    flex: 1;
+    gap: 8px;
+  }
+  .head-name {
+    margin-left: 0;
+  }
+  .head .mode {
+    margin-left: auto;
+  }
+  .head-actions {
+    margin-left: 0;
+  }
+  .head-session > span:not(.codicon) {
+    display: none;
+  }
+  .head-logo,
+  .head .dropdown,
+  .head-actions > button {
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+  }
+  vscode-tab-header[panel] {
+    padding: 4px 0;
+  }
+  vscode-button,
+  vscode-single-select {
+    min-height: 40px;
+  }
+}
 
 .page {
   flex: 1;

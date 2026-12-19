@@ -444,3 +444,34 @@ vscode-collapsible.view > [slot='decorations'] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
+
+/* long rows wrap rather than cut, so what a row's tooltip says (its title, its facts) can be read without a hover;
+   rows take the finger-sized --row styles.css sets */
+@media (max-width: 480px) and (pointer: coarse) {
+  .row {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    white-space: normal;
+  }
+  .row .title {
+    overflow-wrap: anywhere;
+  }
+  .row-sub {
+    flex-wrap: wrap;
+    padding-top: 2px;
+    padding-bottom: 4px;
+    white-space: normal;
+  }
+  .row-sub > span:not(.size) {
+    overflow-wrap: anywhere;
+  }
+  .row-confirm {
+    margin-left: 12px;
+  }
+  .now-views {
+    --row: 40px;
+    max-height: 40vh;
+  }
+}

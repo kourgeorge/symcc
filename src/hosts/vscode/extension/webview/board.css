@@ -250,3 +250,19 @@
 .stages .skipped {
   text-decoration: line-through;
 }
+
+/* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
+
+@media (max-width: 480px) and (pointer: coarse) {
+  .task-body {
+    padding-left: 12px;
+    padding-right: 8px;
+  }
+  .task-body pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .fold-box > summary {
+    min-height: 40px;
+  }
+}
