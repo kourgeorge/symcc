@@ -52,3 +52,74 @@ test("a Node that can't be started shows failed, stop() ends at once, and a rest
   }
   expect(engine.state.state).toBe('stopped')
 })
+
+/** An engine on a serve that exits at once, with its states and log lines. */
+const crashing = async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'symcc-engine-'))
+  const serve = join(dir, 'serve.mjs')
+  await writeFile(serve, 'process.exit(3)\n')
+  const states: EngineState[] = []
+  const logs: string[] = []
+  const engine = new Engine(
+    { root: dir, serve: () => serve, node: () => process.execPath },
+    { state: s => void states.push(s), ready: () => undefined, webview: () => undefined, editor: () => undefined, log: l => void logs.push(l) },
+  )
+  return { dir, engine, states, logs }
+}
+
+test('stop() after "failed" (a Node that can\'t be started) turns it to stopped, so a start can run again (T-1816)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'symcc-engine-'))
+  const engine = new Engine(
+    { root: dir, serve: () => join(dir, 'serve.mjs'), node: () => '/tmp/no-such-node' },
+    { state: () => undefined, ready: () => undefined, webview: () => undefined, editor: () => undefined, log: () => undefined },
+  )
+  try {
+    engine.start()
+    for (let i = 0; i < 200 && engine.state.state !== 'failed'; i++) await wait(25)
+    expect(engine.state.state).toBe('failed')
+    await engine.stop()
+    expect(engine.state.state).toBe('stopped')
+    // the next start runs again (and fails again the same way)
+    engine.start()
+    expect(engine.state.state).toBe('starting')
+    for (let i = 0; i < 200 && engine.state.state !== 'failed'; i++) await wait(25)
+    expect(engine.state.state).toBe('failed')
+  } finally {
+    await engine.stop()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('stop() after "symcc stopped 4 times" turns it to stopped (T-1816)', async () => {
+  const { dir, engine } = await crashing()
+  try {
+    engine.start()
+    for (let i = 0; i < 400 && engine.state.state !== 'failed'; i++) await wait(25)
+    expect(engine.state.state).toBe('failed')
+    expect((engine.state as { text: string }).text).toBe('symcc stopped 4 times. Its log has the reason.')
+    await engine.stop()
+    expect(engine.state.state).toBe('stopped')
+  } finally {
+    await engine.stop()
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 20_000)
+
+test('stop() during the crash backoff stays stopped: no start comes after the backoff (T-1816)', async () => {
+  const { dir, engine, states, logs } = await crashing()
+  try {
+    engine.start()
+    for (let i = 0; i < 200 && !logs.some(l => l.startsWith('symcc ended')); i++) await wait(25)
+    expect(logs.some(l => l.startsWith('symcc ended'))).toBe(true)
+    await engine.stop()
+    expect(engine.state.state).toBe('stopped')
+    const starts = states.filter(s => s.state === 'starting').length
+    // the first backoff is 1s
+    await wait(1500)
+    expect(states.filter(s => s.state === 'starting').length).toBe(starts)
+    expect(engine.state.state).toBe('stopped')
+  } finally {
+    await engine.stop()
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 10_000)

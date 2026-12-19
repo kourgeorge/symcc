@@ -43,6 +43,8 @@ export class Engine {
   private queue: string[] = []
   private crashes = 0
   private stopping = false
+  /** The pending start after a crash; stop() cancels it. */
+  private again: ReturnType<typeof setTimeout> | undefined
   state: EngineState = { state: 'stopped' }
 
   constructor(
@@ -89,7 +91,10 @@ export class Engine {
       this.on.log(`symcc ended (${signal ?? `exit ${code}`})`)
       if (this.stopping) return this.set({ state: 'stopped' })
       if (++this.crashes > RESTARTS) return this.set({ state: 'failed', text: `symcc stopped ${RESTARTS + 1} times. Its log has the reason.` })
-      setTimeout(() => this.start(), 1000 * this.crashes)
+      this.again = setTimeout(() => {
+        this.again = undefined
+        this.start()
+      }, 1000 * this.crashes)
     }
     child.on('exit', exited)
     closing(child).on('close', exited)
@@ -150,7 +155,10 @@ export class Engine {
   async stop(): Promise<void> {
     const child = this.child
     this.queue = []
-    if (!child) return
+    if (this.again) clearTimeout(this.again)
+    this.again = undefined
+    // nothing running ("failed", or waiting to start again after a crash): it is stopped now, so a start can run
+    if (!child) return void (this.state.state !== 'stopped' && this.set({ state: 'stopped' }))
     this.stopping = true
     if (child.pid === undefined) {
       // never started: nothing to kill or wait for
