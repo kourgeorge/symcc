@@ -67,10 +67,11 @@ declare module 'node:http' {
   }
   export type Server = {
     listen(port: number, host: string, fn: () => void): void
-    address(): { port: number } | string | null
+    address(): { port: number; address?: string } | string | null
     close(fn?: (err?: Error) => void): void
     closeAllConnections?(): void
     on(event: 'error', fn: (err: Error) => void): void
+    off(event: 'error', fn: (err: Error) => void): void
   }
   export function createServer(fn: (req: IncomingMessage, res: ServerResponse) => void): Server
 }
@@ -91,6 +92,8 @@ declare module 'node:fs/promises' {
 
 declare module 'node:os' {
   export function tmpdir(): string
+  export function hostname(): string
+  export function networkInterfaces(): Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>
 }
 
 declare module 'node:path' {

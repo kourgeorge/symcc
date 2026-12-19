@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { startupError, startWebServer, type WebServer } from '../serve-web'
+import { LAN_WARNING, machineNetwork, parseArgs, startLines, startupError, startWebServer, type WebOptions, type WebServer } from '../serve-web'
 
 // Bun's fetch and TextDecoder, typed here only: a global declaration would reach the engine's own code too
 type WebResponse = {
@@ -15,9 +15,10 @@ type WebResponse = {
   text(): Promise<string>
   body: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> } } | null
 }
-const { fetch, TextDecoder } = globalThis as unknown as {
-  fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<WebResponse>
+const { fetch, TextDecoder, AbortSignal } = globalThis as unknown as {
+  fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: unknown }) => Promise<WebResponse>
   TextDecoder: new () => { decode(bytes?: Uint8Array, options?: { stream: boolean }): string }
+  AbortSignal: { timeout(ms: number): unknown }
 }
 
 const dirs: string[] = []
@@ -38,7 +39,7 @@ async function project(): Promise<{ root: string; state: string }> {
   return { root, state: join(tmp, 'state') }
 }
 
-async function start(): Promise<WebServer> {
+async function start(more: Partial<WebOptions> = {}): Promise<WebServer> {
   const { root, state } = await project()
   const dead = 'http://127.0.0.1:9'
   const web = await startWebServer({
@@ -47,6 +48,7 @@ async function start(): Promise<WebServer> {
     env: { SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead },
     code: false,
     log: () => undefined,
+    ...more,
   })
   servers.push(web)
   return web
@@ -191,3 +193,69 @@ test("close() ends quickly for a server whose --node can't be started", async ()
   await web.close()
   expect(Date.now() - at < 1000).toBe(true)
 }, 30_000)
+
+/** A request's status, or 0 when nothing answers on that address within 3 s (a refused connect can hang, not fail). */
+async function status(url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<number> {
+  try {
+    return (await fetch(url, { ...init, signal: AbortSignal.timeout(3000) })).status
+  } catch {
+    return 0
+  }
+}
+const LAN = { hostname: 'board-box', addresses: ['192.168.77.5', 'fd00::5'] }
+
+test("by default other devices reach it by this machine's LAN address or name, with the token, from its own page", async () => {
+  const web = await start({ network: () => LAN })
+  expect(web.address === '::' || web.address === '0.0.0.0').toBe(true)
+  const base = `http://127.0.0.1:${web.port}`
+  const lanHost = `192.168.77.5:${web.port}`
+  const asLan = (more: Record<string, string> = {}) => ({ headers: { host: lanHost, ...more } })
+
+  // a phone opening http://192.168.77.5:<port>/?token=… (the Host and Origin it sends)
+  expect(await status(web.url, asLan())).toBe(200)
+  expect(await status(web.url, asLan({ origin: `http://${lanHost}` }))).toBe(200)
+  const post = { origin: `http://${lanHost}`, 'content-type': 'application/json' }
+  expect(await status(`${base}/post?token=${web.token}`, { method: 'POST', ...asLan(post), body: '{"type":"web-confirmed"}' })).toBe(204)
+  expect(await status(web.url, { headers: { host: `board-box.local:${web.port}` } })).toBe(200)
+  expect(await status(web.url, { headers: { host: `[fd00::5]:${web.port}` } })).toBe(200)
+
+  // refused: no token, a wrong one, another host's page, a page of this machine under another of its names, a POST
+  // with no Origin, and a Host that is not one of this machine's names (DNS rebinding) or not this port
+  expect(await status(`${base}/`, asLan())).toBe(403)
+  expect(await status(`${base}/events?client=a`, asLan())).toBe(403)
+  expect(await status(`${base}/?token=${web.token.slice(1)}x`, asLan())).toBe(403)
+  expect(await status(web.url, asLan({ origin: 'http://evil.example' }))).toBe(403)
+  expect(await status(web.url, asLan({ origin: `http://192.168.77.6:${web.port}` }))).toBe(403)
+  expect(await status(web.url, asLan({ origin: base }))).toBe(403)
+  expect(await status(`${base}/post?token=${web.token}`, { method: 'POST', ...asLan(), body: '{"type":"web-confirmed"}' })).toBe(403)
+  for (const host of [`evil.example:${web.port}`, `192.168.77.6:${web.port}`, `192.168.77.5:${web.port + 1}`, '192.168.77.5', `board-box.evil.example:${web.port}`, `192.168.77.5@evil:${web.port}`])
+    expect(await status(web.url, { headers: { host } })).toBe(403)
+
+  // the start output: the 127.0.0.1 URL, one per LAN address (IPv4 first), each with the token, and the warning
+  const v6 = web.address === '::' ? [`  http://[fd00::5]:${web.port}/?token=${web.token}`] : []
+  expect(startLines('/p', web)).toEqual(['symcc board for /p:', `  ${web.url}`, `  http://192.168.77.5:${web.port}/?token=${web.token}`, ...v6, LAN_WARNING])
+
+  // and a real LAN address of this machine, when it has one, answers too
+  const real = machineNetwork().addresses.find(a => !a.includes(':'))
+  if (real) {
+    const mine = await start()
+    expect(await status(`http://${real}:${mine.port}/?token=${mine.token}`)).toBe(200)
+    expect(await status(`http://${real}:${mine.port}/`)).toBe(403)
+    expect(mine.urls()).toContain(`http://${real}:${mine.port}/?token=${mine.token}`)
+  }
+}, 60_000)
+
+test('--local listens on 127.0.0.1 only and takes no LAN name', async () => {
+  expect(parseArgs(['--root', '/p', '--local', '--port', '8123'])).toEqual({ root: '/p', local: true, port: 8123, args: [] })
+  expect(parseArgs(['--root', '/p'])).toEqual({ root: '/p', args: [] })
+
+  const web = await start({ local: true, network: () => LAN })
+  expect(web.address).toBe('127.0.0.1')
+  expect(await status(web.url)).toBe(200)
+  expect(await status(web.url, { headers: { host: `192.168.77.5:${web.port}` } })).toBe(403)
+  expect(await status(web.url, { headers: { host: `board-box:${web.port}` } })).toBe(403)
+  expect(web.urls()).toEqual([web.url])
+  expect(startLines('/p', web)).toEqual(['symcc board for /p:', `  ${web.url}`])
+  const real = machineNetwork().addresses.find(a => !a.includes(':'))
+  if (real) expect(await status(`http://${real}:${web.port}/?token=${web.token}`)).toBe(0)
+}, 60_000)
