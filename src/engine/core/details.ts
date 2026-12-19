@@ -16,6 +16,9 @@ import { ranNowThisTry } from './timeline'
 import { depDone, openAfter } from './archive'
 import { runNowShares, runNowShareText } from './run-now'
 
+/** A local time of day, "09:26" (the time part of clock-text's startedText). */
+const hhmm = (ms: number) => [new Date(ms).getHours(), new Date(ms).getMinutes()].map(n => String(n).padStart(2, '0')).join(':')
+
 /** A piece of text on the task page with its theme color name (see C() in claude/ui/parts.tsx). */
 export type Seg = { text: string; color: string; bold?: boolean; italic?: boolean }
 /** One labelled row on the task page ("Role:", "From:", …); a row with an empty label continues the one above. */
@@ -184,16 +187,20 @@ export function doneHeading(status: SymccStatus): string {
  * The task page's Priority row (T-966): the task's priority (like Unix nice, lower runs first), and for a task to do
  * its place in line: "next to start" / "2nd in line" among the ready tasks (the same sort as ready(): lower priority
  * first, then the lower task number), or "waits on T-3 first" (the first unfinished task it waits for). Other
- * statuses: only the number. A non-zero priority stands out a little (bold).
+ * statuses: only the number. A non-zero priority stands out a little (bold). T-1824: a to do task waiting out its
+ * retry pause (`not_before` after `nowMs`) shows "starts again at HH:MM (after an API error)" and, as in ready(), takes
+ * no place in line.
  */
-export function prioritySegs(t: SymccTask, all: SymccTask[], archivedDone: string[] = []): Seg[] {
+export function prioritySegs(t: SymccTask, all: SymccTask[], archivedDone: string[] = [], nowMs: number = Date.now()): Seg[] {
   const p = t.priority ?? 0
   const segs: Seg[] = [{ text: String(p), color: 'text', ...(p ? { bold: true } : {}) }]
   if (t.status !== 'todo') return segs
   const b = { tasks: all.some(x => x.id === t.id) ? all : [...all, t], archived_done: archivedDone }
   const open = openAfter(b, t)
   if (open.length) return [...segs, { text: ` · waits on ${open[0]} first`, color: 'inactive' }]
-  const at = b.tasks.filter(x => x.status === 'todo' && x.after.every(a => depDone(b, a))).sort(byRunOrder).findIndex(x => x.id === t.id)
+  const notBefore = (x: SymccTask) => Date.parse((x as BoardTask).not_before ?? '')
+  if (notBefore(t) > nowMs) return [...segs, { text: ` · starts again at ${hhmm(notBefore(t))} (after an API error)`, color: 'inactive' }]
+  const at = b.tasks.filter(x => x.status === 'todo' && x.after.every(a => depDone(b, a)) && !(notBefore(x) > nowMs)).sort(byRunOrder).findIndex(x => x.id === t.id)
   return [...segs, { text: ` · ${at <= 0 ? 'next to start' : `${ordinal(at + 1)} in line`}`, color: 'inactive' }]
 }
 
@@ -264,7 +271,7 @@ export function detailRows(t: SymccTask, o: { roles: readonly Pick<RoleDef, 'nam
   const lastTests = testsOf(t.runs?.at(-1))
   if (lastTests) R.push({ label: 'Tests', segs: [{ text: `try ${t.runs!.length}: `, color: 'inactive' }, ...testsSegs(lastTests)] })
   // the most technical row goes last (T-1044)
-  R.push({ label: 'Priority', segs: prioritySegs(t, o.all, o.archivedDone) })
+  R.push({ label: 'Priority', segs: prioritySegs(t, o.all, o.archivedDone, o.nowMs) })
   return R
 }
 
