@@ -57,6 +57,8 @@ export const API_RETRY_PAUSE_MIN = 10
 export function apiErrorRetries(t: { attempts: number | string; test_tries?: number; api_retried?: number }, why: string, retries: number): boolean {
   if (failedHow({ note: why, timeline: [] }) !== 'api error') return false
   if (/^the worker's turn ended on an error \(usage limit\)/i.test(why) || isUsageLimit(why)) return false
+  // a context-limit end (the host's compaction couldn't help) hits the same limit again on its own: the owner decides
+  if (/\berror: context limit\b/i.test(why)) return false
   if ((t.test_tries ?? 0) >= retries) return false
   return t.api_retried === undefined || t.api_retried !== Number(t.attempts) - 1
 }

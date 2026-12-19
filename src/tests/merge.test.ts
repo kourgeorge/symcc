@@ -3319,6 +3319,10 @@ test('T-1817: a second API error in a row fails the task as before; a usage-limi
     expect(lim.t.status).toBe('failed')
     expect(lim.t.not_before).toBeUndefined()
   }
+  // a context limit the host couldn't compact away would hit the same limit again: fails at once
+  const ctx = await workerAnswers('', { notify: 'off', end: { reason: 'error', error: 'context limit (Cursor has no compaction): context_length_exceeded — retry to continue with a fresh worker' } })
+  expect(ctx.t.status).toBe('failed')
+  expect(ctx.t.not_before).toBeUndefined()
   // no automatic retries left: fails at once
   const none = await workerAnswers('', { notify: 'off', end: { reason: 'error' }, retries: 0 })
   expect(none.t.status).toBe('failed')
