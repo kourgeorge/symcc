@@ -571,3 +571,15 @@
 .timeline-ref:hover .timeline-ref-excerpt {
   color: inherit;
 }
+
+/* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
+
+/* the strip of task chips already scrolls on its own (overflow-x on .task-strip); its chips grow to a finger's size */
+@media (max-width: 480px) and (pointer: coarse) {
+  .task-strip {
+    padding: 4px 8px;
+  }
+  .task-chip {
+    height: 40px;
+  }
+}

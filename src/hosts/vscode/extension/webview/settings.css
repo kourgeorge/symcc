@@ -842,3 +842,41 @@ vscode-checkbox.set-switch {
     text-align: right;
   }
 }
+
+/* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
+
+@media (max-width: 480px) and (pointer: coarse) {
+  /* a control's list may be narrower than its longest line: the line wraps instead of widening the page */
+  .set-ctl > :is(p, div, dl, ul) {
+    min-width: 0;
+  }
+  .set-layers li {
+    flex-wrap: wrap;
+    padding: 4px 0;
+    white-space: normal;
+  }
+  .set-layer-text {
+    flex-basis: 100%;
+    padding-left: 20px;
+    overflow-wrap: anywhere;
+  }
+  .set-layers .link,
+  .set .set-reset,
+  .set-sub-label .set-reset {
+    min-height: 40px;
+  }
+  .set-toc-row,
+  .set-row-head,
+  .set-choices li {
+    min-height: 40px;
+  }
+  .set-steps li {
+    flex-wrap: wrap;
+  }
+}
+/* edit and delete show on a hover; a touch screen has none, so they always show */
+@media (hover: none) {
+  .set-entry-actions {
+    opacity: 1;
+  }
+}

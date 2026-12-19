@@ -139,3 +139,37 @@
   color: inherit;
   opacity: 0.8;
 }
+
+/* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
+
+@media (max-width: 480px) and (pointer: coarse) {
+  .cards-list,
+  .scout-rows,
+  .scout-page,
+  .filters {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .item-head {
+    flex-wrap: wrap;
+  }
+  .scout-row {
+    flex-wrap: wrap;
+  }
+  .scout-last {
+    order: 9;
+    flex-basis: 100%;
+    padding-left: 24px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .scout-name,
+  .scout-run .task-ref {
+    min-height: 40px;
+  }
+  .filter-chip {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 20px;
+  }
+}

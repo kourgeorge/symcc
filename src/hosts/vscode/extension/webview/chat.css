@@ -726,3 +726,42 @@
 .slash-scope {
   margin-left: auto;
 }
+
+/* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
+
+@media (max-width: 480px) and (pointer: coarse) {
+  .composer {
+    padding: 4px 8px 8px;
+  }
+  /* 16px keeps a phone's browser from zooming in when the box gets the focus */
+  .composer-input {
+    min-height: 40px;
+    padding: 9px 0;
+    font-size: 16px;
+  }
+  .composer-bar {
+    min-height: 40px;
+  }
+  .chip {
+    height: 40px;
+    max-width: 100%;
+  }
+  .send {
+    width: 40px;
+    height: 40px;
+  }
+  .composer-btn,
+  .fold-head {
+    min-height: 40px;
+  }
+  .md-code,
+  .md-table {
+    max-width: 100%;
+  }
+}
+/* a message's copy button shows on a hover; a touch screen has none, so it always shows */
+@media (hover: none) {
+  .msg-actions {
+    opacity: 1;
+  }
+}

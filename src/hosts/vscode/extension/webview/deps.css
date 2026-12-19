@@ -427,3 +427,29 @@
   text-decoration: line-through;
   color: var(--dim);
 }
+
+/* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
+
+/* the map keeps its laid-out size and scrolls inside .dep-viewport; the buttons and chips grow to a finger's size */
+@media (max-width: 480px) and (pointer: coarse) {
+  .dep-panel {
+    padding: 6px 8px 12px;
+  }
+  .dep-toggle {
+    height: 40px;
+    padding: 0 10px;
+  }
+  .dep-viewport {
+    max-height: 50vh;
+  }
+  .dep-footer {
+    flex-wrap: wrap;
+  }
+  .dep-board-link {
+    min-height: 40px;
+  }
+  .dep-chip {
+    height: 40px;
+    padding: 0 10px;
+  }
+}
