@@ -73,11 +73,44 @@
 
 /* ---------- views and their rows (a side bar's lists) ---------- */
 
+/* T-1823: each view easier to tell apart. Its header (22px, uppercase and bold inside vscode-collapsible) takes the
+   side bar's section header colours, tinted a little toward the text colour so it shows even where a theme gives
+   headers the side bar's own background; the rows sit 2px taller, with 4px of air above the first one, and 6px
+   between one view and the next header. The --now-head-* values are read on .now-views, from the page's own theme
+   variables, so setting the collapsible's variables from them is no loop. */
+.now-views {
+  --row: 24px;
+  --now-head-bg: color-mix(in srgb, var(--vscode-sideBarSectionHeader-background, var(--side)), var(--vscode-foreground) 6%);
+  --now-head-fg: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-sideBarTitle-foreground, var(--vscode-foreground)));
+}
 vscode-collapsible.view {
   --vscode-sideBar-background: transparent;
 }
 vscode-collapsible.view + vscode-collapsible.view {
   border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--line));
+}
+/* only the Now pane's views: the Board, Dependencies and Guide pages use the same class and keep main's look */
+.now-views vscode-collapsible.view {
+  --vscode-sideBarSectionHeader-background: var(--now-head-bg);
+  --vscode-sideBarTitle-foreground: var(--now-head-fg);
+}
+.now-views vscode-collapsible.view::part(body) {
+  padding-top: 4px;
+}
+.now-views vscode-collapsible.view + vscode-collapsible.view {
+  margin-top: 6px;
+}
+/* the stacked layout's 28vh band: rows keep 22px and the gaps stay small */
+@media (max-width: 720px) {
+  .now-views {
+    --row: 22px;
+  }
+  .now-views vscode-collapsible.view::part(body) {
+    padding-top: 2px;
+  }
+  .now-views vscode-collapsible.view + vscode-collapsible.view {
+    margin-top: 2px;
+  }
 }
 vscode-collapsible.view > [slot='decorations'] {
   margin-right: 8px;

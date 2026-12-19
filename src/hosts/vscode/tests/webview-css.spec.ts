@@ -56,3 +56,33 @@ test('styles.css keeps only the shared parts; each section sits in its page file
     expect(shared).not.toContain(heading)
   }
 })
+
+test('the Now views are spaced apart and their headers take the theme’s section header colours (T-1823)', async () => {
+  const css = await readFile(join(webview, 'now.css'), 'utf8')
+  // every top-level rule for the selector, joined (the media query's are indented, so they are left out)
+  const rule = (selector: string) => {
+    const bodies = css.split(`\n${selector} {`).slice(1).map(rest => rest.slice(0, rest.indexOf('}')))
+    expect(`${selector}: ${bodies.length > 0}`).toBe(`${selector}: true`)
+    return bodies.join('\n')
+  }
+  expect(rule('.now-views vscode-collapsible.view::part(body)')).toContain('padding-top: 4px;')
+  const between = rule('.now-views vscode-collapsible.view + vscode-collapsible.view')
+  expect(between).toContain('margin-top: 6px;')
+  expect(rule('vscode-collapsible.view + vscode-collapsible.view')).toContain('border-top: 1px solid')
+  const views = rule('.now-views')
+  expect(views).toContain('--row: 24px;')
+  expect(views).toContain('var(--vscode-sideBarSectionHeader-background')
+  expect(views).toContain('var(--vscode-sideBarSectionHeader-foreground')
+  const view = rule('.now-views vscode-collapsible.view')
+  expect(view).toContain('--vscode-sideBarSectionHeader-background: var(--now-head-bg);')
+  expect(view).toContain('--vscode-sideBarTitle-foreground: var(--now-head-fg);')
+  // the Board, Dependencies and Guide pages share the class and now.css: unscoped rules keep main's look
+  const shared = `${rule('vscode-collapsible.view')}\n${rule('vscode-collapsible.view + vscode-collapsible.view')}`
+  expect(shared).not.toContain('--now-head')
+  expect(shared).not.toContain('margin-top')
+  expect(css).not.toMatch(/(^|\n)\s*vscode-collapsible\.view::part\(body\)/)
+  const narrow = css.slice(css.indexOf('/* the stacked layout'))
+  expect(narrow).toContain('--row: 22px;')
+  expect(narrow).toContain('margin-top: 2px;')
+  for (const part of [views, view, between]) expect(part).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
+})
