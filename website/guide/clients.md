@@ -635,6 +635,28 @@ Run symcc inside `tmux` on the computer, then connect from a phone terminal app 
 Termius) with SSH and `tmux attach`. Everything works, the panel and slash commands too, but it's
 hard to use on a small screen.
 
+### 7. The web board in your phone's browser
+
+The web board is the VS Code board in a plain browser tab, with no editor. Start it on your computer:
+
+```sh
+bun src/hosts/web/serve-web.ts --root <project> --port 8123
+```
+
+It prints one link for this computer (`http://127.0.0.1:8123/?token=…`) and one for each of its network
+addresses (such as `http://192.168.1.5:8123/?token=…`). On a phone on the same Wi-Fi, open the
+192.168… link. A fixed `--port` keeps a bookmark working from one start to the next; without it, any free
+port is used. The token is new each start, so open the newly printed link after a restart.
+
+Only a request with the link's token gets in, and only when it names this computer by one of its own
+addresses or its hostname, so another web site can't reach the board through your browser. Still, anyone on
+your network who has the link can control the board. To keep it on this computer only, add `--local`: it
+then listens on 127.0.0.1 and prints just that link.
+
+The board is plain http: the link, token and all, travels unencrypted over your network. Use it on your own
+Wi-Fi. To reach it from outside, use a VPN such as [Tailscale](https://tailscale.com) and open the link with
+the computer's VPN address; don't open a port on your router.
+
 ### Run symcc's own lead without an editor
 
 symcc's own daemon, `src/hosts/vscode/daemon.ts`, runs the engine and its own lead (on the Cursor or
