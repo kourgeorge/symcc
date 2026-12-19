@@ -367,6 +367,19 @@ for (const surface of ['terminal', 'vscode'] as const) {
     await ui.unmount()
   })
 
+  test(`T-1830: ${surface} scout edit page: None in the Model box clears the model`, async ($, on) => {
+    const files = { ...base(), '/.symcc/scouts/bugs.md': '---\nevery_minutes: 30\nmodel: sonnet\n---\nLook for crashes.\n' }
+    setup(on, files)
+    projectsState(on, false)
+    const ui = await $.ui.mount({ ...PANE, surface } as never)
+    await ui.press({ key: 'scout-edit' })
+    await ui.input({ key: 'scout-model', text: 'None' })
+    await ui.press({ key: 'scout-save' })
+    expect(files['/.symcc/scouts/bugs.md']).not.toContain('model:')
+    expect(parseScout('bugs', files['/.symcc/scouts/bugs.md']!)?.model).toBeUndefined()
+    await ui.unmount()
+  })
+
   for (const bad of ['0 9 *', '0 0 31 2 *'])
     test(`T-1826: ${surface} scout edit page: a bad cron (${bad}) is refused with the lead's scouts tool's words, the file unchanged`, async ($, on) => {
       const before = '---\nevery_minutes: 30\nmodel: sonnet\n---\nLook for crashes.\n'

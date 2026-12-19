@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Changed
+- The web board can be opened from other devices on your network (a phone on the same Wi-Fi), still only with its token; it prints every link, and `--local` keeps it on this machine.
+
 ## 0.7.18 (2026-12-19)
 
 The board's data shape stays 4; nothing is migrated. Tasks gain optional `not_before` and `api_retried` fields; an

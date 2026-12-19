@@ -1,17 +1,19 @@
-// The symcc board in a browser tab, with no editor: a small server on 127.0.0.1 that runs serve (editor/serve.mjs) for
+// The symcc board in a browser tab, with no editor: a small server that runs serve (editor/serve.mjs) for
 // one project and gives a browser the board's own webview (editor/webview/webview.js, as built) in page.html, which
 // stands in for VS Code's webview API (postMessage → POST /post, serve's messages back on the event stream /events).
 //
-// Run:  bun src/hosts/web/serve-web.ts --root <project> [--port <n>] [--node <node>] [--symcc <folder with editor/>]
-//       then open the URL it prints (no package.json script: the root one must stay script-free, T-497).
-//       Only that URL's token gets in: every
-//       request and the event stream must carry it, from this machine (127.0.0.1) and from a page of this server.
+// Run:  bun src/hosts/web/serve-web.ts --root <project> [--port <n>] [--local] [--node <node>] [--symcc <folder with editor/>]
+//       then open one of the URLs it prints (no package.json script: the root one must stay script-free, T-497).
+//       It listens on every network address (a phone on the same Wi-Fi can open the board); --local keeps it on
+//       127.0.0.1. Only that URL's token gets in: every request and the event stream must carry it, name this
+//       machine in its Host (one of its addresses or its hostname) and, for a page, come from a page of this server.
 //       Any other argument (--agents cursor, --state-dir <dir>, ...) is passed on to serve. Ctrl-C stops both.
 
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFile, realpath } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { hostname, networkInterfaces } from 'node:os'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EditorAction, EditorSettings, ExtensionToWebview } from '../vscode/contract'
@@ -24,6 +26,10 @@ export type WebOptions = {
   symcc?: string
   /** 0 (the default): any free port */
   port?: number
+  /** true: listen on 127.0.0.1 only, and take only 127.0.0.1 and localhost as Host (default: every address) */
+  local?: boolean
+  /** this machine's name and its non-loopback addresses (default: read from the OS on each request; tests) */
+  network?: () => Network
   /** the Node serve runs with (default: `node` on the PATH) */
   node?: string
   /** more of serve's command line, and of its environment */
@@ -35,7 +41,74 @@ export type WebOptions = {
   /** false: open-file does not run `code -g` (tests) */
   code?: boolean
 }
-export type WebServer = { url: string; port: number; token: string; close: () => Promise<void> }
+export type WebServer = {
+  /** the 127.0.0.1 URL, with the token */
+  url: string
+  /** every URL that reaches the board, with the token: 127.0.0.1 first, then one per LAN address (IPv4 before IPv6) */
+  urls: () => string[]
+  port: number
+  token: string
+  /** the address listened on: 127.0.0.1 with local, else :: (or 0.0.0.0 where there is no IPv6) */
+  address: string
+  close: () => Promise<void>
+}
+export type Network = { hostname: string; addresses: string[] }
+
+/** The line printed under the URLs when the board can be reached from other devices. */
+export const LAN_WARNING = 'Anyone on your network who has this link can control the board; use --local to keep it on this machine.'
+
+/** This machine's hostname and its non-loopback, non-link-local addresses, IPv4 first. */
+export function machineNetwork(): Network {
+  const v4: string[] = []
+  const v6: string[] = []
+  for (const list of Object.values(networkInterfaces())) {
+    for (const a of list ?? []) {
+      if (a.internal) continue
+      const family = String(a.family)
+      if (family === 'IPv4' || family === '4') v4.push(a.address)
+      else if ((family === 'IPv6' || family === '6') && !/^fe[89ab]/i.test(a.address)) v6.push(a.address)
+    }
+  }
+  let name = ''
+  try {
+    name = hostname()
+  } catch {}
+  return { hostname: name, addresses: [...new Set([...v4, ...v6])] }
+}
+
+/** An address as it goes in a URL's host: IPv6 in brackets. */
+const urlHost = (address: string) => (address.includes(':') ? `[${address}]` : address)
+
+/** The names a Host header may carry (lower case, no port): loopback, and with lan this machine's names and addresses. */
+function machineNames(lan: boolean, net: () => Network): Set<string> {
+  const names = new Set(['127.0.0.1', 'localhost'])
+  if (!lan) return names
+  names.add('[::1]')
+  const n = net()
+  const host = n.hostname.toLowerCase()
+  if (/^[a-z0-9.-]+$/.test(host) && host !== '') {
+    names.add(host)
+    if (host.endsWith('.local')) names.add(host.slice(0, -'.local'.length))
+    else if (!host.includes('.')) names.add(`${host}.local`)
+  }
+  for (const a of n.addresses) names.add(urlHost(a.toLowerCase()))
+  return names
+}
+
+/** A Host header split into its name and port (80 when it gives none), or undefined when it is not one. */
+export function splitHost(host: string): { name: string; port: number } | undefined {
+  const m = /^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::(\d{1,5}))?$/.exec(host.toLowerCase())
+  if (!m) return undefined
+  return { name: m[1]!, port: m[2] === undefined ? 80 : Number(m[2]) }
+}
+
+/** What the command prints on start: each URL, and the warning when other devices can reach it. */
+export function startLines(root: string, web: WebServer): string[] {
+  const urls = web.urls()
+  const lines = [`symcc board for ${root}:`, ...urls.map(u => `  ${u}`)]
+  if (web.address !== '127.0.0.1') lines.push(LAN_WARNING)
+  return lines
+}
 
 const TYPES: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
@@ -176,15 +249,17 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
   }
 
   let port = 0
-  const hosts = () => [`127.0.0.1:${port}`, `localhost:${port}`]
+  const lan = o.local !== true
+  const net = o.network ?? machineNetwork
   const cookieName = () => `symcc_web_${port}`
 
-  /** Why a request is refused, or undefined when it comes from this machine, from a page of this server, with the token. */
+  /** Why a request is refused, or undefined when it names this machine, comes from a page of this server, with the token. */
   const refusal = (req: IncomingMessage, url: URL): string | undefined => {
-    const host = header(req, 'host')
-    if (!host || !hosts().includes(host.toLowerCase())) return 'wrong Host'
+    const host = (header(req, 'host') ?? '').toLowerCase()
+    const at = splitHost(host)
+    if (!at || at.port !== port || !machineNames(lan, net).has(at.name)) return 'wrong Host'
     const origin = header(req, 'origin')
-    if (origin !== undefined && !hosts().some(h => origin.toLowerCase() === `http://${h}`)) return 'wrong Origin'
+    if (origin !== undefined && origin.toLowerCase() !== `http://${host}`) return 'wrong Origin'
     if (req.method === 'POST' && origin === undefined) return 'a POST with no Origin'
     if (header(req, 'sec-fetch-site') === 'cross-site') return 'cross-site'
     const given = url.searchParams.get('token') ?? cookie(req, cookieName()) ?? ''
@@ -279,10 +354,23 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
       } catch {}
     })
   })
-  await new Promise<void>((done, fail) => {
-    server.on('error', fail)
-    server.listen(o.port ?? 0, '127.0.0.1', done)
-  })
+  const listen = (address: string) =>
+    new Promise<void>((done, fail) => {
+      server.on('error', fail)
+      server.listen(o.port ?? 0, address, () => {
+        server.off('error', fail)
+        done()
+      })
+    })
+  let address = lan ? '::' : '127.0.0.1'
+  try {
+    await listen(address)
+  } catch (e) {
+    const code = (e as { code?: unknown }).code
+    if (address !== '::' || (code !== 'EAFNOSUPPORT' && code !== 'EADDRNOTAVAIL')) throw e
+    address = '0.0.0.0'
+    await listen(address)
+  }
   const at = server.address()
   port = typeof at === 'object' && at ? at.port : 0
   const beat = setInterval(() => {
@@ -302,7 +390,9 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
         server.closeAllConnections?.()
       })
     })())
-  return { url: `http://127.0.0.1:${port}/?token=${token}`, port, token, close }
+  const url = (host: string) => `http://${host}:${port}/?token=${token}`
+  const urls = () => [url('127.0.0.1'), ...(lan ? net().addresses.filter(a => address === '::' || !a.includes(':')).map(a => url(urlHost(a))) : [])]
+  return { url: url('127.0.0.1'), urls, port, token, address, close }
 }
 
 /** A startWebServer failure as the one line the command prints: what to fix, no stack trace. */
@@ -314,7 +404,7 @@ export function startupError(e: unknown, o: WebOptions): string {
   return `symcc web: ${typeof err.message === 'string' ? err.message : String(e)}`
 }
 
-function parseArgs(argv: string[]): WebOptions | string {
+export function parseArgs(argv: string[]): WebOptions | string {
   const o: WebOptions = { root: '', args: [] }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
@@ -325,9 +415,10 @@ function parseArgs(argv: string[]): WebOptions | string {
     }
     if (a === '--root') o.root = value()
     else if (a === '--port') o.port = Number(value())
+    else if (a === '--local') o.local = true
     else if (a === '--node') o.node = value()
     else if (a === '--symcc') o.symcc = value()
-    else if (a === '--help' || a === '-h') return 'usage: bun src/hosts/web/serve-web.ts --root <project> [--port <n>] [--node <node>] [--symcc <folder>] [serve options]'
+    else if (a === '--help' || a === '-h') return 'usage: bun src/hosts/web/serve-web.ts --root <project> [--port <n>] [--local] [--node <node>] [--symcc <folder>] [serve options]'
     else if (a !== undefined) o.args!.push(a)
   }
   if (!o.root) return 'symcc web: --root <project> is needed'
@@ -353,7 +444,7 @@ if ((import.meta as { main?: boolean }).main) {
     process.stderr.write(`${startupError(e, o)}\n`)
     process.exit(2)
   }
-  process.stdout.write(`symcc board for ${o.root}: ${web.url}\n`)
+  process.stdout.write(`${startLines(o.root, web).join('\n')}\n`)
   const stop = () => void web.close().then(() => process.exit(0))
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
