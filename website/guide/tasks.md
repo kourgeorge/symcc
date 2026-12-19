@@ -345,7 +345,8 @@ happens, never the words in its hand-back:
 - it was stopped → the task fails ("the worker was stopped");
 - its run ended on an API error that can pass (not a usage, login or context-limit error) and
   the task has automatic retries left → the task goes back to to do on its own and starts again
-  after a 10-minute pause, using one of the `auto_retries`;
+  after a 10-minute pause, using one of the `auto_retries` (until then its Priority row says
+  `starts again at HH:MM (after an API error)`, see [the task page](board.md#the-task-page-and-the-scout-page));
 - its run ended on a second API error in a row, a usage, login or context-limit error, an API
   error with no retries left, or the model refused →
   the task fails with that reason, and nothing is checked or merged (its work stays in its

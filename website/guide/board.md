@@ -361,9 +361,12 @@ only; the Organizational memory page has the same header shape, see below):
    **Priority** row comes last, after Tries: the task's priority number (bold when it is not 0) and, in grey, for a
    to do task its place in line: `next to start`, `2nd in line`, `3rd in line`… among the to do
    tasks that are free to start, in the order they start (lowest priority first, then the lower
-   task number), or `waits on T-n first` (the first task it waits for that is not done yet).
-   Any other status shows only the number: `Priority  0 · next to start`, `Priority  -2 · 3rd
-   in line`, `Priority  0 · waits on T-958 first`, `Priority  3`.
+   task number), or `waits on T-n first` (the first task it waits for that is not done yet),
+   or, while it waits out [the pause after an API error](tasks.md#what-happens-when-a-worker-finishes), `starts again at HH:MM
+   (after an API error)`: until then it takes no place in line and Live's next up leaves it
+   out. Any other status shows only the number: `Priority  0 · next to start`, `Priority  -2 ·
+   3rd in line`, `Priority  0 · waits on T-958 first`, `Priority  0 · starts again at 14:52
+   (after an API error)`, `Priority  3`.
 4. **The buttons**, in groups, with words only (their keys are in the key line at the bottom,
    never inside a button). Every button looks the same: `[Label]`, in the normal text color.
    The order of the groups and the gaps between them say what is what: first the one next
