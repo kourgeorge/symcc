@@ -343,7 +343,11 @@ happens, never the words in its hand-back:
   mode auto the lead decides ("waiting for the lead (files)"; the health check reminds the lead after an hour, and a new session
   tells it again), in mode review you do (switching to review hands every such wait to you, with "needs you");
 - it was stopped → the task fails ("the worker was stopped");
-- its run ended on an API error (retries used up, the context limit) or the model refused →
+- its run ended on an API error that can pass (not a usage, login or context-limit error) and
+  the task has automatic retries left → the task goes back to to do on its own and starts again
+  after a 10-minute pause, using one of the `auto_retries`;
+- its run ended on a second API error in a row, a usage, login or context-limit error, an API
+  error with no retries left, or the model refused →
   the task fails with that reason, and nothing is checked or merged (its work stays in its
   folder and branch, so a retry continues from there);
 - it handed back with no report while one of its own background commands (for example a test
@@ -1283,7 +1287,7 @@ first try shows no mark.
   right after the step and its time (`T-5 ▶ 12m ↺3`).
 - On the task's page: `try 3/4`.
 - In the lead's board: `T-5 doing · try 2/3`. The `/3` shows the limit while the try is an
-  automatic retry after failing tests.
+  automatic retry after failing tests or a passing API error.
 
 The board's task list (in the terminal, VS Code and OpenCode) shows no try number.
 

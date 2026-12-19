@@ -2467,6 +2467,22 @@ test('T-966: the task page Priority row: the number, and a to do task its place 
   expect(core.ordinal(22)).toBe('22nd')
 })
 
+test('T-1824: a to do task waiting out its API-error retry pause says "starts again at HH:MM", and the ready task behind it is next to start', () => {
+  let b = emptyBoard()
+  for (const title of ['a', 'b']) b = addTask(b, { origin: W, title }, T)[0]
+  const now = Date.parse('2026-12-19T12:00:00Z')
+  const at = now + 10 * 60_000
+  const hm = [new Date(at).getHours(), new Date(at).getMinutes()].map(n => String(n).padStart(2, '0')).join(':')
+  b = { ...b, tasks: b.tasks.map(t => (t.id === 'T-1' ? { ...t, not_before: new Date(at).toISOString() } : t)) }
+  const text = (id: string, nowMs: number) => detailRows(b.tasks.find(t => t.id === id)!, { roles: [], all: b.tasks, when: s => s, nowMs }).find(r => r.label === 'Priority')!.segs.map(s => s.text).join('')
+  expect(ready(b, now).map(t => t.id)).toEqual(['T-2'])
+  expect(text('T-1', now)).toBe(`0 · starts again at ${hm} (after an API error)`)
+  expect(text('T-2', now)).toBe('0 · next to start')
+  // once the pause is over, T-1 is first again
+  expect(text('T-1', at + 1)).toBe('0 · next to start')
+  expect(text('T-2', at + 1)).toBe('0 · 2nd in line')
+})
+
 test('T-631: the Tries row shows the last try and the sum of all on one line', () => {
   const [, base] = addTask(emptyBoard(), { origin: W, title: 'x' }, T)
   const at = (m: number) => new Date(Date.parse('2026-11-20T10:00:00.000Z') + m * 60_000).toISOString()
