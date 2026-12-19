@@ -1,14 +1,16 @@
 // The board panel's Scouts view: the list, one scout's page, and its edit mode.
-import { scoutRow, scoutFile, scoutKeys, scoutListRows, scoutHowTo, scoutListKeys, scoutEditKeys, boxHint, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFindingsOf, findingsLine, findingsDefaultLine, FINDINGS_PICKS, scoutProjectsHint, scoutProjectsLine, runScoutNow, setScoutPaused, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlace, scoutPlaceValue, saveScout, cancelScoutEdit, editScout, cycleScoutFindings, newScout, S, resetPane, NAV_KEYS, navHint, placeIn, scoutAbout, scoutButtons, scoutListNames, scoutStateGroups } from '../../../engine/engine'
+import { scoutRow, scoutFile, scoutKeys, scoutListRows, scoutHowTo, scoutListKeys, scoutEditKeys, boxHint, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFindingsOf, findingsLine, findingsDefaultLine, FINDINGS_PICKS, scoutProjectsHint, scoutProjectsLine, runScoutNow, setScoutPaused, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlace, scoutPlaceValue, saveScout, cancelScoutEdit, editScout, cycleScoutFindings, newScout, S, resetPane, NAV_KEYS, navHint, placeIn, scoutAbout, scoutButtons, scoutListNames, scoutStateGroups, type ScoutSettingId } from '../../../engine/engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
+import type { RenderChildren } from 'claude-code'
 import { row } from './arrows'
-import { scoutEditPageVs, scoutPageVs, scoutsListVs } from './vscode-scouts'
+import { SCOUT_CRON_HINT, scoutEditPageVs, scoutEditSettings, scoutPageVs, scoutsListVs } from './vscode-scouts'
 import { claudeHost } from '../host'
 import { pageHeader, type PageHeader } from './page-header'
 
-/** A scout's edit mode: the same header as its page, then a box per part of its file, named and ordered as the
- *  page shows them: Runs every, Model, Summary, Instructions. Its Cancel button leaves it
+/** A scout's edit mode: the same header as its page, then a box per scout setting, named and ordered as on every
+ *  client (SCOUT_SETTINGS, T-1826): How often, Cron, Model, Findings, Projects (on a board with projects),
+ *  Instructions; then Claude Code's own Summary box. Its Cancel button leaves it
  *  without saving (its boxes take every letter, and Esc doesn't reach the panel from a text box). */
 export function scoutEditPage($: $, pane: PaneParts) {
   // VS Code's side panel: one Save Button and a Cancel link, labelled boxes (see vscode-scouts.tsx)
@@ -16,10 +18,62 @@ export function scoutEditPage($: $, pane: PaneParts) {
   const { Box, Text, Button, Input, act, C, scouts, heading, footer } = pane
   // A scout's edit mode: the same header as its page, then a box per part of its file.
   // (renderPane calls this only while S.draft is set)
-  const d = S.draft!
+  const d = S.draft! as NonNullable<typeof S.draft> & { cron?: string }
   const sc = scouts.find(x => x.name === d.scout)
   const r = sc ? scoutRow(sc, pane.nowMs) : undefined
   const file = scoutFile(d.scout, S.N.name)
+  const boxes: Record<ScoutSettingId, (label: string) => RenderChildren> = {
+    every: (label: string) => (
+      <Box key="scout-setting:every" flexDirection="column">
+        {heading(label)}
+        <Input key="scout-every" value={d.every} placeholder="minutes: a whole number, 0 or more" autoFocus submitLabel="keep" onInput={value => void (d.every = value)} onSubmit={value => void (d.every = value)} />
+        <Text color={C('inactive')}>in minutes · 0 = only on demand</Text>
+      </Box>
+    ),
+    cron: (label: string) => (
+      <Box key="scout-setting:cron" flexDirection="column">
+        {heading(label)}
+        <Input key="scout-cron" value={d.cron ?? ''} placeholder={SCOUT_CRON_HINT} submitLabel="keep" onInput={value => void (d.cron = value)} onSubmit={value => void (d.cron = value)} />
+        <Text color={C('inactive')}>5 fields, local time · empty or none: no cron</Text>
+      </Box>
+    ),
+    model: (label: string) => (
+      <Box key="scout-setting:model" flexDirection="column">
+        {heading(label)}
+        <Input key="scout-model" value={d.model} placeholder="empty: the session's model" submitLabel="keep" onInput={value => void (d.model = value)} onSubmit={value => void (d.model = value)} />
+      </Box>
+    ),
+    agents: () => null,
+    findings: (label: string) => (
+      <Box key="scout-setting:findings" flexDirection="column">
+        {heading(label)}
+        {/* T-912: a pick list of the three choices (the saved value: '' = the board's scout_findings) */}
+        {FINDINGS_PICKS.map(o => {
+          const on = (d.findings || '') === o.value
+          const pick = o.value ? o.label : `${o.label} (now ${scoutFindingsOf(pane.v)})`
+          return (
+            <Button key={`scout-findings:${o.value || 'default'}`} plain label={pick} onPress={() => ((d.findings = o.value), $.ui.invalidate('ui.render'))}>
+              <Text bold={on} color={C(on ? 'ide' : 'text')}>{`  ${on ? '●' : '○'} ${pick}`}</Text>
+            </Button>
+          )
+        })}
+        <Text color={C('inactive')}>auto: the lead decides where its tasks go · backlog: they all go to the backlog · board default: the board's scout_findings setting</Text>
+      </Box>
+    ),
+    projects: (label: string) => (
+      <Box key="scout-setting:projects" flexDirection="column">
+        {heading(label)}
+        <Input key="scout-projects" value={d.projects} placeholder="names separated by commas, e.g. api, web" submitLabel="keep" onInput={value => void (d.projects = value)} onSubmit={value => void (d.projects = value)} />
+        <Text color={C('inactive')}>{scoutProjectsHint(pane.v.projects)}</Text>
+      </Box>
+    ),
+    prompt: (label: string) => (
+      <Box key="scout-setting:prompt" flexDirection="column">
+        {heading(label)}
+        <Input key="scout-body" value={d.body} rows={8} placeholder="what to look for, in plain words" submitLabel="keep" onInput={value => void (d.body = value)} onSubmit={value => void (d.body = value)} />
+      </Box>
+    ),
+  }
   return (
     <Box flexDirection="column" gap={1}>
       <Box flexDirection="column">
@@ -39,46 +93,12 @@ export function scoutEditPage($: $, pane: PaneParts) {
 
       {d.error ? <Text color={C('error')}>{d.error}</Text> : null}
 
-      <Box flexDirection="column">
-        {heading('Runs every')}
-        <Input key="scout-every" value={d.every} placeholder="minutes: a whole number, 0 or more" autoFocus submitLabel="keep" onInput={value => void (d.every = value)} onSubmit={value => void (d.every = value)} />
-        <Text color={C('inactive')}>in minutes · 0 = only on demand</Text>
-      </Box>
+      {scoutEditSettings(pane, d).map(x => boxes[x.id](x.label))}
 
-      <Box flexDirection="column">
-        {heading('Model')}
-        <Input key="scout-model" value={d.model} placeholder="empty: the session's model" submitLabel="keep" onInput={value => void (d.model = value)} onSubmit={value => void (d.model = value)} />
-      </Box>
-
-      <Box flexDirection="column">
-        {heading('Projects')}
-        <Input key="scout-projects" value={d.projects} placeholder="names separated by commas, e.g. api, web" submitLabel="keep" onInput={value => void (d.projects = value)} onSubmit={value => void (d.projects = value)} />
-        <Text color={C('inactive')}>{scoutProjectsHint(pane.v.projects)}</Text>
-      </Box>
-
-      <Box flexDirection="column">
-        {heading('Findings')}
-        {/* T-912: a pick list of the three choices (the saved value: '' = the board's scout_findings) */}
-        {FINDINGS_PICKS.map(o => {
-          const on = (d.findings || '') === o.value
-          const label = o.value ? o.label : `${o.label} (now ${scoutFindingsOf(pane.v)})`
-          return (
-            <Button key={`scout-findings:${o.value || 'default'}`} plain label={label} onPress={() => ((d.findings = o.value), $.ui.invalidate('ui.render'))}>
-              <Text bold={on} color={C(on ? 'ide' : 'text')}>{`  ${on ? '●' : '○'} ${label}`}</Text>
-            </Button>
-          )
-        })}
-        <Text color={C('inactive')}>auto: the lead decides where its tasks go · backlog: they all go to the backlog · board default: the board's scout_findings setting</Text>
-      </Box>
-
+      {/* Claude Code's own extra, after the shared list */}
       <Box flexDirection="column">
         {heading('Summary')}
         <Input key="scout-summary" value={d.summary} placeholder="empty: the scouts list shows the first line of the instructions" submitLabel="keep" onInput={value => void (d.summary = value)} onSubmit={value => void (d.summary = value)} />
-      </Box>
-
-      <Box flexDirection="column">
-        {heading('Instructions')}
-        <Input key="scout-body" value={d.body} rows={8} placeholder="what to look for, in plain words" submitLabel="keep" onInput={value => void (d.body = value)} onSubmit={value => void (d.body = value)} />
       </Box>
       {footer(scoutEditKeys(), 'scout-edit-keys')}
     </Box>

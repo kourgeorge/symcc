@@ -2059,6 +2059,63 @@ test('T-912: OpenCode shows the board default on the Scouts list, each scout\'s 
   expect(actionCommand({ kind: 'scout-edit', scout: 'deps', field: 'findings', value: 'default' })).toEqual({ name: 'symcc-scout', text: 'deps findings default' })
 })
 
+test('T-1826: OpenCode\'s "Change scout" lists the shared scout settings in their order; Cron sends /symcc-scout cron, none removes it, a bad one says the lead tool\'s words', async () => {
+  const f = scoutsViewFile()
+  const withCron = (v: ViewFile, cron?: string) => ({ ...v, view: { ...v.view, scouts: v.view.scouts!.map(s => (s.name === 'deps' ? { ...s, ...(cron ? { cron, every_minutes: 0 } : {}) } : s)) } })
+  const files = new Map([['/work/proj/.symcc/view.json', viewFileText(withCron(f, '0 9 * * 1-5'))]])
+  const sent: { sessionID: string; name: string; text: string }[] = []
+  const slots: { append: string; render: (input: never) => unknown }[] = []
+  const answers = { prompt: [] as (string | undefined)[], select: [] as unknown[] }
+  const asked: (readonly { readonly title: string }[])[] = []
+  const toasts: string[] = []
+  const ctx: TuiContext = {
+    location: { directory: '/work/proj' },
+    theme: {},
+    renderer: { width: 140, height: 200 },
+    client: { session: { command: async input => void sent.push(unmarked(input)) } },
+    keymap: { layer: () => undefined },
+    ui: {
+      toast: { show: o => void toasts.push(o.message) },
+      dialog: { prompt: async () => answers.prompt.shift(), select: async <V,>(o: { readonly title: string; readonly options: readonly { readonly title: string; readonly value: V }[] }) => (asked.push(o.options), answers.select.shift() as V | undefined) },
+      panel: { open: () => true, close: () => undefined, current: () => undefined },
+      slot: claim => (slots.push(claim as never), () => undefined),
+    },
+  }
+  const board = startTui(ctx, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
+  await board.refresh()
+  await board.press('s', 'ses_1')
+  await board.press('open', 'ses_1')
+  expect(board.state().opened).toBe('deps')
+  answers.select.push(undefined)
+  await board.press('e', 'ses_1')
+  // no Agents (OpenCode can't choose them) and no Projects (this board has none)
+  expect(asked[0]!.map(o => o.title)).toEqual(['How often: weekdays at 9:00', 'Cron: 0 9 * * 1-5', "Model: the session's model", 'Findings: default (the board setting)', 'Instructions'])
+  answers.select.push('cron', 'cron', 'cron', 'cron')
+  answers.prompt.push(' 0  9 * * 1-5 ', 'none', '0 9 *', '0 0 31 2 *')
+  for (let i = 0; i < 4; i++) await board.press('e', 'ses_1')
+  expect(sent.filter(x => x.name === 'symcc-scout')).toEqual([
+    { sessionID: 'ses_1', name: 'symcc-scout', text: 'deps cron 0 9 * * 1-5' },
+    { sessionID: 'ses_1', name: 'symcc-scout', text: 'deps cron none' },
+  ])
+  expect(toasts).toContain('cron must be 5 fields (minute hour day-of-month month day-of-week), e.g. 0 9 * * 1-5 for weekdays at 9:00; "" removes it')
+  expect(toasts).toContain('cron 0 0 31 2 * never happens (no such date); "" removes it')
+  board.stop()
+  // the page of a scout with that cron says when it runs
+  expect(panelLines(withCron(f, '0 9 * * 1-5'), { tab: 'scouts', opened: 'deps', cursor: 0 }, NOW, 120).lines.map(lineText).join('\n')).toContain('weekdays at 9:00')
+  // on a board with projects the Projects row comes after Findings
+  const projects = { ...withCron(f), view: { ...f.view, projects: { api: {}, web: {} } } } as unknown as ViewFile
+  files.set('/work/proj/.symcc/view.json', viewFileText(projects))
+  const board2 = startTui(ctx, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
+  await board2.refresh()
+  await board2.press('s', 'ses_1')
+  await board2.press('open', 'ses_1')
+  answers.select.push(undefined)
+  await board2.press('e', 'ses_1')
+  expect(asked.at(-1)!.map(o => o.title.split(':')[0])).toEqual(['How often', 'Cron', 'Model', 'Findings', 'Projects', 'Instructions'])
+  expect(asked.at(-1)!.find(o => o.title.startsWith('Projects'))!.title).toBe('Projects: every project')
+  board2.stop()
+})
+
 test('T-574: OpenCode\'s task page shows local times with the shared when, and the role and kind info from view.json', () => {
   const f = defsViewFile()
   const tasks = f.view.tasks.map(t => (t.id === 'T-4' ? { ...t, role: 'tester', kind: 'bug' } : t))

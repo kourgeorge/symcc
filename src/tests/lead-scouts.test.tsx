@@ -318,17 +318,67 @@ function projectsState(on: On, withProjects: boolean, named?: string[]) {
 }
 
 for (const surface of ['terminal', 'vscode'] as const)
-  for (const [withProjects, hint] of [[true, 'empty: every project'], [false, "empty: this board's own repo"]] as const)
-    test(`T-1219: ${surface} scout edit page has a Projects box with its hint (${withProjects ? 'board with projects' : 'no projects'})`, async ($, on) => {
+  for (const withProjects of [true, false])
+    test(`T-1219, T-1826: ${surface} scout edit page has a Projects box only on a board with projects (${withProjects ? 'board with projects' : 'no projects'})`, async ($, on) => {
       setup(on, withProjects ? projectsBoard() : base())
       projectsState(on, withProjects)
       const ui = await $.ui.mount({ ...PANE, surface } as never)
       await ui.press({ key: 'scout-edit' })
-      expect(await ui.find({ key: 'scout-projects' })).toBeDefined()
-      expect(await ui.find({ type: 'Text', text: hint })).toBeDefined()
-      if (surface === 'terminal') expect((await ui.findAll({ type: 'Text', text: /^▍/ })).map(x => x.text)).toEqual(['▍Runs every', '▍Model', '▍Projects', '▍Findings', '▍Summary', '▍Instructions'])
+      if (withProjects) {
+        expect(await ui.find({ key: 'scout-projects' })).toBeDefined()
+        expect(await ui.find({ type: 'Text', text: 'empty: every project' })).toBeDefined()
+      } else expect(await ui.find({ key: 'scout-projects' })).toBeUndefined()
+      if (surface === 'terminal') expect((await ui.findAll({ type: 'Text', text: /^▍/ })).map(x => x.text)).toEqual(withProjects ? ['▍How often', '▍Cron', '▍Model', '▍Findings', '▍Projects', '▍Instructions', '▍Summary'] : ['▍How often', '▍Cron', '▍Model', '▍Findings', '▍Instructions', '▍Summary'])
       await ui.unmount()
     })
+
+/** T-1826: opens scout bugs' edit page on `surface`, types `cron` in the Cron box and saves. */
+async function saveCron($: { ui: { mount: (p: never) => Promise<any> } }, on: On, surface: 'terminal' | 'vscode', cron: string, file = '---\nevery_minutes: 30\nmodel: sonnet\n---\nLook for crashes.\n') {
+  const files = { ...base(), '/.symcc/scouts/bugs.md': file }
+  setup(on, files)
+  projectsState(on, false)
+  const ui = await $.ui.mount({ ...PANE, surface } as never)
+  await ui.press({ key: 'scout-edit' })
+  await ui.input({ key: 'scout-cron', text: cron })
+  await ui.press({ key: 'scout-save' })
+  return { files, ui }
+}
+
+for (const surface of ['terminal', 'vscode'] as const) {
+  test(`T-1826: ${surface} scout edit page: Cron 0 9 * * 1-5 is saved to the file and the scout runs weekdays at 9:00`, async ($, on) => {
+    const { files, ui } = await saveCron($, on, surface, '0 9 * * 1-5')
+    expect(files['/.symcc/scouts/bugs.md']).toContain('cron: 0 9 * * 1-5')
+    expect(parseScout('bugs', files['/.symcc/scouts/bugs.md']!)).toMatchObject({ every_minutes: 30, model: 'sonnet', cron: '0 9 * * 1-5' })
+    expect(await call($, {})).toContain('bugs: weekdays at 9:00')
+    await ui.unmount()
+  })
+
+  test(`T-1826: ${surface} scout edit page: the Cron box shows the file's cron, and none removes it`, async ($, on) => {
+    const files = { ...base(), '/.symcc/scouts/bugs.md': '---\nevery_minutes: 30\ncron: 0 9 * * 1-5\n---\nLook for crashes.\n' }
+    setup(on, files)
+    projectsState(on, false)
+    const ui = await $.ui.mount({ ...PANE, surface } as never)
+    await ui.press({ key: 'scout-edit' })
+    expect((await ui.find({ key: 'scout-cron' }))?.props.value).toBe('0 9 * * 1-5')
+    await ui.input({ key: 'scout-cron', text: 'none' })
+    await ui.press({ key: 'scout-save' })
+    expect(files['/.symcc/scouts/bugs.md']).not.toContain('cron:')
+    expect(parseScout('bugs', files['/.symcc/scouts/bugs.md']!)?.cron).toBeUndefined()
+    await ui.unmount()
+  })
+
+  for (const bad of ['0 9 *', '0 0 31 2 *'])
+    test(`T-1826: ${surface} scout edit page: a bad cron (${bad}) is refused with the lead's scouts tool's words, the file unchanged`, async ($, on) => {
+      const before = '---\nevery_minutes: 30\nmodel: sonnet\n---\nLook for crashes.\n'
+      const { files, ui } = await saveCron($, on, surface, bad, before)
+      expect(files['/.symcc/scouts/bugs.md']).toBe(before)
+      const said = await call($, { action: 'edit', name: 'bugs', cron: bad })
+      expect(said).toMatch(/^cron /)
+      expect(await ui.find({ type: 'Text', text: said })).toBeDefined()
+      expect(files['/.symcc/scouts/bugs.md']).toBe(before)
+      await ui.unmount()
+    })
+}
 
 /** Opens scout bugs' edit page on a board with projects api and web (its file names `named`), types `text` in the Projects box and saves. */
 async function saveProjects($: { ui: { mount: (p: never) => Promise<any> } }, on: On, named: string, text: string) {

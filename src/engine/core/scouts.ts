@@ -192,7 +192,7 @@ export function everyMinutesOf(text: string): number | null {
 /** Why a scout's edit can't be saved ('' when it can). */
 export function scoutDraftError(d: { every: string; body: string; findings?: string }): string {
   if (d.findings?.trim() && !/^(auto|backlog|default)$/i.test(d.findings.trim())) return 'Findings must be auto, backlog or default (empty = default: the board setting)'
-  if (everyMinutesOf(d.every) === null) return 'Runs every must be a whole number of minutes: 0 for only on demand, or 1 or more'
+  if (everyMinutesOf(d.every) === null) return 'How often must be a whole number of minutes: 0 for only on demand, or 1 or more'
   if (!d.body.trim()) return 'write what the scout looks for'
   return ''
 }

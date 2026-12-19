@@ -80,6 +80,7 @@ export { CHANGED_HEADING, changeLines, changesOfRole, type RolePageFacts, roleSt
 export { ROLE_TOOL_WORDS, type RoleDef } from './core/roles'
 export { canRunNow, RUN_NOW_NO, RUN_NOW_YES, runNowQuestion, runNowWaits } from './core/run-now'
 export { addTokens, billedTokens, cleanTokens, fmtCost, fmtDuration, fmtTokenKinds, fmtTokens, sumTokens, TOKEN_KINDS, tokenCount } from './core/runs'
+export { SCOUT_PAUSE_LABEL, SCOUT_SETTINGS, scoutCronError, scoutCronOf, type ScoutSetting, type ScoutSettingId, scoutSettingLabel, scoutSettingsFor, scoutSettingValue } from './core/scout-settings'
 export { SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL } from './core/scouts'
 export { searchParts } from './core/search-parts'
 export { choiceNote, pickBoxParts, settingAbout, wrapWords } from './core/setting-notes'

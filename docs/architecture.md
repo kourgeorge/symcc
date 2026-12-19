@@ -271,6 +271,8 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/core/runs`**: `addTokens`, `billedTokens`, `cleanTokens`, `fmtCost`, `fmtDuration`, `fmtTokenKinds`, `fmtTokens`, `sumTokens`, `TOKEN_KINDS`, `tokenCount`
 
+**`src/engine/core/scout-settings`**: `SCOUT_PAUSE_LABEL`, `SCOUT_SETTINGS`, `scoutCronError`, `scoutCronOf`, `type ScoutSetting`, `type ScoutSettingId`, `scoutSettingLabel`, `scoutSettingsFor`, `scoutSettingValue`
+
 **`src/engine/core/scouts`**: `SCOUT_BOARD_TOOLS`, `SCOUT_LIST_TOOL`
 
 **`src/engine/core/search-parts`**: `searchParts`

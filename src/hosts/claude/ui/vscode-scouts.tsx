@@ -6,10 +6,11 @@
 // One scout's page: the page header (T-751, vsPageHeader: "‹ Scouts" and the "‹ 2 of 6 ›" pager, the name and what
 // it does, its state as chips, Run now / Edit / Pause as buttons, a divider), then the instructions, and its Runs (newest first; a press opens that run's full report, with a "← <scout>" button back;
 // the page itself shows no report text). It says when its last run ended on an API error or a refusal. No key hints.
-import { scoutRow, scoutFile, scoutHowTo, scoutListRows, type ScoutListRow, isNothing, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFindingsOf, findingsLine, findingsDefaultLine, FINDINGS_PICKS, scoutProjectsHint, scoutProjectsLine, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlaceValue, cancelScoutEdit, saveScout, cycleScoutFindings, newScout, S } from '../../../engine/engine'
+import { scoutRow, scoutFile, scoutHowTo, scoutListRows, type ScoutListRow, isNothing, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFindingsOf, findingsLine, findingsDefaultLine, FINDINGS_PICKS, scoutProjectsHint, scoutProjectsLine, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlaceValue, cancelScoutEdit, saveScout, cycleScoutFindings, newScout, S, scoutSettingsFor, type ScoutSettingId } from '../../../engine/engine'
 import type { SymccScout } from '../../../engine/engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
+import type { RenderChildren } from 'claude-code'
 import { row } from './arrows'
 import { claudeHost } from '../host'
 import { vsFooter, vsHref, vsLink, mdLink, vsSection, cutEnd } from './vscode'
@@ -224,10 +225,11 @@ export async function scoutPageVs($: $, pane: PaneParts, sc: SymccScout, run: st
 }
 
 /** A scout's edit page in VS Code: the name with a "new scout" or "editing" badge, notes, then the one Save Button and
- *  a Cancel link (not two Buttons side by side: VS Code's Buttons don't wrap), then a labelled box per part of its file. */
+ *  a Cancel link (not two Buttons side by side: VS Code's Buttons don't wrap), then a labelled box per scout setting,
+ *  in the shared order (scoutEditSettings, T-1826), and Claude Code's own Summary box last. */
 export function scoutEditPageVs($: $, pane: PaneParts) {
   const { Box, Text, Button, Input, act, C, scouts, vs } = pane
-  const d = S.draft!
+  const d = S.draft! as NonNullable<typeof S.draft> & { cron?: string }
   const sc = scouts.find(x => x.name === d.scout)
   const r = sc ? scoutRow(sc, pane.nowMs) : undefined
   const file = scoutFile(d.scout, S.N.name)
@@ -238,9 +240,22 @@ export function scoutEditPageVs($: $, pane: PaneParts) {
   )
   const cancelHref = vsHref('do', 'scout-edit/cancel')
   const { Select } = vs
-  const box = (key: 'every' | 'model' | 'projects' | 'summary' | 'body', label: string, placeholder: string, more: Record<string, unknown> = {}) => (
-    <Input key={`scout-${key}`} label={label} value={d[key]} placeholder={placeholder} submitLabel="Keep" {...more} onInput={value => void (d[key] = value)} onSubmit={value => void (d[key] = value)} />
+  const box = (key: 'every' | 'cron' | 'model' | 'projects' | 'summary' | 'body', label: string, placeholder: string, more: Record<string, unknown> = {}) => (
+    <Input key={`scout-${key}`} label={label} value={d[key] ?? ''} placeholder={placeholder} submitLabel="Keep" {...more} onInput={value => void (d[key] = value)} onSubmit={value => void (d[key] = value)} />
   )
+  const boxes: Record<ScoutSettingId, (label: string) => RenderChildren[]> = {
+    every: label => [box('every', label, 'minutes: a whole number, 0 or more', { autoFocus: true }), plain('vs-every-about', 'in minutes · 0 = only on demand')],
+    cron: label => [box('cron', label, SCOUT_CRON_HINT), plain('vs-cron-about', '5 fields, local time · empty or none: no cron')],
+    model: label => [box('model', label, "empty: the session's model")],
+    agents: () => [],
+    findings: label => [
+      // T-912: a pick list of the three choices ('' = the board's scout_findings)
+      <Select key="scout-findings" label={label} options={FINDINGS_PICKS.map(o => ({ value: o.value || 'default', label: o.value ? o.label : `${o.label} (now ${scoutFindingsOf(pane.v)})` }))} value={d.findings || 'default'} onSelect={value => ((d.findings = value === 'default' ? '' : value), $.ui.invalidate('ui.render'))} />,
+      plain('vs-findings-about', "auto: the lead decides where its tasks go · backlog: they all go to the backlog · board default: the board's scout_findings setting"),
+    ],
+    projects: label => [box('projects', label, 'names separated by commas, e.g. api, web'), plain('vs-projects-about', scoutProjectsHint(pane.v.projects))],
+    prompt: label => [box('body', label, 'what to look for, in plain words', { rows: 8 })],
+  }
   return (
     <Box key="vs-scout-edit-page" flexDirection="column" gap={1}>
       <Box key="vs-scout-edit-top" flexDirection="column">
@@ -257,17 +272,17 @@ export function scoutEditPageVs($: $, pane: PaneParts) {
         {vsLink(vs, 'scout-cancel', mdLink('Cancel', cancelHref), [[cancelHref, () => void cancelScoutEdit(claudeHost($))]])}
       </Box>
       {d.error ? plain('vs-scout-edit-error', d.error, 'error') : null}
-      {box('every', 'Runs every', 'minutes: a whole number, 0 or more', { autoFocus: true })}
-      {plain('vs-every-about', 'in minutes · 0 = only on demand')}
-      {box('model', 'Model', "empty: the session's model")}
-      {box('projects', 'Projects', 'names separated by commas, e.g. api, web')}
-      {plain('vs-projects-about', scoutProjectsHint(pane.v.projects))}
-      {/* T-912: a pick list of the three choices ('' = the board's scout_findings) */}
-      <Select key="scout-findings" label="Findings" options={FINDINGS_PICKS.map(o => ({ value: o.value || 'default', label: o.value ? o.label : `${o.label} (now ${scoutFindingsOf(pane.v)})` }))} value={d.findings || 'default'} onSelect={value => ((d.findings = value === 'default' ? '' : value), $.ui.invalidate('ui.render'))} />
-      {plain('vs-findings-about', "auto: the lead decides where its tasks go · backlog: they all go to the backlog · board default: the board's scout_findings setting")}
+      {scoutEditSettings(pane, d).flatMap(x => boxes[x.id](x.label))}
       {box('summary', 'Summary', 'empty: the first line of the instructions')}
-      {box('body', 'Instructions', 'what to look for, in plain words', { rows: 8 })}
       {vsFooter(vs, 'scout-edit-keys')}
     </Box>
   )
 }
+
+/** The Cron box's placeholder, on both edit pages. */
+export const SCOUT_CRON_HINT = 'e.g. 0 9 * * 1-5 (weekdays at 9:00), or none'
+
+/** The shared scout settings both edit pages show (T-1826): no Agents (Claude Code's pages can't choose them), and
+ *  Projects only on a board with projects or when the scout names some. */
+export const scoutEditSettings = (pane: PaneParts, d: { projects: string }) =>
+  scoutSettingsFor({ agents: false, projects: Object.keys(pane.v.projects ?? {}).length > 0 || !!d.projects.trim() })

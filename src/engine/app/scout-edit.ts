@@ -1,9 +1,9 @@
 // Editing scout files: the panel's edit mode, the lead's scouts tool and the findings key (moved out of scouts.ts, T-935).
 import type { SymccScout } from '../../types'
-import { cronNeverHappens, parseCron } from '../core/cron'
+import { scoutCronError, scoutCronOf } from '../core/scout-settings'
 import { type ScoutDef, type ScoutFindings, cleanAgents, scoutFindingsChoice, nextFindings, parseScout, scoutNameError, scoutDraftError, scoutText, scoutProjectNames, scoutProjectsError, everyMinutesOf, leadScoutNameError, leadScoutText, leadScoutsText, safeScoutFile, SCOUT_FILE_NAME_RULE, scoutFileNameError, scoutFile, everyText } from '../board'
 import { publish } from './lead'
-import { S, scoutState, updateScoutOpen } from './state'
+import { S, scoutState, updateScoutOpen, type ScoutDraft } from './state'
 import type { Host } from '../host'
 import { path, load } from './store'
 import { scheduleScouts, loadScouts, pausedNow, runScoutNow, scoutRunsWithTasks } from './scouts'
@@ -16,11 +16,18 @@ export async function readScoutFile(host: Host, scout: string): Promise<string |
   return (await host.fs.exists(file).catch(() => false)) ? await host.fs.read(file).catch(() => null) : null
 }
 
+/** The panel's edit mode with its Cron box (T-1826): the cron as typed, '' or "none" for none. */
+type ScoutEditDraft = ScoutDraft & { cron?: string }
+
+/** The edit mode open now, with its Cron box, or null. */
+const scoutEditDraft = (): ScoutEditDraft | null => S.draft
+
 /** Opens the panel's edit mode for scout `sc`, filled from its file (or from what the panel knows). */
 export async function editScout(host: Host, sc: SymccScout) {
   const text = await readScoutFile(host, sc.name)
   const def = text === null ? null : parseScout(sc.name, text)
-  S.draft = { scout: sc.name, isNew: false, every: def?.bad_every ?? String(def?.bad_cron_every ?? def?.every_minutes ?? sc.every_minutes), model: def?.model ?? sc.model ?? '', summary: def?.summary ?? sc.summary ?? '', findings: def?.findings ?? sc.findings ?? '', projects: (def?.projects ?? sc.projects ?? []).join(', '), body: def?.prompt ?? sc.prompt ?? '', error: '' }
+  const draft: ScoutEditDraft = { scout: sc.name, isNew: false, every: def?.bad_every ?? String(def?.bad_cron_every ?? def?.every_minutes ?? sc.every_minutes), cron: def ? (def.cron ?? def.bad_cron ?? '') : (sc.cron ?? ''), model: def?.model ?? sc.model ?? '', summary: def?.summary ?? sc.summary ?? '', findings: def?.findings ?? sc.findings ?? '', projects: (def?.projects ?? sc.projects ?? []).join(', '), body: def?.prompt ?? sc.prompt ?? '', error: '' }
+  S.draft = draft
   host.ui.refresh()
 }
 
@@ -34,16 +41,19 @@ export async function newScout(host: Host, name: string, shown: string[] = []) {
     S.naming = { name: s, error: err }
   } else {
     S.naming = null
-    S.draft = { scout: s, isNew: true, every: '60', model: '', summary: '', findings: '', projects: '', body: '', error: '' }
+    const draft: ScoutEditDraft = { scout: s, isNew: true, every: '60', cron: '', model: '', summary: '', findings: '', projects: '', body: '', error: '' }
+    S.draft = draft
   }
   host.ui.refresh()
 }
 
 /** Saves the edit mode to .<name>/scouts/<scout>.md, keeping the other front matter keys, and reloads the scouts. */
 export async function saveScout(host: Host) {
-  const d = S.draft
+  const d = scoutEditDraft()
   if (!d) return
-  const err = scoutDraftError(d)
+  // T-1826: the Cron box, in the lead's scouts tool's words; '' or "none" removes it
+  const cron = d.cron === undefined ? undefined : scoutCronOf(d.cron)
+  const err = scoutDraftError(d) || (cron ? scoutCronError(cron) : '')
   if (err) {
     d.error = err
     host.ui.refresh()
@@ -69,7 +79,7 @@ export async function saveScout(host: Host) {
     host.ui.refresh()
     return
   }
-  const text = scoutText(old, { every_minutes: everyMinutesOf(d.every)!, model: d.model, summary: d.summary, findings: findingsOf(d.findings), projects }, d.body)
+  const text = scoutText(old, { every_minutes: everyMinutesOf(d.every)!, cron, model: d.model, summary: d.summary, findings: findingsOf(d.findings), projects }, d.body)
   await host.run(['mkdir', '-p', path(S.N.scouts)])
   await host.fs.write(path(rel), text)
   S.draft = null
@@ -155,10 +165,9 @@ export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string>
   const def = old === null ? null : parseScout(name, old)
   // T-1356: cron (5 fields, local time): left out keeps the file's, "" (or "none") removes it
   const cronGiven = a.cron !== undefined && a.cron !== null
-  const cronText = cronGiven ? String(a.cron).trim().replace(/\s+/g, ' ') : (def?.cron ?? '')
-  const cron = /^none$/i.test(cronText) ? '' : cronText
-  if (cronGiven && cron && cronNeverHappens(cron)) return `cron ${cron} never happens (no such date); "" removes it`
-  if (cronGiven && cron && !parseCron(cron)) return 'cron must be 5 fields (minute hour day-of-month month day-of-week), e.g. 0 9 * * 1-5 for weekdays at 9:00; "" removes it'
+  const cron = scoutCronOf(cronGiven ? String(a.cron) : (def?.cron ?? ''))
+  const cronBad = cronGiven ? scoutCronError(cron) : ''
+  if (cronBad) return cronBad
   const everyGiven = a.every_minutes !== undefined && a.every_minutes !== null && a.every_minutes !== ''
   // with a cron and no every_minutes anywhere, the cron alone sets the times (every_minutes 0)
   const every = everyGiven ? leadEvery(a.every_minutes) : (def && !def.bad_every ? (def.bad_cron_every ?? def.every_minutes) : cron ? 0 : null)

@@ -2156,6 +2156,67 @@ describe('T-6: Settings UI controls for workerAgents and per-role/scout SDK & mo
     ;(agentsSelect!.props.onChange as (v: string) => void)('cursor')
     expect(askCalls.at(-1)).toEqual({ type: 'scout-set', name: 'bugs', field: 'agents', value: 'cursor' })
   })
+
+  test('T-1826: ScoutItem shows the shared scout settings in order; Cron sends scout-set, none clears it, a bad cron says the lead tool\'s words; Instructions go as /symcc-scout NAME prompt', async () => {
+    await loadChat()
+    const { ScoutItem } = await import('../extension/webview/settings-scouts-safety')
+    const models: ModelInfo[] = [{ id: 'gpt-5-mini', label: 'GPT-5 mini', options: [], variants: [] }]
+    const ctxOn = (projects: { name: string; path: string }[]) =>
+      ({
+        view: { on: true, needs: [], lanes: [], tasks: [], scouts: [], counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 }, news: [], settings: { root: '/repo', workspace: false, groups: [], roles: [], kinds: [], projects, agents: { id: 'copilot', name: 'GitHub Copilot' }, safety: { toolList: true, checkCalls: true, undoCheck: true, sandbox: 'off', writable: [] } } },
+        lead: { settings: { mode: 'agent' }, models, modelsByAgent: { copilot: models }, slash: [], agents: { current: 'copilot', list: [{ id: 'copilot', name: 'GitHub Copilot' }] } },
+        editor: { settings: { agents: 'copilot', workerAgents: '', workerModel: '', proxy: '', notify: true, pluginPath: '', nodePath: '', source: 'auto' }, providers: [], providerKeys: {}, symcc: { where: '/plugin', source: 'auto', found: [] } },
+        engine: { state: 'ready', restarts: 0 },
+        restarting: false,
+        restarted: () => undefined,
+        onSay: () => undefined,
+        onPage: () => undefined,
+        goTo: () => undefined,
+        show: () => true,
+      }) as never
+    const scout = { name: 'bugs', every: 'weekdays at 9:00', everyMinutes: 0, cron: '0 9 * * 1-5', prompt: 'Look for bugs.', file: '.symcc/scouts/bugs.md', paused: false, running: false }
+    const textOf = (v: Renderable): string => (Array.isArray(v) ? v.map(textOf).join('') : typeof v === 'string' ? v : v && typeof v === 'object' && 'props' in v ? textOf(v.props.children as Renderable) : '')
+    const heads = (html: string) => [...html.matchAll(/<dt>([^<]*)<\/dt>/g)].map(m => m[1])
+    hookSlots = []
+    try {
+      const render = (projects: { name: string; path: string }[] = []) => {
+        hookIndex = 0
+        return ScoutItem({ ctx: ctxOn(projects), scout: scout as never, findings: undefined })
+      }
+      const html = renderToHtml(render())
+      expect(heads(html)).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Findings', 'Instructions'])
+      expect(html).toContain('weekdays at 9:00')
+      expect(html).toContain('Pause')
+      hookSlots = []
+      expect(heads(renderToHtml(render([{ name: 'api', path: '/api' }])))).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Findings', 'Projects', 'Instructions'])
+      expect(renderToHtml(render([{ name: 'api', path: '/api' }]))).toContain('None ticked: every project.')
+
+      hookSlots = []
+      askCalls.length = 0
+      const cron = () => findVNode(render(), v => v.props.label === "bugs's cron" && typeof v.props.onSave === 'function')!.props.onSave as (v: string) => void
+      cron()('0  9 * * 1-5')
+      expect(askCalls.at(-1)).toEqual({ type: 'scout-set', name: 'bugs', field: 'cron', value: '0 9 * * 1-5' })
+      cron()('none')
+      expect(askCalls.at(-1)).toEqual({ type: 'scout-set', name: 'bugs', field: 'cron', value: '' })
+      askCalls.length = 0
+      cron()('0 9 *')
+      expect(askCalls).toEqual([])
+      expect(renderToHtml(render())).toContain('cron must be 5 fields (minute hour day-of-month month day-of-week), e.g. 0 9 * * 1-5 for weekdays at 9:00; &quot;&quot; removes it')
+      cron()('0 0 31 2 *')
+      expect(askCalls).toEqual([])
+      expect(renderToHtml(render())).toContain('cron 0 0 31 2 * never happens (no such date); &quot;&quot; removes it')
+
+      const box = () => findVNode(render(), v => v.props['aria-label'] === "bugs's instructions")!
+      expect(box().props.value).toBe('Look for bugs.')
+      ;(box().props.onInput as (e: unknown) => void)({ target: { value: 'Look for slow tests.' } })
+      const save = findVNode(render(), v => typeof v.props.onClick === 'function' && textOf(v.props.children as Renderable).trim() === 'Save')
+      expect(save).toBeDefined()
+      ;(save!.props.onClick as () => void)()
+      expect(askCalls.at(-1)).toEqual({ type: 'command', name: 'symcc-scout', args: 'bugs prompt Look for slow tests.' })
+    } finally {
+      hookSlots = null
+    }
+  })
 })
 
 describe('T-10: task dependency graph, Paused section in WorkViews, and Board dependency chips', () => {

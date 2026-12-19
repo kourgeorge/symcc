@@ -1,10 +1,11 @@
 // The Settings page's scouts, safety, alerts and advanced sections.
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { SCOUT_PAUSE_LABEL, scoutCronError, scoutCronOf, scoutSettingLabel, scoutSettingValue, scoutSettingsFor, type ScoutSettingId } from '../../../../engine/core/scout-settings'
 import type { PanelScout, PanelSetting, PanelSettingGroup, PanelView } from '../../protocol'
 import { ask, tell } from './bridge'
 import { Icon } from './parts'
-import { Button } from './ui'
+import { Button, Textarea, valueOf } from './ui'
 import { MACHINE, SOURCES, SAFETY, same, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels } from './settings-controls'
 import { Warning } from './settings-projects'
 
@@ -18,9 +19,9 @@ export function ScoutsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup 
   )
 }
 
-/** A scout's settings: paused or not, how often it runs, its agents, its model, where its findings go and the projects it looks at. */
+/** A scout's settings: paused or not, then the shared list (core/scout-settings.ts): how often it runs, its cron, its model, its agents, where its findings go, the projects it looks at and its instructions. */
 export function ScoutItem({ ctx, scout, findings }: { ctx: Ctx; scout: PanelScout; findings: PanelSetting | undefined }) {
-  const { said, run } = useSaid()
+  const { said, setSaid, run } = useSaid()
   const projects = ctx.view.settings?.projects ?? []
   const set = (field: 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'findings' | 'projects', value?: string) => void run(ask({ type: 'scout-set', name: scout.name, field, ...(value !== undefined ? { value } : {}) }))
   const [agents, setAgents] = useSent(scout.agents ?? '')
@@ -37,6 +38,85 @@ export function ScoutItem({ ctx, scout, findings }: { ctx: Ctx; scout: PanelScou
     setLooks(next)
     set('projects', next.join(','))
   }
+  const [body, setBody] = useState<string | null>(null)
+  const saveCron = (v: string) => {
+    const cron = scoutCronOf(v)
+    const bad = scoutCronError(cron)
+    if (bad) return setSaid({ busy: false, text: bad, bad: true })
+    set('cron', cron)
+  }
+  const saveBody = () => {
+    const text = (body ?? '').trim()
+    if (!text) return setSaid({ busy: false, text: `${scoutSettingLabel('prompt')} can't be empty.`, bad: true })
+    void run(ask({ type: 'command', name: 'symcc-scout', args: `${scout.name} prompt ${text}` })).then(ok => ok && setBody(null))
+  }
+  // T-1826: the shared list (core/scout-settings.ts); Projects only on a board with projects or when the scout names some
+  const shown = scoutSettingsFor({ agents: true, projects: names.length > 0 })
+  const rows: Record<ScoutSettingId, ReactNode> = {
+    every:
+      scout.everyMinutes === undefined ? (
+        <span className="set-ro">{scout.every}</span>
+      ) : (
+        <>
+          <NumberField label={`How often ${scout.name} runs`} value={String(scout.everyMinutes)} min={0} unit="minutes" onSave={v => set('every', v)} />
+          <span className="set-note">0: only when you run it</span>
+        </>
+      ),
+    cron: (
+      <>
+        <TextLine label={`${scout.name}'s cron`} value={scout.cron ?? ''} placeholder={`e.g. 0 9 * * 1-5; empty: ${scoutSettingValue('cron', '')}`} mono onSave={saveCron} />
+        <span className="set-note">Local time; with {scoutSettingLabel('every')}, runs at these times only after that many minutes. Empty or none: {scoutSettingValue('cron', '')}</span>
+      </>
+    ),
+    model: <Select combobox label={`${scout.name}'s model`} value={model} options={modelOptions(ctx, model, scoutAgent)} onChange={v => (setModel(v), set('model', v))} />,
+    agents: (
+      <Select
+        label={`${scout.name}'s agents`}
+        value={agents}
+        options={agentOptions(ctx, agents, defaultAgent ? `Default (${agentName(ctx, defaultAgent)})` : 'Default', 'Uses the Worker agents setting (or Lead agents when empty)')}
+        onChange={v => (setAgents(v), set('agents', v))}
+      />
+    ),
+    findings: (
+      <Select
+        label={`Where ${scout.name}'s findings go`}
+        value={goes}
+        options={[
+          { value: '', label: `Board default (${board})`, description: 'Follows the Scout findings setting above' },
+          { value: 'auto', label: 'auto', description: 'The lead decides; bugs usually go to todo' },
+          { value: 'backlog', label: 'backlog', description: 'Every task from this scout waits in the backlog' },
+        ]}
+        onChange={v => (setGoes(v), set('findings', v))}
+      />
+    ),
+    projects: (
+      <>
+        <span className="set-check-row">
+          {names.map(n => (
+            <Check key={n} checked={looks.includes(n)} onChange={on => toggle(n, on)}>
+              <span className="set-mono">{n}</span>
+            </Check>
+          ))}
+        </span>
+        <span className="set-note">None ticked: {scoutSettingValue('projects', '')}.</span>
+      </>
+    ),
+    prompt: (
+      <>
+        <Textarea className="set-wide" aria-label={`${scout.name}'s instructions`} monospace rows={5} resize="vertical" value={body ?? scout.prompt ?? ''} onInput={e => setBody(valueOf(e))} />
+        {body !== null && body.trim() !== (scout.prompt ?? '').trim() && (
+          <span className="set-check-row">
+            <Button disabled={!!said?.busy} onClick={saveBody}>
+              Save
+            </Button>
+            <Button secondary onClick={() => setBody(null)}>
+              Cancel
+            </Button>
+          </span>
+        )}
+      </>
+    ),
+  }
   return (
     <div className="set-item set-scout" id={domId(`scout-${scout.name}`)}>
       <div className="set-head">
@@ -47,71 +127,13 @@ export function ScoutItem({ ctx, scout, findings }: { ctx: Ctx; scout: PanelScou
         </span>
         <span className="set-flag">{scout.running ? 'running now' : scout.paused ? 'paused' : scout.every}</span>
         <Button secondary disabled={!!said?.busy} icon={scout.paused ? 'debug-continue' : 'debug-pause'} onClick={() => set(scout.paused ? 'resume' : 'pause')}>
-          {scout.paused ? 'Resume' : 'Pause'}
+          {scout.paused ? SCOUT_PAUSE_LABEL.resume : SCOUT_PAUSE_LABEL.pause}
         </Button>
       </div>
       {scout.summary && <p className="set-about">{scout.summary}</p>}
       {scout.warning && <Warning text={scout.warning} />}
       <dl className="set-form">
-        <dt>Every</dt>
-        <dd>
-          {scout.everyMinutes === undefined ? (
-            <span className="set-ro">{scout.every}</span>
-          ) : (
-            <>
-              <NumberField label={`How often ${scout.name} runs`} value={String(scout.everyMinutes)} min={0} unit="minutes" onSave={v => set('every', v)} />
-              <span className="set-note">0: only when you run it</span>
-            </>
-          )}
-        </dd>
-        <dt>Cron</dt>
-        <dd>
-          <TextLine label={`${scout.name}'s cron`} value={scout.cron ?? ''} placeholder="e.g. 0 9 * * 1-5" mono onSave={v => set('cron', v)} />
-          <span className="set-note">Local time; with Every, runs at these times only after that many minutes. Empty: none</span>
-        </dd>
-        <dt>Agents</dt>
-        <dd>
-          <Select
-            label={`${scout.name}'s agents`}
-            value={agents}
-            options={agentOptions(ctx, agents, defaultAgent ? `Default (${agentName(ctx, defaultAgent)})` : 'Default', 'Uses the Worker agents setting (or Lead agents when empty)')}
-            onChange={v => (setAgents(v), set('agents', v))}
-          />
-        </dd>
-        <dt>Model</dt>
-        <dd>
-          <Select combobox label={`${scout.name}'s model`} value={model} options={modelOptions(ctx, model, scoutAgent)} onChange={v => (setModel(v), set('model', v))} />
-        </dd>
-        <dt>Findings</dt>
-        <dd>
-          <Select
-            label={`Where ${scout.name}'s findings go`}
-            value={goes}
-            options={[
-              { value: '', label: `Board default (${board})`, description: 'Follows the Scout findings setting above' },
-              { value: 'auto', label: 'auto', description: 'The lead decides; bugs usually go to todo' },
-              { value: 'backlog', label: 'backlog', description: 'Every task from this scout waits in the backlog' },
-            ]}
-            onChange={v => (setGoes(v), set('findings', v))}
-          />
-        </dd>
-        <dt>Projects</dt>
-        <dd className="set-checks">
-          {names.length ? (
-            <>
-              <span className="set-check-row">
-                {names.map(n => (
-                  <Check key={n} checked={looks.includes(n)} onChange={on => toggle(n, on)}>
-                    <span className="set-mono">{n}</span>
-                  </Check>
-                ))}
-              </span>
-              <span className="set-note">None ticked: every project.</span>
-            </>
-          ) : (
-            <span className="set-note">The board's own folder; the board has no projects.</span>
-          )}
-        </dd>
+        {shown.map(x => [<dt key={`${x.id}-t`}>{x.label}</dt>, <dd key={x.id} className={x.id === 'projects' ? 'set-checks' : undefined}>{rows[x.id]}</dd>])}
       </dl>
       <SaidLine said={said} />
       {scout.file && (
