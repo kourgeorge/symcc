@@ -123,3 +123,24 @@ test('stop() during the crash backoff stays stopped: no start comes after the ba
     await rm(dir, { recursive: true, force: true })
   }
 }, 10_000)
+
+test('stop() then start() after "symcc stopped 4 times" gets its 3 crash restarts again (T-1821)', async () => {
+  const { dir, engine, states } = await crashing()
+  const failed = async () => {
+    for (let i = 0; i < 400 && engine.state.state !== 'failed'; i++) await wait(25)
+    expect(engine.state.state).toBe('failed')
+    expect((engine.state as { text: string }).text).toBe('symcc stopped 4 times. Its log has the reason.')
+  }
+  try {
+    engine.start()
+    await failed()
+    await engine.stop()
+    states.length = 0
+    engine.start()
+    await failed()
+    expect(states.map(s => s.state)).toEqual(['starting', 'starting', 'starting', 'starting', 'failed'])
+  } finally {
+    await engine.stop()
+    await rm(dir, { recursive: true, force: true })
+  }
+}, 30_000)

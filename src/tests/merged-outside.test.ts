@@ -23,10 +23,11 @@ const fail = (stderr = ''): Res => ({ exitCode: 1, stdout: '', stderr })
 
 /** What the fake git knows: whether the branch is there, whether its tip is in main, and its commits main lacks (`missing`). */
 /** `remade`: the branch was remade from main (its tip is M0, it has no commits of its own); `inMain` then lists the commits main holds. */
-type Git = { branch: boolean; merged: boolean; missing: number; worktree: boolean; status: string; remade: boolean; inMain: string[] }
+/** `noMain`: the branch the task merges into (main) is gone. */
+type Git = { branch: boolean; merged: boolean; missing: number; worktree: boolean; status: string; remade: boolean; inMain: string[]; noMain: boolean }
 
 function world(g: Partial<Git> = {}) {
-  const git: Git = { branch: true, merged: true, missing: 0, worktree: true, status: '', remade: false, inMain: [], ...g }
+  const git: Git = { branch: true, merged: true, missing: 0, worktree: true, status: '', remade: false, inMain: [], noMain: false, ...g }
   const files = new Map<string, string>()
   const calls: string[] = []
   const commitRec = (sha: string, n: number) => `${sha}\x1fT-1: Do it (try ${n})\n\nSymcc-Task: T-1\nSymcc-Try: ${n}\n\x1e`
@@ -35,11 +36,12 @@ function world(g: Partial<Git> = {}) {
     if (s === '--version') return ok('git version 2.50.0')
     if (s === 'rev-parse --is-inside-work-tree') return ok('true')
     if (s === 'rev-parse --verify -q HEAD') return ok(M0)
-    if (s === 'rev-parse --verify -q refs/heads/main') return ok(git.merged ? MERGE : M0)
+    if (s === 'rev-parse --verify -q refs/heads/main') return git.noMain ? fail() : ok(git.merged ? MERGE : M0)
     if (s === 'rev-parse --verify -q refs/heads/symcc/T-1') return git.branch ? ok(git.remade ? M0 : C2) : fail()
     if (a[0] === 'log' && a.includes('--grep=Symcc-Task: T-1')) return ok(git.remade ? '' : commitRec(C2, 2) + '\n' + commitRec(C1, 1))
     if (a[0] === 'merge-base' && a[1] === '--is-ancestor') return (git.remade ? a[2] === M0 || git.inMain.includes(a[2]!) : git.merged) ? ok() : fail()
-    if (a[0] === 'rev-list' && a.includes('--ancestry-path')) return ok(`${MERGE} ${M0} ${C2}\n`)
+    // the owner's merge brought in the branch tip, or (branch gone) the commit asked about
+    if (a[0] === 'rev-list' && a.includes('--ancestry-path')) return ok(`${MERGE} ${M0} ${git.branch ? C2 : a.at(-1)!.split('..')[0]}\n`)
     if (a[0] === 'cherry') return ok([...Array(2 - git.missing).fill(`- ${C1}`), ...Array(git.missing).fill(`+ ${C2}`)].join('\n'))
     if (a[0] === 'status') return ok(git.status)
     if (a[0] === 'worktree' && a[1] === 'list') return ok(`worktree ${ROOT}\nbranch refs/heads/main\n`)
@@ -192,6 +194,37 @@ test("T-950: a branch remade from main (no commits of its own) whose recorded co
   expect(w.files.has(`${WT}/.git`)).toBe(true)
   expect(w.git.branch).toBe(true)
   expect(w.calls.filter(c => /git (worktree remove|update-ref -d)/.test(c))).toEqual([])
+  expect(mergesOrTests(w.calls)).toEqual([])
+})
+
+test('a gone branch whose last recorded commit is in main is marked done with the merge commit, and its waiting task can start', async () => {
+  const w = world({ branch: false, merged: true })
+  await seed(w, 'failed')
+  const out = await runTool(w.$, 'merged', { task: 'T-1' })
+  expect(out).toContain('T-1 done: its work is already in main (e1e1e1e1), merged outside the board')
+  const b = await load(w.$)
+  const t = find(b, 'T-1')!
+  expect(t.status).toBe('done')
+  expect(t.merged).toBe(MERGE)
+  expect(ready(b).map(x => x.id)).toEqual(['T-2'])
+  expect(mergesOrTests(w.calls)).toEqual([])
+})
+
+test('a gone branch with no recorded commits is refused, and nothing changes', async () => {
+  const w = world({ branch: false, merged: true })
+  const before = await seed(w, 'failed', { runs: [{ started: ISO, ended: ISO, end: 'failed' }, { started: ISO, ended: ISO, end: 'failed' }] })
+  const err = await runTool(w.$, 'merged', { task: 'T-1' }).then(() => '', (e: Error) => e.message)
+  expect(err).toBe('T-1 has no branch symcc/T-1 and no recorded commits, so there is no work to find in main')
+  expect(await load(w.$)).toEqual(before)
+  expect(mergesOrTests(w.calls)).toEqual([])
+})
+
+test('a task whose target branch is gone is refused, and nothing changes', async () => {
+  const w = world({ noMain: true })
+  const before = await seed(w, 'failed')
+  const err = await runTool(w.$, 'merged', { task: 'T-1' }).then(() => '', (e: Error) => e.message)
+  expect(err).toMatch(/^T-1 merges into main, but that branch is gone/)
+  expect(await load(w.$)).toEqual(before)
   expect(mergesOrTests(w.calls)).toEqual([])
 })
 

@@ -4,7 +4,7 @@
 // claudeHost($) (claude/host.ts) as the Host. What only Claude Code has stays here: its event shapes, its agent
 // types (claude/registration.ts), plan mode (claude/plan.ts) and the board panel's render hooks (claude/ui/).
 import type { Register } from 'claude-code'
-import { claudeNames, isWorkerType } from '../src/hosts/claude/agent-types'
+import { isOwnAgentType } from '../src/hosts/claude/agent-types'
 import { claudeHost } from '../src/hosts/claude/host'
 import { seeMainMode, seeSpawnMode, seeAttachment } from '../src/hosts/claude/plan'
 import { registerAll } from '../src/hosts/claude/registration'
@@ -42,8 +42,7 @@ export function symccAgentType($: $, agent: unknown): boolean {
   } catch {
     // no plugin name to read
   }
-  const type = typeof agent === 'string' ? agent : ''
-  return [...names].some(n => isWorkerType(type, n) || type === claudeNames(n).scout || type === claudeNames(n).checker || type === claudeNames(n).starter)
+  return [...names].some(n => isOwnAgentType(agent, n))
 }
 
 /** The plugin's name in use, or the default one when even that can't be read. */
@@ -154,8 +153,7 @@ export const register: Register = on => {
   // Workers and scouts only reach the agents through the plugin itself (the name is only known once a hook runs).
   on('agent.offer', ($, e, next) => {
     useName(claudeHost($))
-    const n = claudeNames(S.N.name)
-    return isWorkerType(e.agent, S.N.name) || e.agent === n.scout || e.agent === n.checker || e.agent === n.starter ? { isOffered: false } : next(e)
+    return isOwnAgentType(e.agent, S.N.name) ? { isOffered: false } : next(e)
   }).catch(($, e, next) => {
     // Failed: symcc's types are still hidden (else the lead's model could start a "worker" itself); any other is offered as usual.
     const ours = symccAgentType($, e?.agent)

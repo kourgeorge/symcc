@@ -12,6 +12,7 @@ import { ran, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
 import { DAM_POST_LINE, chatPostLine } from '../engine/core/dam'
 import { register } from '../../hooks/register'
+import { isOwnAgentType } from '../hosts/claude/agent-types'
 import { S } from '../engine/app/state'
 import { ROUTINE_LEAD_WINDOW_MS } from '../engine/app/tell'
 import { workerName, scoutAgentName } from '../engine/core/agents'
@@ -695,4 +696,13 @@ test('T-1508: a worker option picked on the task page reaches the lead as a boar
   expect(update).toContain('The owner answered T-1 ("Blue")')
   expect(update).not.toContain('Meanwhile')
   await ui.unmount()
+})
+
+test('T-1822: isOwnAgentType is true for symcc\'s worker, scout, checker and starter types and false for any other', async () => {
+  for (const name of [undefined, 'myplug']) {
+    const p = name ?? 'symcc'
+    for (const t of ['worker', 'worker-web', 'scout', 'checker', 'starter']) expect(isOwnAgentType(`${p}:${t}`, name)).toBe(true)
+  }
+  expect(isOwnAgentType('symcc:scout', 'myplug')).toBe(false)
+  for (const t of ['general-purpose', 'Explore', 42, undefined]) expect(isOwnAgentType(t)).toBe(false)
 })
