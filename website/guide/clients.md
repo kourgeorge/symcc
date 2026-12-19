@@ -640,12 +640,15 @@ hard to use on a small screen.
 The web board is the VS Code board in a plain browser tab, with no editor. To start it, type `/symcc-web`
 in Claude Code, OpenCode, Copilot CLI or VS Code chat. It starts the board for this project in the background
 (its log is `.symcc/web.log`) and answers with its links. Type it again later, even in a new session, and
-you get the same links; `/symcc-web stop` stops it. You can also start it yourself in a terminal; `--root`
-defaults to the folder you run it in:
+you get the same links; `/symcc-web stop` stops it. It runs with the Node symcc already uses (in VS Code, the
+`symcc.nodePath` setting's Node when you set one), so you don't need bun. You can also start it yourself in a
+terminal; `--root` defaults to the folder you run it in:
 
 ```sh
-bun <symcc folder>/src/hosts/web/serve-web.ts --port 8123
+node <symcc folder>/editor/serve-web.mjs --port 8123
 ```
+
+`editor/serve-web.mjs` is `src/hosts/web/serve-web.ts` built for Node; bun can run the `.ts` file as it is.
 
 It prints one link for this computer (`http://127.0.0.1:8123/?token=…`) and one for each of its network
 addresses (such as `http://192.168.1.5:8123/?token=…`). On a phone on the same Wi-Fi, open the

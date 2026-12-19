@@ -65687,7 +65687,7 @@ async function moveStage($, id, word2) {
   const now_ = find(await load($), t.id) ?? t;
   const clash = failedOnClash(now_) || now_.status !== "failed" && !!now_.merge_main;
   if (stage === "work") {
-    await write("todo", "moved to work by the lead; queued", { merge_main: clash || void 0, ...now_.test_output === NOT_TESTED ? { test_output: void 0 } : {} });
+    await write("todo", "moved to work by the lead; queued", { merge_main: clash || void 0, not_before: void 0, ...now_.test_output === NOT_TESTED ? { test_output: void 0 } : {} });
     void pump($);
     return `${t.id} moved to work: a new worker try is queued${clash ? "; it merges the latest main first" : ""}`;
   }
@@ -71596,9 +71596,15 @@ var START_MS = 4e4;
 var STOP_WAIT_MS = 5e3;
 var webInfoFile = () => path(`${S.N.dir}/web.json`);
 var webLogFile = () => path(`${S.N.dir}/web.log`);
+var webBundle = (host) => `${host.plugin.root}/editor/serve-web.mjs`;
 var webScript = (host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`;
+var webRuntime = () => globalThis.process?.execPath || "node";
+async function webStart(host) {
+  const bundle = webBundle(host);
+  return await host.fs.exists(bundle) ? { runtime: webRuntime(), script: bundle } : { runtime: "bun", script: webScript(host) };
+}
 var quoted2 = (p) => /^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
-var webCommandLine = (host) => `bun ${quoted2(webScript(host))} --root ${quoted2(S.root)}`;
+var webCommandLine = (s) => `${quoted2(s.runtime)} ${quoted2(s.script)} --root ${quoted2(S.root)}`;
 function parseWebInfo(text3) {
   let j;
   try {
@@ -71630,22 +71636,22 @@ async function running(host) {
 }
 var stopHint = () => `Stop it with /${S.N.name}-web stop.`;
 var urlsText = (info) => [...info.urls.map((u) => `  ${u}`), ...info.warning ? [info.warning] : []].join("\n");
-function byHand(host, why2) {
-  return [`Could not start the web board from here (${why2}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(host)}`].join("\n");
+function byHand(s, why2) {
+  return [`Could not start the web board from here (${why2}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(s)}`].join("\n");
 }
 var lastLine = (s) => s.trim().split("\n").filter(Boolean).slice(-1)[0]?.trim() ?? "";
 async function start(host) {
   const now2 = await running(host);
   if (now2) return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), stopHint()].join("\n");
-  const script = webScript(host);
-  if (!await host.fs.exists(script)) return byHand(host, `${script} is missing`);
-  const r = await host.run(["bun", script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile()], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
+  const s = await webStart(host);
+  if (!await host.fs.exists(s.script)) return byHand(s, `${s.script} is missing`);
+  const r = await host.run([s.runtime, s.script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile()], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
   if (r.exitCode !== 0) {
-    const why2 = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr) ? "bun was not found" : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`;
-    return byHand(host, why2);
+    const why2 = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr) ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`;
+    return byHand(s, why2);
   }
   const info = await readInfo(host);
-  if (!info) return byHand(host, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`);
+  if (!info) return byHand(s, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`);
   return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), stopHint()].join("\n");
 }
 async function stop(host) {

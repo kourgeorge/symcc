@@ -1,0 +1,621 @@
+// Built by scripts/build-editor.sh from src/hosts/web/serve-web.ts: do not edit by hand.
+import { createRequire as __symccRequire } from 'node:module'; const require = __symccRequire(import.meta.url);
+
+// ../web/serve-web.ts
+import { spawn as spawn2 } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { closeSync, mkdirSync, openSync, realpathSync } from "node:fs";
+import { readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { hostname, networkInterfaces } from "node:os";
+import { dirname, extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// extension/src/engine.ts
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+var RESTARTS = 3;
+var QUEUED = 200;
+var closing = (child) => child;
+var Engine = class {
+  constructor(o, on) {
+    this.o = o;
+    this.on = on;
+  }
+  child;
+  next = 1;
+  pending = /* @__PURE__ */ new Map();
+  queue = [];
+  crashes = 0;
+  stopping = false;
+  /** The pending start after a crash; stop() cancels it. */
+  again;
+  state = { state: "stopped" };
+  start() {
+    if (this.child) return;
+    this.stopping = false;
+    this.set({ state: "starting" });
+    const args = [this.o.serve(), "--root", this.o.root, ...this.o.args?.() ?? []];
+    const own = this.o.node?.();
+    const node = own || process.execPath;
+    const env = { ...process.env, SYMCC_DEBUG: "1", ...this.o.env?.(), ...own ? {} : { ELECTRON_RUN_AS_NODE: "1" } };
+    this.on.log(`starting: ${node} ${args.join(" ")}`);
+    const child = spawn(node, args, { cwd: this.o.root, env, stdio: ["pipe", "pipe", "pipe"] });
+    this.child = child;
+    createInterface({ input: child.stdout }).on("line", (line) => this.line(line));
+    createInterface({ input: child.stderr }).on("line", (line) => this.on.log(line));
+    let ended = false;
+    const end = () => {
+      if (ended || this.child !== child) return false;
+      ended = true;
+      this.child = void 0;
+      this.rejectPending();
+      return true;
+    };
+    child.on("error", (err) => {
+      if (child.pid !== void 0) return this.on.log(`symcc: ${err.message}`);
+      this.on.log(`couldn't start symcc: ${err.message}`);
+      if (!end()) return;
+      this.queue = [];
+      if (this.stopping) return this.set({ state: "stopped" });
+      this.set({ state: "failed", text: `couldn't start symcc: ${err.message}. Check symcc.nodePath.` });
+    });
+    child.stdin?.on("error", (err) => this.on.log(`couldn't write to symcc: ${err.message}`));
+    const first = this.o.first?.();
+    if (first) child.stdin?.write(`${JSON.stringify(first)}
+`);
+    const exited = (code, signal) => {
+      if (!end()) return;
+      this.on.log(`symcc ended (${signal ?? `exit ${code}`})`);
+      if (this.stopping) return this.set({ state: "stopped" });
+      if (++this.crashes > RESTARTS) return this.set({ state: "failed", text: `symcc stopped ${RESTARTS + 1} times. Its log has the reason.` });
+      this.again = setTimeout(() => {
+        this.again = void 0;
+        this.start();
+      }, 1e3 * this.crashes);
+    };
+    child.on("exit", exited);
+    closing(child).on("close", exited);
+  }
+  rejectPending() {
+    for (const p of this.pending.values()) p.reject(new Error("symcc stopped"));
+    this.pending.clear();
+  }
+  set(s) {
+    this.state = s;
+    this.on.state(s);
+  }
+  line(line) {
+    let m;
+    try {
+      m = JSON.parse(line);
+    } catch {
+      return this.on.log(line);
+    }
+    if (m.event === "ready") {
+      this.crashes = 0;
+      this.on.ready(m);
+      this.set({ state: "ready" });
+      for (const q of this.queue.splice(0)) this.child?.stdin?.write(q);
+      return;
+    }
+    if (m.event === "webview") return this.on.webview(m.message, m.surface === "panel" || m.surface === "side" ? m.surface : void 0);
+    if (m.event === "editor" && m.action && typeof m.action === "object") return this.on.editor(m.action);
+    const p = typeof m.id === "number" ? this.pending.get(m.id) : void 0;
+    if (!p) return;
+    this.pending.delete(m.id);
+    if (m.ok) p.resolve(m);
+    else p.reject(new Error(typeof m.error === "string" ? m.error : "symcc refused it"));
+  }
+  /** Sends a line that has no answer; while serve starts it waits (the newest few). */
+  send(l) {
+    const text = `${JSON.stringify(l)}
+`;
+    if (this.child?.stdin && this.state.state === "ready") return void this.child.stdin.write(text);
+    this.queue = [...this.queue, text].slice(-QUEUED);
+  }
+  /** Sends a request; resolves with serve's answer. */
+  request(r) {
+    const child = this.child;
+    if (!child?.stdin || this.state.state !== "ready") return Promise.reject(new Error("symcc is still starting, try again in a moment"));
+    const id = this.next++;
+    return new Promise((resolve2, reject) => {
+      this.pending.set(id, { resolve: resolve2, reject });
+      child.stdin.write(`${JSON.stringify({ ...r, id })}
+`);
+    });
+  }
+  /** Stops serve the way it stops itself (its workers are stopped and their tasks go back to "todo"). */
+  async stop() {
+    const child = this.child;
+    this.queue = [];
+    if (this.again) clearTimeout(this.again);
+    this.again = void 0;
+    this.crashes = 0;
+    if (!child) return void (this.state.state !== "stopped" && this.set({ state: "stopped" }));
+    this.stopping = true;
+    if (child.pid === void 0) {
+      this.child = void 0;
+      this.rejectPending();
+      return this.set({ state: "stopped" });
+    }
+    const ended = new Promise((r) => {
+      child.once("exit", () => r());
+      closing(child).once("close", () => r());
+    });
+    child.kill("SIGTERM");
+    const late = setTimeout(() => child.kill("SIGKILL"), 2e4);
+    await ended;
+    clearTimeout(late);
+  }
+  async restart() {
+    await this.stop();
+    this.start();
+  }
+};
+
+// ../web/serve-web.ts
+var LAN_WARNING = "Anyone on your network who has this link can control the board; use --local to keep it on this machine.";
+function machineNetwork() {
+  const v4 = [];
+  const v6 = [];
+  for (const list of Object.values(networkInterfaces())) {
+    for (const a of list ?? []) {
+      if (a.internal) continue;
+      const family = String(a.family);
+      if (family === "IPv4" || family === "4") v4.push(a.address);
+      else if ((family === "IPv6" || family === "6") && !/^fe[89ab]/i.test(a.address)) v6.push(a.address);
+    }
+  }
+  let name = "";
+  try {
+    name = hostname();
+  } catch {
+  }
+  return { hostname: name, addresses: [.../* @__PURE__ */ new Set([...v4, ...v6])] };
+}
+var urlHost = (address) => address.includes(":") ? `[${address}]` : address;
+function machineNames(lan, net) {
+  const names = /* @__PURE__ */ new Set(["127.0.0.1", "localhost"]);
+  if (!lan) return names;
+  names.add("[::1]");
+  const n = net();
+  const host = n.hostname.toLowerCase();
+  if (/^[a-z0-9.-]+$/.test(host) && host !== "") {
+    names.add(host);
+    if (host.endsWith(".local")) names.add(host.slice(0, -".local".length));
+    else if (!host.includes(".")) names.add(`${host}.local`);
+  }
+  for (const a of n.addresses) names.add(urlHost(a.toLowerCase()));
+  return names;
+}
+function splitHost(host) {
+  const m = /^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::(\d{1,5}))?$/.exec(host.toLowerCase());
+  if (!m) return void 0;
+  return { name: m[1], port: m[2] === void 0 ? 80 : Number(m[2]) };
+}
+function startLines(root, web) {
+  const urls = web.urls();
+  const lines = [`symcc board for ${root}:`, ...urls.map((u) => `  ${u}`)];
+  if (web.address !== "127.0.0.1") lines.push(LAN_WARNING);
+  return lines;
+}
+var TYPES = {
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".map": "application/json; charset=utf-8",
+  ".ttf": "font/ttf",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".svg": "image/svg+xml",
+  ".png": "image/png"
+};
+var MAX_POST = 1024 * 1024;
+var EDITOR_ONLY = /* @__PURE__ */ new Set(["log", "editor-setting", "open-settings", "choose-symcc", "update-symcc", "providers-set", "api-key"]);
+var here = dirname(fileURLToPath(import.meta.url));
+var home = resolve(here, ...fileURLToPath(import.meta.url).endsWith(".mjs") ? [".."] : ["..", "..", ".."]);
+var defaultNode = () => process.versions?.bun ? "node" : process.execPath;
+function isMain() {
+  if (import.meta.main) return true;
+  const run = process.argv[1];
+  if (!run) return false;
+  try {
+    return realpathSync(resolve(run)) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+var SETTINGS = {
+  agents: "cursor",
+  workerAgents: "",
+  leadModel: "",
+  workerModel: "",
+  proxy: "",
+  pluginPath: "",
+  source: "auto",
+  nodePath: "",
+  notify: true,
+  "safety.toolList": true,
+  "safety.checkCalls": true,
+  "safety.undoCheck": true,
+  "safety.sandbox": false,
+  "safety.sandboxWritable": []
+};
+function sameText(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+var header = (req, name) => {
+  const v = req.headers[name];
+  return Array.isArray(v) ? v[0] : v;
+};
+function cookie(req, name) {
+  for (const part of (header(req, "cookie") ?? "").split(";")) {
+    const at = part.indexOf("=");
+    if (at > 0 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim();
+  }
+  return void 0;
+}
+async function startWebServer(o) {
+  const root = await realpath(resolve(o.root));
+  const symcc = resolve(o.symcc ?? home);
+  const webview = join(symcc, "editor", "webview");
+  const token = o.token ?? randomBytes(24).toString("hex");
+  const log = o.log ?? ((line) => process.stderr.write(`symcc web: ${line}
+`));
+  const page = await readFile(join(home, "src", "hosts", "web", "page.html"), "utf8");
+  const version = await readFile(join(symcc, ".claude-plugin", "plugin.json"), "utf8").then((t) => String(JSON.parse(t).version ?? "")).catch(() => "");
+  const clients = /* @__PURE__ */ new Map();
+  const write = (c, data, event) => c.res.write(`${event ? `event: ${event}
+` : ""}data: ${JSON.stringify(data)}
+
+`);
+  const toAll = (data, event) => {
+    for (const c of clients.values()) write(c, data, event);
+  };
+  const editorInfo = () => ({
+    type: "editor",
+    version,
+    settings: { ...SETTINGS, "safety.sandboxWritable": [] },
+    folders: [root],
+    symcc: { version, from: "web", root: symcc }
+  });
+  const openFile = (a) => {
+    if (o.code === false) return;
+    const args = a.folder ? [a.path] : ["-g", a.line ? `${a.path}:${a.line}` : a.path];
+    try {
+      const child = spawn2("code", args, { cwd: root, stdio: "ignore" });
+      child.on("error", () => log("open-file: no `code` command on the PATH; ignored"));
+    } catch {
+      log("open-file: could not run `code`; ignored");
+    }
+  };
+  const engine = new Engine(
+    {
+      root,
+      serve: () => join(symcc, "editor", "serve.mjs"),
+      node: () => o.node ?? defaultNode(),
+      args: () => o.args ?? [],
+      env: () => o.env ?? {}
+    },
+    {
+      state: (s) => toAll({ type: "engine", engine: s }),
+      ready: (r) => log(`serve ${r.version} is running for ${root}`),
+      webview: (m, surface) => {
+        if (surface !== "side") toAll(m);
+      },
+      editor: (a) => {
+        if (a.do === "confirm") {
+          if (clients.size) toAll(a, "host");
+          else engine.send({ op: "confirmed", id: a.id, ok: false });
+        } else if (a.do === "show-text" || a.do === "copy") toAll(a, "host");
+        else if (a.do === "open-board") toAll({ type: "go", page: a.page ?? "tasks", ...a.task ? { task: a.task } : {} });
+        else if (a.do === "open-file") openFile(a);
+      },
+      log
+    }
+  );
+  const fromPage = (client, m) => {
+    if (m.type === "ready") {
+      if (client) {
+        write(client, { type: "engine", engine: engine.state });
+        write(client, editorInfo());
+      }
+    } else if (m.type === "restart") return engine.restart();
+    else if (m.type === "open-board") {
+      if (client) write(client, { type: "go", page: typeof m.page === "string" ? m.page : "tasks", ...typeof m.task === "string" ? { task: m.task } : {} });
+      return;
+    } else if (m.type === "pick-folder") {
+      if (client && typeof m.id === "number") write(client, { type: "reply", id: m.id, ok: true, text: "" });
+      return;
+    } else if (m.type === "web-confirmed") {
+      if (typeof m.id === "number") engine.send({ op: "confirmed", id: m.id, ok: m.ok === true });
+      return;
+    } else if (EDITOR_ONLY.has(m.type)) return log(`${m.type}: only an editor can do that; ignored`);
+    engine.send({ op: "webview", surface: "panel", message: m });
+  };
+  let port = 0;
+  const lan = o.local !== true;
+  const net = o.network ?? machineNetwork;
+  const cookieName = () => `symcc_web_${port}`;
+  const refusal = (req, url2) => {
+    const host = (header(req, "host") ?? "").toLowerCase();
+    const at2 = splitHost(host);
+    if (!at2 || at2.port !== port || !machineNames(lan, net).has(at2.name)) return "wrong Host";
+    const origin = header(req, "origin");
+    if (origin !== void 0 && origin.toLowerCase() !== `http://${host}`) return "wrong Origin";
+    if (req.method === "POST" && origin === void 0) return "a POST with no Origin";
+    if (header(req, "sec-fetch-site") === "cross-site") return "cross-site";
+    const given = url2.searchParams.get("token") ?? cookie(req, cookieName()) ?? "";
+    if (!sameText(given, token)) return "no token";
+    return void 0;
+  };
+  const send = (res, status, body, type = "text/plain; charset=utf-8", more = {}) => {
+    res.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", ...more });
+    res.end(body);
+  };
+  const handle = async (req, res) => {
+    let url2;
+    try {
+      url2 = new URL(req.url ?? "/", "http://127.0.0.1");
+    } catch {
+      return send(res, 400, "bad request\n");
+    }
+    const why = refusal(req, url2);
+    if (why) {
+      log(`refused ${req.method} ${url2.pathname}: ${why}`);
+      return send(res, 403, "forbidden\n");
+    }
+    const clientId = (url2.searchParams.get("client") ?? "").slice(0, 64);
+    if (req.method === "GET" && (url2.pathname === "/" || url2.pathname === "/index.html")) {
+      const nonce = randomBytes(16).toString("base64");
+      const html = page.replaceAll("{{NONCE}}", nonce).replaceAll("{{TOKEN}}", token);
+      const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+      return send(res, 200, html, "text/html; charset=utf-8", {
+        "content-security-policy": csp,
+        "set-cookie": `${cookieName()}=${token}; HttpOnly; SameSite=Strict; Path=/`
+      });
+    }
+    if (req.method === "GET" && url2.pathname.startsWith("/webview/")) {
+      let file;
+      try {
+        file = resolve(webview, decodeURIComponent(url2.pathname.slice("/webview/".length)));
+      } catch {
+        return send(res, 400, "bad path\n");
+      }
+      const type = TYPES[extname(file)];
+      if (!file.startsWith(webview + sep) || !type) return send(res, 404, "not found\n");
+      const body = await readFile(file).catch(() => void 0);
+      return body ? send(res, 200, body, type) : send(res, 404, "not found\n");
+    }
+    if (req.method === "GET" && url2.pathname === "/events") {
+      if (!clientId) return send(res, 400, "no client\n");
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-content-type-options": "nosniff", connection: "keep-alive" });
+      res.write(": symcc\n\n");
+      const client = { id: clientId, res };
+      clients.get(clientId)?.res.end();
+      clients.set(clientId, client);
+      res.on("close", () => {
+        if (clients.get(clientId) === client) clients.delete(clientId);
+      });
+      return;
+    }
+    if (req.method === "POST" && url2.pathname === "/post") {
+      const body = await new Promise((done) => {
+        let text = "";
+        let size = 0;
+        req.on("data", (chunk) => {
+          size += chunk.length;
+          if (size > MAX_POST) {
+            done(void 0);
+            req.destroy();
+          } else text += chunk.toString();
+        });
+        req.on("end", () => done(text));
+        req.on("error", () => done(void 0));
+      });
+      if (body === void 0) return send(res, 413, "too large\n");
+      let m;
+      try {
+        m = JSON.parse(body);
+      } catch {
+        return send(res, 400, "not JSON\n");
+      }
+      if (!m || typeof m !== "object" || Array.isArray(m) || typeof m.type !== "string") return send(res, 400, "not a message\n");
+      fromPage(clients.get(clientId), m);
+      return send(res, 204, "");
+    }
+    return send(res, 404, "not found\n");
+  };
+  const server = createServer((req, res) => {
+    handle(req, res).catch((e) => {
+      log(`error: ${e.message}`);
+      try {
+        send(res, 500, "error\n");
+      } catch {
+      }
+    });
+  });
+  const listen = (address2) => new Promise((done, fail) => {
+    server.on("error", fail);
+    server.listen(o.port ?? 0, address2, () => {
+      server.off("error", fail);
+      done();
+    });
+  });
+  let address = lan ? "::" : "127.0.0.1";
+  try {
+    await listen(address);
+  } catch (e) {
+    const code = e.code;
+    if (address !== "::" || code !== "EAFNOSUPPORT" && code !== "EADDRNOTAVAIL") throw e;
+    address = "0.0.0.0";
+    await listen(address);
+  }
+  const at = server.address();
+  port = typeof at === "object" && at ? at.port : 0;
+  const beat = setInterval(() => {
+    for (const c of clients.values()) c.res.write(": beat\n\n");
+  }, 25e3);
+  engine.start();
+  let closed;
+  const close = () => closed ??= (async () => {
+    clearInterval(beat);
+    for (const c of clients.values()) c.res.end();
+    clients.clear();
+    await engine.stop();
+    await new Promise((done) => {
+      server.close(() => done());
+      server.closeAllConnections?.();
+    });
+  })();
+  const url = (host) => `http://${host}:${port}/?token=${token}`;
+  const urls = () => [url("127.0.0.1"), ...lan ? net().addresses.filter((a) => address === "::" || !a.includes(":")).map((a) => url(urlHost(a))) : []];
+  return { url: url("127.0.0.1"), urls, port, token, address, close };
+}
+function startupError(e, o) {
+  const err = e ?? {};
+  const onRoot = typeof err.path !== "string" || resolve(err.path) === resolve(o.root);
+  if ((err.code === "ENOENT" || err.code === "ENOTDIR") && onRoot) return `symcc web: ${o.root} is not a folder`;
+  if (err.code === "EADDRINUSE") return `symcc web: port ${typeof err.port === "number" ? err.port : o.port ?? 0} is in use; pick another --port, or 0 for any free port`;
+  return `symcc web: ${typeof err.message === "string" ? err.message : String(e)}`;
+}
+var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--background] [serve options]";
+function parseArgs(argv, cwd = process.cwd()) {
+  const o = { root: "", args: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const value = () => {
+      const v = argv[++i];
+      if (v === void 0) throw new Error(`${a} needs a value`);
+      return v;
+    };
+    if (a === "--root") o.root = value();
+    else if (a === "--port") o.port = Number(value());
+    else if (a === "--local") o.local = true;
+    else if (a === "--node") o.node = value();
+    else if (a === "--symcc") o.symcc = value();
+    else if (a === "--background") o.background = true;
+    else if (a === "--info") o.info = value();
+    else if (a === "--log") o.logFile = value();
+    else if (a === "--help" || a === "-h") return USAGE;
+    else if (a !== void 0) o.args.push(a);
+  }
+  if (!o.root) o.root = cwd;
+  if (o.port !== void 0 && !(Number.isInteger(o.port) && o.port >= 0 && o.port < 65536)) return "symcc web: --port takes a number from 0 to 65535";
+  return o;
+}
+function parseWebInfo(text) {
+  let j;
+  try {
+    j = JSON.parse(text);
+  } catch {
+    return void 0;
+  }
+  const i = j;
+  if (!i || typeof i !== "object" || !Number.isInteger(i.pid) || typeof i.started !== "number" || typeof i.port !== "number" || !Array.isArray(i.urls)) return void 0;
+  return { pid: i.pid, started: i.started, port: i.port, root: String(i.root ?? ""), urls: i.urls.map(String), warning: typeof i.warning === "string" ? i.warning : "" };
+}
+async function writeWebInfo(file, info) {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  await writeFile(tmp, `${JSON.stringify(info)}
+`);
+  await rename(tmp, file);
+}
+async function removeWebInfo(file, pid) {
+  const now = parseWebInfo(await readFile(file, "utf8").catch(() => ""));
+  if (now?.pid === pid) await unlink(file).catch(() => void 0);
+}
+var BACKGROUND_WAIT_MS = 25e3;
+async function startInBackground(argv, o, wait = BACKGROUND_WAIT_MS) {
+  const root = await realpath(resolve(o.root));
+  const info = resolve(o.info ?? join(root, ".symcc", "web.json"));
+  const logFile = resolve(o.logFile ?? join(dirname(info), "web.log"));
+  mkdirSync(dirname(logFile), { recursive: true });
+  const fd = openSync(logFile, "w");
+  const script = fileURLToPath(import.meta.url);
+  const rest = argv.filter((a) => a !== "--background");
+  const child = spawn2(process.execPath, [script, ...rest, "--root", root, "--info", info], { cwd: root, detached: true, stdio: ["ignore", fd, fd] });
+  closeSync(fd);
+  let exited = false;
+  child.on("exit", () => void (exited = true));
+  child.on("error", () => void (exited = true));
+  child.unref();
+  const until = Date.now() + wait;
+  while (Date.now() < until) {
+    const now = parseWebInfo(await readFile(info, "utf8").catch(() => ""));
+    if (now && now.pid === child.pid) return { lines: [`symcc board for ${now.root}:`, ...now.urls.map((u) => `  ${u}`), ...now.warning ? [now.warning] : []], code: 0 };
+    if (exited) break;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  if (!exited) {
+    try {
+      child.kill();
+    } catch {
+    }
+  }
+  const tail = (await readFile(logFile, "utf8").catch(() => "")).trim().split("\n").slice(-5).filter(Boolean);
+  return { lines: tail.length ? tail : [`symcc web: the server did not start in ${Math.round(wait / 1e3)} s; see ${logFile}`], code: 2 };
+}
+if (isMain()) {
+  const argv = process.argv.slice(2);
+  let o;
+  try {
+    o = parseArgs(argv);
+  } catch (e) {
+    o = `symcc web: ${e.message}`;
+  }
+  if (typeof o === "string") {
+    process.stderr.write(`${o}
+`);
+    process.exit(o.startsWith("usage") ? 0 : 2);
+  }
+  if (o.background) {
+    let r;
+    try {
+      r = await startInBackground(argv, o);
+    } catch (e) {
+      r = { lines: [startupError(e, o)], code: 2 };
+    }
+    ;
+    (r.code ? process.stderr : process.stdout).write(`${r.lines.join("\n")}
+`);
+    process.exit(r.code);
+  }
+  let web;
+  try {
+    web = await startWebServer(o);
+  } catch (e) {
+    process.stderr.write(`${startupError(e, o)}
+`);
+    process.exit(2);
+  }
+  const lines = startLines(o.root, web);
+  process.stdout.write(`${lines.join("\n")}
+`);
+  const info = o.info ? resolve(o.info) : void 0;
+  if (info) {
+    const root = await realpath(resolve(o.root));
+    await writeWebInfo(info, { pid: process.pid, started: Date.now() - process.uptime() * 1e3, port: web.port, root, urls: web.urls(), warning: web.address !== "127.0.0.1" ? LAN_WARNING : "" });
+  }
+  const stop = () => void web.close().then(() => info ? removeWebInfo(info, process.pid) : void 0).then(() => process.exit(0));
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+}
+export {
+  LAN_WARNING,
+  USAGE,
+  machineNetwork,
+  parseArgs,
+  parseWebInfo,
+  removeWebInfo,
+  splitHost,
+  startInBackground,
+  startLines,
+  startWebServer,
+  startupError,
+  writeWebInfo
+};

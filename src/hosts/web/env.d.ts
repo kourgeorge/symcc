@@ -5,6 +5,8 @@
 declare const process: {
   env: Record<string, string | undefined>
   execPath: string
+  /** bun: set under bun only */
+  versions?: { bun?: string }
   argv: string[]
   pid: number
   exitCode?: number
@@ -53,6 +55,7 @@ declare module 'node:child_process' {
 declare module 'node:fs' {
   export function openSync(path: string, flags: 'w' | 'a'): number
   export function closeSync(fd: number): void
+  export function realpathSync(path: string): string
   export function mkdirSync(path: string, options: { recursive: true }): string | undefined
 }
 

@@ -1,5 +1,6 @@
 #!/bin/sh
 # Builds what symcc ships for VS Code and Cursor into editor/: serve.mjs (symcc for an editor, from src/hosts/vscode/main.ts),
+# serve-web.mjs (the web board's server for Node, from src/hosts/web/serve-web.ts),
 # webview/ (the board's page, from src/hosts/vscode/extension/webview/) and THIRD-PARTY-NOTICES.md. The symcc extension
 # finds an installed symcc and runs its editor/serve.mjs; it bundles no engine of its own. The built files are
 # committed: an install from GitHub copies the repo as it is and runs no build. The sources stay in src/hosts/vscode/.
@@ -21,7 +22,7 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     --check) check=1; shift ;;
-    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "build-editor: unknown option $1 (see --help)" >&2; exit 2 ;;
   esac
 done

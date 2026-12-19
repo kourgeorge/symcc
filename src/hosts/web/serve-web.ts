@@ -2,7 +2,8 @@
 // one project and gives a browser the board's own webview (editor/webview/webview.js, as built) in page.html, which
 // stands in for VS Code's webview API (postMessage → POST /post, serve's messages back on the event stream /events).
 //
-// Run:  bun src/hosts/web/serve-web.ts [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder with editor/>]
+// Run:  node editor/serve-web.mjs [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder with editor/>]
+//       (editor/serve-web.mjs is this file built for Node by scripts/build-editor.sh, T-1836; bun runs this file as it is)
 //       then open one of the URLs it prints (no package.json script: the root one must stay script-free, T-497).
 //       --root defaults to the current folder. Or type /symcc-web in a client: it runs this with --background, which
 //       starts the server as a process of its own (its output in <project>/.symcc/web.log), waits until it writes
@@ -14,7 +15,7 @@
 
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
 import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { hostname, networkInterfaces } from 'node:os'
@@ -34,7 +35,7 @@ export type WebOptions = {
   local?: boolean
   /** this machine's name and its non-loopback addresses (default: read from the OS on each request; tests) */
   network?: () => Network
-  /** the Node serve runs with (default: `node` on the PATH) */
+  /** the Node serve runs with (default: the Node this runs in, or `node` on the PATH under bun) */
   node?: string
   /** more of serve's command line, and of its environment */
   args?: string[]
@@ -138,6 +139,21 @@ const MAX_POST = 1024 * 1024
 const EDITOR_ONLY = new Set(['log', 'editor-setting', 'open-settings', 'choose-symcc', 'update-symcc', 'providers-set', 'api-key'])
 
 const here = dirname(fileURLToPath(import.meta.url))
+/** T-1836: the symcc folder this script is in, as src/hosts/web/serve-web.ts or as its Node build editor/serve-web.mjs */
+const home = resolve(here, ...(fileURLToPath(import.meta.url).endsWith('.mjs') ? ['..'] : ['..', '..', '..']))
+/** The Node serve runs with when --node names none: this process's own when it is Node, else `node` on the PATH. */
+const defaultNode = (): string => (process.versions?.bun ? 'node' : process.execPath)
+/** Whether this file is the one run: bun sets import.meta.main, Node only names it in process.argv[1]. */
+function isMain(): boolean {
+  if ((import.meta as { main?: boolean }).main) return true
+  const run = process.argv[1]
+  if (!run) return false
+  try {
+    return realpathSync(resolve(run)) === realpathSync(fileURLToPath(import.meta.url))
+  } catch {
+    return false
+  }
+}
 
 /** The editor's settings as the board's Settings page reads them: the extension's defaults (editor-settings.ts). */
 const SETTINGS: EditorSettings = {
@@ -180,11 +196,11 @@ function cookie(req: IncomingMessage, name: string): string | undefined {
 
 export async function startWebServer(o: WebOptions): Promise<WebServer> {
   const root = await realpath(resolve(o.root))
-  const symcc = resolve(o.symcc ?? join(here, '..', '..', '..'))
+  const symcc = resolve(o.symcc ?? home)
   const webview = join(symcc, 'editor', 'webview')
   const token = o.token ?? randomBytes(24).toString('hex')
   const log = o.log ?? (line => process.stderr.write(`symcc web: ${line}\n`))
-  const page = await readFile(join(here, 'page.html'), 'utf8')
+  const page = await readFile(join(home, 'src', 'hosts', 'web', 'page.html'), 'utf8')
   const version = await readFile(join(symcc, '.claude-plugin', 'plugin.json'), 'utf8')
     .then(t => String((JSON.parse(t) as { version?: unknown }).version ?? ''))
     .catch(() => '')
@@ -218,7 +234,7 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     {
       root,
       serve: () => join(symcc, 'editor', 'serve.mjs'),
-      node: () => o.node ?? 'node',
+      node: () => o.node ?? defaultNode(),
       args: () => o.args ?? [],
       env: () => o.env ?? {},
     },
@@ -416,7 +432,7 @@ export function startupError(e: unknown, o: WebOptions): string {
   return `symcc web: ${typeof err.message === 'string' ? err.message : String(e)}`
 }
 
-export const USAGE = 'usage: bun src/hosts/web/serve-web.ts [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--background] [serve options]'
+export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--background] [serve options]'
 
 /** The command line as WebOptions, or the line to print instead; --root defaults to `cwd` (the current folder). */
 export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptions | string {
@@ -509,7 +525,7 @@ export async function startInBackground(argv: string[], o: WebOptions, wait: num
   return { lines: tail.length ? tail : [`symcc web: the server did not start in ${Math.round(wait / 1000)} s; see ${logFile}`], code: 2 }
 }
 
-if ((import.meta as { main?: boolean }).main) {
+if (isMain()) {
   const argv = process.argv.slice(2)
   let o: WebOptions | string
   try {

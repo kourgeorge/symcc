@@ -2,6 +2,7 @@
 //   serve.mjs        serve, from main.ts, with the Copilot SDK, undici and https-proxy-agent inside. The Cursor SDK stays
 //                    out (its license keeps it out of symcc; ./sdk-fetch.ts fetches it), and so does the Copilot SDK's own
 //                    runtime: koffi, which only that runtime uses, is a stub, and serve runs the owner's copilot CLI.
+//   serve-web.mjs    the web board's server, from ../web/serve-web.ts, so /symcc-web runs it with Node (T-1836).
 //   serve.json       the contract's number ({"protocol": 1}), so an extension can choose a copy without starting it.
 //   webview/         the board's webview (webview.js, webview.css) and codicons, from extension/webview/.
 //   THIRD-PARTY-NOTICES.md  the licenses of the open packages inside both.
@@ -62,6 +63,21 @@ const serve = await build({
   logLevel: 'warning',
 })
 
+// T-1836: the web board's server (src/hosts/web/serve-web.ts) for Node, so /symcc-web needs no bun
+const serveWeb = await build({
+  entryPoints: ['../web/serve-web.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+  tsconfig: 'tsconfig.json',
+  outfile: join(out, 'serve-web.mjs'),
+  plugins: [insideRepo],
+  banner: { js: "// Built by scripts/build-editor.sh from src/hosts/web/serve-web.ts: do not edit by hand.\nimport { createRequire as __symccRequire } from 'node:module'; const require = __symccRequire(import.meta.url);" },
+  metafile: true,
+  logLevel: 'warning',
+})
+
 const webview = await build({
   entryPoints: { webview: 'extension/webview/main.tsx' },
   bundle: true,
@@ -85,7 +101,7 @@ for (const f of ['codicon.css', 'codicon.ttf']) await cp(`extension/node_modules
 
 // the packages that put code into the built files, and codicons
 const roots = new Set(['extension/node_modules/@vscode/codicons'])
-const used = [serve, webview].flatMap(r => Object.values(r.metafile.outputs).flatMap(o => Object.entries(o.inputs).flatMap(([input, i]) => (i.bytesInOutput > 0 ? [input] : []))))
+const used = [serve, serveWeb, webview].flatMap(r => Object.values(r.metafile.outputs).flatMap(o => Object.entries(o.inputs).flatMap(([input, i]) => (i.bytesInOutput > 0 ? [input] : []))))
 for (const input of used) {
   const m = /^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(input.replace(/\\/g, '/'))
   if (m) roots.add(m[1])

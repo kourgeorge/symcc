@@ -7,15 +7,18 @@ import { emptyBoard } from '../engine/board'
 import { runCommand, COMMANDS } from '../engine/app/symcc'
 import { manual, leadGuide } from '../engine/app/manual'
 import { S } from '../engine/app/state'
+import { webRuntime } from '../engine/app/web-board'
 import { test } from './reset'
 import { fakeHost, done } from './fake-host'
 
 const ROOT = '/repo'
 const INFO = `${ROOT}/.symcc/web.json`
 const SCRIPT = '/plugin/src/hosts/web/serve-web.ts'
+const BUNDLE = '/plugin/editor/serve-web.mjs'
 
-function world(opts: { bun?: boolean } = {}) {
+function world(opts: { bun?: boolean; bundle?: boolean } = {}) {
   const files = new Map<string, string>([[`${ROOT}/.symcc/board.json`, JSON.stringify(emptyBoard())], [SCRIPT, '// serve-web']])
+  if (opts.bundle) files.set(BUNDLE, '// serve-web built')
   const live = new Set<number>()
   const starts: string[][] = []
   const kills: number[] = []
@@ -23,9 +26,9 @@ function world(opts: { bun?: boolean } = {}) {
   let nextPid = 4100
   const run = async (argv: readonly string[]) => {
     const a = [...argv]
-    if (a[0] === 'bun' && a.includes('--background')) {
+    if (a.includes('--background')) {
       starts.push(a)
-      if (!bun) return done({ exitCode: 127, stderr: 'bun: command not found' })
+      if (!bun) return done({ exitCode: 127, stderr: `${a[0]}: command not found` })
       const pid = ++nextPid
       live.add(pid)
       const token = `tok${pid}`
@@ -137,6 +140,27 @@ test('T-1829: where it cannot start (no bun), /symcc-web answers the one-line co
   w.setBun(true)
   expect(await web(w)).toContain('Started the web board')
   expect(await web(w, 'nonsense')).toContain('Usage: /symcc-web')
+})
+
+test('T-1836: with the Node build there, /symcc-web starts it with the runtime symcc runs in, not bun; without it, bun and the source', async () => {
+  const w = world({ bundle: true })
+  expect(await web(w)).toContain('Started the web board')
+  expect(w.starts[0]![0]).toBe(webRuntime())
+  expect(w.starts[0]![0]).not.toBe('bun')
+  expect(w.starts[0]!.slice(1, 5)).toEqual([BUNDLE, '--background', '--root', ROOT])
+  const old = world()
+  await web(old)
+  expect(old.starts[0]!.slice(0, 3)).toEqual(['bun', SCRIPT, '--background'])
+})
+
+test('T-1836: where the runtime is not found, /symcc-web answers the Node command to run by hand; the next call still works', async () => {
+  const w = world({ bundle: true, bun: false })
+  const text = await web(w)
+  expect(text).toContain(`${webRuntime()} was not found`)
+  expect(text).toContain(` ${BUNDLE} --root ${ROOT}`)
+  expect(text).not.toContain('bun ')
+  w.setBun(true)
+  expect(await web(w)).toContain('Started the web board')
 })
 
 test('T-1829: /symcc-web is a command of every client, in /symcc-help', async () => {

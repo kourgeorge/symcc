@@ -184,6 +184,37 @@ test('the command exits 2 with that line and no stack trace for a missing --root
   expect(r.stdout).toBe('')
 }, 30_000)
 
+// T-1836: the Node build (scripts/build-editor.sh writes it) starts under Node, with no bun
+const bundle = join(dirname(dirname(fileURLToPath(import.meta.url))), '..', '..', '..', 'editor', 'serve-web.mjs')
+
+test('T-1836: node editor/serve-web.mjs --help prints the usage and exits 0', () => {
+  const r = spawnSync('node', [bundle, '--help'], { encoding: 'utf8', timeout: 30_000 })
+  expect(r.status).toBe(0)
+  expect(r.stderr).toMatch(/^usage: node editor\/serve-web\.mjs /)
+  // a bad option still answers, with the line and exit 2
+  const bad = spawnSync('node', [bundle, '--port', 'x'], { encoding: 'utf8', timeout: 30_000 })
+  expect(bad.status).toBe(2)
+  expect(bad.stderr).toContain('--port takes a number')
+  expect(spawnSync('node', [bundle, '--help'], { encoding: 'utf8', timeout: 30_000 }).status).toBe(0)
+}, 60_000)
+
+test('T-1836: node editor/serve-web.mjs --background starts the board under Node; it stops on SIGTERM', async () => {
+  const { root, state } = await project()
+  const dead = 'http://127.0.0.1:9'
+  const env = { ...process.env, SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead }
+  const r = spawnSync('node', [bundle, '--background', '--local', '--state-dir', state], { cwd: root, env, encoding: 'utf8', timeout: 60_000 })
+  const info = parseWebInfo(await readFile(join(root, '.symcc', 'web.json'), 'utf8').catch(() => ''))
+  try {
+    expect(r.status).toBe(0)
+    expect(info).toBeDefined()
+    expect((await fetch(info!.urls[0]!)).status).toBe(200)
+  } finally {
+    if (info && alive(info.pid)) process.kill(info.pid, 'SIGTERM')
+  }
+  for (let i = 0; i < 100 && alive(info!.pid); i++) await new Promise<void>(done => setTimeout(done, 100))
+  expect(alive(info!.pid)).toBe(false)
+}, 90_000)
+
 test('T-1829: --root defaults to the current folder', () => {
   expect(parseArgs([], '/here')).toEqual({ root: '/here', args: [] })
   expect(parseArgs(['--local'])).toEqual({ root: process.cwd(), local: true, args: [] })

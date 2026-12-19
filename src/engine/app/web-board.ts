@@ -1,5 +1,6 @@
 // /<name>-web (T-1829): the web board (src/hosts/web/serve-web.ts) for this project, in one command. It starts the
-// server as a process of its own (serve-web --background, through the host's process runner) and answers with the
+// server as a process of its own (serve-web --background, through the host's process runner; T-1836: the Node build
+// editor/serve-web.mjs, with the runtime symcc runs in, or bun with the source when it is missing) and answers with the
 // URLs it printed; the server keeps its pid, port and URLs in <data dir>/web.json, so a second call (or a new
 // session) finds it and answers the same URLs. A file whose process is gone is ignored and replaced.
 // `/<name>-web stop` stops it. Where the server cannot be started from here, the answer is the one-line command.
@@ -17,11 +18,26 @@ const STOP_WAIT_MS = 5_000
 
 export const webInfoFile = () => path(`${S.N.dir}/web.json`)
 export const webLogFile = () => path(`${S.N.dir}/web.log`)
+/** T-1836: serve-web.ts built for Node (scripts/build-editor.sh); started with the runtime symcc runs in, no bun needed */
+export const webBundle = (host: Host) => `${host.plugin.root}/editor/serve-web.mjs`
+/** the source, run with bun only when the bundle is missing */
 export const webScript = (host: Host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`
+
+/**
+ * The Node (or bun) symcc itself runs in: in VS Code and Cursor that is the symcc.nodePath setting's Node when it is
+ * set, as serve runs with it. A host with no `process` (Claude Code) has none to name: `node` on the PATH.
+ */
+export const webRuntime = (): string => (globalThis as { process?: { execPath?: string } }).process?.execPath || 'node'
+
+/** How to start the web board: the bundle with webRuntime, or bun with the source when the bundle is missing. */
+async function webStart(host: Host): Promise<{ runtime: string; script: string }> {
+  const bundle = webBundle(host)
+  return (await host.fs.exists(bundle)) ? { runtime: webRuntime(), script: bundle } : { runtime: 'bun', script: webScript(host) }
+}
 
 const quoted = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`)
 /** The command that starts the web board by hand, paths filled in. */
-export const webCommandLine = (host: Host) => `bun ${quoted(webScript(host))} --root ${quoted(S.root)}`
+export const webCommandLine = (s: { runtime: string; script: string }) => `${quoted(s.runtime)} ${quoted(s.script)} --root ${quoted(S.root)}`
 
 export function parseWebInfo(text: string): WebInfo | undefined {
   let j: unknown
@@ -61,8 +77,8 @@ async function running(host: Host): Promise<WebInfo | undefined> {
 const stopHint = () => `Stop it with /${S.N.name}-web stop.`
 const urlsText = (info: WebInfo) => [...info.urls.map(u => `  ${u}`), ...(info.warning ? [info.warning] : [])].join('\n')
 
-function byHand(host: Host, why: string): string {
-  return [`Could not start the web board from here (${why}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(host)}`].join('\n')
+function byHand(s: { runtime: string; script: string }, why: string): string {
+  return [`Could not start the web board from here (${why}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(s)}`].join('\n')
 }
 
 const lastLine = (s: string) => s.trim().split('\n').filter(Boolean).slice(-1)[0]?.trim() ?? ''
@@ -70,17 +86,17 @@ const lastLine = (s: string) => s.trim().split('\n').filter(Boolean).slice(-1)[0
 async function start(host: Host): Promise<string> {
   const now = await running(host)
   if (now) return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), stopHint()].join('\n')
-  const script = webScript(host)
-  if (!(await host.fs.exists(script))) return byHand(host, `${script} is missing`)
+  const s = await webStart(host)
+  if (!(await host.fs.exists(s.script))) return byHand(s, `${s.script} is missing`)
   const r = await host
-    .run(['bun', script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile()], { cwd: S.root, timeoutMs: START_MS })
+    .run([s.runtime, s.script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile()], { cwd: S.root, timeoutMs: START_MS })
     .catch((e: unknown) => ({ exitCode: 127, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
   if (r.exitCode !== 0) {
-    const why = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr) ? 'bun was not found' : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`
-    return byHand(host, why)
+    const why = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr) ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`
+    return byHand(s, why)
   }
   const info = await readInfo(host)
-  if (!info) return byHand(host, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`)
+  if (!info) return byHand(s, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`)
   return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), stopHint()].join('\n')
 }
 

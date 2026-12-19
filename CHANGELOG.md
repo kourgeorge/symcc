@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Fixed
+- `/symcc-web` no longer needs bun: it runs the web board's Node build (`editor/serve-web.mjs`) with the Node symcc already uses.
+
 ## 0.7.19 (2026-12-19)
 
 0.7.18 was bumped but not published on its own, so 0.7.19 includes everything in 0.7.18 below. The board's data

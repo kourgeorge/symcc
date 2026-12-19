@@ -21,6 +21,7 @@ extension is released rarely. See [The editor extension](architecture.md#the-edi
 | Claude Code's or OpenCode's parts (`src/hosts/claude/`, `hooks/register.tsx`, `src/hosts/opencode/`, `opencode/`) | The plugin. |
 | The Copilot CLI host (`src/hosts/copilot/`) | The plugin, after `sh scripts/build-copilot.sh`. Also `sh scripts/build-editor.sh`: serve uses its edit guard. |
 | serve or the board in the editor (`src/hosts/vscode/*.ts`) | The plugin, after `sh scripts/build-editor.sh`. Not the extension. |
+| The web board's server (`src/hosts/web/`) | The plugin, after `sh scripts/build-editor.sh`: it also builds `editor/serve-web.mjs`, which `/symcc-web` runs with Node. |
 | The board's webview (`src/hosts/vscode/extension/webview/`) | The plugin, after `sh scripts/build-editor.sh`. It is built into `editor/webview/`, not into the extension. |
 | The extension's own code (`src/hosts/vscode/extension/src/`, its `package.json`, `media/`, `README.md`) | The extension. |
 | The contract (`src/hosts/vscode/contract.ts`) | See [The protocol number](#the-protocol-number). |
