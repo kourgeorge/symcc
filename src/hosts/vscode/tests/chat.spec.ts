@@ -92,7 +92,7 @@ type ChatExports = {
   WorkerReport: (props: { result?: PanelReportResult; task?: { status: string; word: string } }) => Renderable
   workOf: (steps: readonly PanelStep[], answer?: string) => { work: PanelStep[]; said: string }
   liveTurnSteps: (chat: readonly ChatItem[], lead: readonly PanelStep[]) => PanelStep[]
-  streamMessages: (chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number) => { metadata?: { custom?: Record<string, unknown> } }[]
+  streamMessages: (chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs?: number) => { metadata?: { custom?: Record<string, unknown> } }[]
   Composer: (props: {
     ready: boolean
     busy: boolean
@@ -387,6 +387,24 @@ describe('webview packages in a folder where npm ci never ran', () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('T-1811: /clear hides the board news from before it', () => {
+  test('the stream leaves out news from before the clear and shows news after it; a later clear moves the moment on', async () => {
+    const { streamMessages } = await loadChat()
+    const atMs = Date.UTC(2026, 3, 10, 14, 5)
+    const news = (key: string, task: string, at: number): PanelNews => ({ key, task, title: 'Fix the thing', tone: 'good', kind: 'merged', text: 'merged', atMs: at })
+    const all = [news('a', 'T-1801', atMs - 60_000), news('b', 'T-1802', atMs + 60_000), news('c', 'T-1803', atMs + 120_000)]
+    const chat: ChatItem[] = [{ key: 'o1', who: 'owner', text: 'after the clear', atMs: atMs + 30_000 }]
+    const tasks = (clearedMs?: number) =>
+      streamMessages(chat, all, [], false, [], atMs, clearedMs).flatMap(m => {
+        const row = m.metadata!.custom as { kind: string; news?: PanelNews }
+        return row.kind === 'news' ? [row.news!.task] : []
+      })
+    expect(tasks()).toEqual(['T-1801', 'T-1802', 'T-1803'])
+    expect(tasks(atMs)).toEqual(['T-1802', 'T-1803'])
+    expect(tasks(atMs + 90_000)).toEqual(['T-1803'])
   })
 })
 

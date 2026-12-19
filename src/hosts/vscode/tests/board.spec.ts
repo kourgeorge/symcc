@@ -429,7 +429,7 @@ function fakeSession(view: () => PanelView, trees: PanelWorktree[] = []): { sess
   // the Settings page's changes: made unless their name says "bad"
   const owner = (kind: string) => async (m: { name: string }) => (calls.owner.push({ kind, ...m }), m.name.includes('bad') ? { ok: false, text: `${m.name}: not made` } : { ok: true, text: `${m.name}: made` })
   const session = {
-    lead: { configure: (c: Partial<LeadChoice>) => void calls.configured.push(c), stop: async () => undefined, summarize: async () => 'summarizing' },
+    lead: { configure: (c: Partial<LeadChoice>) => void calls.configured.push(c), stop: async () => undefined, clear: async () => undefined, summarize: async () => 'summarizing' },
     message: async (text: string, _images?: unknown, queue?: boolean) => (calls.said.push(queue ? `queued: ${text}` : text), text.startsWith('/') ? { said: `${text}: done.` } : { sent: queue ? 'queued' : 'steered' }),
     slash: async () => [{ name: 'symcc-task', description: 'The board in a few lines', kind: 'symcc' }],
     models: async () => [MODEL],
@@ -849,7 +849,7 @@ test('T-1763: /clear empties the chat (kept empty), stops a running turn first, 
   await lead.idle()
   expect(lastChat().items.map(c => c.who)).toEqual(['owner', 'lead'])
   await t.b.fromWebview({ type: 'chat-clear', id: 9 }, 'panel')
-  expect(lastChat()).toEqual({ type: 'chat', items: [], busy: false })
+  expect(lastChat()).toEqual({ type: 'chat', items: [], busy: false, clearedMs: lastChat().clearedMs })
   await t.b.idle()
   expect(await savedChat()).toEqual([])
   expect(sdk.agents[0]!.closed).toBe(true)
@@ -869,7 +869,7 @@ test('T-1763: /clear empties the chat (kept empty), stops a running turn first, 
   expect(t.replies().filter(r => r.id === 9 || r.id === 10)).toEqual([{ type: 'reply', id: 9, ok: true, text: '' }, { type: 'reply', id: 10, ok: true, text: '' }])
   expect(sdk.agents[1]!.closed).toBe(true)
   // empty; busy again, as the waiting update already started the new conversation's turn
-  expect(lastChat()).toEqual({ type: 'chat', items: [], busy: true })
+  expect(lastChat()).toEqual({ type: 'chat', items: [], busy: true, clearedMs: lastChat().clearedMs })
   // the turn ended as stopped before the chat was emptied
   const chats = t.sent.slice(before).flatMap(x => (x.m.type === 'chat' ? [x.m.items.map(c => c.text)] : []))
   expect(chats.at(-2)).toEqual(['second', 'ok', 'a long job', 'You stopped the lead.'])
@@ -878,6 +878,49 @@ test('T-1763: /clear empties the chat (kept empty), stops a running turn first, 
   expect(sdk.agents[2]!.turns.map(x => x.text)).toEqual(['GUIDE\n\n---\n\nupdate A'])
   await t.b.idle()
   await lead.close()
+})
+
+test('T-1811: /clear sends when it cleared with the chat, keeps it next to chat.json for a reopened board, and a later clear moves it on', async () => {
+  const stateDir = await mkdtemp('/tmp/symcc-board-')
+  const lastChat = (sent: { m: ToWebview }[]) => sent.filter(x => x.m.type === 'chat').at(-1)!.m as Extract<ToWebview, { type: 'chat' }>
+  const t = board({ stateDir })
+  await t.b.start()
+  // never cleared: nothing to hide
+  expect(lastChat(t.sent).clearedMs).toBeUndefined()
+  const before = Date.now()
+  await t.b.fromWebview({ type: 'chat-clear', id: 1 }, 'panel')
+  const first = lastChat(t.sent).clearedMs!
+  expect(first).toBeGreaterThanOrEqual(before)
+  await t.b.idle()
+  expect(JSON.parse(await readFile(join(stateDir, 'chat-cleared.json'), 'utf8'))).toBe(first)
+
+  // a reopened board sends the kept moment, on start and to a webview that opens
+  const again = board({ stateDir })
+  await again.b.start()
+  expect(lastChat(again.sent).clearedMs).toBe(first)
+  again.sent.length = 0
+  await again.b.fromWebview({ type: 'ready' }, 'side')
+  expect(lastChat(again.sent).clearedMs).toBe(first)
+  // a message after it keeps the moment
+  await again.b.fromWebview({ type: 'send', id: 2, text: 'hello' }, 'panel')
+  expect(lastChat(again.sent).clearedMs).toBe(first)
+
+  await until(() => Date.now() > first)
+  await again.b.fromWebview({ type: 'chat-clear', id: 3 }, 'panel')
+  const second = lastChat(again.sent).clearedMs!
+  expect(second).toBeGreaterThan(first)
+  await again.b.idle()
+  const third = board({ stateDir })
+  await third.b.start()
+  expect(lastChat(third.sent).clearedMs).toBe(second)
+
+  // a damaged file counts as never cleared; the board still opens and the next clear works
+  await writeFile(join(stateDir, 'chat-cleared.json'), '{not json')
+  const damaged = board({ stateDir })
+  await damaged.b.start()
+  expect(lastChat(damaged.sent).clearedMs).toBeUndefined()
+  await damaged.b.fromWebview({ type: 'chat-clear', id: 4 }, 'panel')
+  expect(lastChat(damaged.sent).clearedMs).toBeGreaterThanOrEqual(second)
 })
 
 test('T-1772: after /clear the lead has no conversation to lose, so a new agent needed on the first turn tells nothing of a new conversation; one needed after a turn does', async () => {

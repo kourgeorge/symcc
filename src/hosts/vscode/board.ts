@@ -18,6 +18,8 @@ const NETWORK_ERROR = /network request failed|fetch failed|ECONNREFUSED|ECONNRES
 
 /** How many chat lines are kept. */
 const CHAT_KEPT = 300
+/** where the moment /clear last emptied the chat is kept, next to chat.json */
+const CLEARED_FILE = 'chat-cleared.json'
 /** A lead answer keeps its turn's newest steps, each at most this long; only the newest answers keep them when saved. */
 const TURN_STEPS_KEPT = 120
 const STEP_TEXT_KEPT = 4000
@@ -100,6 +102,8 @@ export function openBoard(o: BoardOptions): Board {
   const service = o.choices.find(c => c.id === o.agents)?.name ?? o.agents
   const leadFile = `lead-${o.agents.replace(/[^a-z0-9-]/gi, '_')}.json`
   let chat: ChatItem[] = []
+  /** when /clear last emptied the chat: the chat shows no board news from before it */
+  let clearedMs = 0
   let busy = false
   // steps of the lead's current turn only, cleared between turns so prior turns never leak into an answer
   let turnLog: PanelStep[] = []
@@ -119,6 +123,7 @@ export function openBoard(o: BoardOptions): Board {
   const confirms = new Map<number, (ok: boolean) => void>()
 
   const post = (m: ToWebview, surface?: Surface) => o.toWebview(m, surface)
+  const postChat = (surface?: Surface) => post({ type: 'chat', items: chat, busy, ...(clearedMs ? { clearedMs } : {}) }, surface)
   // one write at a time, so the newest is the one kept
   let writing: Promise<void> = Promise.resolve()
   const keep = (file: string, data: unknown) => {
@@ -149,13 +154,13 @@ export function openBoard(o: BoardOptions): Board {
     const key = `${atMs}-${chat.length}`
     chat = [...chat, { key, who, text, atMs, ...more }].slice(-CHAT_KEPT)
     keep('chat.json', savedChat(chat))
-    post({ type: 'chat', items: chat, busy })
+    postChat()
     return key
   }
   const markChat = (key: string, more: Partial<ChatItem>) => {
     chat = chat.map(x => (x.key === key ? { ...x, ...more } : x))
     keep('chat.json', savedChat(chat))
-    post({ type: 'chat', items: chat, busy })
+    postChat()
   }
   const leadTurn = (): Partial<ChatItem> => {
     const turn = turnSteps(turnLog)
@@ -187,18 +192,21 @@ export function openBoard(o: BoardOptions): Board {
     if (typeof a.said === 'string') addChat('note', a.said)
     return a.said ?? ''
   }
-  /** /clear: stops the lead's running turn, lets go of its conversation, and empties the chat (kept empty too) */
+  /** /clear: stops the lead's running turn, lets go of its conversation, and empties the chat (kept empty too); the chat
+   *  then leaves out board news from before this moment (clearedMs, kept too) */
   const clearChat = async () => {
     await s()
       .lead.clear()
       .catch(err => o.log?.(`couldn't clear the lead's conversation: ${(err as Error).message}`))
     chat = []
     turnLog = []
+    clearedMs = Date.now()
     keep('chat.json', chat)
-    post({ type: 'chat', items: chat, busy })
+    keep(CLEARED_FILE, clearedMs)
+    postChat()
   }
   const sendAll = (surface?: Surface) => {
-    post({ type: 'chat', items: chat, busy }, surface)
+    postChat(surface)
     post({ type: 'network', problem: network }, surface)
     post({ type: 'steps', all: steps }, surface)
     post({ type: 'lead', settings: lead }, surface)
@@ -423,6 +431,8 @@ export function openBoard(o: BoardOptions): Board {
   return {
     async start() {
       chat = (await kept<ChatItem[]>('chat.json')) ?? []
+      const cleared = await kept<unknown>(CLEARED_FILE).catch(() => undefined)
+      clearedMs = typeof cleared === 'number' ? cleared : 0
       lead = (await kept<LeadSettings>(leadFile)) ?? { mode: 'agent' }
       steps = { ...steps, ...s().steps() }
       onView(s().view())
@@ -469,7 +479,7 @@ export function openBoard(o: BoardOptions): Board {
       if (e.type === 'busy') {
         if ((e.busy && !busy) || !e.busy) turnLog = []
         busy = e.busy
-        return post({ type: 'chat', items: chat, busy })
+        return postChat()
       }
       // the owner's messages are in the chat from when they were sent; symcc's updates aren't shown
       if (e.type === 'message') return

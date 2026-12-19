@@ -50,6 +50,7 @@ type SymccHooks = {
 export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHooks) {
   const [view, setView] = useState<PanelView | null>(null)
   const [chat, setChat] = useState<ChatItem[]>([])
+  const [clearedMs, setClearedMs] = useState(0)
   const [busy, setBusy] = useState(false)
   const [engine, setEngine] = useState<EngineState>({ state: 'starting' })
   const [network, setNetwork] = useState<NetworkProblem | null>(null)
@@ -63,7 +64,7 @@ export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHo
   useEffect(() => {
     const off = onMessage(m => {
       if (m.type === 'view') setView(m.view)
-      else if (m.type === 'chat') (setChat(m.items), setBusy(m.busy))
+      else if (m.type === 'chat') (setChat(m.items), setBusy(m.busy), setClearedMs(m.clearedMs ?? 0))
       else if (m.type === 'engine') setEngine(m.engine)
       else if (m.type === 'network') setNetwork(m.problem)
       else if (m.type === 'steps') setSteps(m.all)
@@ -81,7 +82,7 @@ export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHo
     tell({ type: 'ready' })
     return off
   }, [])
-  return { view, chat, busy, engine, network, steps, lead, trees, editor }
+  return { view, chat, clearedMs, busy, engine, network, steps, lead, trees, editor }
 }
 
 /** A short line that says how an action went, gone after a few seconds (an error stays longer). */
@@ -186,7 +187,7 @@ export function App() {
   }, [])
 
   // the extension opens Settings at a section by naming it as the go message's task
-  const { view, chat, busy, engine, network, steps, lead, trees, editor } = useSymcc({
+  const { view, chat, clearedMs, busy, engine, network, steps, lead, trees, editor } = useSymcc({
     onGo: (p, task) => go(p, !task ? {} : p === 'settings' ? { section: task } : { task }),
     onSessionData,
     onStep,
@@ -263,6 +264,7 @@ export function App() {
       <Now
         view={view}
         chat={chat}
+        clearedMs={clearedMs}
         busy={busy}
         steps={steps}
         lead={lead}
