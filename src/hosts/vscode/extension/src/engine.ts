@@ -157,6 +157,8 @@ export class Engine {
     this.queue = []
     if (this.again) clearTimeout(this.again)
     this.again = undefined
+    // a stop by the owner ends the crash run: the next start gets its restarts again
+    this.crashes = 0
     // nothing running ("failed", or waiting to start again after a crash): it is stopped now, so a start can run
     if (!child) return void (this.state.state !== 'stopped' && this.set({ state: 'stopped' }))
     this.stopping = true
@@ -178,7 +180,6 @@ export class Engine {
 
   async restart() {
     await this.stop()
-    this.crashes = 0
     this.start()
   }
 }
