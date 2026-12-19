@@ -75,8 +75,9 @@ export async function moveStage($: Host, id: string, word: string): Promise<stri
   const now_ = find(await load($), t.id) ?? t
   const clash = failedOnClash(now_) || (now_.status !== 'failed' && !!now_.merge_main)
   if (stage === 'work') {
-    // the made-up text of a move to review is no test output (reject clears it the same way)
-    await write('todo', 'moved to work by the lead; queued', { merge_main: clash || undefined, ...(now_.test_output === NOT_TESTED ? { test_output: undefined } : {}) })
+    // the made-up text of a move to review is no test output (reject clears it the same way);
+    // an API-error pause (not_before) is lifted so the pump below can start it now
+    await write('todo', 'moved to work by the lead; queued', { merge_main: clash || undefined, not_before: undefined, ...(now_.test_output === NOT_TESTED ? { test_output: undefined } : {}) })
     void pump($)
     return `${t.id} moved to work: a new worker try is queued${clash ? '; it merges the latest main first' : ''}`
   }

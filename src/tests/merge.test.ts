@@ -2902,6 +2902,19 @@ test('T-1799: moving a task that failed on its tests to work queues a normal try
   expect(t.merge_main ?? false).toBe(false)
 })
 
+test('T-1835: moving a to-do task paused after an API error to work clears the pause, so the new try can start at once', async () => {
+  const w = world()
+  const [b] = boardWith('auto', [], { status: 'todo', not_before: new Date(Date.now() + 10 * 60_000).toISOString() })
+  await saveBoard(w.$, b)
+  expect(ready(b, Date.now()).map(x => x.id)).toEqual([])
+  const out = await runTool(w.$, 'change', { task: 'T-1', stage: 'work' })
+  expect(out).toBe('T-1 moved to work: a new worker try is queued')
+  const after = await load(w.$)
+  const t = find(after, 'T-1')!
+  expect(t.not_before).toBeUndefined()
+  expect(t.status === 'doing' || ready(after, Date.now()).some(x => x.id === 'T-1')).toBe(true)
+})
+
 test('T-1799: a review or to-do task that already merges main in first keeps it when moved to work', async () => {
   for (const status of ['review', 'todo'] as const) {
     const w = world()
