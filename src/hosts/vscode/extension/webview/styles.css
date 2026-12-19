@@ -478,7 +478,8 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   }
 }
 @media (max-width: 620px) {
-  .head .head-project {
+  .head .head-project,
+  .head .head-sep {
     display: none;
   }
 }

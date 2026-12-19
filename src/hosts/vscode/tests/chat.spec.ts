@@ -3542,6 +3542,8 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       expect(words().slice(0, 4)).toEqual(['\u{1D11E}', 'symcc', '·', project])
       toWebview!({ type: 'editor', version: '0.7.17', settings: {}, folders: [], symcc: { version: '0.7.17', from: 'claude', root: '/x' } })
       expect(words().slice(0, 5)).toEqual(['\u{1D11E}', 'symcc', 'v0.7.17', '·', project])
+      const narrow = (await webviewCss('styles.css')).match(/@media \(max-width: 620px\) \{([\s\S]*?)\n\}/)![1]!
+      expect(narrow).toMatch(/\.head \.head-project,\s*\.head \.head-sep\s*\{\s*display: none;/)
     } finally {
       done()
     }
