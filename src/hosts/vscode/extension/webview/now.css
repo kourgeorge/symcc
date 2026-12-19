@@ -75,7 +75,7 @@
 
 /* T-1823: each view easier to tell apart. Its header (22px, uppercase and bold inside vscode-collapsible) takes the
    side bar's section header colours, tinted a little toward the text colour so it shows even where a theme gives
-   headers the side bar's own background; the rows sit 2px taller, with 4px of air above and below them, and 6px
+   headers the side bar's own background; the rows sit 2px taller, with 4px of air above the first one, and 6px
    between one view and the next header. The --now-head-* values are read on .now-views, from the page's own theme
    variables, so setting the collapsible's variables from them is no loop. */
 .now-views {
