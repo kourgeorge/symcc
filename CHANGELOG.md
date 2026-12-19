@@ -4,6 +4,27 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.18 (2026-12-19)
+
+The board's data shape stays 4; nothing is migrated. Tasks gain optional `not_before` and `api_retried` fields; an
+older symcc just ignores them and starts the task without the pause.
+
+### Added
+- A try that ends on an API error that isn't a usage limit retries once on its own after a short pause.
+- VS Code/Cursor panel header reads "𝄞 symcc v<version> · <project>", like the CLI.
+
+### Fixed
+- VS Code/Cursor chat: /clear also hides the board news from before the clear.
+- The web board gives a plain message, not a stack trace, for a missing `--root` or a busy `--port`.
+- lead-usage.json is never written over when it is broken, is saved safely, and is only read, never written, when a newer symcc wrote it.
+- A node that can't start shows "failed" and no longer hangs stop or restart.
+- VS Code/Cursor: Restart and a fixed `symcc.nodePath` start symcc again after "failed", and such a start gets its 3
+  crash restarts again.
+
+### Internal
+- Splits of the VS Code webview's styles and Now pane, one helper for symcc's own agent types, and new tests
+  (undelivered lead notes, already-merged edge cases). No user change.
+
 ## 0.7.17 (2026-12-18)
 
 The board's data shape stays 4; nothing is migrated.

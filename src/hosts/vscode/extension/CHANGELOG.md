@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.7.18
+
+- Carries symcc 0.7.18 (see symcc's CHANGELOG).
+- **Header**: reads "𝄞 symcc v<version> · <project>", like the CLI.
+- **Chat**: /clear also hides the board news from before the clear.
+- **After "failed"**: Restart and a fixed `symcc.nodePath` start symcc again, with its 3 crash restarts.
+- **Retries**: a try that ends on an API error that isn't a usage limit retries once on its own after a short pause.
+
 ## 0.7.17
 
 - Carries symcc 0.7.17 (see symcc's CHANGELOG).

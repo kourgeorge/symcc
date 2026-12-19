@@ -52505,6 +52505,8 @@ function cleanTask(t, fixed2 = []) {
   if ("report_result" in x && !(x.report_result === "done" || x.report_result === "partial" || x.report_result === "blocked")) delete x.report_result;
   if (x.merge_main !== true) delete x.merge_main;
   if (x.failed_on !== "clash" || x.status !== "failed") delete x.failed_on;
+  if ("not_before" in x && !(x.status === "todo" && typeof x.not_before === "string" && Number.isFinite(Date.parse(x.not_before)))) delete x.not_before;
+  if ("api_retried" in x && !(Number.isInteger(x.api_retried) && x.api_retried > 0)) delete x.api_retried;
   const live = cleanLive(x.live, x.status);
   if (live) x.live = live;
   else delete x.live;
@@ -53544,6 +53546,7 @@ function patchTask(b, id, patch, now2, dir = DATA_DIR) {
   else delete next.live;
   if (!next.merge_main) delete next.merge_main;
   if (next.status !== "failed" || !next.failed_on) delete next.failed_on;
+  if (next.status !== "todo" || !next.not_before) delete next.not_before;
   if ("origin" in patch) {
     if (t.origin) next.origin = t.origin;
     else delete next.origin;
@@ -53582,8 +53585,8 @@ function patchTask(b, id, patch, now2, dir = DATA_DIR) {
   return putTask(b, next);
 }
 var putTask = (b, t) => ({ ...b, tasks: b.tasks.map((x) => x.id === t.id ? t : x) });
-function ready(b) {
-  return b.tasks.filter((t) => t.status === "todo" && t.after.every((a) => depDone(b, a))).sort(byRunOrder);
+function ready(b, nowMs = Date.now()) {
+  return b.tasks.filter((t) => t.status === "todo" && t.after.every((a) => depDone(b, a)) && !(Date.parse(t.not_before ?? "") > nowMs)).sort(byRunOrder);
 }
 var failedOnClash = (t) => t.status === "failed" && t.failed_on === "clash";
 function stashTask(b, id, now2, reason = "") {
@@ -56545,6 +56548,15 @@ function isUsageLimit(error) {
   return /\busage limits?\b|\bhit your (?:usage )?limit\b|\blimit reached\s*[∙·•|-]\s*resets\b|[∙·•]\s*resets \d|\bquota (?:exceeded|reached|limit)\b|\bexceeded .{0,20}\bquota\b|\binsufficient (?:credits?|balance|funds|quota)\b|\bcredit balance\b|\b(?:out of|more|enough|no|add) credits?\b|\bcredits? (?:exhausted|depleted|used up|ran out)\b|\bbilling\b.{0,20}\b(?:limit|error|required|details)\b|\bpayment required\b|\bconnect a provider\b|\bsubscribe to (?:a |the |our )?(?:paid |pro |max )?plan\b|\bplan limits?\b|\bspending limits?\b|\bspend limits?\b|\bmonthly limits?\b|\brun \/login\b|\bauthentication[_ ]failed\b|\b(?:api error|error:).{0,80}\bpermission[_ ]?denied|\bPermissionDeniedError\b|\binvalid api key\b|\b(?:api error|error:?)\s*(?:\d{3}\s*)?unauthorized\b|\bapi error:?\s*40[13]\b|\b(?:http|status)(?: code)?:? 40[13]\b/i.test(String(error ?? ""));
 }
 var ENDED_EARLY_NOTE = "the worker ended its turn before its work finished";
+var API_RETRY_PAUSE_MIN = 10;
+function apiErrorRetries(t, why2, retries) {
+  if (failedHow({ note: why2, timeline: [] }) !== "api error") return false;
+  if (/^the worker's turn ended on an error \(usage limit\)/i.test(why2) || isUsageLimit(why2)) return false;
+  if (/\berror: context limit\b/i.test(why2)) return false;
+  if ((t.test_tries ?? 0) >= retries) return false;
+  return t.api_retried === void 0 || t.api_retried !== Number(t.attempts) - 1;
+}
+var apiRetryNote = (n, max) => `the worker's turn ended on an error; retrying on its own in ${API_RETRY_PAUSE_MIN} min (${n} of ${max})`;
 var STILL = /\bstill (?:running|going|in progress)\b|\brunning in the background\b/i;
 var GOES_ON = /(?:\bI['’]ll|\bI will|\bI['’]m going to|\bI am going to)\s+(?:then\s+)?(?:continue|resume|report|come back|check back|get back|pick (?:it|this|them) up|finish)\b.*?\b(?:when|once|after|as soon as|until)\b|\bI(?:['’]m| am)\s+(?:still\s+|now\s+)?waiting\b/i;
 var BULLET2 = /^\s*(?:[-*•]|\d+[.)])\s+/;
@@ -57454,6 +57466,7 @@ var tooBigText = (file, bytes, doing = "read") => `${file} is ${mbText(bytes)}, 
 
 // ../../engine/core/lead-usage.ts
 var KEEP_SESSIONS = 1e3;
+var leadUsageBroken = (text3) => !!text3?.trim() && jsonObj(text3) === null;
 function parseLeadUsage(text3) {
   const raw = jsonObj(text3);
   const out = { days: /* @__PURE__ */ Object.create(null), sessions: /* @__PURE__ */ Object.create(null) };
@@ -63006,9 +63019,18 @@ The task now waits for the owner, who can allow the files from the board (Allow 
     tellLead(host, `${t.id} "${t.title}": the worker was stopped before finishing.`);
   } else if (end2.reason === "error" || end2.reason === "refusal") {
     const why2 = endFailure(end2);
-    if (await writeIfSame(host, t, (cur2) => ({ status: "failed", note: why2, timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "failed", `${why2}; nothing was checked or merged`, { reason: "other" })), ...endedBy(cur2, now(), "stopped", why2) }))) return false;
-    const limited = end2.reason === "error" && isUsageLimit(end2.error);
-    tellLead(host, `${t.id} "${t.title}": ${why2}, so nothing was checked or merged and the task failed.${limited ? ` This is a usage, login or provider problem: a retry will likely fail the same way until the owner fixes it (or switches models), so tell the owner instead of retrying.` : ""} Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${t.id}); ${S.N.name} retry ${t.id} starts a fresh try that continues from there. Or change, split or drop it.`);
+    const retries = b.auto_retries ?? DEFAULT_AUTO_RETRIES;
+    if (end2.reason === "error" && !isUsageLimit(end2.error) && apiErrorRetries(t, why2, retries)) {
+      const n = (t.test_tries ?? 0) + 1;
+      const said = apiRetryNote(n, retries);
+      const at3 = new Date(Date.parse(now()) + API_RETRY_PAUSE_MIN * 6e4).toISOString();
+      if (await writeIfSame(host, t, (cur2) => ({ status: "todo", note: said, test_tries: n, test_output: void 0, not_before: at3, api_retried: Number(t.attempts), timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "failed", `${why2}; retrying on its own in ${API_RETRY_PAUSE_MIN} min (${n} of ${retries})`, { reason: "other" })), ...endedBy(cur2, now(), "stopped", why2) }))) return false;
+      noteForLead(`${t.id} "${t.title}": ${said}. Nothing to do.`);
+    } else {
+      if (await writeIfSame(host, t, (cur2) => ({ status: "failed", note: why2, timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "failed", `${why2}; nothing was checked or merged`, { reason: "other" })), ...endedBy(cur2, now(), "stopped", why2) }))) return false;
+      const limited = end2.reason === "error" && isUsageLimit(end2.error);
+      tellLead(host, `${t.id} "${t.title}": ${why2}, so nothing was checked or merged and the task failed.${limited ? ` This is a usage, login or provider problem: a retry will likely fail the same way until the owner fixes it (or switches models), so tell the owner instead of retrying.` : ""} Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${t.id}); ${S.N.name} retry ${t.id} starts a fresh try that continues from there. Or change, split or drop it.`);
+    }
   } else if (end2.background?.length && !answer.trim()) {
     if (await writeIfSame(host, t, (cur2) => ({ status: "failed", note: ENDED_EARLY_NOTE, timeline: withTimeline(cur2.timeline, now(), resultEntry(t, "failed", cutLine(summary, 300), `${ENDED_EARLY_NOTE}; nothing was checked or merged`, { reason: "other", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "stopped", ENDED_EARLY_NOTE) }))) return false;
     tellLead(host, `${t.id} "${t.title}": ${ENDED_EARLY_NOTE} (something it started was still running, but ending its turn ends its work), so nothing was checked or merged and the task failed. Its work so far is kept in its folder and branch; ${S.N.name} retry ${t.id} starts a fresh try that continues from there.`);
@@ -69113,10 +69135,10 @@ async function recordLeadUsage(host, range, nowMs) {
   if (!host.features.leadUsage) return { usage: null, file: parseLeadUsage(text3) };
   const usage = await host.lead.usage(S.root, range, nowMs).catch(() => null);
   const unreadable = text3 === null && await host.fs.exists(file).catch(() => false);
-  const next = !unreadable && usage && Array.isArray(usage.lead) ? addLeadCalls(text3, usage.lead, nowMs) : null;
-  if (next !== null) await host.fs.write(file, next).catch(() => {
-  });
-  return { usage, file: parseLeadUsage(next ?? text3) };
+  const keep = unreadable || leadUsageBroken(text3) || !!S.newerData;
+  const next = !keep && usage && Array.isArray(usage.lead) ? addLeadCalls(text3, usage.lead, nowMs) : null;
+  const saved = next !== null && await safeWrite(host, file, next, "lead-usage.json").then(() => true, () => false);
+  return { usage, file: parseLeadUsage(saved ? next : text3) };
 }
 
 // ../../engine/app/scout-edit.ts
@@ -75999,6 +76021,7 @@ import { homedir as homedir9 } from "node:os";
 import { basename as basename5, isAbsolute as isAbsolute4, join as join11 } from "node:path";
 var NETWORK_ERROR = /network request failed|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|getaddrinfo|socket hang up|proxy/i;
 var CHAT_KEPT = 300;
+var CLEARED_FILE = "chat-cleared.json";
 var TURN_STEPS_KEPT = 120;
 var STEP_TEXT_KEPT = 4e3;
 var ANSWERS_WITH_STEPS = 40;
@@ -76025,6 +76048,7 @@ function openBoard(o) {
   const service = o.choices.find((c) => c.id === o.agents)?.name ?? o.agents;
   const leadFile = `lead-${o.agents.replace(/[^a-z0-9-]/gi, "_")}.json`;
   let chat = [];
+  let clearedMs = 0;
   let busy = false;
   let turnLog = [];
   let lead = { mode: "agent" };
@@ -76041,6 +76065,7 @@ function openBoard(o) {
   let nextConfirm = 1;
   const confirms = /* @__PURE__ */ new Map();
   const post = (m, surface) => o.toWebview(m, surface);
+  const postChat = (surface) => post({ type: "chat", items: chat, busy, ...clearedMs ? { clearedMs } : {} }, surface);
   let writing = Promise.resolve();
   const keep = (file, data) => {
     if (!o.stateDir) return;
@@ -76065,13 +76090,13 @@ function openBoard(o) {
     const key = `${atMs}-${chat.length}`;
     chat = [...chat, { key, who, text: text3, atMs, ...more }].slice(-CHAT_KEPT);
     keep("chat.json", savedChat(chat));
-    post({ type: "chat", items: chat, busy });
+    postChat();
     return key;
   };
   const markChat = (key, more) => {
     chat = chat.map((x) => x.key === key ? { ...x, ...more } : x);
     keep("chat.json", savedChat(chat));
-    post({ type: "chat", items: chat, busy });
+    postChat();
   };
   const leadTurn2 = () => {
     const turn = turnSteps(turnLog).slice(-TURN_STEPS_KEPT).map((x) => x.text.length > STEP_TEXT_KEPT ? { ...x, text: `\u2026${x.text.slice(-STEP_TEXT_KEPT)}` } : x);
@@ -76101,11 +76126,13 @@ function openBoard(o) {
     await s().lead.clear().catch((err) => o.log?.(`couldn't clear the lead's conversation: ${err.message}`));
     chat = [];
     turnLog = [];
+    clearedMs = Date.now();
     keep("chat.json", chat);
-    post({ type: "chat", items: chat, busy });
+    keep(CLEARED_FILE, clearedMs);
+    postChat();
   };
   const sendAll = (surface) => {
-    post({ type: "chat", items: chat, busy }, surface);
+    postChat(surface);
     post({ type: "network", problem: network }, surface);
     post({ type: "steps", all: steps }, surface);
     post({ type: "lead", settings: lead }, surface);
@@ -76296,6 +76323,8 @@ function openBoard(o) {
   return {
     async start() {
       chat = await kept("chat.json") ?? [];
+      const cleared = await kept(CLEARED_FILE).catch(() => void 0);
+      clearedMs = typeof cleared === "number" ? cleared : 0;
       lead = await kept(leadFile) ?? { mode: "agent" };
       steps = { ...steps, ...s().steps() };
       onView(s().view());
@@ -76339,7 +76368,7 @@ function openBoard(o) {
       if (e.type === "busy") {
         if (e.busy && !busy || !e.busy) turnLog = [];
         busy = e.busy;
-        return post({ type: "chat", items: chat, busy });
+        return postChat();
       }
       if (e.type === "message") return;
       if (e.type === "retry") return void addChat("note", e.text);

@@ -2278,6 +2278,10 @@ function cleanTask(t, fixed2 = []) {
     delete x.merge_main;
   if (x.failed_on !== "clash" || x.status !== "failed")
     delete x.failed_on;
+  if ("not_before" in x && !(x.status === "todo" && typeof x.not_before === "string" && Number.isFinite(Date.parse(x.not_before))))
+    delete x.not_before;
+  if ("api_retried" in x && !(Number.isInteger(x.api_retried) && x.api_retried > 0))
+    delete x.api_retried;
   const live = cleanLive(x.live, x.status);
   if (live)
     x.live = live;
@@ -3509,6 +3513,8 @@ function patchTask(b, id, patch, now, dir = DATA_DIR) {
     delete next.merge_main;
   if (next.status !== "failed" || !next.failed_on)
     delete next.failed_on;
+  if (next.status !== "todo" || !next.not_before)
+    delete next.not_before;
   if ("origin" in patch) {
     if (t.origin)
       next.origin = t.origin;
@@ -3567,8 +3573,8 @@ function patchTask(b, id, patch, now, dir = DATA_DIR) {
   return putTask(b, next);
 }
 var putTask = (b, t) => ({ ...b, tasks: b.tasks.map((x) => x.id === t.id ? t : x) });
-function ready(b) {
-  return b.tasks.filter((t) => t.status === "todo" && t.after.every((a) => depDone(b, a))).sort(byRunOrder);
+function ready(b, nowMs = Date.now()) {
+  return b.tasks.filter((t) => t.status === "todo" && t.after.every((a) => depDone(b, a)) && !(Date.parse(t.not_before ?? "") > nowMs)).sort(byRunOrder);
 }
 var failedOnClash = (t) => t.status === "failed" && t.failed_on === "clash";
 function stashTask(b, id, now, reason = "") {
@@ -6900,6 +6906,19 @@ function isUsageLimit(error) {
   return /\busage limits?\b|\bhit your (?:usage )?limit\b|\blimit reached\s*[∙·•|-]\s*resets\b|[∙·•]\s*resets \d|\bquota (?:exceeded|reached|limit)\b|\bexceeded .{0,20}\bquota\b|\binsufficient (?:credits?|balance|funds|quota)\b|\bcredit balance\b|\b(?:out of|more|enough|no|add) credits?\b|\bcredits? (?:exhausted|depleted|used up|ran out)\b|\bbilling\b.{0,20}\b(?:limit|error|required|details)\b|\bpayment required\b|\bconnect a provider\b|\bsubscribe to (?:a |the |our )?(?:paid |pro |max )?plan\b|\bplan limits?\b|\bspending limits?\b|\bspend limits?\b|\bmonthly limits?\b|\brun \/login\b|\bauthentication[_ ]failed\b|\b(?:api error|error:).{0,80}\bpermission[_ ]?denied|\bPermissionDeniedError\b|\binvalid api key\b|\b(?:api error|error:?)\s*(?:\d{3}\s*)?unauthorized\b|\bapi error:?\s*40[13]\b|\b(?:http|status)(?: code)?:? 40[13]\b/i.test(String(error ?? ""));
 }
 var ENDED_EARLY_NOTE = "the worker ended its turn before its work finished";
+var API_RETRY_PAUSE_MIN = 10;
+function apiErrorRetries(t, why, retries) {
+  if (failedHow({ note: why, timeline: [] }) !== "api error")
+    return false;
+  if (/^the worker's turn ended on an error \(usage limit\)/i.test(why) || isUsageLimit(why))
+    return false;
+  if (/\berror: context limit\b/i.test(why))
+    return false;
+  if ((t.test_tries ?? 0) >= retries)
+    return false;
+  return t.api_retried === undefined || t.api_retried !== Number(t.attempts) - 1;
+}
+var apiRetryNote = (n, max) => `the worker's turn ended on an error; retrying on its own in ${API_RETRY_PAUSE_MIN} min (${n} of ${max})`;
 var STILL = /\bstill (?:running|going|in progress)\b|\brunning in the background\b/i;
 var GOES_ON = /(?:\bI['’]ll|\bI will|\bI['’]m going to|\bI am going to)\s+(?:then\s+)?(?:continue|resume|report|come back|check back|get back|pick (?:it|this|them) up|finish)\b.*?\b(?:when|once|after|as soon as|until)\b|\bI(?:['’]m| am)\s+(?:still\s+|now\s+)?waiting\b/i;
 var BULLET2 = /^\s*(?:[-*•]|\d+[.)])\s+/;
@@ -7878,6 +7897,7 @@ var shortSizeWarns = (text) => text.replace(/(\S+) is ([\d.]+ MB), over the 4 MB
 var tooBigText = (file, bytes, doing = "read") => `${file} is ${mbText(bytes)}, over the 4 MB limit on ${doing === "read" ? "reading" : "writing"} one file, so symcc can't ${doing} it; nothing that needs it works until it is smaller`;
 // src/engine/core/lead-usage.ts
 var KEEP_SESSIONS = 1000;
+var leadUsageBroken = (text) => !!text?.trim() && jsonObj(text) === null;
 function parseLeadUsage(text) {
   const raw = jsonObj(text);
   const out = { days: Object.create(null), sessions: Object.create(null) };
@@ -13926,10 +13946,20 @@ The task now waits for the owner, who can allow the files from the board (Allow 
     tellLead(host, `${t.id} "${t.title}": the worker was stopped before finishing.`);
   } else if (end2.reason === "error" || end2.reason === "refusal") {
     const why = endFailure(end2);
-    if (await writeIfSame(host, t, (cur) => ({ status: "failed", note: why, timeline: withTimeline(cur.timeline, now(), tryEntry(t, "failed", `${why}; nothing was checked or merged`, { reason: "other" })), ...endedBy(cur, now(), "stopped", why) })))
-      return false;
-    const limited = end2.reason === "error" && isUsageLimit(end2.error);
-    tellLead(host, `${t.id} "${t.title}": ${why}, so nothing was checked or merged and the task failed.${limited ? ` This is a usage, login or provider problem: a retry will likely fail the same way until the owner fixes it (or switches models), so tell the owner instead of retrying.` : ""} Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${t.id}); ${S.N.name} retry ${t.id} starts a fresh try that continues from there. Or change, split or drop it.`);
+    const retries = b.auto_retries ?? DEFAULT_AUTO_RETRIES;
+    if (end2.reason === "error" && !isUsageLimit(end2.error) && apiErrorRetries(t, why, retries)) {
+      const n = (t.test_tries ?? 0) + 1;
+      const said = apiRetryNote(n, retries);
+      const at2 = new Date(Date.parse(now()) + API_RETRY_PAUSE_MIN * 60000).toISOString();
+      if (await writeIfSame(host, t, (cur) => ({ status: "todo", note: said, test_tries: n, test_output: undefined, not_before: at2, api_retried: Number(t.attempts), timeline: withTimeline(cur.timeline, now(), tryEntry(t, "failed", `${why}; retrying on its own in ${API_RETRY_PAUSE_MIN} min (${n} of ${retries})`, { reason: "other" })), ...endedBy(cur, now(), "stopped", why) })))
+        return false;
+      noteForLead(`${t.id} "${t.title}": ${said}. Nothing to do.`);
+    } else {
+      if (await writeIfSame(host, t, (cur) => ({ status: "failed", note: why, timeline: withTimeline(cur.timeline, now(), tryEntry(t, "failed", `${why}; nothing was checked or merged`, { reason: "other" })), ...endedBy(cur, now(), "stopped", why) })))
+        return false;
+      const limited = end2.reason === "error" && isUsageLimit(end2.error);
+      tellLead(host, `${t.id} "${t.title}": ${why}, so nothing was checked or merged and the task failed.${limited ? ` This is a usage, login or provider problem: a retry will likely fail the same way until the owner fixes it (or switches models), so tell the owner instead of retrying.` : ""} Its work so far is kept in its folder and branch, and its report (${S.N.name} board task ${t.id}); ${S.N.name} retry ${t.id} starts a fresh try that continues from there. Or change, split or drop it.`);
+    }
   } else if (end2.background?.length && !answer.trim()) {
     if (await writeIfSame(host, t, (cur) => ({ status: "failed", note: ENDED_EARLY_NOTE, timeline: withTimeline(cur.timeline, now(), resultEntry(t, "failed", cutLine(summary, 300), `${ENDED_EARLY_NOTE}; nothing was checked or merged`, { reason: "other", agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), "stopped", ENDED_EARLY_NOTE) })))
       return false;
@@ -21202,10 +21232,10 @@ async function recordLeadUsage(host, range, nowMs) {
     return { usage: null, file: parseLeadUsage(text) };
   const usage = await host.lead.usage(S.root, range, nowMs).catch(() => null);
   const unreadable = text === null && await host.fs.exists(file).catch(() => false);
-  const next = !unreadable && usage && Array.isArray(usage.lead) ? addLeadCalls(text, usage.lead, nowMs) : null;
-  if (next !== null)
-    await host.fs.write(file, next).catch(() => {});
-  return { usage, file: parseLeadUsage(next ?? text) };
+  const keep = unreadable || leadUsageBroken(text) || !!S.newerData;
+  const next = !keep && usage && Array.isArray(usage.lead) ? addLeadCalls(text, usage.lead, nowMs) : null;
+  const saved = next !== null && await safeWrite(host, file, next, "lead-usage.json").then(() => true, () => false);
+  return { usage, file: parseLeadUsage(saved ? next : text) };
 }
 
 // src/engine/app/scout-edit.ts
