@@ -178,7 +178,9 @@ test('/symcc-help commands names the newer command forms and the l (Live) key', 
 
 test('T-885: the manual says a worker that symcc itself stopped goes on with the same try instead of failing (T-883)', () => {
   const text = leadGuide()
-  expect(text).toContain('A worker whose run ended on an API error')
+  expect(text).toContain('A worker whose run ended on a passing API error')
+  expect(text).toContain('using one of the auto_retries. Don\'t offer or start a retry while that pause runs. A second API error in a row, a usage, login or context-limit error, a refusal, or no retries left fails its try')
+  expect(manual('')).toContain('auto_retries (new tries on their own\n  after failing tests or a passing API error')
   expect(text).toContain('when symcc itself stopped that worker (a reload, a takeover, driving moved to another session), the try does not fail: a new worker goes on with the same try')
 })
 

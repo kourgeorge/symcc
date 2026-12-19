@@ -798,6 +798,8 @@ export function liveTrains(view: LiveView, nowMs: number, lanes: readonly LiveLa
   let more = 0
   for (const t of todo) {
     if (parent.has(t.id)) continue
+    // T-1824: a task waiting out its retry pause (not_before ahead) is not next up, as ready() skips it
+    if (Date.parse((t as BoardTask).not_before ?? '') > nowMs) continue
     const waits = open.get(t.id)!
     const stuck = waits.every(a => !laneOf.has(a) && byId.get(a)?.status !== 'todo')
     if (stuck) next.push({ id: t.id, title: rowTitle(t), stuck: waits.map(a => ({ id: a, status: byId.has(a) && waitsForLead(byId.get(a) as BoardTask) ? 'waits for the lead' : STUCK_WORD[byId.get(a)?.status ?? 'done'] ?? (byId.has(a) ? byId.get(a)!.status : 'not found') })) })

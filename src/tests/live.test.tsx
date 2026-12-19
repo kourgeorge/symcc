@@ -100,6 +100,13 @@ test('T-690, T-715: next up lists only the todo tasks free to start, in start or
   expect(Object.values(t.lanes).flat()).toEqual([])
 })
 
+test('T-1824: next up skips a todo task waiting out its API-error retry pause, until the pause is over', () => {
+  const tasks = [task('T-1', 'Paused retry', { status: 'todo', priority: -1, not_before: new Date(T0 + 10 * 60_000).toISOString() }), task('T-2', 'Ready', { status: 'todo' })]
+  const v = { tasks: tasks as never[], checker: true, mode: 'auto' as const, max_parallel: 3 }
+  expect(liveTrains(v, T0).next.map(x => x.id)).toEqual(['T-2'])
+  expect(liveTrains(v, T0 + 10 * 60_000 + 1).next.map(x => x.id)).toEqual(['T-1', 'T-2'])
+})
+
 // T-715: waiting trains. Two lanes: T-712 at work, T-690 at check; todo tasks waiting for them, for each other, for a
 // failed task; one free and one waiting for the free one.
 const TRAINS = [
