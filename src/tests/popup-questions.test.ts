@@ -659,6 +659,29 @@ for (const [label, how] of [['Done', 'approve'], ['Analyze by leader', 'approve 
     expect(out.context[0]).toBe(`symcc is applying the owner's answer to T-1 (${how}); a board update says how it ends. Don't approve it again.`)
   })
 
+for (const [label, how] of [['analyze by leader.', 'approve with analyze'], ['Keep as a note', 'approve with keep_note']] as const)
+  test(`T-1846: "${label}" (the whole label, any case, punctuation after it) is still ${how}`, async () => {
+    const w = world()
+    await answeredTask(w.host as never)
+    const q = 'T-1 is answered: what now?'
+    const out = (await popupCall(w.host, undefined, { questions: [ask(q, ['Done', 'Analyze by leader', 'Keep as a note in repo', 'Ask more'], { header: 'T-1' })] }, answeredWith({ [q]: label }), w.notice)) as { context: string[] }
+    expect(out.context[0]).toBe(`symcc is applying the owner's answer to T-1 (${how}); a board update says how it ends. Don't approve it again.`)
+  })
+
+for (const label of ['Analyze the second option more deeply', 'Keep as a note but also check the cache'])
+  test(`T-1846: a typed answer "${label}" is not a label pick: the investigation stays in review and is not approved`, async () => {
+    const w = world()
+    await answeredTask(w.host as never)
+    const q = 'T-1 is answered: what now?'
+    const out = (await popupCall(w.host, undefined, { questions: [ask(q, ['Done', 'Analyze by leader', 'Keep as a note in repo', 'Ask more'], { header: 'T-1' })] }, answeredWith({ [q]: label }), w.notice)) as { context: string[] }
+    expect(out.context[0]).toMatch(/symcc did not apply this answer to T-1: do it yourself/)
+    expect(out.context[0]).not.toMatch(/approve/i)
+    await pause(0)
+    const t = w.board().tasks[0]!
+    expect(t.status).toBe('review')
+    expect(t.branch).toBe('symcc/T-1')
+  })
+
 test('T-899: Ask more with a question typed after it in the pop-up sends the task to todo with that question', async () => {
   const w = world()
   await answeredTask(w.host as never)

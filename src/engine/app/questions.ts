@@ -268,6 +268,13 @@ async function leadWording(host: Host, tied: { q: PopupQuestion; link: PopupLink
 /** Does `answer` pick option `label` (its words at the start, any case)? */
 const picks = (answer: string, label: string) => answer.trim().toLowerCase().startsWith(label.toLowerCase())
 
+/** Is `answer` the whole option `label` (any case, only spaces or punctuation after it)? T-1846: a typed "Analyze …" is not it. */
+const isLabel = (answer: string, label: string) => {
+  const a = answer.trim().toLowerCase()
+  const l = label.toLowerCase()
+  return a.startsWith(l) && /^[\s\p{P}]*$/u.test(a.slice(l.length))
+}
+
 /**
  * The follow-up question in a pop-up answer of the form "Ask more: <question>", or '' for any other answer: a label
  * written a little differently ("Ask more?", "Ask more (…)", "Ask more — …", "Ask moreover") is a bare Ask more.
@@ -293,8 +300,8 @@ export async function popupToTask(host: Host, id: string, answer: string): Promi
     // in review: the merge runs for minutes, so it is started and not waited for (as the board's Approve does)
     const answered = isAnswered(t)
     // "Keep as a note in repo" (and the older "Keep as a note") keeps it as a note; "Analyze by leader" is Done plus one board update
-    const keep = answered && picks(answer, 'Keep as a note')
-    const analyze = answered && picks(answer, 'Analyze')
+    const keep = answered && (isLabel(answer, 'Keep as a note in repo') || isLabel(answer, 'Keep as a note'))
+    const analyze = answered && isLabel(answer, 'Analyze by leader')
     if (keep || analyze || (answered && picks(answer, 'Done')) || (!answered && picks(answer, 'Approve'))) {
       void runTool(host, 'approve', keep ? { task: id, keep_note: true } : analyze ? { task: id, analyze: true } : { task: id }).then(
         r => noteForLead(`The owner's pop-up answer "${brief(answer)}" on ${id}: ${brief(r)}`),
