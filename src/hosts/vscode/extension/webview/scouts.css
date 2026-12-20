@@ -26,6 +26,54 @@
 .item-head .codicon-loading {
   color: var(--run);
 }
+/* T-1839: a Memory note is one line (head, topic, the text cut with "…"); a click opens the whole, wrapped text */
+.mem-note {
+  padding: 0;
+  gap: 0;
+}
+.mem-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.mem-row {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--row);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mem-row:hover {
+  color: var(--hover-fg);
+}
+.mem-head,
+.mem-row .tag,
+.mem-row .codicon {
+  flex: none;
+}
+.mem-cut {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mem-line .icon-btn {
+  flex: none;
+}
+.mem-text {
+  margin: 0 0 8px 22px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 /* T-1803: the Scouts list, one line per scout as Claude Code's (name, how often, state, "last:" and the start of its
    last report, cut with "…"); on a narrow pane the "last:" part goes to a second line */
 .scout-rows {
@@ -162,6 +210,9 @@
     padding-left: 24px;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .mem-row {
+    min-height: 40px;
   }
   .scout-name,
   .scout-run .task-ref {

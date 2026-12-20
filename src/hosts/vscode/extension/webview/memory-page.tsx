@@ -8,10 +8,16 @@ import './scouts.css'
 
 /* ---------- Organizational memory ---------- */
 
-/** Org-mem's notes, newest first, a topic at a time or all; each one deleted after the extension asks. */
+/**
+ * Org-mem's notes, newest first, a topic at a time or all; each one a single line (head, topic, the text cut with "…")
+ * that opens to the whole text on a click or Enter; each one deleted after the extension asks.
+ */
 export function Memory({ mem, onSay, onTask }: { mem: PanelOrgMem; onSay: Say; onTask: (id: string) => void }) {
   const [pick, setPick] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<number | null>(null)
+  // the notes shown whole (T-1839): each one is a single cut line until you click it
+  const [open, setOpen] = useState<string[]>([])
+  const toggle = (id: string) => setOpen(o => (o.includes(id) ? o.filter(x => x !== id) : [...o, id]))
   const topic = pick && mem.topics.some(t => t.topic === pick) ? pick : null
   const notes = topic ? mem.notes.filter(x => x.topic === topic) : mem.notes
   const forget = (n: number) => {
@@ -45,21 +51,30 @@ export function Memory({ mem, onSay, onTask }: { mem: PanelOrgMem; onSay: Say; o
       )}
       {notes.length ? (
         <ul className="cards-list">
-          {notes.map(x => (
-            <li key={`${x.n}-${x.key}`} className="item">
-              <div className="item-head">
-                <b>{x.head}</b>
-                <span className="tag">{x.topic}</span>
-                <span className="gap" />
-                <button type="button" className="icon-btn" title={`Delete note ${x.head}`} aria-label={`Delete note ${x.head}`} disabled={deleting !== null} onClick={() => forget(x.n)}>
-                  <Icon name={deleting === x.n ? 'loading' : 'trash'} />
-                </button>
-              </div>
-              <p>
-                <Linked text={x.text} onTask={onTask} />
-              </p>
-            </li>
-          ))}
+          {notes.map(x => {
+            const id = `${x.n}-${x.key}`
+            const isOpen = open.includes(id)
+            return (
+              <li key={id} className={`item mem-note${isOpen ? ' open' : ''}`}>
+                <div className="mem-line">
+                  <button type="button" className="mem-row" aria-expanded={isOpen} title={isOpen ? 'Hide the note' : 'Show the whole note'} onClick={() => toggle(id)}>
+                    <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} />
+                    <b className="mem-head">{x.head}</b>
+                    <span className="tag">{x.topic}</span>
+                    {!isOpen && <span className="mem-cut dim">{x.text}</span>}
+                  </button>
+                  <button type="button" className="icon-btn" title={`Delete note ${x.head}`} aria-label={`Delete note ${x.head}`} disabled={deleting !== null} onClick={() => forget(x.n)}>
+                    <Icon name={deleting === x.n ? 'loading' : 'trash'} />
+                  </button>
+                </div>
+                {isOpen && (
+                  <p className="mem-text">
+                    <Linked text={x.text} onTask={onTask} />
+                  </p>
+                )}
+              </li>
+            )
+          })}
         </ul>
       ) : (
         <p className="empty">{mem.empty}</p>

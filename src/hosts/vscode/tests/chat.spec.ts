@@ -3147,19 +3147,49 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
 
     const memNav: string[] = []
     const note = { n: 1, date: '2026-12-08', topic: 'tests', text: 'See T-13 first.', key: 'k1', head: 'Run one file', ask: '' }
-    const memTree = Memory({
-      mem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [{ topic: 'tests', count: 1 }], notes: [note] },
-      onSay: () => undefined,
-      onTask: id => memNav.push(id),
-    })
-    const memHtml = renderToHtml(memTree)
-    expect(memHtml).toContain('Run one file')
-    expect(memHtml).toContain('1 / 60')
-    for (const btn of taskRefs(memTree)) (btn.props.onClick as () => void)()
-    expect(memNav).toEqual(['T-13'])
-    const del = findVNode(memTree, v => v.type === 'button' && v.props['aria-label'] === 'Delete note Run one file')
-    ;(del!.props.onClick as () => void)()
-    expect(askCalls[1]).toEqual({ type: 'forget', n: 1 })
+    const other = { n: 2, date: '2026-12-09', topic: 'tests', text: 'A second, longer note.', key: 'k2', head: 'Second', ask: '' }
+    const mem = { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [{ topic: 'tests', count: 2 }], notes: [note, other] }
+    // Memory's hooks: topic pick, deleting, the notes opened whole (T-1839)
+    hookSlots = []
+    const drawMem = () => {
+      hookIndex = 0
+      return Memory({ mem, onSay: () => undefined, onTask: id => memNav.push(id) })
+    }
+    const rowOf = (tree: unknown, head: string) => findVNode(tree as VNode, v => v.type === 'button' && v.props.className === 'mem-row' && renderToHtml(v).includes(head))!
+    try {
+      // by default every note is one line: head, topic and the text cut with "…" in the row; no wrapped text, no links
+      let memTree = drawMem()
+      const memHtml = renderToHtml(memTree)
+      expect(memHtml).toContain('Run one file')
+      expect(memHtml).toContain('2 / 60')
+      expect(memHtml).toContain('<span class="mem-cut dim">See T-13 first.</span>')
+      expect(memHtml).not.toContain('mem-text')
+      expect(rowOf(memTree, 'Run one file').props['aria-expanded']).toBe(false)
+      expect(taskRefs(memTree).length).toBe(0)
+      // a click (a native button, so Enter too) opens that note alone, with its task links
+      ;(rowOf(memTree, 'Run one file').props.onClick as () => void)()
+      memTree = drawMem()
+      expect(rowOf(memTree, 'Run one file').props['aria-expanded']).toBe(true)
+      expect(rowOf(memTree, 'Second').props['aria-expanded']).toBe(false)
+      expect(findVNodes(memTree as VNode, v => v.type === 'p' && v.props.className === 'mem-text').length).toBe(1)
+      expect(renderToHtml(rowOf(memTree, 'Run one file'))).not.toContain('mem-cut')
+      for (const btn of taskRefs(memTree)) (btn.props.onClick as () => void)()
+      expect(memNav).toEqual(['T-13'])
+      // the delete button sits outside the row and doesn't open or close it
+      const del = findVNode(memTree, v => v.type === 'button' && v.props['aria-label'] === 'Delete note Run one file')
+      expect(findVNode(rowOf(memTree, 'Run one file'), v => v.props['aria-label'] === 'Delete note Run one file')).toBeUndefined()
+      ;(del!.props.onClick as () => void)()
+      expect(askCalls[1]).toEqual({ type: 'forget', n: 1 })
+      memTree = drawMem()
+      expect(rowOf(memTree, 'Run one file').props['aria-expanded']).toBe(true)
+      // a second click closes it again
+      ;(rowOf(memTree, 'Run one file').props.onClick as () => void)()
+      memTree = drawMem()
+      expect(rowOf(memTree, 'Run one file').props['aria-expanded']).toBe(false)
+      expect(renderToHtml(memTree)).not.toContain('mem-text')
+    } finally {
+      hookSlots = null
+    }
   })
 
   test('Lead session is always reachable when idle or busy, and task/lead triggers open structured sessions', async () => {
