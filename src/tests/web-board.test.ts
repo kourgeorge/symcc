@@ -175,6 +175,49 @@ test('T-1836: where the runtime is not found, /symcc-web answers the Node comman
   expect(await web(w)).toContain('Started the web board')
 })
 
+type Proc = { execPath?: string; env?: Record<string, string | undefined> }
+/** Runs `f` with symcc's runtime seen as `p` (webRuntime reads globalThis.process), then puts the real one back. */
+async function asRuntime<T>(p: Proc, f: () => Promise<T>): Promise<T> {
+  const g = globalThis as { process?: Proc }
+  const real = g.process
+  g.process = p
+  try {
+    return await f()
+  } finally {
+    g.process = real
+  }
+}
+
+test('T-1837: when the start fails inside the editor\'s Electron, the by-hand command is node, not the Electron program; node and bun stay', async () => {
+  const electron = '/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)'
+  // the start fails (non-zero exit)
+  const w = world({ bundle: true, bun: false })
+  const text = await asRuntime({ execPath: electron, env: { ELECTRON_RUN_AS_NODE: '1' } }, () => web(w))
+  expect(w.starts[0]![0]).toBe(electron)
+  const line = text.split('\n').find(l => l.includes('--root'))!.trim()
+  expect(line).toBe(`node ${BUNDLE} --root ${ROOT}`)
+  expect(text).not.toContain(`'${electron}' ${BUNDLE}`)
+  // the start writes no web.json
+  const quiet = world({ bundle: true })
+  const noInfo = await asRuntime({ execPath: electron, env: { ELECTRON_RUN_AS_NODE: '1' } }, async () => {
+    quiet.files.delete(INFO)
+    const run = quiet.host.run
+    quiet.host.run = async (argv, o) => (argv.includes('--background') ? done() : run(argv, o))
+    return web(quiet)
+  })
+  expect(noInfo).toContain('wrote no')
+  expect(noInfo.split('\n').find(l => l.includes('--root'))!.trim()).toBe(`node ${BUNDLE} --root ${ROOT}`)
+  // a real node or bun stays as it is
+  for (const exe of ['/usr/local/bin/node', '/Users/me/.bun/bin/bun']) {
+    const n = world({ bundle: true, bun: false })
+    const t = await asRuntime({ execPath: exe, env: {} }, () => web(n))
+    expect(t.split('\n').find(l => l.includes('--root'))!.trim()).toBe(`${exe} ${BUNDLE} --root ${ROOT}`)
+  }
+  // the next call still works
+  w.setBun(true)
+  expect(await asRuntime({ execPath: electron, env: { ELECTRON_RUN_AS_NODE: '1' } }, () => web(w))).toContain('Started the web board')
+})
+
 test('T-1829: /symcc-web is a command of every client, in /symcc-help', async () => {
   world()
   expect(COMMANDS().some(c => c.name === 'symcc-web' && c.argumentHint === '[stop]')).toBe(true)

@@ -34,10 +34,12 @@ type Proc = { execPath?: string; env?: Record<string, string | undefined> }
  */
 export function webRuntime(p: Proc | undefined = (globalThis as { process?: Proc }).process): string {
   const exe = p?.execPath ?? ''
-  const name = exe.split(/[\\/]/).pop() ?? ''
-  if (exe && (/^(node|nodejs|bun)(\.exe)?$/i.test(name) || p?.env?.ELECTRON_RUN_AS_NODE)) return exe
+  if (exe && (isNodeOrBun(exe) || p?.env?.ELECTRON_RUN_AS_NODE)) return exe
   return 'node'
 }
+
+/** Whether the program's own name is node, nodejs or bun (not the editor's Electron, copilot or opencode). */
+const isNodeOrBun = (exe: string) => /^(node|nodejs|bun)(\.exe)?$/i.test(exe.split(/[\\/]/).pop() ?? '')
 
 /** How to start the web board: the bundle with webRuntime, or bun with the source when the bundle is missing. */
 async function webStart(host: Host): Promise<{ runtime: string; script: string }> {
@@ -46,8 +48,12 @@ async function webStart(host: Host): Promise<{ runtime: string; script: string }
 }
 
 const quoted = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`)
-/** The command that starts the web board by hand, paths filled in. */
-export const webCommandLine = (s: { runtime: string; script: string }) => `${quoted(s.runtime)} ${quoted(s.script)} --root ${quoted(S.root)}`
+/**
+ * The command that starts the web board by hand, paths filled in. T-1837: the editor's Electron runs the script only
+ * with ELECTRON_RUN_AS_NODE set, which a plain terminal lacks (it would start the editor), so then it is `node`.
+ */
+export const webCommandLine = (s: { runtime: string; script: string }) =>
+  `${quoted(isNodeOrBun(s.runtime) ? s.runtime : 'node')} ${quoted(s.script)} --root ${quoted(S.root)}`
 
 export function parseWebInfo(text: string): WebInfo | undefined {
   let j: unknown
