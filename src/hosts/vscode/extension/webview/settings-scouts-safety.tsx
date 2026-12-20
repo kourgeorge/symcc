@@ -6,7 +6,7 @@ import type { PanelScout, PanelSetting, PanelSettingGroup, PanelView } from '../
 import { ask, tell } from './bridge'
 import { Icon } from './parts'
 import { Button, Textarea, valueOf } from './ui'
-import { MACHINE, SOURCES, SAFETY, same, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editable, editorSettings } from './settings-controls'
+import { MACHINE, SOURCES, SAFETY, same, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, updateWords, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editable, editorSettings } from './settings-controls'
 import { Warning } from './settings-projects'
 
 export function ScoutsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup | undefined }) {
@@ -352,7 +352,7 @@ export function InUse({ ctx }: { ctx: Ctx }) {
           </span>
         )}
       </span>
-      {asking && <Confirm text={`Updating restarts symcc once it worked: ${running === 1 ? 'the running worker stops and its task goes' : `the ${running} running workers stop and their tasks go`} back to the board. Update it?`} yes="Update and restart" onYes={update} onNo={() => setAsking(false)} />}
+      {asking && <Confirm text={updateWords(running)} yes="Update and restart" onYes={update} onNo={() => setAsking(false)} />}
     </Item>
   )
 }

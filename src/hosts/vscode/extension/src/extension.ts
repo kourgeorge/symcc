@@ -8,8 +8,10 @@ import * as path from 'node:path'
 import * as fs from 'node:fs'
 import { homedir } from 'node:os'
 import { Engine } from './engine'
-import { CLAUDE, COPILOT, NODE_NEEDED, OPENCODE, SETTING, SOURCES, choiceFor, choose, describe, devCopy, editorRipgrep, fit, harnessAt, harnessKeeps, modelsUnheard, nodeFits, pick, places, safetyUnheard, samePlace, sandboxUnheard, sourceOf, stateOf, tilde, type Copy, type Problem, type Source } from './find'
+import { CLAUDE, COPILOT, NODE_NEEDED, OPENCODE, SETTING, SOURCES, choiceFor, choose, compareVersions, describe, devCopy, editorRipgrep, fit, harnessAt, harnessKeeps, modelsUnheard, nodeFits, pick, places, safetyUnheard, samePlace, sandboxUnheard, sourceOf, stateOf, tilde, type Copy, type Problem, type Source } from './find'
 import { COMMAND, REPO, cloneSteps, installSteps, notFound, onPath, shellLine, updateSteps, type Steps } from './update'
+import { CHECK_EVERY_MS, latestSource, latestVersion, nodeFetchText, updateState } from './latest'
+import type { ToWebview } from '../../protocol'
 import { editorSettingValue, editorSettings, isEditorSettingKey } from './editor-settings'
 import { CURSOR_KEY, KEPT, addressProblem, editorModels, keyIdProblem, keptIds, modelIdsOf, modelsLine, placeholderAt, providersToWrite, secretId, secretName, suggestedId, suggestedName, takenIds, templateProvider, withProvider } from './models'
 import { PROTOCOL, type BoardPage, type EditorAction, type EngineState, type ExtensionToWebview, type Provider, type ReadyEvent, type Surface } from '../../contract'
@@ -102,6 +104,8 @@ export function activate(ctx: vscode.ExtensionContext) {
   let problem: Problem | undefined
   let top: Copy | undefined
   let machine: Copy[] = []
+  // the copy runs from this clone in development: a look again finds only it
+  let devRun = false
   const find = () => {
     const setting = pluginPath()
     const from = source()
@@ -114,6 +118,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     copy = chosen.copy
     problem = chosen.problem
     top = chosen.top
+    devRun = !!dev
     if (copy && !conf().get<string>('nodePath') && !nodeFits(process.versions.node))
       problem = { kind: 'node', text: `symcc needs Node ${NODE_NEEDED} or newer, and this editor runs Node ${process.versions.node}. Update the editor, or set symcc.nodePath to a newer Node.` }
     out.appendLine(copy && !problem ? `using symcc ${copy.version} from ${copy.from}: ${copy.root}` : `not starting symcc: ${problem?.text}`)
@@ -138,6 +143,38 @@ export function activate(ctx: vscode.ExtensionContext) {
     })
   }
   const fromWhere = () => (copy ? `symcc ${copy.version} from ${copy.from}` : '')
+
+  // T-1847: the version where the copy in use updates from (`latestFor`: that copy's folder), looked at on start and every 6 hours
+  let latest: string | undefined
+  let latestFor = ''
+  /** The copy a restart would run now: the newest that fits (the harness may have installed one since), or the same folder read again. */
+  const installedNow = (): Copy | undefined => {
+    if (!copy) return undefined
+    const again = describe(copy.root, copy.from)
+    const picked = devRun ? undefined : pick(places(process.env, homedir()).flatMap(p => describe(p.root, p.from) ?? []), pluginPath(), source(), SPEAKS).copy
+    return [again, picked].filter((c): c is Copy => !!c).sort((a, b) => compareVersions(b.version, a.version))[0]
+  }
+  /** What the board's Update button says now (nothing while no copy runs). */
+  const updateNow = (): Extract<ToWebview, { type: 'symcc-update' }> => ({
+    type: 'symcc-update',
+    update: copy && !problem ? updateState(copy, installedNow(), latestFor === copy.root ? latest : undefined) : null,
+  })
+  /** Looks where the copy in use updates from (saying nothing on any error), then tells the open pages. */
+  const checkLatest = async () => {
+    const c = copy
+    if (!c || problem) return
+    const v = await latestVersion(latestSource(c, process.env, homedir()), nodeFetchText())
+    if (copy !== c) return
+    latest = v
+    latestFor = c.root
+    if (v) out.appendLine(`symcc ${v} is where symcc ${c.version} from ${c.from} updates from`)
+    post(updateNow())
+  }
+  /** Tells the open pages again; a copy not looked for yet is looked for. */
+  const tellUpdate = () => {
+    post(updateNow())
+    if (copy && latestFor !== copy.root) void checkLatest()
+  }
 
   let panel: vscode.WebviewPanel | undefined
   let side: vscode.WebviewView | undefined
@@ -499,6 +536,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     if (m.type === 'ready') {
       void from.postMessage({ type: 'engine', engine: engine.state } satisfies ExtensionToWebview)
       void from.postMessage(editorInfo())
+      void from.postMessage(updateNow())
       if (panelGo && surface === 'panel') void from.postMessage(panelGo)
       if (surface === 'panel') panelGo = undefined
     }
@@ -565,6 +603,7 @@ export function activate(ctx: vscode.ExtensionContext) {
           if (side) showPage(side.webview, 'side')
         }
         post(editorInfo())
+        tellUpdate()
         drawStatus(engine.state)
         start(tell)
       })
@@ -865,6 +904,10 @@ export function activate(ctx: vscode.ExtensionContext) {
   find()
   drawStatus(engine.state)
   if (problem && problem.kind !== 'none') tellProblem()
+  // T-1847: whether a newer symcc is out, now and every 6 hours (an installed newer copy is seen on each look too)
+  void checkLatest()
+  const checking = setInterval(() => void checkLatest(), CHECK_EVERY_MS)
+  ctx.subscriptions.push({ dispose: () => clearInterval(checking) })
   // a project where symcc was set up starts serve with the window; elsewhere it starts when the board opens
   if (folder && fs.existsSync(path.join(folder.uri.fsPath, '.symcc'))) start()
 }

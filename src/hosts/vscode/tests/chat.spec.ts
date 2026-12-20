@@ -3764,6 +3764,102 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     }
   })
 
+  /** What the page told the extension, less the ready every render sends (the test's effects run each time). */
+  const told = () => tellCalls.filter(m => m.type !== 'ready')
+
+  test('T-1847: a newer symcc puts an Update button next to Settings; a click sends the Settings Update, asking first while a worker runs', async () => {
+    const { render, done } = await app()
+    try {
+      const actions = () => findVNode(render(), v => v.type === 'span' && v.props.className === 'head-actions')!
+      const button = () => findVNode(actions(), v => v.type === 'button' && v.props['data-action'] === 'header-update')
+      toWebview!({ type: 'editor', version: '0.9.1', settings: {}, folders: [], symcc: { version: '0.9.1', from: 'Claude Code', root: '/x' } })
+      // no word from the extension, the same version, or a failed look (null): no button
+      expect(button()).toBeUndefined()
+      toWebview!({ type: 'symcc-update', update: null })
+      expect(button()).toBeUndefined()
+      toWebview!({ type: 'symcc-update', update: { kind: 'update', version: '0.9.4', running: '0.9.1' } })
+      const html = renderToHtml(actions())
+      expect(button()!.props.title).toBe('symcc 0.9.4 is out (you run 0.9.1)')
+      expect(html).toContain('codicon-sync')
+      expect(html).toContain('head-update-dot')
+      expect(renderToHtml(button()!)).toContain('Update')
+      // right next to Settings: the button just before it
+      expect(html.indexOf('title="Settings"')).toBeGreaterThan(html.indexOf('head-update"'))
+      expect(html.indexOf('head-update"')).toBeGreaterThan(html.indexOf('head-session'))
+      // one worker runs (the view's counts): the Settings Update's question first, then the same message
+      tellCalls.length = 0
+      ;(button()!.props.onClick as () => void)()
+      expect(told()).toEqual([])
+      const ask = findVNode(actions(), v => v.type === 'span' && v.props.className === 'head-update-ask')!
+      expect(renderToHtml(ask)).toContain('Updating restarts symcc once it worked: the running worker stops and its task goes back to the board. Update it?')
+      const yes = findVNode(ask, v => v.type === 'button' && v.props.children === 'Update and restart')!
+      ;(yes.props.onClick as () => void)()
+      expect(told()).toEqual([{ type: 'update-symcc' }])
+      expect(findVNode(actions(), v => v.props.className === 'head-update-ask')).toBeUndefined()
+      // updated: the extension says none, and the button goes
+      toWebview!({ type: 'symcc-update', update: null })
+      expect(button()).toBeUndefined()
+    } finally {
+      done()
+    }
+  })
+
+  test('T-1847: with no worker running Update sends at once; an installed newer copy makes it Reload, which restarts symcc', async () => {
+    const { render, done } = await app({ ...view(), counts: { needs: 0, running: 0, next: 1, doneToday: 0, backlog: 0 } } as PanelView)
+    try {
+      const button = () => findVNode(render(), v => v.type === 'button' && v.props['data-action'] === 'header-update')
+      toWebview!({ type: 'symcc-update', update: { kind: 'update', version: '0.9.4', running: '0.9.1' } })
+      tellCalls.length = 0
+      ;(button()!.props.onClick as () => void)()
+      expect(told()).toEqual([{ type: 'update-symcc' }])
+      toWebview!({ type: 'symcc-update', update: { kind: 'reload', version: '0.9.4', running: '0.9.1' } })
+      expect(renderToHtml(button()!)).toContain('Reload')
+      expect(renderToHtml(button()!)).not.toContain('Update<')
+      expect(button()!.props.title).toBe('symcc 0.9.4 is installed (you run 0.9.1): reload to use it')
+      tellCalls.length = 0
+      ;(button()!.props.onClick as () => void)()
+      expect(told()).toEqual([{ type: 'restart' }])
+      // never in the web board
+      const { UpdateButton } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/App.tsx'))) as typeof import('../extension/webview/App')
+      type EditorInfo = import('../extension/webview/App').EditorInfo
+      const props = { update: { kind: 'update' as const, version: '0.9.4', running: '0.9.1' }, running: 0, asking: false, onAsking: () => undefined }
+      const editor = { version: '0.9.1', settings: {}, folders: [] } as unknown as EditorInfo
+      expect(UpdateButton({ ...props, editor: { ...editor, web: true } })).toBeNull()
+      expect(UpdateButton({ ...props, editor }) === null).toBe(false)
+    } finally {
+      done()
+    }
+  })
+
+  test('T-1847: the sidebar head shows the same Update button, with its question while a worker runs', async () => {
+    await loadChat()
+    const { Sidebar } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/sidebar.tsx'))) as typeof import('../extension/webview/sidebar')
+    hookSlots = []
+    try {
+      const render = () => {
+        hookIndex = 0
+        runEffects = true
+        const tree = Sidebar() as Renderable
+        runEffects = false
+        hookSlots!.length = hookIndex
+        return tree
+      }
+      render()
+      toWebview!({ type: 'engine', engine: { state: 'ready' } })
+      toWebview!({ type: 'view', view: view() })
+      const button = () => findVNode(findVNode(render(), v => v.type === 'header' && v.props.className === 'sb-head')!, v => v.type === 'button' && v.props['data-action'] === 'header-update')
+      expect(button()).toBeUndefined()
+      toWebview!({ type: 'symcc-update', update: { kind: 'update', version: '0.9.4', running: '0.9.1' } })
+      expect(button()!.props.title).toBe('symcc 0.9.4 is out (you run 0.9.1)')
+      tellCalls.length = 0
+      ;(button()!.props.onClick as () => void)()
+      expect(told()).toEqual([])
+      expect(renderToHtml(render())).toContain('Update it?')
+    } finally {
+      hookSlots = null
+    }
+  })
+
   for (const [where, pick] of [
     ['the progress strip', (v: VNode) => v.type === 'button' && v.props['data-task-chip'] === 'T-2'],
     ['the Running row', (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && 'aria-pressed' in v.props],

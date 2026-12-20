@@ -411,6 +411,33 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   gap: 2px;
   margin-left: -6px;
 }
+/* T-1847: a newer symcc, next to Settings: Update (or Reload) with a dot; its question while workers run opens under it */
+.head-update-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.head-update {
+  position: relative;
+}
+.head-update-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vscode-activityBarBadge-background, var(--vscode-focusBorder));
+}
+.head-update-ask {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  width: min(320px, 90vw);
+  margin-top: 4px;
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, transparent);
+}
 /* "symcc v0.7.17 ·" before the project, like the CLI board's first line; it never shrinks, the project truncates first */
 .head-name {
   display: inline-flex;
@@ -530,6 +557,7 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   }
   .head-logo,
   .head .dropdown,
+  .head-update,
   .head-actions > button {
     min-width: 40px;
     min-height: 40px;

@@ -2,8 +2,9 @@
 // The head says which board this is and switches its mode; under it what needs the owner and what runs, a row each,
 // and the panel's pages to go to. Every row opens the panel: a need at the Now page, where it is decided, a running
 // task on the Tasks tab.
-import type { BoardPage, PanelView } from '../../protocol'
-import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, useNotice, useSymcc, type Say } from './App'
+import { useState } from 'react'
+import type { BoardPage, PanelView, SymccUpdate } from '../../protocol'
+import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, UpdateButton, useNotice, useSymcc, type EditorInfo, type Say } from './App'
 import { LANE_ICON } from './now-lanes'
 import { NEED_ICON } from './now-needs'
 import { tell } from './bridge'
@@ -16,6 +17,8 @@ const go = (page: BoardPage, task?: string) => tell({ type: 'open-board', page, 
 export function Sidebar() {
   const s = useSymcc()
   const [notice, say] = useNotice()
+  // the Update button's question while workers run (T-1847)
+  const [asking, setAsking] = useState(false)
   const v = s.view
   return (
     <div className="sidebar">
@@ -25,7 +28,7 @@ export function Sidebar() {
         <OffScreen view={v} onSay={say} />
       ) : v ? (
         <>
-          <Head view={v} onSay={say} />
+          <Head view={v} onSay={say} update={s.update} editor={s.editor} asking={asking} onAsking={setAsking} />
           <Banners view={v} network={s.network} onSay={say} />
           <div className="views">
             <Needs view={v} />
@@ -41,7 +44,7 @@ export function Sidebar() {
   )
 }
 
-function Head({ view, onSay }: { view: PanelView; onSay: Say }) {
+function Head({ view, onSay, update, editor, asking, onAsking }: { view: PanelView; onSay: Say; update: SymccUpdate | null; editor: EditorInfo | null; asking: boolean; onAsking: (on: boolean) => void }) {
   const c = view.counts
   return (
     <header className="sb-head">
@@ -55,6 +58,7 @@ function Head({ view, onSay }: { view: PanelView; onSay: Say }) {
         )}
       </span>
       <ModeMenu view={view} onSay={onSay} />
+      <UpdateButton update={update} editor={editor} running={c.running} asking={asking} onAsking={onAsking} />
       <p className="sb-counts dim">
         {c.running} running · {c.next} next · {c.doneToday} done today
       </p>

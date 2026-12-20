@@ -483,9 +483,17 @@ export type NetworkProblem = { text: string; proxy: string; service: string }
 /** Whose agents serve can run the lead and the workers on (`id` is what symcc.agents holds). */
 export type AgentChoice = { id: string; name: string }
 
+/**
+ * A newer symcc for the copy the extension runs (T-1847): `update`, where that copy updates from has `version`; `reload`,
+ * a newer copy, `version`, is installed already and symcc runs `running` still. An older webview ignores it.
+ */
+export type SymccUpdate = { kind: 'update' | 'reload'; version: string; running: string }
+
 /** To the webview: from serve, and the extension's own (`go` only to the panel). */
 export type ToWebview =
   | ExtensionToWebview
+  /** the extension's own (T-1847): a newer symcc, or null for none; sent after ready and whenever it changes */
+  | { type: 'symcc-update'; update: SymccUpdate | null }
   | { type: 'view'; view: PanelView }
   /** `clearedMs`: when /clear last emptied the chat; the chat leaves out board news from before it */
   | { type: 'chat'; items: ChatItem[]; busy: boolean; clearedMs?: number }

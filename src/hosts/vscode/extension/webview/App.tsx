@@ -4,7 +4,7 @@
 // VS Code stacks views in a side bar: what needs the owner (each decided in place when opened), what runs, what's next.
 // Settings and the Guide open in place of the tab's page, with no tab shown as selected.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem } from '../../protocol'
+import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem, SymccUpdate } from '../../protocol'
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
 import { ask, getDraft, getSelectedTask, getTimelineOpen, onMessage, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
@@ -12,6 +12,7 @@ import { useDismiss } from './use-dismiss'
 import { GuidePage } from './guide'
 import { LOGO_PLAY_MS, logoClicks } from './logo'
 import { SettingsPage } from './settings'
+import { Confirm, reloadWords, updateWords } from './settings-controls'
 import { Icon, Mark, Size } from './parts'
 import { SessionViewer, leadSessionRequest, type SessionRequest } from './session'
 import { Badge, Button, TabHeader, TabPanel, Tabs, Textfield, focusMe, valueOf } from './ui'
@@ -59,6 +60,7 @@ export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHo
   const [lead, setLead] = useState<Lead>({ settings: { mode: 'agent' }, models: [], modelsByAgent: {}, slash: [], agents: { list: [], current: '' } })
   const [trees, setTrees] = useState<WorktreeList | null>(null)
   const [editor, setEditor] = useState<EditorInfo | null>(null)
+  const [update, setUpdate] = useState<SymccUpdate | null>(null)
   const h = useRef<SymccHooks>({})
   h.current = typeof hooks === 'function' ? { onGo: hooks } : (hooks ?? {})
 
@@ -78,12 +80,13 @@ export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHo
       else if (m.type === 'agents') setLead(l => ({ ...l, agents: { list: m.list, current: m.current }, modelsByAgent: m.current && l.models.length ? { ...l.modelsByAgent, [m.current]: l.models } : l.modelsByAgent }))
       else if (m.type === 'worktrees') setTrees({ list: m.list, atMs: m.atMs, ...(m.error ? { error: m.error } : {}) })
       else if (m.type === 'go') h.current.onGo?.(m.page, m.task)
+      else if (m.type === 'symcc-update') setUpdate(m.update)
       else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders, ...(m.symcc ? { symcc: m.symcc } : {}), ...(m.models ? { models: m.models } : {}), ...(webBoard ? { web: true as const } : {}) })
     })
     tell({ type: 'ready' })
     return off
   }, [])
-  return { view, chat, clearedMs, busy, engine, network, steps, lead, trees, editor }
+  return { view, chat, clearedMs, busy, engine, network, steps, lead, trees, editor, update }
 }
 
 /** A short line that says how an action went, gone after a few seconds (an error stays longer). */
@@ -188,12 +191,14 @@ export function App() {
   }, [])
 
   // the extension opens Settings at a section by naming it as the go message's task
-  const { view, chat, clearedMs, busy, engine, network, steps, lead, trees, editor } = useSymcc({
+  const { view, chat, clearedMs, busy, engine, network, steps, lead, trees, editor, update } = useSymcc({
     onGo: (p, task) => go(p, !task ? {} : p === 'settings' ? { section: task } : { task }),
     onSessionData,
     onStep,
   })
   const [notice, say] = useNotice()
+  // the header Update button's question while workers run (T-1847)
+  const [updateAsking, setUpdateAsking] = useState(false)
   const stepsRef = useRef(steps)
   stepsRef.current = steps
   const viewRef = useRef(view)
@@ -317,7 +322,7 @@ export function App() {
             </TabHeader>
           ))}
           <div slot="addons" className="tab-addons">
-            <Header view={view} editor={editor} page={page} sessionOpen={activeSession?.agent === LEAD_AGENT} onOpenLeadSession={toggleLeadSession} onToggle={p => go(p === page ? tab : p)} onSay={say} />
+            <Header view={view} editor={editor} page={page} sessionOpen={activeSession?.agent === LEAD_AGENT} onOpenLeadSession={toggleLeadSession} onToggle={p => go(p === page ? tab : p)} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
           </div>
           {PAGES.map(p => (
             <TabPanel key={p.page} panel className="page-panel">
@@ -352,6 +357,36 @@ export function headVersion(editor: EditorInfo | null): { text: string; title: s
   return { text: `v${symcc}`, title: ext && ext !== symcc ? `symcc ${symcc} (from ${editor.symcc!.from}), extension ${ext}` : `symcc ${symcc}` }
 }
 
+/**
+ * T-1847: a newer symcc, next to Settings (the panel's header and the sidebar's head). Update does what Settings → symcc
+ * in use's Update does, with its question while workers run; Reload restarts symcc from the newer copy installed already.
+ * None in the web board, nor with no newer symcc. `asking` is kept by the page, so its question stays as the page draws again.
+ */
+export function UpdateButton({ update, editor, running, asking, onAsking }: { update: SymccUpdate | null; editor: EditorInfo | null; running: number; asking: boolean; onAsking: (on: boolean) => void }) {
+  if (!update || editor?.web || webBoard) return null
+  const reload = update.kind === 'reload'
+  const word = reload ? 'Reload' : 'Update'
+  const title = reload ? `symcc ${update.version} is installed (you run ${update.running}): reload to use it` : `symcc ${update.version} is out (you run ${update.running})`
+  const go = () => {
+    onAsking(false)
+    tell(reload ? { type: 'restart' } : { type: 'update-symcc' })
+  }
+  return (
+    <span className="head-update-wrap">
+      <button type="button" className="chip head-update" data-action="header-update" title={title} aria-label={`${word} symcc: ${title}`} onClick={() => (running ? onAsking(!asking) : go())}>
+        <Icon name="sync" />
+        <span>{word}</span>
+        <span className="head-update-dot" aria-hidden="true" />
+      </button>
+      {asking && (
+        <span className="head-update-ask">
+          <Confirm text={reload ? reloadWords(running) : updateWords(running)} yes={reload ? 'Reload and restart' : 'Update and restart'} onYes={go} onNo={() => onAsking(false)} />
+        </span>
+      )}
+    </span>
+  )
+}
+
 function Header({
   view,
   editor,
@@ -360,6 +395,9 @@ function Header({
   onOpenLeadSession,
   onToggle,
   onSay,
+  update,
+  updateAsking,
+  onUpdateAsking,
 }: {
   view: PanelView
   editor: EditorInfo | null
@@ -368,6 +406,9 @@ function Header({
   onOpenLeadSession: () => void
   onToggle: (p: Exclude<Page, TabPage>) => void
   onSay: Say
+  update: SymccUpdate | null
+  updateAsking: boolean
+  onUpdateAsking: (on: boolean) => void
 }) {
   const c = view.counts
   const version = headVersion(editor)
@@ -412,6 +453,7 @@ function Header({
           <Icon name="comment-discussion" />
           <span>Lead session</span>
         </button>
+        <UpdateButton update={update} editor={editor} running={c.running} asking={updateAsking} onAsking={onUpdateAsking} />
         {ASIDE.map(a => (
           <button key={a.page} type="button" className="icon-btn" title={a.word} aria-label={a.word} aria-pressed={page === a.page} onClick={() => onToggle(a.page)}>
             <Icon name={a.icon} />

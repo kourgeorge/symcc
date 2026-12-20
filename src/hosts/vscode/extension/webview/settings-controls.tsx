@@ -212,6 +212,11 @@ export function Confirm({ text, yes, onYes, onNo }: { text: ReactNode; yes: stri
 /** What a change that restarts serve does to the work running now. */
 export const restartWords = (running: number) => `Changing this restarts symcc: ${running === 1 ? 'the running worker stops and its task goes' : `the ${running} running workers stop and their tasks go`} back to the board. Change it?`
 
+/** What updating symcc does to the work running now (Settings → symcc in use, and the header's Update button). */
+export const updateWords = (running: number) => `Updating restarts symcc once it worked: ${running === 1 ? 'the running worker stops and its task goes' : `the ${running} running workers stop and their tasks go`} back to the board. Update it?`
+/** What reloading symcc from the copy installed does to the work running now (the header's Reload button). */
+export const reloadWords = (running: number) => `Reloading restarts symcc: ${running === 1 ? 'the running worker stops and its task goes' : `the ${running} running workers stop and their tasks go`} back to the board. Reload it?`
+
 /* ---------- a setting ---------- */
 
 export const SCOPE: Record<Scope, { word: string; title: (dir: string) => string }> = {
