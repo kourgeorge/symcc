@@ -3,7 +3,7 @@
 // T-656) and a report's "Learned:" lines (a host with no debrief) are only suggestions: they are kept on the task (keepSuggestions) and listed in the lead's board update when the task is
 // done (a dropped task's are thrown away; see the task event listener below). Only the lead changes org-mem, with its
 // orgmem tool (orgMemTool); the owner may delete notes on the org-mem page (its button is at the bottom of the Live tab) or edit the file by hand.
-import { addSuggestions, cleanDetails, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemDetailsDir, orgMemDetailsFile, orgMemFile, orgMemForFiles, orgMemForProjects, orgMemList, orgMemNotes, orgMemRemove, orgMemReplace, orgMemSection, orgMemMoveFiles, orgMemSetFiles, orgMemSetTopic, orgMemTopicsFile, orgMemTopicsText, parseOrgMemTopics, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote, type OrgMemTopicFiles } from '../core/org-mem'
+import { addSuggestions, cleanDetails, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemDetailsDir, orgMemDetailsFile, orgMemFile, orgMemForFiles, orgMemForProjects, orgMemList, orgMemNotes, orgMemRemove, orgMemReplace, orgMemSection, orgMemMoveFiles, orgMemSetFiles, orgMemSetTopic, orgMemTopicsFile, orgMemTopicsProblem, orgMemTopicsText, parseOrgMemTopics, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote, type OrgMemTopicFiles } from '../core/org-mem'
 import { find, isFinished, type Board, type BoardTask } from '../core/board-file'
 import { patchTask } from '../core/task'
 import type { Host } from '../host'
@@ -39,10 +39,13 @@ async function writeDetails(host: Host, text: string, details: string): Promise<
 /** T-1850: deletes the details file of the note with headline `text` (nothing when it has none). */
 const dropDetails = (host: Host, text: string) => removeFile(host, path(orgMemDetailsFile(S.N.dir, text))).catch(() => undefined)
 
-/** T-1850: the topics' file patterns (see orgMemForFiles); {} when the file is missing or broken. */
-async function readTopics(host: Host): Promise<OrgMemTopicFiles> {
-  return parseOrgMemTopics(await Promise.resolve().then(() => host.fs.read(path(orgMemTopicsFile(S.N.dir)))).catch(() => null))
+/** T-1850: the topics' file patterns (see orgMemForFiles); {} when the file is missing or broken. T-1856: `problem` says why a file that is there can't be read. */
+async function readTopicsFile(host: Host): Promise<{ topics: OrgMemTopicFiles; problem?: string }> {
+  const text = await Promise.resolve().then(() => host.fs.read(path(orgMemTopicsFile(S.N.dir)))).catch(() => null)
+  return { topics: parseOrgMemTopics(text), problem: orgMemTopicsProblem(text) }
 }
+
+const readTopics = async (host: Host) => (await readTopicsFile(host)).topics
 
 /**
  * Org-mem as a new agent's prompt shows it (see orgMemSection): '' when the file is missing, empty or can't be read.
@@ -168,7 +171,8 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
     const guide = await readGuide(host)
     const details = new Map<string, string>()
     for (const x of orgMemNotes(guide)) details.set(x.text, await readDetails(host, x.text))
-    return orgMemList(guide, file, { details: t => details.get(t) || undefined, topics: await readTopics(host) })
+    const tf = await readTopicsFile(host)
+    return orgMemList(guide, file, { details: t => details.get(t) || undefined, topics: tf.topics, topicsBroken: !!tf.problem })
   }
   return oneAtATime(file, async (): Promise<string> => {
     const old = await readGuide(host)
@@ -197,6 +201,11 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
       // T-1850: when sets the topic's file patterns (kept in org-mem-topics.json); [] clears them
       const when = whenOf(a.when)
       const said: string[] = []
+      // T-1856: a topics file that can't be read is never written over (nor the notes relabelled)
+      if (when || from) {
+        const problem = (await readTopicsFile(host)).problem
+        if (problem) return `Topics not changed: ${orgMemTopicsFile(S.N.dir)} can't be read (${problem}); fix or delete it first.`
+      }
       if (when) {
         if (!t) return `Topics not changed: ${BAD_TOPIC}.`
         const topicsFile = orgMemTopicsFile(S.N.dir)

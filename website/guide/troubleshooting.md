@@ -151,7 +151,10 @@ test, a trap, where something is).
   folder counts too); notes of a topic without patterns go to everyone. Scouts and tasks with no
   files get every note. A topic that starts with a project's name still goes only to that
   project's agents. Renaming a topic with `from` moves its patterns to the new name; merging it
-  into a topic that has its own keeps the target's patterns and drops the old ones.
+  into a topic that has its own keeps the target's patterns and drops the old ones. If the file
+  is not valid JSON (say a trailing comma after a hand edit), prompts ignore its patterns, `list`
+  says it can't be read, and `topic` with `when` or `from` refuses to change it until you fix or
+  delete it.
 - **Editing:** you may edit, fix or trim the file by hand at any time; any line counts, with or
   without a date.
 - **Seeing and deleting notes:** at the bottom of the board's Live tab, the **Organizational
