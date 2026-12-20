@@ -71600,16 +71600,16 @@ var webBundle = (host) => `${host.plugin.root}/editor/serve-web.mjs`;
 var webScript = (host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`;
 function webRuntime(p = globalThis.process) {
   const exe = p?.execPath ?? "";
-  const name = exe.split(/[\\/]/).pop() ?? "";
-  if (exe && (/^(node|nodejs|bun)(\.exe)?$/i.test(name) || p?.env?.ELECTRON_RUN_AS_NODE)) return exe;
+  if (exe && (isNodeOrBun(exe) || p?.env?.ELECTRON_RUN_AS_NODE)) return exe;
   return "node";
 }
+var isNodeOrBun = (exe) => /^(node|nodejs|bun)(\.exe)?$/i.test(exe.split(/[\\/]/).pop() ?? "");
 async function webStart(host) {
   const bundle = webBundle(host);
   return await host.fs.exists(bundle) ? { runtime: webRuntime(), script: bundle } : { runtime: "bun", script: webScript(host) };
 }
 var quoted2 = (p) => /^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
-var webCommandLine = (s) => `${quoted2(s.runtime)} ${quoted2(s.script)} --root ${quoted2(S.root)}`;
+var webCommandLine = (s) => `${quoted2(isNodeOrBun(s.runtime) ? s.runtime : "node")} ${quoted2(s.script)} --root ${quoted2(S.root)}`;
 function parseWebInfo(text3) {
   let j;
   try {
@@ -71652,8 +71652,10 @@ async function start(host) {
   if (!await host.fs.exists(s.script)) return byHand(s, `${s.script} is missing`);
   const r = await host.run([s.runtime, s.script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile()], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
   if (r.exitCode !== 0) {
-    const why2 = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr) ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`;
-    return byHand(s, why2);
+    const missing = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr);
+    const why2 = missing ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`;
+    const hint = missing && !/^bun(\.exe)?$/i.test(s.runtime.split(/[\\/]/).pop() ?? "") ? [`If you have no Node, install Node (https://nodejs.org), then run /${S.N.name}-web again.`] : [];
+    return [byHand(s, why2), ...hint].join("\n");
   }
   const info = await readInfo(host);
   if (!info) return byHand(s, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`);

@@ -5,7 +5,7 @@ import type { PanelProject } from '../../protocol'
 import { ask } from './bridge'
 import { Icon } from './parts'
 import { Button, Textfield, focusMe, valueOf } from './ui'
-import { plural, samePath, baseName, domId, Ctx, useSaid, SaidLine, Confirm, TextLine, SetsEdit, setsOf } from './settings-controls'
+import { plural, samePath, baseName, domId, Ctx, useSaid, SaidLine, Confirm, TextLine, SetsEdit, setsOf, editable } from './settings-controls'
 
 export const PROJECT_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,199}$/
 
@@ -69,7 +69,7 @@ export function ProjectsPart({ ctx }: { ctx: Ctx }) {
         )}
         {ctx.show('project-add') && (
           <li className={`set-row${adding ? ' open' : ''}`} id={domId('project-add')}>
-            <button type="button" className="set-row-head set-new" aria-expanded={!!adding} onClick={() => (adding ? setAdding(null) : ctx.editor ? pick() : setAdding({ name: '', path: '' }))}>
+            <button type="button" className="set-row-head set-new" aria-expanded={!!adding} onClick={() => (adding ? setAdding(null) : editable(ctx) ? pick() : setAdding({ name: '', path: '' }))}>
               <Icon name={adding ? 'chevron-down' : 'chevron-right'} />
               <Icon name="add" />
               <span>Add a project…</span>
@@ -95,8 +95,8 @@ export function AddProject({ ctx, start, taken, busy, onAdd, onCancel, onPick }:
     <div className="set-edit">
       <dl className="set-form">
         <dt>Folder</dt>
-        <dd className={ctx.editor ? 'set-ro-line' : undefined}>
-          {ctx.editor ? (
+        <dd className={editable(ctx) ? 'set-ro-line' : undefined}>
+          {editable(ctx) ? (
             <>
               <code className="set-path">{p}</code>
               <Button secondary icon="folder-opened" onClick={onPick}>
@@ -109,7 +109,7 @@ export function AddProject({ ctx, start, taken, busy, onAdd, onCancel, onPick }:
         </dd>
         <dt>Name</dt>
         <dd>
-          <Textfield className="set-mono" aria-label="Name" value={name} invalid={!!problem} ref={ctx.editor ? focusMe : undefined} onInput={e => setName(valueOf(e))} onKeyDown={e => e.key === 'Enter' && ready && onAdd(n, p)} />
+          <Textfield className="set-mono" aria-label="Name" value={name} invalid={!!problem} ref={editable(ctx) ? focusMe : undefined} onInput={e => setName(valueOf(e))} onKeyDown={e => e.key === 'Enter' && ready && onAdd(n, p)} />
           {problem ? <span className="set-invalid">{problem}</span> : <span className="set-note">Tasks name their project by it.</span>}
         </dd>
       </dl>
@@ -153,8 +153,8 @@ export function ProjectRow({ ctx, p }: { ctx: Ctx; p: PanelProject }) {
         <div className="set-edit">
           <dl className="set-form">
             <dt>Folder</dt>
-            <dd className={ctx.editor ? 'set-ro-line' : undefined}>
-              {ctx.editor ? (
+            <dd className={editable(ctx) ? 'set-ro-line' : undefined}>
+              {editable(ctx) ? (
                 <>
                   <code className="set-path">{p.path}</code>
                   <Button secondary icon="folder-opened" disabled={!!said?.busy} onClick={pick}>

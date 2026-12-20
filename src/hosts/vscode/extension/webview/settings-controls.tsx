@@ -651,6 +651,13 @@ export function useMachine<K extends EditorSettingKey>(ctx: Ctx, key: K) {
   return { value: asking ? asking.v : shown, change, said, confirm, modified: !same(holds, MACHINE_DEFAULT[key]), reset: () => change(MACHINE_DEFAULT[key]) }
 }
 
+/** Whether the editor's own settings can change here: an editor sent them, and it is no web board (whose server drops every change). */
+export const editable = (ctx: Ctx): boolean => !!ctx.editor && !ctx.editor.web
+/** The editor's settings as they hold, when an editor sent them; the web board's are only the defaults, so none there. */
+export const editorSettings = (ctx: Ctx): EditorSettings | undefined => (editable(ctx) ? ctx.editor!.settings : undefined)
+/** The web board's line for what only VS Code or Cursor sets. */
+export const WEB_ONLY_EDITOR = 'Set in the symcc extension in VS Code or Cursor.'
+
 export const defaultWords = (k: EditorSettingKey) => {
   const d = MACHINE_DEFAULT[k]
   return typeof d === 'boolean' ? (d ? 'on' : 'off') : Array.isArray(d) ? 'none' : d || 'empty'
@@ -663,10 +670,15 @@ export const defaultWords = (k: EditorSettingKey) => {
 export function MachineItem<K extends EditorSettingKey>({ ctx, k, about = true, readOnly, extra, children }: { ctx: Ctx; k: K; about?: boolean; readOnly?: ReactNode; extra?: ReactNode; children: (m: Machine<K>) => ReactNode }) {
   const m = useMachine(ctx, k)
   const row = MACHINE[k]
+  const can = editable(ctx)
   return (
-    <Item id={`machine-${k}`} label={row.label} scope="machine" about={about || !ctx.editor ? row.about : undefined} modified={!!ctx.editor && m.modified} reset={ctx.editor ? m.reset : undefined} resetTitle={`Reset to the default: ${defaultWords(k)}`} said={m.said}>
-      {ctx.editor ? (
+    <Item id={`machine-${k}`} label={row.label} scope="machine" about={about || !can ? row.about : undefined} modified={can && m.modified} reset={can ? m.reset : undefined} resetTitle={`Reset to the default: ${defaultWords(k)}`} said={m.said}>
+      {can ? (
         children(m)
+      ) : ctx.editor?.web ? (
+        <p className="set-ro">
+          {WEB_ONLY_EDITOR} <code>symcc.{k}</code>
+        </p>
       ) : (
         <p className="set-ro">
           {readOnly ?? (
@@ -705,7 +717,8 @@ export function agentOptions(ctx: Ctx, value: string, defaultLabel?: string, def
 
 /** Effective SDK id for a worker, role, or scout: its own override -> symcc.workerAgents -> symcc.agents. */
 export function effectiveWorkerAgents(ctx: Ctx, override?: string): string {
-  return override?.trim() || ctx.editor?.settings.workerAgents?.trim() || ctx.view.settings?.workerAgents?.id || ctx.editor?.settings.agents?.trim() || ctx.view.settings?.agents?.id || ctx.lead.agents.current || ''
+  const set = editorSettings(ctx)
+  return override?.trim() || set?.workerAgents?.trim() || ctx.view.settings?.workerAgents?.id || set?.agents?.trim() || ctx.view.settings?.agents?.id || ctx.lead.agents.current || ''
 }
 
 const requestedAgentModels = new Set<string>()

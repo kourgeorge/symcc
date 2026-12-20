@@ -263,6 +263,7 @@ function loadChat(): Promise<ChatExports> {
       getTimelineOpen: () => null,
       setTimelineOpen: () => undefined,
       surface: 'panel' as const,
+      webBoard: false,
     }
     const uiMock = {
       Badge: passthrough('span'),
@@ -1930,6 +1931,108 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
     expect(builtCss).toContain('.result-blocked')
     expect(builtJs).toContain('data-report-result')
     expect(builtJs).toContain("Worker's report:")
+  })
+})
+
+describe('T-1840: the web board (no editor behind it) says where the editor-only settings are set', () => {
+  const editorSettings = {
+    agents: 'cursor',
+    workerAgents: '',
+    leadModel: '',
+    workerModel: '',
+    proxy: '',
+    notify: true,
+    pluginPath: '',
+    nodePath: '',
+    source: 'auto',
+    'safety.toolList': true,
+    'safety.checkCalls': true,
+    'safety.undoCheck': true,
+    'safety.sandbox': false,
+    'safety.sandboxWritable': [],
+  }
+  const ctxWith = (editor: Record<string, unknown> | null) =>
+    ({
+      view: {
+        on: true,
+        needs: [],
+        lanes: [],
+        tasks: [],
+        scouts: [],
+        counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 },
+        news: [],
+        settings: {
+          root: '/repo',
+          workspace: false,
+          groups: [],
+          roles: [],
+          kinds: [],
+          projects: [],
+          agents: { id: 'cursor', name: 'Cursor' },
+          workerAgents: { id: 'cursor', name: 'Cursor' },
+          safety: { toolList: true, checkCalls: true, undoCheck: true, sandbox: 'off', writable: [] },
+        },
+      },
+      lead: { settings: { mode: 'agent' }, models: [], modelsByAgent: { cursor: [] }, slash: [], agents: { current: 'cursor', list: [{ id: 'cursor', name: 'Cursor' }] } },
+      editor,
+      engine: { state: 'ready', restarts: 0 },
+      restarting: false,
+      restarted: () => undefined,
+      onSay: () => undefined,
+      onPage: () => undefined,
+      goTo: () => undefined,
+      show: () => true,
+    }) as never
+  const web = { version: '1.0.0', settings: editorSettings, folders: ['/repo'], symcc: { version: '1.0.0', from: 'web', root: '/symcc' }, web: true }
+  const oldExtension = { version: '0.9.0', settings: editorSettings, folders: ['/repo'] }
+
+  async function machineHtml(ctx: never): Promise<string> {
+    const [settingsMod, safetyMod, controlsMod] = await Promise.all([import('../extension/webview/settings'), import('../extension/webview/settings-scouts-safety'), import('../extension/webview/settings-controls')])
+    return [
+      renderToHtml(settingsMod.AgentsPart({ ctx })),
+      renderToHtml(safetyMod.AdvancedPart({ ctx })),
+      renderToHtml(safetyMod.AlertsPart({ ctx, group: undefined })),
+      ...controlsMod.SAFETY.map(x => renderToHtml(safetyMod.SafetyItem({ ctx, x }))),
+    ].join('\n')
+  }
+
+  test('with the web-board flag, Models says "set in VS Code or Cursor" and no "Update the extension"', async () => {
+    await loadChat()
+    const { ModelsPart } = await import('../extension/webview/settings-models')
+    const html = renderToHtml(ModelsPart({ ctx: ctxWith(web) }))
+    expect(html).toContain('Your own models are set in the symcc extension in VS Code or Cursor')
+    expect(html).not.toContain('Update the extension')
+  })
+
+  test('without the flag and without models, VS Code still says "Update the extension"', async () => {
+    await loadChat()
+    const { ModelsPart } = await import('../extension/webview/settings-models')
+    const html = renderToHtml(ModelsPart({ ctx: ctxWith(oldExtension) }))
+    expect(html).toContain('Update the extension to run the lead and the agents on your own models.')
+    expect(html).not.toContain('VS Code or Cursor')
+  })
+
+  test('with the web-board flag, the machine settings offer no control the server drops', async () => {
+    await loadChat()
+    const html = await machineHtml(ctxWith(web))
+    expect(html).toContain('Set in the symcc extension in VS Code or Cursor.')
+    for (const control of ['<select', '<input', 'Show log', 'Open in VS Code Settings', 'Choose…', 'Update<']) expect(html).not.toContain(control)
+    expect(html).toContain('Restart symcc')
+  })
+
+  test('with the web-board flag, adding a project is the typed folder and name form, with no folder picker', async () => {
+    await loadChat()
+    const { AddProject } = await import('../extension/webview/settings-projects')
+    const html = renderToHtml(AddProject({ ctx: ctxWith(web), start: { name: '', path: '' }, taken: () => false, busy: false, onAdd: () => undefined, onCancel: () => undefined, onPick: () => undefined }))
+    expect(html).toContain('aria-label="Folder"')
+    expect(html).not.toContain('Another…')
+  })
+
+  test('in VS Code the same machine settings keep their controls', async () => {
+    await loadChat()
+    const html = await machineHtml(ctxWith({ ...web, web: undefined, symcc: { version: '1.0.0', from: 'Claude Code', root: '/symcc' } }))
+    expect(html).not.toContain('VS Code or Cursor')
+    for (const control of ['<select', '<input', 'Show log', 'Open in VS Code Settings', 'Choose…']) expect(html).toContain(control)
   })
 })
 
