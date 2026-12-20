@@ -3,7 +3,7 @@
 // T-656) and a report's "Learned:" lines (a host with no debrief) are only suggestions: they are kept on the task (keepSuggestions) and listed in the lead's board update when the task is
 // done (a dropped task's are thrown away; see the task event listener below). Only the lead changes org-mem, with its
 // orgmem tool (orgMemTool); the owner may delete notes on the org-mem page (its button is at the bottom of the Live tab) or edit the file by hand.
-import { addSuggestions, cleanDetails, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemDetailsDir, orgMemDetailsFile, orgMemFile, orgMemForFiles, orgMemForProjects, orgMemList, orgMemNotes, orgMemRemove, orgMemReplace, orgMemSection, orgMemSetFiles, orgMemSetTopic, orgMemTopicsFile, orgMemTopicsText, parseOrgMemTopics, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote, type OrgMemTopicFiles } from '../core/org-mem'
+import { addSuggestions, cleanDetails, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemDetailsDir, orgMemDetailsFile, orgMemFile, orgMemForFiles, orgMemForProjects, orgMemList, orgMemNotes, orgMemRemove, orgMemReplace, orgMemSection, orgMemMoveFiles, orgMemSetFiles, orgMemSetTopic, orgMemTopicsFile, orgMemTopicsText, parseOrgMemTopics, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote, type OrgMemTopicFiles } from '../core/org-mem'
 import { find, isFinished, type Board, type BoardTask } from '../core/board-file'
 import { patchTask } from '../core/task'
 import type { Host } from '../host'
@@ -204,6 +204,15 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
         await safeWrite(host, path(topicsFile), orgMemTopicsText(next), "org-mem's topic files")
         said.push(next[t] ? `Topic "${t}" now reaches only tasks whose files match ${next[t]!.join(', ')} (in ${topicsFile}).` : `Topic "${t}" has no files now: its notes reach every agent.`)
         if (which === undefined && !from) return said[0]!
+      }
+      // T-1851: a rename or merge with from carries from's file patterns along (or drops them when t has its own)
+      const fromTopic = from ? cleanTopic(from) : ''
+      if (t && fromTopic) {
+        const topicsFile = orgMemTopicsFile(S.N.dir)
+        const m = orgMemMoveFiles(await readTopics(host), fromTopic, t)
+        if (m.moved || m.dropped) await safeWrite(host, path(topicsFile), orgMemTopicsText(m.topics), "org-mem's topic files")
+        if (m.moved) said.push(`Topic "${fromTopic}"'s files (${m.moved.join(', ')}) moved to "${t}" (in ${topicsFile}).`)
+        if (m.dropped) said.push(`Topic "${fromTopic}"'s files (${m.dropped.join(', ')}) were dropped: "${t}" keeps its own (${(m.topics[t] ?? []).join(', ')}).`)
       }
       const r = orgMemSetTopic(old, which, typeof a.topic === 'string' ? a.topic : '', from, date)
       const missing = r.missing.length ? ` No note ${r.missing.join(', ')} (skipped).` : ''

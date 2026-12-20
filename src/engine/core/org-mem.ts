@@ -549,6 +549,18 @@ export function orgMemSetFiles(topics: OrgMemTopicFiles, topic: string, when: re
 }
 
 /**
+ * T-1851: `topics` after topic `from` is renamed or merged into `to`: from's file patterns move to `to` when `to` has
+ * none (a rename), or are dropped when `to` has its own (a merge; `dropped` names them); from's entry goes either way.
+ */
+export function orgMemMoveFiles(topics: OrgMemTopicFiles, from: string, to: string): { topics: OrgMemTopicFiles; moved?: string[]; dropped?: string[] } {
+  const old = topics[from]
+  if (!old || from === to) return { topics }
+  const { [from]: _, ...rest } = topics
+  if (rest[to]) return { topics: rest, dropped: old }
+  return { topics: { ...rest, [to]: old }, moved: old }
+}
+
+/**
  * T-632: org-mem `guide` with the task ids taken off its old lines ("- T-12 2026-11-20: x" becomes "- 2026-11-20: x"),
  * for the one-time conversion; `changed` when any line had one.
  */

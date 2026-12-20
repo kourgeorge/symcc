@@ -150,7 +150,8 @@ test, a trap, where something is).
   patterns goes only to agents whose task's files match one (a task's folder that holds a pattern's
   folder counts too); notes of a topic without patterns go to everyone. Scouts and tasks with no
   files get every note. A topic that starts with a project's name still goes only to that
-  project's agents.
+  project's agents. Renaming a topic with `from` moves its patterns to the new name; merging it
+  into a topic that has its own keeps the target's patterns and drops the old ones.
 - **Editing:** you may edit, fix or trim the file by hand at any time; any line counts, with or
   without a date.
 - **Seeing and deleting notes:** at the bottom of the board's Live tab, the **Organizational

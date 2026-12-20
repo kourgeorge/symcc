@@ -3,6 +3,9 @@
 import { expect, test } from 'claude-code/testing'
 import { orgMemForProjects, addSuggestions, suggestedText, orgMemAdd, orgMemRemove, orgMemReplace, orgMemList, dropTaskIds, cleanLearned, orgMemSection, sameLesson, splitLearned, ORG_MEM_MAX_LINES, LEARNED_LINE_CHARS, LEARNED_ASK, DEBRIEF_TEXT, debriefLines, orgMemNotes, orgMemNoteHead, orgMemCount, orgMemAbout, deleteOrgMemNote, orgMemNoteKey, ORG_MEM_EMPTY, cleanTopic, orgMemSetTopic, orgMemTopics, TOPIC_MAX_CHARS, orgMemForFiles, parseOrgMemTopics, orgMemTopicsText, orgMemSetFiles, orgMemDetailsFile } from '../engine/core/org-mem'
 import { parseCommand } from '../engine/core/commands'
+import { orgMemTool, orgMemText } from '../engine/app/org-mem'
+import { S } from '../engine/app/state'
+import { fakeHost, memoryFs } from './fake-host'
 import { checkerVerdict, fillPrompt, scoutPrompt, PROMPT_KINDS, BUILT_IN_PROMPTS } from '../engine/board'
 import { checkerPrompt } from '../engine/core/checker'
 import { failAsks } from '../engine/core/failure'
@@ -454,4 +457,46 @@ test('T-1850: a note keeps a headline in org-mem.md and its details go in their 
   expect(said).toContain(`- Rebuild the webview first.\n    It reads editor/webview/webview.js, built by scripts/build-editor.sh.\n    ${reason}\n- A second one.`)
   expect(addSuggestions(undefined, 'Suggested for org-mem:\n- One.\n  its details', true)).toEqual(['One.\nits details'])
   expect(addSuggestions(undefined, '- One.\n  its details\n- Two.', true)).toEqual(['One.\nits details', 'Two.'])
+})
+
+/** T-1851: a fake host with org-mem files in memory (rename included), the project at /repo. */
+function memHost() {
+  S.root = '/repo'
+  S.projects = {}
+  const files = new Map<string, string>()
+  const fs = memoryFs(files)
+  const host = fakeHost({ fs: { ...fs, rename: async (a: string, b: string) => void (files.set(b, files.get(a)!), files.delete(a)) } }).host
+  return { host, files }
+}
+
+test('T-1851: renaming a topic with from moves its file patterns to the new name; the old name is gone from the topic files', async () => {
+  const { host, files } = memHost()
+  expect(await orgMemTool(host, { action: 'add', notes: [{ text: 'Rebuild the webview before its spec.', topic: 'ui' }] })).toContain('Added to')
+  expect(await orgMemTool(host, { action: 'topic', topic: 'ui', when: ['src/hosts/vscode/'] })).toContain('now reaches only tasks whose files match src/hosts/vscode/')
+  const said = await orgMemTool(host, { action: 'topic', topic: 'ui · surfaces', from: 'ui' })
+  expect(said).toContain('Topic "ui"\'s files (src/hosts/vscode/) moved to "ui · surfaces"')
+  expect(said).toContain('Set topic "ui · surfaces" on note 1')
+  expect(parseOrgMemTopics(files.get('/repo/.symcc/org-mem-topics.json'))).toEqual({ 'ui · surfaces': ['src/hosts/vscode/'] })
+  // (1) a task on other files no longer gets the note; one on the topic's files still does
+  expect(await orgMemText(host, undefined, { files: ['src/tests/x.ts'] })).not.toContain('Rebuild the webview')
+  expect(await orgMemText(host, undefined, { files: ['src/hosts/vscode/view.ts'] })).toContain('Rebuild the webview')
+  // (2) list shows the patterns on the new topic and no "ui" left with files but no notes
+  const list = await orgMemTool(host, { action: 'list' })
+  expect(list).toContain('ui · surfaces 1 (files: src/hosts/vscode/)')
+  expect(list).not.toContain('Topics with files but no notes')
+  // the next call still works
+  expect(await orgMemTool(host, { action: 'topic', topic: 'ui', from: 'ui · surfaces' })).toContain('moved to "ui"')
+})
+
+test('T-1851: merging a topic with from into one that has its own file patterns keeps the target\'s and says the old ones were dropped', async () => {
+  const { host, files } = memHost()
+  await orgMemTool(host, { action: 'add', notes: [{ text: 'Rebuild the webview before its spec.', topic: 'ui' }, { text: 'Terminal text is cut by width.', topic: 'surfaces' }] })
+  await orgMemTool(host, { action: 'topic', topic: 'ui', when: ['src/hosts/vscode/'] })
+  await orgMemTool(host, { action: 'topic', topic: 'surfaces', when: ['src/engine/core/'] })
+  const said = await orgMemTool(host, { action: 'topic', topic: 'surfaces', from: 'ui' })
+  expect(said).toContain('Topic "ui"\'s files (src/hosts/vscode/) were dropped: "surfaces" keeps its own (src/engine/core/).')
+  expect(parseOrgMemTopics(files.get('/repo/.symcc/org-mem-topics.json'))).toEqual({ surfaces: ['src/engine/core/'] })
+  const list = await orgMemTool(host, { action: 'list' })
+  expect(list).toContain('surfaces 2 (files: src/engine/core/)')
+  expect(list).not.toContain('Topics with files but no notes')
 })
