@@ -108,8 +108,11 @@ async function start(host: Host): Promise<string> {
     .run([s.runtime, s.script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile()], { cwd: S.root, timeoutMs: START_MS })
     .catch((e: unknown) => ({ exitCode: 127, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
   if (r.exitCode !== 0) {
-    const why = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr) ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`
-    return byHand(s, why)
+    const missing = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr)
+    const why = missing ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`
+    // T-1838: Claude Code, OpenCode and Copilot CLI bring no Node, so the bundle runs on `node` from the PATH.
+    const hint = missing && !/^bun(\.exe)?$/i.test(s.runtime.split(/[\\/]/).pop() ?? '') ? [`If you have no Node, install Node (https://nodejs.org), then run /${S.N.name}-web again.`] : []
+    return [byHand(s, why), ...hint].join('\n')
   }
   const info = await readInfo(host)
   if (!info) return byHand(s, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`)
