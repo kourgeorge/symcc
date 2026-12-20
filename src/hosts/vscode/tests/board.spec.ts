@@ -32,6 +32,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   expect(parts).toEqual([
     ['progress', 'Progress'],
     ['work', 'workTitle(task)'],
+    ['reports', 'Report files'],
     ['facts', 'Details'],
     ['branch', 'Branch'],
     ['deps', 'Dependencies'],
@@ -59,6 +60,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   inPart('progress', '<TaskStageStepper task={task} lane={lane} />')
   inPart('work', '<Markdown text={task.done} onTask={onTask} />')
   inPart('work', '<Linked text={task.note} onTask={onTask} />')
+  inPart('reports', '<ReportFiles reports={task.reports} onTask={onTask} />')
   inPart('facts', 'role {task.role}')
   inPart('facts', '<WorkerReport result={task.reportResult} task={task} />')
   inPart('branch', '<Size size={task.size} />')

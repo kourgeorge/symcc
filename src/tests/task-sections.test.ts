@@ -111,6 +111,21 @@ test('T-580: an answered investigation shows its Answer (the latest report\'s fu
   expect(text(sec(taskSections(t, facts()), 'answer'))).toEqual([`  ${R1}`, '  Short answer.'])
 })
 
+test('T-1845: an answered investigation with 2 tries names both report files in full, each a line to open; a change task\'s reports stay as they were', () => {
+  const inv = task('review', { kind: 'investigation', answer: 'Short.', attempts: 2, runs: [run(R1), run(R2)] })
+  const s = taskSections(inv, facts({ root: '/work/proj', texts: { [R2]: 'The answer.' } }))
+  const answer = sec(s, 'answer')!
+  expect(text(answer).slice(0, 3)).toEqual(['  /work/proj/.symcc/reports/T-1-try-1.md', '  /work/proj/.symcc/reports/T-1-try-2.md', '  The answer.'])
+  expect(answer.lines.slice(0, 2).map(l => l.open)).toEqual(['/work/proj/.symcc/reports/T-1-try-1.md', '/work/proj/.symcc/reports/T-1-try-2.md'])
+  expect(sec(s, 'report')!.lines[0]!.open).toBe('/work/proj/.symcc/reports/T-1-try-2.md')
+  // a done change task with 2 tries: its Report section names the file as before, nothing to open, and no Answer
+  const change = task('done', { attempts: 2, runs: [run(R1), run(R2)] })
+  const c = taskSections(change, facts({ root: '/work/proj', texts: { [R2]: 'Second.' } }))
+  expect(ids(c)).not.toContain('answer')
+  expect(text(sec(c, 'report'))[0]).toBe(`  ${R2}`)
+  expect(c.flatMap(x => x.lines).some(l => l.open)).toBe(false)
+})
+
 // ---------------- T-1104: one Report section, picked from the Runs lines ----------------
 
 const ck = (n: number) => `.symcc/reports/T-1-try-${n}-checker.md`

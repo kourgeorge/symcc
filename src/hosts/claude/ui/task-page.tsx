@@ -17,6 +17,15 @@ const lastResult = new Map<string, { text: string; ok: boolean }>()
 /** What task `id`'s page says while its merge runs, or '' when none does (pressed here, or approved another way). */
 export const mergingLine = (id: string): string => pressed.get(id) ?? (mergingNow(id) ? MERGING_LINE : '')
 
+/** T-1845: opens `file` with the system's default app (macOS open, then xdg-open, then Windows start); true when one worked. */
+export async function openWithSystem(host: Pick<ReturnType<typeof claudeHost>, 'run'>, file: string): Promise<boolean> {
+  for (const argv of [['open', file], ['xdg-open', file], ['cmd', '/c', 'start', '""', file]]) {
+    const r = await host.run(argv, { timeoutMs: 15000 }).catch(() => null)
+    if (r && r.exitCode === 0) return true
+  }
+  return false
+}
+
 /** One task opened: its details and actions; for a task in review also its changes. */
 export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
   // T-829: a task the view slimmed gets its details and timeline back from its parts file, for this page only
@@ -270,6 +279,10 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
   const texts: Record<string, string | null> = shown ? { [shown.file]: reportBody } : {}
   if (latest && !(latest.file in texts) && (answerShown || (failed && latest.try === t.attempts))) texts[latest.file] = await $.fs.read(path(latest.file)).then(x => String(x), () => null)
   const answer = answerShown ? answerText(t as BoardTask, answerFrom ? texts[answerFrom.file] : null).trimEnd() : ''
+  // T-1845: an investigation's report file, opened with the system's default app (a toast when nothing could)
+  const openReport = (file: string) => act(async () => {
+    if (!(await openWithSystem(claudeHost($), file))) $.ui.toast(S.N.toast(`Could not open ${file}; open it by hand.`))
+  })
   const pickReport = (p: ReportPick) => () => ((S.reportTry = { task: t.id, ...p }), $.ui.invalidate('ui.render'))
   // A waiting task: buttons for a file request (Allow / Don't allow) or the worker's options, each with a number key, plus Answer….
   // Finished work that waits only for the owner's files: nothing to answer; it merges on its own once they are
@@ -389,11 +402,17 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
     ...(branch ? { branch } : {}),
     width, nowMs: pane.nowMs, detail: { roles: S.roles, kinds: S.kinds, all: v.tasks, when, archivedDone: v.archived_done, board: v, merging: pageMerging, driving: v.driving ?? S.driving }, texts,
     ...(shown ? { shown: { try: shown.try, kind: shown.kind, ...(shown.id ? { id: shown.id } : {}) } } : {}), changes, target, dataDir: S.N.dir, numberKeysTaken: choices.length > 0,
+    ...(S.root ? { root: S.root } : {}),
   })
   const section = (id: TaskSection['id']) => sections.find(x => x.id === id)
   /** One line of a section, as the terminal draws it. */
   const lineEl = (l: SectionLine, i: number, name: string) =>
-    l.pick ? (
+    l.open ? (
+      // T-1845: an investigation's report file: a press opens it with the system's default app
+      <Button key={l.key ?? `${name}-${i}`} plain label={l.open} onPress={openReport(l.open)}>
+        <Text color={C(l.segs[0]!.color)}>{l.segs.map(g => g.text)}</Text>
+      </Button>
+    ) : l.pick ? (
       // T-1104: an agent line with a report file is a button: it shows that agent's report in the Report section
       <Button key={l.key} plain onPress={pickReport(l.pick)}>
         <Text bold={l.segs[0]!.bold} color={C(l.segs[0]!.color)}>{l.segs.map(g => g.text)}</Text>
@@ -449,7 +468,7 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
     return taskPageVs(pane, t, {
       header, agentId, inReview, runNowAsk: S.runNowAsk === t.id ? runNowQuestion(t.id, waits) : '', answered, target, merging, result, resultOk, rows, changes, reports, shown, reportBody, answerShown, answerFrom, answer, sections, fileWait, overtime, answerable, askedQuestion, choices, why, canPickRole, canMarkMerged, nowRole,
       redraw: () => $.ui.invalidate('ui.render'),
-      on: { back: goBack, open: openTask, approve: approveIt, analyze, keepNote, askReason, cancelReject, submitReject, showDiff, pause: pauseIt, resume: resumeIt, mergeNow, retry: retryIt, runNow: runNowIt, startAnyway: runNowGo(true), cancelRunNow, toTodo, stash: stashIt, markMerged: markMergedIt, drop: dropIt, watch: watchIt, toggleReview, copy: copyTask, openRolePick, pickRole, cancelRolePick: () => ((S.rolePick = null), $.ui.invalidate('ui.render')), choicePress, sendAnswer, pickReport },
+      on: { back: goBack, open: openTask, approve: approveIt, analyze, keepNote, askReason, cancelReject, submitReject, showDiff, pause: pauseIt, resume: resumeIt, mergeNow, retry: retryIt, runNow: runNowIt, startAnyway: runNowGo(true), cancelRunNow, toTodo, stash: stashIt, markMerged: markMergedIt, drop: dropIt, watch: watchIt, toggleReview, copy: copyTask, openRolePick, pickRole, cancelRolePick: () => ((S.rolePick = null), $.ui.invalidate('ui.render')), choicePress, sendAnswer, pickReport, openFile: openReport },
     })
   return (
     <Box flexDirection="column" gap={1}>

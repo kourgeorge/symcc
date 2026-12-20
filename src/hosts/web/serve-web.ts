@@ -283,14 +283,31 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     return engine.restart()
   }
 
+  /** T-1845: a file of the project, read for the page (null: outside the project, a folder, or it can't be read). */
+  const projectText = async (file: string): Promise<string | null> => {
+    try {
+      const real = await realpath(resolve(root, file))
+      if (real !== root && !real.startsWith(root + sep)) return null
+      return await readFile(real, 'utf8')
+    } catch {
+      return null
+    }
+  }
+  /** T-1845: with no editor to open a file in, the page gets it read-only (show-text), or a notice that it can't. */
+  const showInstead = async (a: Extract<EditorAction, { do: 'open-file' }>, why: string) => {
+    const text = a.folder ? null : await projectText(a.path)
+    log(`open-file: ${why}; ${text === null ? 'told the page' : 'shown in the page instead'}`)
+    if (text === null) toAll({ do: 'notify', level: 'warning', text: `Could not open ${a.path} here (${why}).` }, 'host')
+    else toAll({ do: 'show-text', name: a.path, language: 'markdown', content: text }, 'host')
+  }
   const openFile = (a: Extract<EditorAction, { do: 'open-file' }>) => {
-    if (o.code === false) return
+    if (o.code === false) return void showInstead(a, 'no editor')
     const args = a.folder ? [a.path] : ['-g', a.line ? `${a.path}:${a.line}` : a.path]
     try {
       const child = spawn('code', args, { cwd: root, stdio: 'ignore' })
-      child.on('error', () => log('open-file: no `code` command on the PATH; ignored'))
+      child.on('error', () => void showInstead(a, 'no `code` command on the PATH'))
     } catch {
-      log('open-file: could not run `code`; ignored')
+      void showInstead(a, 'could not run `code`')
     }
   }
 
@@ -315,6 +332,8 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
         } else if (a.do === 'show-text' || a.do === 'copy') toAll(a, 'host')
         else if (a.do === 'open-board') toAll({ type: 'go', page: a.page ?? 'tasks', ...(a.task ? { task: a.task } : {}) })
         else if (a.do === 'open-file') openFile(a)
+        // T-1845: a plain notice (a file that is not there, ...) is said in the page; one that only points at the board is not
+        else if (a.do === 'notify' && !a.board) toAll(a, 'host')
       },
       log,
     },
@@ -334,6 +353,14 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     } else if (m.type === 'pick-folder') {
       if (client && typeof m.id === 'number') write(client, { type: 'reply', id: m.id, ok: true, text: '' })
       return
+    } else if (m.type === 'read-file') {
+      // T-1845: the page's View link: a project file's text, read-only, for this tab only
+      if (!client || typeof m.id !== 'number') return
+      const id = m.id
+      const file = typeof m.path === 'string' ? m.path : ''
+      return void projectText(file).then(text =>
+        write(client, text === null ? { type: 'reply', id, ok: false, text: `Could not read ${file}.` } : { type: 'reply', id, ok: true, text }),
+      )
     } else if (m.type === 'web-confirmed') {
       if (typeof m.id === 'number') engine.send({ op: 'confirmed', id: m.id, ok: m.ok === true })
       return

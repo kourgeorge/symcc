@@ -290,6 +290,8 @@
       return
     }
     if (a.do === 'copy') return void navigator.clipboard?.writeText(a.text).catch(() => undefined)
+    // T-1845: what the board could not do here (a file with no editor to open it in) is said, never dropped
+    if (a.do === 'notify') return void window.alert(a.text)
   })
   window.acquireVsCodeApi = () => ({
     postMessage: send,

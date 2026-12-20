@@ -15,6 +15,7 @@
 // - T-917: on the terminal the "asks: …" question comes cut into lines that fit inside the answer box
 // - T-954: the Run now button (key e) on to do, paused, failed, dropped and backlog tasks
 // - T-966: the Order row (the run order, and a to do task's place in line) after Added
+// - T-1845: an answered investigation names every try's report file in full, each a button that opens it
 export const TASK_BEFORE: Record<string, unknown> = {
   "desktop T-501": {
     "type": "Box",
@@ -12020,7 +12021,18 @@ export const TASK_BEFORE: Record<string, unknown> = {
         "props": {"flexDirection":"column"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"suggestion","weight":"semibold"},"children":["▍","Answer (try 2)"]},
-          {"type":"Text","props":{"color":"inactive"},"children":["  ",".symcc/reports/T-501-try-2.md"]},
+          {
+            "type": "Button",
+            "props": {"key":"answer-file-1","label":"/proj/.symcc/reports/T-501-try-1.md","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"color":"inactive"},"children":["  ","/proj/.symcc/reports/T-501-try-1.md"]}]
+          },
+          {
+            "type": "Button",
+            "props": {"key":"answer-file-2","label":"/proj/.symcc/reports/T-501-try-2.md","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"color":"inactive"},"children":["  ","/proj/.symcc/reports/T-501-try-2.md"]}]
+          },
           {
             "type": "Text",
             "children": [{"type":"Text","props":{"color":"text"},"children":["  "]},{"type":"Text","props":{"color":"text"},"children":["# Report"]}]
@@ -12516,7 +12528,12 @@ export const TASK_BEFORE: Record<string, unknown> = {
         "props": {"flexDirection":"column"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"suggestion","weight":"semibold"},"children":["▍","Report · try 2 · worker"]},
-          {"type":"Text","props":{"color":"inactive"},"children":["  ",".symcc/reports/T-501-try-2.md"]},
+          {
+            "type": "Button",
+            "props": {"key":"report-0","label":"/proj/.symcc/reports/T-501-try-2.md","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"color":"inactive"},"children":["  ","/proj/.symcc/reports/T-501-try-2.md"]}]
+          },
           {
             "type": "Text",
             "children": [{"type":"Text","props":{"color":"text"},"children":["  "]},{"type":"Text","props":{"color":"text"},"children":["# Report"]}]
@@ -12984,7 +13001,18 @@ export const TASK_BEFORE: Record<string, unknown> = {
         "props": {"flexDirection":"column"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"suggestion"},"children":["▍","Answer (try 2)"]},
-          {"type":"Text","props":{"color":"inactive"},"children":["  ",".symcc/reports/T-501-try-2.md"]},
+          {
+            "type": "Button",
+            "props": {"key":"answer-file-1","label":"/proj/.symcc/reports/T-501-try-1.md","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"color":"inactive"},"children":["  ","/proj/.symcc/reports/T-501-try-1.md"]}]
+          },
+          {
+            "type": "Button",
+            "props": {"key":"answer-file-2","label":"/proj/.symcc/reports/T-501-try-2.md","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"color":"inactive"},"children":["  ","/proj/.symcc/reports/T-501-try-2.md"]}]
+          },
           {
             "type": "Text",
             "children": [{"type":"Text","props":{"color":"text"},"children":["  "]},{"type":"Text","props":{"color":"text"},"children":["# Report"]}]
@@ -13467,7 +13495,12 @@ export const TASK_BEFORE: Record<string, unknown> = {
         "props": {"flexDirection":"column"},
         "children": [
           {"type":"Text","props":{"bold":true,"color":"suggestion"},"children":["▍","Report · try 2 · worker"]},
-          {"type":"Text","props":{"color":"inactive"},"children":["  ",".symcc/reports/T-501-try-2.md"]},
+          {
+            "type": "Button",
+            "props": {"key":"report-0","label":"/proj/.symcc/reports/T-501-try-2.md","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"color":"inactive"},"children":["  ","/proj/.symcc/reports/T-501-try-2.md"]}]
+          },
           {
             "type": "Text",
             "children": [{"type":"Text","props":{"color":"text"},"children":["  "]},{"type":"Text","props":{"color":"text"},"children":["# Report"]}]

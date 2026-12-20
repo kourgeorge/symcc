@@ -466,3 +466,34 @@ test('T-1843: the web host follows while another session drives, and takes over 
   expect(await driver(gone.root)).toMatch(/^cursor-\d+$/)
   await t.stop()
 }, 120_000)
+
+test('T-1845: View reads a report for the tab that asked (only files in the project); open-file with no editor shows the file in the page, or says it is not there', async () => {
+  const { root, state } = await project()
+  await mkdir(join(root, '.symcc', 'reports'), { recursive: true })
+  await writeFile(join(root, '.symcc', 'reports', 'T-7-try-2.md'), '# The answer\n\nUse postgres.\n')
+  await writeFile(join(dirname(root), 'outside.md'), 'secret')
+  const web = await start({ root, args: ['--state-dir', state] })
+  const s = await stream(`http://127.0.0.1:${web.port}`, web.token, 'tab1')
+  const other = await stream(`http://127.0.0.1:${web.port}`, web.token, 'tab2')
+  expect((await post(web, 'tab1', { type: 'read-file', id: 1, path: '.symcc/reports/T-7-try-2.md' })).status).toBe(204)
+  expect((await s.waitFor(e => e.data.type === 'reply' && e.data.id === 1)).data).toEqual({ type: 'reply', id: 1, ok: true, text: '# The answer\n\nUse postgres.\n' })
+  // a file outside the project, or one that is not there: refused with a plain line, and the next ask is answered as ever
+  for (const [id, path] of [[2, join(dirname(root), 'outside.md')], [3, 'outside.md'], [4, '.symcc/reports/gone.md']] as const) {
+    expect((await post(web, 'tab1', { type: 'read-file', id, path })).status).toBe(204)
+    expect((await s.waitFor(e => e.data.type === 'reply' && e.data.id === id)).data).toEqual({ type: 'reply', id, ok: false, text: `Could not read ${path}.` })
+  }
+  expect((await post(web, 'tab1', { type: 'read-file', id: 5, path: '.symcc/reports/T-7-try-2.md' })).status).toBe(204)
+  expect((await s.waitFor(e => e.data.type === 'reply' && e.data.id === 5)).data.ok).toBe(true)
+  expect(other.events.some(e => e.data.type === 'reply')).toBe(false)
+  // the board's open-file goes through serve; with no editor the page gets the file read-only, or a notice
+  expect((await post(web, 'tab1', { type: 'ready' })).status).toBe(204)
+  await s.waitFor(e => e.data.type === 'view', 60_000)
+  expect((await post(web, 'tab1', { type: 'open-file', path: '.symcc/reports/T-7-try-2.md' })).status).toBe(204)
+  const shown = await s.waitFor(e => e.event === 'host' && e.data.do === 'show-text')
+  expect([shown.data.content, String(shown.data.name).endsWith('.symcc/reports/T-7-try-2.md')]).toEqual(['# The answer\n\nUse postgres.\n', true])
+  expect((await post(web, 'tab1', { type: 'open-file', path: '.symcc/reports/gone.md' })).status).toBe(204)
+  const notice = await s.waitFor(e => e.event === 'host' && e.data.do === 'notify')
+  expect(String(notice.data.text)).toContain('gone.md')
+  await s.stop()
+  await other.stop()
+}, 120_000)

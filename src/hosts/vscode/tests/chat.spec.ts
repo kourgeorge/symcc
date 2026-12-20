@@ -145,6 +145,8 @@ const setTextCalls: string[] = []
 const sendCalls: string[] = []
 const askCalls: Record<string, unknown>[] = []
 const tellCalls: Record<string, unknown>[] = []
+/** What the mocked bridge's ask resolves with (a test may set it; T-1845) */
+let askReply: (m: Record<string, unknown>) => unknown = () => undefined
 let lastOnNew: ((m: { content: { type: string; text?: string }[]; attachments?: unknown[] }) => Promise<void>) | undefined
 /** What the webview's bridge last listened with (App's useSymcc): a test sends the extension's messages through it. */
 let toWebview: ((m: Record<string, unknown>) => void) | undefined
@@ -247,7 +249,7 @@ function loadChat(): Promise<ChatExports> {
     const bridgeMock = {
       ask: async (msg: Record<string, unknown>) => {
         askCalls.push(msg)
-        return undefined
+        return askReply(msg)
       },
       tell: (msg: Record<string, unknown>) => {
         tellCalls.push(msg)
@@ -4072,5 +4074,58 @@ describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a sc
     expect(plain(await draw(failed, 'missing-tests'))).toContain('Its last run ended on an API error, so nothing was reported.')
     // a scout without runs says so
     expect(await draw(view(runs).scouts, 'deps')).toContain('(no runs yet)')
+  })
+})
+
+describe('T-1845: an investigation\'s report files on the board', () => {
+  const at = '2026-11-19T12:00:00.000Z'
+  const runs = [1, 2].map(n => ({ started: at, ended: at, report: `.symcc/reports/T-7-try-${n}.md` }))
+  const base = { title: 'x', details: '', files: [], note: '', priority: 1, after: [], timeline: [], branch: null, created_at: at, updated_at: at, attempts: 2, runs }
+  const files = ['.symcc/reports/T-7-try-1.md', '.symcc/reports/T-7-try-2.md']
+
+  test('panelView gives an answered investigation every try\'s report file, and a change task none', () => {
+    const tasks = [{ ...base, id: 'T-7', status: 'review', kind: 'investigation', answer: 'Use postgres.' }, { ...base, id: 'T-8', status: 'done' }]
+    const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.parse(at) })
+    const all = [...v.tasks, ...(v.doneDays ?? []).flatMap(d => d.tasks)]
+    expect(all.find(t => t.id === 'T-7')?.reports).toEqual([{ try: 1, file: files[0]! }, { try: 2, file: files[1]! }])
+    expect(all.find(t => t.id === 'T-8')?.reports).toBeUndefined()
+  })
+
+  test('in an editor each report file is an "Open <path>" link that sends open-file; on the web board View shows the report here', async () => {
+    await loadChat()
+    const { ReportFiles, ReportFile } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/board-page.tsx'))) as typeof import('../extension/webview/board-page')
+    const reports = [{ try: 1, file: files[0]! }, { try: 2, file: files[1]! }]
+    const tree = ReportFiles({ reports, onTask: () => undefined, web: false }) as unknown as Renderable
+    const html = renderToHtml(tree)
+    for (const f of files) expect(html).toContain(`Open ${f}`)
+    tellCalls.length = 0
+    for (const f of files) (findVNode(tree, v => v.type === 'button' && v.props.title === `Open ${f}`)!.props.onClick as () => void)()
+    expect(tellCalls).toEqual(files.map(path => ({ type: 'open-file', path })))
+    // the web board: no editor, so View asks for the text and shows it under the link, read-only
+    askReply = m => (m.type === 'read-file' && m.path === files[1] ? '# The answer\n\nUse postgres.' : Promise.reject(new Error(`Could not read ${String(m.path)}.`)))
+    try {
+      const webHtml = renderToHtml(ReportFiles({ reports, onTask: () => undefined, web: true }) as unknown as Renderable)
+      expect(webHtml).not.toContain('Open ')
+      expect(webHtml.match(/>View</g)?.length).toBe(2)
+      const draw = (slots: unknown[], file: string) => {
+        hookSlots = slots
+        hookIndex = 0
+        try {
+          return ReportFile({ report: { try: 2, file }, onTask: () => undefined, web: true }) as unknown as Renderable
+        } finally {
+          hookSlots = null
+        }
+      }
+      for (const [file, want] of [[files[1]!, 'Use postgres.'], ['.symcc/reports/gone.md', 'Could not read .symcc/reports/gone.md.']] as const) {
+        const slots: unknown[] = []
+        askCalls.length = 0
+        ;(findVNode(draw(slots, file), v => v.type === 'button' && v.props.children === 'View')!.props.onClick as () => Promise<void>)()
+        await new Promise(r => setTimeout(r, 0))
+        expect(askCalls).toEqual([{ type: 'read-file', path: file }])
+        expect(renderToHtml(draw(slots, file))).toContain(want)
+      }
+    } finally {
+      askReply = () => undefined
+    }
   })
 })
