@@ -670,6 +670,28 @@ The board is plain http: the link, token and all, travels unencrypted over your 
 Wi-Fi. To reach it from outside, use a VPN such as [Tailscale](https://tailscale.com) and open the link with
 the computer's VPN address; don't open a port on your router.
 
+#### A host of its own
+
+The web board is a client of its own, like Claude Code, OpenCode or VS Code. It is not a window onto the
+client that started it: it has its own lead chat and agents, and it keeps running when that client closes.
+
+- **Its settings:** the same machine settings the VS Code extension has: lead and worker agents, lead and
+  worker models, proxy, Node path and the safety switches. You change them on the web board's Settings page.
+  They are kept on this computer in `~/.symcc/web-settings.json`, which is made on your first change
+  (`--settings <file>` picks another file). A change restarts the web board's symcc, so the next lead turn
+  uses it. Which symcc runs and editor notifications stay set in VS Code or Cursor.
+- **Its agents when you set none:** the starting client's. Claude Code gives `claude`, which needs
+  `ANTHROPIC_API_KEY`; with no key, the chat says so. Copilot CLI gives `copilot`. VS Code and Cursor give
+  the window's `symcc.agents`. OpenCode, or a start by hand, gives Cursor's agents, and the chat says why.
+  Once you pick agents in Settings, your choice wins. The page always shows the agents in use.
+- **Keys:** you never type a key in the browser, because the page may travel as plain http. The agents read
+  their keys from the environment the web board started in (`ANTHROPIC_API_KEY`, `CURSOR_API_KEY` or the
+  Cursor sign-in, the GitHub sign-in for Copilot). Your own model providers are set in the VS Code extension.
+- **Its chat** is saved in `.symcc/web/`, so it is still there after a restart.
+- **Driving:** the normal lead rules apply, as between any two clients open on the same project. While
+  another client drives, the web board follows. When that client is gone (no heartbeat for 3 minutes), any
+  open client may take over, the web board included.
+
 ### Run symcc's own lead without an editor
 
 symcc's own daemon, `src/hosts/vscode/daemon.ts`, runs the engine and its own lead (on the Cursor or

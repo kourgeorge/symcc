@@ -258,7 +258,7 @@ export function Writable({ ctx }: { ctx: Ctx }) {
       <p className="set-note">
         {row.about} Full paths; ~ is your home folder.{!set['safety.sandbox'] && ' They count only while the sandbox is on.'}
       </p>
-      <ListEdit items={m.value} noun="folder" placeholder="~/.npm" pick={() => ask({ type: 'pick-folder', title: 'A folder the sandboxed commands may write' })} onSave={m.change} />
+      <ListEdit items={m.value} noun="folder" placeholder="~/.npm" pick={editable(ctx) ? () => ask({ type: 'pick-folder', title: 'A folder the sandboxed commands may write' }) : undefined} onSave={m.change} />
       {m.confirm}
       <SaidLine said={m.said} />
     </div>

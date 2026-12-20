@@ -4,6 +4,8 @@
 // URLs it printed; the server keeps its pid, port and URLs in <data dir>/web.json, so a second call (or a new
 // session) finds it and answers the same URLs. A file whose process is gone is ignored and replaced.
 // `/<name>-web stop` stops it. Where the server cannot be started from here, the answer is the one-line command.
+// T-1843: the web board is a host of its own. It keeps its machine settings on this machine (serve-web.ts); when they
+// name no agents it runs the starting client's (webAgents), and its chat is kept in <data dir>/web/.
 
 import { etimeArgv, holderFromPs, type Host } from '../host'
 import { S } from './state'
@@ -18,6 +20,8 @@ const STOP_WAIT_MS = 5_000
 
 export const webInfoFile = () => path(`${S.N.dir}/web.json`)
 export const webLogFile = () => path(`${S.N.dir}/web.log`)
+/** T-1843: where the web board's serve keeps the browser chat (chat.json) and the lead's settings */
+export const webStateDir = () => path(`${S.N.dir}/web`)
 /** T-1836: serve-web.ts built for Node (scripts/build-editor.sh); started with the runtime symcc runs in, no bun needed */
 export const webBundle = (host: Host) => `${host.plugin.root}/editor/serve-web.mjs`
 /** the source, run with bun only when the bundle is missing */
@@ -45,6 +49,19 @@ const isNodeOrBun = (exe: string) => /^(node|nodejs|bun)(\.exe)?$/i.test(exe.spl
 async function webStart(host: Host): Promise<{ runtime: string; script: string }> {
   const bundle = webBundle(host)
   return (await host.fs.exists(bundle)) ? { runtime: webRuntime(), script: bundle } : { runtime: 'bun', script: webScript(host) }
+}
+
+/**
+ * T-1843: the lead agents the web board runs when its own settings name none: the starting client's. Claude Code's are
+ * claude, Copilot CLI's copilot, and in VS Code or Cursor the window's symcc.agents (serve puts them in
+ * SYMCC_SERVE_AGENTS, src/hosts/vscode/main.ts). OpenCode's (and any other client's) can't run there: undefined, and the
+ * web board runs Cursor's and says why in its chat.
+ */
+export function webAgents(client: string | undefined = S.W.updateWith, p: Proc | undefined = (globalThis as { process?: Proc }).process): string | undefined {
+  if (client === 'claude') return 'claude'
+  if (client === 'copilot') return 'copilot'
+  if (client === 'opencode') return undefined
+  return p?.env?.SYMCC_SERVE_AGENTS?.trim() || undefined
 }
 
 const quoted = (p: string) => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`)
@@ -104,8 +121,9 @@ async function start(host: Host): Promise<string> {
   if (now) return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), stopHint()].join('\n')
   const s = await webStart(host)
   if (!(await host.fs.exists(s.script))) return byHand(s, `${s.script} is missing`)
+  const agents = webAgents()
   const r = await host
-    .run([s.runtime, s.script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile()], { cwd: S.root, timeoutMs: START_MS })
+    .run([s.runtime, s.script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile(), '--state-dir', webStateDir(), ...(agents ? ['--agents', agents] : [])], { cwd: S.root, timeoutMs: START_MS })
     .catch((e: unknown) => ({ exitCode: 127, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
   if (r.exitCode !== 0) {
     const missing = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr)

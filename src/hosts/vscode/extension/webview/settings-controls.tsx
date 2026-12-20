@@ -9,6 +9,7 @@ import { Icon } from './parts'
 import { Button, Checkbox, Option, SingleSelect, Textfield, focusMe, valueOf } from './ui'
 import { modelOf } from '../../providers'
 import { modelGroups } from './models'
+import { isWebKey } from '../../../web/web-settings'
 
 /** The extension's own settings as symcc.* holds them when the owner set none (../package.json). */
 export const MACHINE_DEFAULT: Required<EditorSettings> = {
@@ -651,10 +652,15 @@ export function useMachine<K extends EditorSettingKey>(ctx: Ctx, key: K) {
   return { value: asking ? asking.v : shown, change, said, confirm, modified: !same(holds, MACHINE_DEFAULT[key]), reset: () => change(MACHINE_DEFAULT[key]) }
 }
 
-/** Whether the editor's own settings can change here: an editor sent them, and it is no web board (whose server drops every change). */
+/** Whether an editor is behind the page (it picks folders, opens its own Settings, shows its log); the web board has none. */
 export const editable = (ctx: Ctx): boolean => !!ctx.editor && !ctx.editor.web
-/** The editor's settings as they hold, when an editor sent them; the web board's are only the defaults, so none there. */
-export const editorSettings = (ctx: Ctx): EditorSettings | undefined => (editable(ctx) ? ctx.editor!.settings : undefined)
+/**
+ * Whether machine setting `k` can change here: in an editor, each one; in the web board (T-1843), the ones it keeps in
+ * its own settings file (src/hosts/web/web-settings.ts WEB_KEYS).
+ */
+export const canSet = (ctx: Ctx, k: EditorSettingKey): boolean => editable(ctx) || (!!ctx.editor?.web && isWebKey(k))
+/** The machine settings as they hold (the editor's, or the web board's own), when the host sent them. */
+export const editorSettings = (ctx: Ctx): EditorSettings | undefined => ctx.editor?.settings
 /** The web board's line for what only VS Code or Cursor sets. */
 export const WEB_ONLY_EDITOR = 'Set in the symcc extension in VS Code or Cursor.'
 
@@ -670,7 +676,7 @@ export const defaultWords = (k: EditorSettingKey) => {
 export function MachineItem<K extends EditorSettingKey>({ ctx, k, about = true, readOnly, extra, children }: { ctx: Ctx; k: K; about?: boolean; readOnly?: ReactNode; extra?: ReactNode; children: (m: Machine<K>) => ReactNode }) {
   const m = useMachine(ctx, k)
   const row = MACHINE[k]
-  const can = editable(ctx)
+  const can = canSet(ctx, k)
   return (
     <Item id={`machine-${k}`} label={row.label} scope="machine" about={about || !can ? row.about : undefined} modified={can && m.modified} reset={can ? m.reset : undefined} resetTitle={`Reset to the default: ${defaultWords(k)}`} said={m.said}>
       {can ? (

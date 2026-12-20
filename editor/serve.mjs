@@ -71596,6 +71596,7 @@ var START_MS = 4e4;
 var STOP_WAIT_MS = 5e3;
 var webInfoFile = () => path(`${S.N.dir}/web.json`);
 var webLogFile = () => path(`${S.N.dir}/web.log`);
+var webStateDir = () => path(`${S.N.dir}/web`);
 var webBundle = (host) => `${host.plugin.root}/editor/serve-web.mjs`;
 var webScript = (host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`;
 function webRuntime(p = globalThis.process) {
@@ -71607,6 +71608,12 @@ var isNodeOrBun = (exe) => /^(node|nodejs|bun)(\.exe)?$/i.test(exe.split(/[\\/]/
 async function webStart(host) {
   const bundle = webBundle(host);
   return await host.fs.exists(bundle) ? { runtime: webRuntime(), script: bundle } : { runtime: "bun", script: webScript(host) };
+}
+function webAgents(client = S.W.updateWith, p = globalThis.process) {
+  if (client === "claude") return "claude";
+  if (client === "copilot") return "copilot";
+  if (client === "opencode") return void 0;
+  return p?.env?.SYMCC_SERVE_AGENTS?.trim() || void 0;
 }
 var quoted2 = (p) => /^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
 var webCommandLine = (s) => `${quoted2(isNodeOrBun(s.runtime) ? s.runtime : "node")} ${quoted2(s.script)} --root ${quoted2(S.root)}`;
@@ -71650,7 +71657,8 @@ async function start(host) {
   if (now2) return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), stopHint()].join("\n");
   const s = await webStart(host);
   if (!await host.fs.exists(s.script)) return byHand(s, `${s.script} is missing`);
-  const r = await host.run([s.runtime, s.script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile()], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
+  const agents = webAgents();
+  const r = await host.run([s.runtime, s.script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile(), "--state-dir", webStateDir(), ...agents ? ["--agents", agents] : []], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
   if (r.exitCode !== 0) {
     const missing = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr);
     const why2 = missing ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`;
@@ -76860,6 +76868,7 @@ async function main() {
   const debug = process.env.SYMCC_DEBUG ? (line) => void process.stderr.write(`[symcc] ${models.scrub(line)}
 `) : void 0;
   const leadAgentsId = opts.agents ?? AGENT_CHOICES[0].id;
+  process.env.SYMCC_SERVE_AGENTS = leadAgentsId;
   const workerAgentsId = opts["worker-agents"]?.trim() || void 0;
   if (workerAgentsId && !AGENT_CHOICES.some((c) => c.id === workerAgentsId)) {
     throw new Error(`--worker-agents is one of ${AGENT_CHOICES.map((c) => c.id).join(", ")}, not ${workerAgentsId}`);
@@ -76952,7 +76961,7 @@ async function main() {
   });
   let stopping;
   const stop2 = (why2) => void (stopping ??= s.close(why2).catch((err) => void process.stderr.write(`[symcc] close failed: ${models.scrub(err.message)}
-`)).finally(() => process.exit(0)));
+`)).then(() => board.idle()).finally(() => process.exit(0)));
   process.on("SIGTERM", () => stop2("the editor stopped symcc"));
   process.on("SIGINT", () => stop2("symcc got Ctrl-C"));
   process.stdout.on("error", () => stop2("the editor closed symcc"));
@@ -76965,7 +76974,7 @@ async function main() {
   if (!tty) {
     out(ready2);
     if (noSandbox) out({ event: "editor", action: { do: "notify", level: "warning", text: noSandbox } });
-    void board.start().catch((err) => debug?.(`the board didn't start: ${err.message}`));
+    void board.start().then(() => opts.note?.trim() && board.onLead({ type: "retry", text: opts.note.trim() })).catch((err) => debug?.(`the board didn't start: ${err.message}`));
     listen((line) => {
       if (!line.trim()) return;
       let r;

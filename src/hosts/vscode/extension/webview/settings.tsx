@@ -248,7 +248,7 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
               {editor?.web && (
                 <p className="set-note-line">
                   <Icon name="info" />
-                  <span>This board runs in the browser: the agents, the models, safety and the connection are set in the symcc extension in VS Code or Cursor, so they show here without a control.</span>
+                  <span>{WEB_HOST_LINE}</span>
                 </p>
               )}
               {!editor && (
@@ -379,6 +379,13 @@ function PartBody({ ctx, part }: { ctx: Ctx; part: Part }) {
       return <>{part.group?.settings.map(x => ctx.show(`board-${x.name}`) && <BoardItem key={x.name} ctx={ctx} x={x} />)}</>
   }
 }
+
+/**
+ * T-1843: what the web board's Settings page says first: it is a host of its own, where its machine settings are kept,
+ * and when a change takes effect.
+ */
+export const WEB_HOST_LINE =
+  'This board runs in the browser as a host of its own, like any other client of this project. Its agents, models, safety and connection are kept on this machine in ~/.symcc/web-settings.json; a change restarts its symcc, so the next lead turn runs with it. Which symcc it runs and editor notifications are set in VS Code or Cursor.'
 
 /* ---------- how a change goes ---------- */
 

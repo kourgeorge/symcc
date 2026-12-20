@@ -181,6 +181,8 @@ async function main() {
   const say = (line: string) => void process.stdout.write(`${models.scrub(line)}\n`)
   const debug = process.env.SYMCC_DEBUG ? (line: string) => void process.stderr.write(`[symcc] ${models.scrub(line)}\n`) : undefined
   const leadAgentsId = opts.agents ?? AGENT_CHOICES[0]!.id
+  // T-1843: /symcc-web in this window starts the web board on this serve's lead agents (src/engine/app/web-board.ts)
+  process.env.SYMCC_SERVE_AGENTS = leadAgentsId
   const workerAgentsId = opts['worker-agents']?.trim() || undefined
   if (workerAgentsId && !AGENT_CHOICES.some(c => c.id === workerAgentsId)) {
     throw new Error(`--worker-agents is one of ${AGENT_CHOICES.map(c => c.id).join(', ')}, not ${workerAgentsId}`)
@@ -282,6 +284,8 @@ async function main() {
     void (stopping ??= s
       .close(why)
       .catch(err => void process.stderr.write(`[symcc] close failed: ${models.scrub((err as Error).message)}\n`))
+      // T-1843: the chat written just before (chat.json) is on disk before serve exits
+      .then(() => board.idle())
       .finally(() => process.exit(0)))
   process.on('SIGTERM', () => stop('the editor stopped symcc'))
   process.on('SIGINT', () => stop('symcc got Ctrl-C'))
@@ -298,7 +302,12 @@ async function main() {
   if (!tty) {
     out(ready)
     if (noSandbox) out({ event: 'editor', action: { do: 'notify', level: 'warning', text: noSandbox } })
-    void board.start().catch(err => debug?.(`the board didn't start: ${(err as Error).message}`))
+    // T-1843: --note (from the web board, src/hosts/web/serve-web.ts; not part of the contract) is one line the chat
+    // shows once it has loaded what was kept, such as why its agents can't run
+    void board
+      .start()
+      .then(() => opts.note?.trim() && board.onLead({ type: 'retry', text: opts.note.trim() }))
+      .catch(err => debug?.(`the board didn't start: ${(err as Error).message}`))
     listen(line => {
       if (!line.trim()) return
       let r: Request

@@ -7,7 +7,8 @@ import { emptyBoard } from '../engine/board'
 import { runCommand, COMMANDS } from '../engine/app/symcc'
 import { manual, leadGuide } from '../engine/app/manual'
 import { S } from '../engine/app/state'
-import { webRuntime } from '../engine/app/web-board'
+import { webAgents, webRuntime } from '../engine/app/web-board'
+import { SYMCC_WORDS } from '../engine/host'
 import { test } from './reset'
 import { fakeHost, done } from './fake-host'
 
@@ -225,4 +226,33 @@ test('T-1829: /symcc-web is a command of every client, in /symcc-help', async ()
   expect(COMMANDS().some(c => c.name === 'symcc-web' && c.argumentHint === '[stop]')).toBe(true)
   expect(manual('')).toContain('/symcc-web [stop]')
   expect(leadGuide()).toContain('/symcc-web')
+})
+
+const optionOf = (argv: string[], name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined)
+
+test("T-1843: /symcc-web from Claude Code starts the web board on claude's agents, and keeps its chat in .symcc/web", async () => {
+  const w = world()
+  S.W = { ...SYMCC_WORDS, updateWith: 'claude' }
+  expect(await web(w)).toContain('Started the web board')
+  expect(optionOf(w.starts[0]!, '--agents')).toBe('claude')
+  expect(optionOf(w.starts[0]!, '--state-dir')).toBe(`${ROOT}/.symcc/web`)
+})
+
+test("T-1843: from Copilot CLI it passes copilot; from VS Code the window's own agents; from OpenCode (or a host that says nothing) no --agents, so Cursor's", async () => {
+  const copilot = world()
+  S.W = { ...SYMCC_WORDS, updateWith: 'copilot' }
+  await web(copilot)
+  expect(optionOf(copilot.starts[0]!, '--agents')).toBe('copilot')
+  const opencode = world()
+  S.W = { ...SYMCC_WORDS, updateWith: 'opencode' }
+  await asRuntime({ env: { SYMCC_SERVE_AGENTS: 'claude' } }, () => web(opencode))
+  expect(opencode.starts[0]!.includes('--agents')).toBe(false)
+  const vscode = world()
+  S.W = { ...SYMCC_WORDS, updateWith: '' }
+  await asRuntime({ env: { SYMCC_SERVE_AGENTS: 'copilot' } }, () => web(vscode))
+  expect(optionOf(vscode.starts[0]!, '--agents')).toBe('copilot')
+  // a host that is no editor's serve says nothing: Cursor's, which serve-web explains in the chat
+  expect(webAgents('', { env: {} })).toBe(undefined)
+  expect(webAgents('', undefined)).toBe(undefined)
+  expect(webAgents('claude', undefined)).toBe('claude')
 })

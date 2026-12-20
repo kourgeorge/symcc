@@ -2,10 +2,12 @@
 // webview's ready posted in gets the board's view back on the event stream.
 import { afterAll, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { emptyBoard } from '../../../engine/engine'
+import { agentsNote, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue } from '../web-settings'
 import { LAN_WARNING, machineNetwork, parseArgs, parseWebInfo, startLines, startupError, startWebServer, type WebOptions, type WebServer } from '../serve-web'
 
 // Bun's fetch and TextDecoder, typed here only: a global declaration would reach the engine's own code too
@@ -45,6 +47,8 @@ async function start(more: Partial<WebOptions> = {}): Promise<WebServer> {
   const web = await startWebServer({
     root,
     args: ['--state-dir', state],
+    // T-1843: never the owner's own ~/.symcc/web-settings.json
+    settings: join(state, 'web-settings.json'),
     env: { SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead },
     code: false,
     log: () => undefined,
@@ -202,7 +206,7 @@ test('T-1836: node editor/serve-web.mjs --background starts the board under Node
   const { root, state } = await project()
   const dead = 'http://127.0.0.1:9'
   const env = { ...process.env, SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead }
-  const r = spawnSync('node', [bundle, '--background', '--local', '--state-dir', state], { cwd: root, env, encoding: 'utf8', timeout: 60_000 })
+  const r = spawnSync('node', [bundle, '--background', '--local', '--state-dir', state, '--settings', join(state, 'web-settings.json')], { cwd: root, env, encoding: 'utf8', timeout: 60_000 })
   const info = parseWebInfo(await readFile(join(root, '.symcc', 'web.json'), 'utf8').catch(() => ''))
   try {
     expect(r.status).toBe(0)
@@ -235,7 +239,7 @@ test('T-1829: --background with no --root starts the board for the current folde
   const script = join(dirname(dirname(fileURLToPath(import.meta.url))), 'serve-web.ts')
   const dead = 'http://127.0.0.1:9'
   const env = { ...process.env, SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead }
-  const r = spawnSync(process.execPath, [script, '--background', '--local', '--state-dir', state], { cwd: root, env, encoding: 'utf8', timeout: 60_000 })
+  const r = spawnSync(process.execPath, [script, '--background', '--local', '--state-dir', state, '--settings', join(state, 'web-settings.json')], { cwd: root, env, encoding: 'utf8', timeout: 60_000 })
   const infoFile = join(root, '.symcc', 'web.json')
   const info = parseWebInfo(await readFile(infoFile, 'utf8').catch(() => ''))
   try {
@@ -258,7 +262,7 @@ test('T-1829: --background with no --root starts the board for the current folde
 
 test("close() ends quickly for a server whose --node can't be started", async () => {
   const { root, state } = await project()
-  const web = await startWebServer({ root, node: join(state, 'no-such-node'), args: ['--state-dir', state], code: false, log: () => undefined })
+  const web = await startWebServer({ root, node: join(state, 'no-such-node'), args: ['--state-dir', state], settings: join(state, 'web-settings.json'), code: false, log: () => undefined })
   servers.push(web)
   await new Promise<void>(r => setTimeout(r, 300))
   const at = Date.now()
@@ -331,3 +335,134 @@ test('--local listens on 127.0.0.1 only and takes no LAN name', async () => {
   const real = machineNetwork().addresses.find(a => !a.includes(':'))
   if (real) expect(await status(`http://${real}:${web.port}/?token=${web.token}`)).toBe(0)
 }, 60_000)
+
+// ---------------- T-1843: the web board is a host of its own ----------------
+
+const post = (web: WebServer, client: string, m: Record<string, unknown>) =>
+  fetch(`http://127.0.0.1:${web.port}/post?token=${web.token}&client=${client}`, { method: 'POST', headers: { origin: `http://127.0.0.1:${web.port}`, 'content-type': 'application/json' }, body: JSON.stringify(m) })
+const settingsOf = (e: Event) => e.data.settings as Record<string, unknown>
+const DEFAULTS = { agents: 'cursor', workerAgents: '', leadModel: '', workerModel: '', proxy: '', pluginPath: '', source: 'auto' as const, nodePath: '', notify: true, 'safety.toolList': true, 'safety.checkCalls': true, 'safety.undoCheck': true, 'safety.sandbox': false, 'safety.sandboxWritable': [] as string[] }
+
+test("T-1843: serve runs the starting client's agents (--agents) when the settings file names none; the file's agents win when set", () => {
+  // /symcc-web from Claude Code passes --agents claude
+  const fromClaude = ['--state-dir', '/p/.symcc/web', '--agents', 'claude']
+  expect(webServeArgs({}, fromClaude)).toEqual(fromClaude)
+  expect(webAgents({}, fromClaude)).toEqual({ id: 'claude', from: 'args' })
+  expect(shownSettings(DEFAULTS, {}, fromClaude).agents).toBe('claude')
+  // the saved agents setting wins: it comes last, and serve takes an option's last value
+  const args = webServeArgs({ agents: 'copilot', leadModel: 'gpt-5', 'safety.checkCalls': false, 'safety.sandbox': true, 'safety.sandboxWritable': ['~/.npm', '/opt/c'] }, fromClaude, ':')
+  expect(args).toEqual([...fromClaude, '--agents', 'copilot', '--lead-model', 'gpt-5', '--check-calls', 'off', '--sandbox', 'on', '--sandbox-writable', '~/.npm:/opt/c'])
+  expect(webAgents({ agents: 'copilot' }, fromClaude)).toEqual({ id: 'copilot', from: 'file' })
+  expect(shownSettings(DEFAULTS, { agents: 'copilot', proxy: 'http://p:1' }, fromClaude)).toEqual({ ...DEFAULTS, agents: 'copilot', proxy: 'http://p:1' })
+  // no --agents and no file (OpenCode, or by hand): Cursor's, and the chat says why
+  expect(webAgents({}, [])).toEqual({ id: 'cursor', from: 'none' })
+  expect(agentsNote({ id: 'cursor', from: 'none' }, {})).toContain("This web board runs Cursor's agents")
+  expect(agentsNote({ id: 'cursor', from: 'args' }, {})).toBe(undefined)
+  // claude with no key says plainly what to do; with one, nothing
+  expect(agentsNote({ id: 'claude', from: 'args' }, {})).toBe('The claude agents need ANTHROPIC_API_KEY; set it, or pick other agents in Settings.')
+  expect(agentsNote({ id: 'claude', from: 'args' }, { ANTHROPIC_API_KEY: 'k' })).toBe(undefined)
+})
+
+test('T-1843: the settings file takes only the web keys, each of the right kind; bad input is refused and the next one is taken', () => {
+  expect(webSettingValue('agents', ' copilot ')).toEqual({ key: 'agents', value: 'copilot' })
+  expect(webSettingValue('agents', 'zed')).toEqual({ why: 'agents is one of cursor, copilot, claude, not "zed"' })
+  expect(webSettingValue('safety.toolList', 'off')).toEqual({ why: 'safety.toolList is on or off, not "off"' })
+  expect(webSettingValue('pluginPath', '/x')).toEqual({ why: 'the web board keeps no setting pluginPath' })
+  expect(webSettingValue('notify', false)).toEqual({ why: 'the web board keeps no setting notify' })
+  expect(webSettingValue('safety.sandboxWritable', [' ~/.npm ', ''])).toEqual({ key: 'safety.sandboxWritable', value: ['~/.npm'] })
+  expect(parseWebSettings('{nope')).toEqual({})
+  expect(parseWebSettings(JSON.stringify({ agents: 'claude', pluginPath: '/x', 'safety.sandbox': 'yes', proxy: 'http://p:1' }))).toEqual({ agents: 'claude', proxy: 'http://p:1' })
+})
+
+test('T-1843: the Settings page changes a web setting: serve-web writes it to the file and reads it back after a restart; a key or the providers are never taken', async () => {
+  const { root, state } = await project()
+  const file = join(state, 'web-settings.json')
+  const lines: string[] = []
+  const web = await start({ root, settings: file, args: ['--state-dir', state, '--agents', 'cursor'], log: l => void lines.push(l) })
+  const s = await stream(`http://127.0.0.1:${web.port}`, web.token, 'tab1')
+  expect((await post(web, 'tab1', { type: 'ready' })).status).toBe(204)
+  expect(settingsOf(await s.waitFor(e => e.data.type === 'editor')).agents).toBe('cursor')
+  expect(await readFile(file, 'utf8').catch(() => 'none')).toBe('none')
+
+  // bad input first: refused, the file stays as it was; the next change is taken
+  expect((await post(web, 'tab1', { type: 'editor-setting', key: 'agents', value: 'zed' })).status).toBe(204)
+  expect((await post(web, 'tab1', { type: 'editor-setting', key: 'pluginPath', value: '/elsewhere' })).status).toBe(204)
+  expect(await readFile(file, 'utf8').catch(() => 'none')).toBe('none')
+  const seen = s.events.length
+  expect((await post(web, 'tab1', { type: 'editor-setting', key: 'agents', value: 'copilot' })).status).toBe(204)
+  expect((await post(web, 'tab1', { type: 'editor-setting', key: 'safety.checkCalls', value: false })).status).toBe(204)
+  const shown = await s.waitFor(e => e.data.type === 'editor' && s.events.indexOf(e) >= seen && settingsOf(e)['safety.checkCalls'] === false)
+  expect(settingsOf(shown).agents).toBe('copilot')
+  // a change restarts serve with it
+  await s.waitFor(e => e.data.type === 'engine' && s.events.indexOf(e) >= seen && (e.data.engine as { state?: string }).state === 'stopped')
+  // never a key or providers from the browser
+  expect((await post(web, 'tab1', { type: 'api-key', id: 'openai', key: 'sk-secret' })).status).toBe(204)
+  expect((await post(web, 'tab1', { type: 'providers-set', providers: [{ id: 'x' }] })).status).toBe(204)
+  await s.stop()
+  await web.close()
+  expect(parseWebSettings(await readFile(file, 'utf8'))).toEqual({ agents: 'copilot', 'safety.checkCalls': false })
+  expect(await readFile(file, 'utf8')).not.toContain('sk-secret')
+  expect(lines.some(l => l.includes('api-key: only an editor can do that'))).toBe(true)
+  expect(lines.some(l => l.includes('providers-set: only an editor can do that'))).toBe(true)
+
+  // started again: it reads the file back, and the saved agents win over the --agents given
+  const again = await start({ root, settings: file, args: ['--state-dir', state, '--agents', 'cursor'] })
+  const t = await stream(`http://127.0.0.1:${again.port}`, again.token, 'tab2')
+  expect((await post(again, 'tab2', { type: 'ready' })).status).toBe(204)
+  const back = settingsOf(await t.waitFor(e => e.data.type === 'editor'))
+  expect([back.agents, back['safety.checkCalls'], back['safety.toolList']]).toEqual(['copilot', false, true])
+  const view = await t.waitFor(e => e.data.type === 'view' && !!(e.data.view as { settings?: unknown }).settings, 60_000)
+  expect((view.data.view as { settings: { agents: { id: string } } }).settings.agents.id).toBe('copilot')
+  await t.stop()
+}, 120_000)
+
+test("T-1843: the browser chat is kept in .symcc/web/ and is there again after a restart; started by hand, it says why it runs Cursor's agents", async () => {
+  const { root, state } = await project()
+  const why = "This web board runs Cursor's agents"
+  const chatOf = (e: Event) => (e.data.items as { who: string; text: string }[]) ?? []
+  const web = await start({ root, args: [], settings: join(state, 'web-settings.json') })
+  const s = await stream(`http://127.0.0.1:${web.port}`, web.token, 'tab1')
+  expect((await post(web, 'tab1', { type: 'ready' })).status).toBe(204)
+  await s.waitFor(e => e.data.type === 'chat' && chatOf(e).some(i => i.who === 'note' && i.text.startsWith(why)), 60_000)
+  await s.stop()
+  await web.close()
+  expect(await readFile(join(root, '.symcc', 'web', 'chat.json'), 'utf8')).toContain(why)
+
+  const again = await start({ root, args: [], settings: join(state, 'web-settings.json') })
+  const t = await stream(`http://127.0.0.1:${again.port}`, again.token, 'tab2')
+  expect((await post(again, 'tab2', { type: 'ready' })).status).toBe(204)
+  const chat = await t.waitFor(e => e.data.type === 'chat' && chatOf(e).length > 0, 60_000)
+  expect(chatOf(chat)[0]!.text.startsWith(why)).toBe(true)
+  await t.stop()
+}, 120_000)
+
+test('T-1843: the web host follows while another session drives, and takes over by the normal rules once that one is gone', async () => {
+  const lead = (root: string) => join(root, '.symcc', 'lead.json')
+  const driver = async (root: string) => (JSON.parse(await readFile(lead(root), 'utf8').catch(() => '{}')) as { session?: string }).session ?? ''
+  /** a project symcc is on in (it has a board), whose lead.json names another session with a heartbeat `ago` ms old */
+  const driven = async (ago: number) => {
+    const p = await project()
+    await mkdir(dirname(lead(p.root)), { recursive: true })
+    await writeFile(join(p.root, '.symcc', 'board.json'), JSON.stringify(emptyBoard()))
+    await writeFile(lead(p.root), `${JSON.stringify({ session: 'claude-other', heartbeat: Date.now() - ago })}\n`)
+    return p
+  }
+  // another client drives: a fresh heartbeat
+  const busy = await driven(0)
+  const follows = await start({ root: busy.root, settings: join(busy.state, 'web-settings.json') })
+  const s = await stream(`http://127.0.0.1:${follows.port}`, follows.token, 'tab1')
+  expect((await post(follows, 'tab1', { type: 'ready' })).status).toBe(204)
+  await s.waitFor(e => e.data.type === 'view' && !!(e.data.view as { follows?: unknown }).follows, 60_000)
+  expect(await driver(busy.root)).toBe('claude-other')
+  await s.stop()
+
+  // that client is gone (its heartbeat is stale): the web host takes over, as any client would
+  const gone = await driven(10 * 60_000)
+  const takes = await start({ root: gone.root, settings: join(gone.state, 'web-settings.json') })
+  const t = await stream(`http://127.0.0.1:${takes.port}`, takes.token, 'tab2')
+  expect((await post(takes, 'tab2', { type: 'ready' })).status).toBe(204)
+  await t.waitFor(e => e.data.type === 'view', 60_000)
+  for (let i = 0; i < 200 && (await driver(gone.root)) === 'claude-other'; i++) await new Promise<void>(done => setTimeout(done, 100))
+  expect(await driver(gone.root)).toMatch(/^cursor-\d+$/)
+  await t.stop()
+}, 120_000)

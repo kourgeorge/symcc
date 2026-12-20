@@ -28,6 +28,13 @@ const EMPTY_MODEL: ModelDraft = { id: '', name: '', contextTokens: '', outputTok
 const msWords = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`)
 const keyNote = (has: boolean) => (has ? "Kept in the editor's secret storage; this page never sees it." : "A key you set goes to the editor's secret storage; this page never sees it.")
 
+/**
+ * T-1843: the web board's Models section. Keys are never typed in the browser (it may reach the server over plain http):
+ * its agents read them from the environment it started in, as the daemon does.
+ */
+export const WEB_KEYS_LINE =
+  "Keys are never typed in the browser: the web board's agents read them from the environment it was started in (ANTHROPIC_API_KEY for Claude's, CURSOR_API_KEY or the Cursor sign-in for Cursor's, the GitHub sign-in for Copilot's). Your own model providers are set in the symcc extension in VS Code or Cursor."
+
 export function ModelsPart({ ctx }: { ctx: Ctx }) {
   const own = ctx.editor?.models
   const [made, setMade] = useState<string | null>(null)
@@ -35,7 +42,7 @@ export function ModelsPart({ ctx }: { ctx: Ctx }) {
     return (
       <p className="set-note-line set-in-sec">
         <Icon name="info" />
-        <span>Your own models are set in the symcc extension in VS Code or Cursor (they keep the keys in the editor's secret storage).</span>
+        <span>{WEB_KEYS_LINE}</span>
       </p>
     )
   if (!own)

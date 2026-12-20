@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Changed
+- The web board is now a host of its own, like any other client. Its machine settings (agents, models, proxy, Node path, safety) are kept in `~/.symcc/web-settings.json` and change on its Settings page; a change restarts its symcc. When you set no agents, it uses the starting client's (Claude Code: `claude`, Copilot CLI: `copilot`, VS Code: the window's `symcc.agents`), not always Cursor's, and the chat says when they can't run (no `ANTHROPIC_API_KEY`) or why it chose Cursor's. Keys come from the environment, never from the browser. Its chat is now saved (in `.symcc/web/`), and it drives by the normal lead rules.
+
 ### Fixed
 - `/symcc-web` no longer needs bun: it runs the web board's Node build (`editor/serve-web.mjs`) with the Node symcc already uses.
 

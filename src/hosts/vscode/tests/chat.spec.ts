@@ -1996,11 +1996,15 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     ].join('\n')
   }
 
-  test('with the web-board flag, Models says "set in VS Code or Cursor" and no "Update the extension"', async () => {
+  test('T-1843: with the web-board flag, Models says the keys come from the environment, takes no key, and no "Update the extension"', async () => {
     await loadChat()
     const { ModelsPart } = await import('../extension/webview/settings-models')
-    const html = renderToHtml(ModelsPart({ ctx: ctxWith(web) }))
-    expect(html).toContain('Your own models are set in the symcc extension in VS Code or Cursor')
+    const html = renderToHtml(ModelsPart({ ctx: ctxWith({ ...web, models: { providers: [{ id: 'openai', name: 'OpenAI', url: 'https://api.openai.com/v1', models: [] }], keys: ['openai'] } }) }))
+    expect(html).toContain("Keys are never typed in the browser: the web board's agents read them from the environment it was started in")
+    expect(html).toContain('ANTHROPIC_API_KEY')
+    expect(html).toContain('Your own model providers are set in the symcc extension in VS Code or Cursor.')
+    // no field takes a key (or anything else) here
+    for (const control of ['<input', '<vscode-textfield', 'type="password"', 'API key']) expect(html).not.toContain(control)
     expect(html).not.toContain('Update the extension')
   })
 
@@ -2012,12 +2016,27 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     expect(html).not.toContain('VS Code or Cursor')
   })
 
-  test('with the web-board flag, the machine settings offer no control the server drops', async () => {
+  test('T-1843: with the web-board flag, its own machine settings have their controls; only the editor-only ones say "set in VS Code or Cursor"', async () => {
     await loadChat()
     const html = await machineHtml(ctxWith(web))
-    expect(html).toContain('Set in the symcc extension in VS Code or Cursor.')
-    for (const control of ['<select', '<input', 'Show log', 'Open in VS Code Settings', 'Choose…', 'Update<']) expect(html).not.toContain(control)
+    // the agents, the models, the Node and safety are the web board's own: their controls are there
+    for (const id of ['machine-agents', 'machine-workerAgents', 'machine-leadModel', 'machine-workerModel', 'machine-nodePath']) expect(html).toContain(id)
+    expect(html).toContain('aria-label="Lead agents"')
+    expect(html).toContain('aria-label="Node path"')
+    expect(html).not.toContain('Set in the symcc extension in VS Code or Cursor. <code>symcc.agents</code>')
+    expect(html).not.toContain('Set in the symcc extension in VS Code or Cursor. <code>symcc.safety.')
+    // which symcc runs and editor notifications stay the editor's
+    expect(html).toContain('Set in the symcc extension in VS Code or Cursor. <code>symcc.notify</code>')
+    for (const control of ['Show log', 'Open in VS Code Settings', 'Choose…', 'Update<']) expect(html).not.toContain(control)
     expect(html).toContain('Restart symcc')
+  })
+
+  test('T-1843: the web board says on its Settings page that it is a host of its own, where its settings are kept, and when a change counts', async () => {
+    await loadChat()
+    const { WEB_HOST_LINE } = await import('../extension/webview/settings')
+    expect(WEB_HOST_LINE).toContain('a host of its own')
+    expect(WEB_HOST_LINE).toContain('~/.symcc/web-settings.json')
+    expect(WEB_HOST_LINE).toContain('a change restarts its symcc, so the next lead turn runs with it')
   })
 
   test('with the web-board flag, adding a project is the typed folder and name form, with no folder picker', async () => {

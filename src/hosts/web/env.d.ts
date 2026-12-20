@@ -109,11 +109,13 @@ declare module 'node:fs/promises' {
 declare module 'node:os' {
   export function tmpdir(): string
   export function hostname(): string
+  export function homedir(): string
   export function networkInterfaces(): Record<string, { address: string; family: string | number; internal: boolean }[] | undefined>
 }
 
 declare module 'node:path' {
   export const sep: string
+  export const delimiter: string
   export function join(...paths: string[]): string
   export function resolve(...paths: string[]): string
   export function dirname(path: string): string

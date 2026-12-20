@@ -12,17 +12,24 @@
 //       127.0.0.1. Only that URL's token gets in: every request and the event stream must carry it, name this
 //       machine in its Host (one of its addresses or its hostname) and, for a page, come from a page of this server.
 //       Any other argument (--agents cursor, --state-dir <dir>, ...) is passed on to serve. Ctrl-C stops both.
+//       T-1843: the web board is a host of its own, a client like the others. Its machine settings (./web-settings.ts:
+//       the agents, the models, the proxy, the Node, safety) are kept in --settings (~/.symcc/web-settings.json, made on
+//       the first change from the board's Settings page), which wins over the --agents given (the starting client's,
+//       from /symcc-web). A change restarts serve with it. Keys are never typed in the browser: serve reads them from
+//       this process's environment (ANTHROPIC_API_KEY, CURSOR_API_KEY, ...). With no --state-dir, the chat is kept in
+//       <project>/.symcc/web/. It drives the board by the normal lead rules, like any other client.
 
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
 import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { hostname, networkInterfaces } from 'node:os'
-import { dirname, extname, join, resolve, sep } from 'node:path'
+import { homedir, hostname, networkInterfaces } from 'node:os'
+import { delimiter, dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EditorAction, EditorSettings, ExtensionToWebview } from '../vscode/contract'
 import { Engine } from '../vscode/extension/src/engine'
+import { agentsNote, optionOf, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue, type WebSettings } from './web-settings'
 
 export type WebOptions = {
   /** the project serve runs for */
@@ -51,6 +58,24 @@ export type WebOptions = {
   info?: string
   /** the command line only, with background: the file the server's output goes to */
   logFile?: string
+  /** T-1843: the file the web board's machine settings are kept in (default: ~/.symcc/web-settings.json) */
+  settings?: string
+}
+
+/** T-1843: where the web board keeps its machine settings when --settings names no file. */
+export const defaultSettingsFile = () => join(homedir(), '.symcc', 'web-settings.json')
+
+/** T-1843: the web board's settings as `file` holds them (none when it is missing or unreadable). */
+export async function readWebSettings(file: string): Promise<WebSettings> {
+  return parseWebSettings(await readFile(file, 'utf8').catch(() => ''))
+}
+
+/** T-1843: writes `set` to `file` whole (a temp file renamed over it), making its folder when needed. */
+export async function writeWebSettings(file: string, set: WebSettings): Promise<void> {
+  mkdirSync(dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  await writeFile(tmp, `${JSON.stringify(set, null, 2)}\n`)
+  await rename(tmp, file)
 }
 /** What a running server keeps in its --info file (/symcc-web reads it): who it is, where, and the URLs it printed. */
 export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string }
@@ -135,8 +160,11 @@ const TYPES: Record<string, string> = {
 }
 /** The largest message the page may post. */
 const MAX_POST = 1024 * 1024
-/** The webview messages only an editor can act on: dropped here. */
-const EDITOR_ONLY = new Set(['log', 'editor-setting', 'open-settings', 'choose-symcc', 'update-symcc', 'providers-set', 'api-key'])
+/**
+ * The webview messages only an editor can act on: dropped here. A provider's key (api-key) and the providers are never
+ * taken from the browser, which may reach this server over plain http on the network (T-1843).
+ */
+const EDITOR_ONLY = new Set(['log', 'open-settings', 'choose-symcc', 'update-symcc', 'providers-set', 'api-key'])
 
 const here = dirname(fileURLToPath(import.meta.url))
 /** T-1836: the symcc folder this script is in, as src/hosts/web/serve-web.ts or as its Node build editor/serve-web.mjs */
@@ -155,8 +183,8 @@ function isMain(): boolean {
   }
 }
 
-/** The editor's settings as the board's Settings page reads them: the extension's defaults (editor-settings.ts). */
-const SETTINGS: EditorSettings = {
+/** The extension's defaults (editor-settings.ts), under what the web board's settings file holds (T-1843). */
+const DEFAULTS: EditorSettings = {
   agents: 'cursor',
   workerAgents: '',
   leadModel: '',
@@ -211,13 +239,49 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
   const toAll = (data: unknown, event?: string) => {
     for (const c of clients.values()) write(c, data, event)
   }
+  // T-1843: the web board's own machine settings, read at start and kept as the page changes them
+  const settingsFile = resolve(o.settings ?? defaultSettingsFile())
+  let set = await readWebSettings(settingsFile)
+  /** the agents note the chat was last given (each start passes a new one only) */
+  let noted = ''
+  const given = () => o.args ?? []
+  const serveEnv = (): Record<string, string> => {
+    const p = set.proxy
+    return { ...(o.env ?? {}), ...(p ? { HTTPS_PROXY: p, https_proxy: p, HTTP_PROXY: p, http_proxy: p } : {}) }
+  }
+  const serveArgs = (): string[] => {
+    const base = optionOf(given(), 'state-dir') ? given() : [...given(), '--state-dir', join(root, '.symcc', 'web')]
+    const args = webServeArgs(set, base, delimiter)
+    const note = agentsNote(webAgents(set, given()), { ...process.env, ...serveEnv() })
+    if (!note || note === noted) return args
+    noted = note
+    return [...args, '--note', note]
+  }
   const editorInfo = (): ExtensionToWebview => ({
     type: 'editor',
     version,
-    settings: { ...SETTINGS, 'safety.sandboxWritable': [] },
+    settings: shownSettings(DEFAULTS, set, given()),
     folders: [root],
     symcc: { version, from: 'web', root: symcc },
   })
+  let saving = Promise.resolve()
+  /** The page changed one of the web board's settings: kept in the file, shown to every tab, and serve restarts with it. */
+  const changeSetting = (key: unknown, value: unknown) => {
+    const v = webSettingValue(key, value)
+    if ('why' in v) return log(`the board asked to change a setting: ${v.why}`)
+    const next: Record<string, unknown> = { ...set }
+    if (v.value === '') delete next[v.key]
+    else next[v.key] = v.value
+    set = next as WebSettings
+    saving = saving
+      .then(() => writeWebSettings(settingsFile, set))
+      .then(
+        () => log(`${v.key} is kept in ${settingsFile}; serve restarts with it`),
+        (e: Error) => log(`couldn't write ${settingsFile}: ${e.message}`),
+      )
+    toAll(editorInfo())
+    return engine.restart()
+  }
 
   const openFile = (a: Extract<EditorAction, { do: 'open-file' }>) => {
     if (o.code === false) return
@@ -234,9 +298,9 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     {
       root,
       serve: () => join(symcc, 'editor', 'serve.mjs'),
-      node: () => o.node ?? defaultNode(),
-      args: () => o.args ?? [],
-      env: () => o.env ?? {},
+      node: () => set.nodePath || o.node || defaultNode(),
+      args: serveArgs,
+      env: serveEnv,
     },
     {
       state: s => toAll({ type: 'engine', engine: s }),
@@ -263,6 +327,7 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
         write(client, editorInfo())
       }
     } else if (m.type === 'restart') return engine.restart()
+    else if (m.type === 'editor-setting') return void changeSetting(m.key, m.value)
     else if (m.type === 'open-board') {
       if (client) write(client, { type: 'go', page: typeof m.page === 'string' ? m.page : 'tasks', ...(typeof m.task === 'string' ? { task: m.task } : {}) })
       return
@@ -413,6 +478,7 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
       for (const c of clients.values()) c.res.end()
       clients.clear()
       await engine.stop()
+      await saving
       await new Promise<void>(done => {
         server.close(() => done())
         server.closeAllConnections?.()
@@ -432,7 +498,7 @@ export function startupError(e: unknown, o: WebOptions): string {
   return `symcc web: ${typeof err.message === 'string' ? err.message : String(e)}`
 }
 
-export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--background] [serve options]'
+export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--background] [serve options]'
 
 /** The command line as WebOptions, or the line to print instead; --root defaults to `cwd` (the current folder). */
 export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptions | string {
@@ -452,6 +518,7 @@ export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptio
     else if (a === '--background') o.background = true
     else if (a === '--info') o.info = value()
     else if (a === '--log') o.logFile = value()
+    else if (a === '--settings') o.settings = value()
     else if (a === '--help' || a === '-h') return USAGE
     else if (a !== undefined) o.args!.push(a)
   }

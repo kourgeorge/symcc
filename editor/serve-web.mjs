@@ -7,8 +7,8 @@ import { randomBytes } from "node:crypto";
 import { closeSync, mkdirSync, openSync, realpathSync } from "node:fs";
 import { readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { hostname, networkInterfaces } from "node:os";
-import { dirname, extname, join, resolve, sep } from "node:path";
+import { homedir, hostname, networkInterfaces } from "node:os";
+import { delimiter, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // extension/src/engine.ts
@@ -154,7 +154,98 @@ var Engine = class {
   }
 };
 
+// ../web/web-settings.ts
+var WEB_KEYS = ["agents", "workerAgents", "leadModel", "workerModel", "proxy", "nodePath", "safety.toolList", "safety.checkCalls", "safety.undoCheck", "safety.sandbox", "safety.sandboxWritable"];
+var isWebKey = (key) => typeof key === "string" && WEB_KEYS.includes(key);
+var WEB_AGENTS = ["cursor", "copilot", "claude"];
+var BOOLEAN = ["safety.toolList", "safety.checkCalls", "safety.undoCheck", "safety.sandbox"];
+function webSettingValue(key, value) {
+  if (!isWebKey(key)) return { why: `the web board keeps no setting ${String(key)}` };
+  if (BOOLEAN.includes(key)) return typeof value === "boolean" ? { key, value } : { why: `${key} is on or off, not ${JSON.stringify(value)}` };
+  if (key === "safety.sandboxWritable")
+    return Array.isArray(value) && value.every((f) => typeof f === "string") ? { key, value: value.map((f) => f.trim()).filter(Boolean) } : { why: `${key} is a list of folders, not ${JSON.stringify(value)}` };
+  if (typeof value !== "string") return { why: `${key} is a text, not ${JSON.stringify(value)}` };
+  const v = value.trim();
+  if ((key === "agents" || key === "workerAgents") && v && !WEB_AGENTS.includes(v)) return { why: `${key} is one of ${WEB_AGENTS.join(", ")}, not ${JSON.stringify(v)}` };
+  return { key, value: v };
+}
+function parseWebSettings(text) {
+  let j;
+  try {
+    j = JSON.parse(text);
+  } catch {
+    return {};
+  }
+  if (!j || typeof j !== "object" || Array.isArray(j)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(j)) {
+    const ok = webSettingValue(k, v);
+    if (!("why" in ok)) out[ok.key] = ok.value;
+  }
+  return out;
+}
+function optionOf(args, name) {
+  let v;
+  for (let i = 0; i < args.length - 1; i++) if (args[i] === `--${name}`) v = args[i + 1];
+  return v;
+}
+var SWITCHES = [
+  ["safety.toolList", "--tool-list"],
+  ["safety.checkCalls", "--check-calls"],
+  ["safety.undoCheck", "--undo-check"]
+];
+function webServeArgs(set, args, delimiter2 = ":") {
+  const out = [...args];
+  const text = (key, option) => {
+    const v = set[key];
+    if (v) out.push(option, v);
+  };
+  text("agents", "--agents");
+  text("workerAgents", "--worker-agents");
+  text("leadModel", "--lead-model");
+  text("workerModel", "--worker-model");
+  for (const [key, option] of SWITCHES) if (set[key] !== void 0) out.push(option, set[key] ? "on" : "off");
+  if (set["safety.sandbox"] !== void 0) out.push("--sandbox", set["safety.sandbox"] ? "on" : "off");
+  const writable = set["safety.sandboxWritable"] ?? [];
+  if (set["safety.sandbox"] && writable.length) out.push("--sandbox-writable", writable.join(delimiter2));
+  return out;
+}
+function webAgents(set, args) {
+  if (set.agents) return { id: set.agents, from: "file" };
+  const a = optionOf(args, "agents")?.trim();
+  return a ? { id: a, from: "args" } : { id: WEB_AGENTS[0], from: "none" };
+}
+function agentsNote(agents, env) {
+  if (agents.id === "claude" && !env.ANTHROPIC_API_KEY?.trim()) return "The claude agents need ANTHROPIC_API_KEY; set it, or pick other agents in Settings.";
+  if (agents.from === "none") return "This web board runs Cursor's agents: the client that started it (OpenCode, or a start by hand) has none the web board can run. Pick other agents in Settings.";
+  return void 0;
+}
+function shownSettings(defaults, set, args) {
+  const fromArgs = (name) => optionOf(args, name)?.trim() || void 0;
+  const shown = { ...defaults, "safety.sandboxWritable": [...defaults["safety.sandboxWritable"]] };
+  const argsWorker = fromArgs("worker-agents");
+  const argsLead = fromArgs("lead-model");
+  const argsWorkerModel = fromArgs("worker-model");
+  if (argsWorker) shown.workerAgents = argsWorker;
+  if (argsLead) shown.leadModel = argsLead;
+  if (argsWorkerModel) shown.workerModel = argsWorkerModel;
+  Object.assign(shown, set);
+  shown.agents = webAgents(set, args).id;
+  return shown;
+}
+
 // ../web/serve-web.ts
+var defaultSettingsFile = () => join(homedir(), ".symcc", "web-settings.json");
+async function readWebSettings(file) {
+  return parseWebSettings(await readFile(file, "utf8").catch(() => ""));
+}
+async function writeWebSettings(file, set) {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  await writeFile(tmp, `${JSON.stringify(set, null, 2)}
+`);
+  await rename(tmp, file);
+}
 var LAN_WARNING = "Anyone on your network who has this link can control the board; use --local to keep it on this machine.";
 function machineNetwork() {
   const v4 = [];
@@ -211,7 +302,7 @@ var TYPES = {
   ".png": "image/png"
 };
 var MAX_POST = 1024 * 1024;
-var EDITOR_ONLY = /* @__PURE__ */ new Set(["log", "editor-setting", "open-settings", "choose-symcc", "update-symcc", "providers-set", "api-key"]);
+var EDITOR_ONLY = /* @__PURE__ */ new Set(["log", "open-settings", "choose-symcc", "update-symcc", "providers-set", "api-key"]);
 var here = dirname(fileURLToPath(import.meta.url));
 var home = resolve(here, ...fileURLToPath(import.meta.url).endsWith(".mjs") ? [".."] : ["..", "..", ".."]);
 var defaultNode = () => process.versions?.bun ? "node" : process.execPath;
@@ -225,7 +316,7 @@ function isMain() {
     return false;
   }
 }
-var SETTINGS = {
+var DEFAULTS = {
   agents: "cursor",
   workerAgents: "",
   leadModel: "",
@@ -275,13 +366,44 @@ async function startWebServer(o) {
   const toAll = (data, event) => {
     for (const c of clients.values()) write(c, data, event);
   };
+  const settingsFile = resolve(o.settings ?? defaultSettingsFile());
+  let set = await readWebSettings(settingsFile);
+  let noted = "";
+  const given = () => o.args ?? [];
+  const serveEnv = () => {
+    const p = set.proxy;
+    return { ...o.env ?? {}, ...p ? { HTTPS_PROXY: p, https_proxy: p, HTTP_PROXY: p, http_proxy: p } : {} };
+  };
+  const serveArgs = () => {
+    const base = optionOf(given(), "state-dir") ? given() : [...given(), "--state-dir", join(root, ".symcc", "web")];
+    const args = webServeArgs(set, base, delimiter);
+    const note = agentsNote(webAgents(set, given()), { ...process.env, ...serveEnv() });
+    if (!note || note === noted) return args;
+    noted = note;
+    return [...args, "--note", note];
+  };
   const editorInfo = () => ({
     type: "editor",
     version,
-    settings: { ...SETTINGS, "safety.sandboxWritable": [] },
+    settings: shownSettings(DEFAULTS, set, given()),
     folders: [root],
     symcc: { version, from: "web", root: symcc }
   });
+  let saving = Promise.resolve();
+  const changeSetting = (key, value) => {
+    const v = webSettingValue(key, value);
+    if ("why" in v) return log(`the board asked to change a setting: ${v.why}`);
+    const next = { ...set };
+    if (v.value === "") delete next[v.key];
+    else next[v.key] = v.value;
+    set = next;
+    saving = saving.then(() => writeWebSettings(settingsFile, set)).then(
+      () => log(`${v.key} is kept in ${settingsFile}; serve restarts with it`),
+      (e) => log(`couldn't write ${settingsFile}: ${e.message}`)
+    );
+    toAll(editorInfo());
+    return engine.restart();
+  };
   const openFile = (a) => {
     if (o.code === false) return;
     const args = a.folder ? [a.path] : ["-g", a.line ? `${a.path}:${a.line}` : a.path];
@@ -296,9 +418,9 @@ async function startWebServer(o) {
     {
       root,
       serve: () => join(symcc, "editor", "serve.mjs"),
-      node: () => o.node ?? defaultNode(),
-      args: () => o.args ?? [],
-      env: () => o.env ?? {}
+      node: () => set.nodePath || o.node || defaultNode(),
+      args: serveArgs,
+      env: serveEnv
     },
     {
       state: (s) => toAll({ type: "engine", engine: s }),
@@ -324,6 +446,7 @@ async function startWebServer(o) {
         write(client, editorInfo());
       }
     } else if (m.type === "restart") return engine.restart();
+    else if (m.type === "editor-setting") return void changeSetting(m.key, m.value);
     else if (m.type === "open-board") {
       if (client) write(client, { type: "go", page: typeof m.page === "string" ? m.page : "tasks", ...typeof m.task === "string" ? { task: m.task } : {} });
       return;
@@ -348,8 +471,8 @@ async function startWebServer(o) {
     if (origin !== void 0 && origin.toLowerCase() !== `http://${host}`) return "wrong Origin";
     if (req.method === "POST" && origin === void 0) return "a POST with no Origin";
     if (header(req, "sec-fetch-site") === "cross-site") return "cross-site";
-    const given = url2.searchParams.get("token") ?? cookie(req, cookieName()) ?? "";
-    if (!sameText(given, token)) return "no token";
+    const given2 = url2.searchParams.get("token") ?? cookie(req, cookieName()) ?? "";
+    if (!sameText(given2, token)) return "no token";
     return void 0;
   };
   const send = (res, status, body, type = "text/plain; charset=utf-8", more = {}) => {
@@ -466,6 +589,7 @@ async function startWebServer(o) {
     for (const c of clients.values()) c.res.end();
     clients.clear();
     await engine.stop();
+    await saving;
     await new Promise((done) => {
       server.close(() => done());
       server.closeAllConnections?.();
@@ -482,7 +606,7 @@ function startupError(e, o) {
   if (err.code === "EADDRINUSE") return `symcc web: port ${typeof err.port === "number" ? err.port : o.port ?? 0} is in use; pick another --port, or 0 for any free port`;
   return `symcc web: ${typeof err.message === "string" ? err.message : String(e)}`;
 }
-var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--background] [serve options]";
+var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--background] [serve options]";
 function parseArgs(argv, cwd = process.cwd()) {
   const o = { root: "", args: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -500,6 +624,7 @@ function parseArgs(argv, cwd = process.cwd()) {
     else if (a === "--background") o.background = true;
     else if (a === "--info") o.info = value();
     else if (a === "--log") o.logFile = value();
+    else if (a === "--settings") o.settings = value();
     else if (a === "--help" || a === "-h") return USAGE;
     else if (a !== void 0) o.args.push(a);
   }
@@ -608,14 +733,17 @@ if (isMain()) {
 export {
   LAN_WARNING,
   USAGE,
+  defaultSettingsFile,
   machineNetwork,
   parseArgs,
   parseWebInfo,
+  readWebSettings,
   removeWebInfo,
   splitHost,
   startInBackground,
   startLines,
   startWebServer,
   startupError,
-  writeWebInfo
+  writeWebInfo,
+  writeWebSettings
 };
