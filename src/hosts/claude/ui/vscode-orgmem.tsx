@@ -37,6 +37,8 @@ export function orgMemPageVs($: $, pane: PaneParts, all: OrgMemNote[], file: str
       <Box key={`vs-orgmem-${x.n}`} flexDirection="column">
         {vsLink(vs, `orgmemRow:${x.n}`, `${x.n === picked ? '▶ ' : ''}**${mdText(orgMemNoteHead(x))}**  ${mdLink('Delete', href)}`, [[href, () => ((orgMemView.confirm = x.n), redraw())]])}
         {plain(`vs-orgmem-${x.n}-text`, x.text, 'text')}
+        {/* T-1850: the note's details, read-only, under its text (the whole note shows here, so its details do too) */}
+        {x.details ? plain(`vs-orgmem-${x.n}-details`, x.details) : null}
         {ask?.n === x.n ? (
           <Box key="orgmem-delete-box" flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
             <Text key="orgmem-delete-ask" wrap="wrap" color={C('warning')}>{`Delete #${x.n}?`}</Text>

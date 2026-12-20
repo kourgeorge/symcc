@@ -3271,7 +3271,7 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
 
     const memNav: string[] = []
     const note = { n: 1, date: '2026-12-08', topic: 'tests', text: 'See T-13 first.', key: 'k1', head: 'Run one file', ask: '' }
-    const other = { n: 2, date: '2026-12-09', topic: 'tests', text: 'A second, longer note.', key: 'k2', head: 'Second', ask: '' }
+    const other = { n: 2, date: '2026-12-09', topic: 'tests', text: 'A second, longer note.', key: 'k2', head: 'Second', ask: '', details: 'Why: the first line.\nThe second line names T-14.' }
     const mem = { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [{ topic: 'tests', count: 2 }], notes: [note, other] }
     // Memory's hooks: topic pick, deleting, the notes opened whole (T-1839)
     hookSlots = []
@@ -3311,6 +3311,18 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
       memTree = drawMem()
       expect(rowOf(memTree, 'Run one file').props['aria-expanded']).toBe(false)
       expect(renderToHtml(memTree)).not.toContain('mem-text')
+      // T-1850: a note with details says so while closed; opened, its details show under its text, read-only, with task links
+      expect(renderToHtml(rowOf(memTree, 'Second'))).toContain('<span class="mem-has dim">details</span>')
+      expect(renderToHtml(rowOf(memTree, 'Run one file'))).not.toContain('mem-has')
+      expect(renderToHtml(memTree)).not.toContain('Why: the first line.')
+      ;(rowOf(memTree, 'Second').props.onClick as () => void)()
+      memTree = drawMem()
+      const details = findVNodes(memTree as VNode, v => v.type === 'p' && v.props.className === 'mem-text mem-details dim')
+      expect(details.length).toBe(1)
+      expect(renderToHtml(details[0])).toContain('Why: the first line.')
+      memNav.splice(0)
+      for (const btn of taskRefs(details[0])) (btn.props.onClick as () => void)()
+      expect(memNav).toEqual(['T-14'])
     } finally {
       hookSlots = null
     }

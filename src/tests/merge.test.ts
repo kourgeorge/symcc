@@ -3,7 +3,8 @@ import type { SymccTask } from '../types'
 import { checkAndMerge, alreadyMerged } from '../engine/app/review'
 import { changedFiles, changesText, ownerEdits } from '../engine/app/changes'
 import { isTaskCommit, createdWithLine } from '../engine/core/commits'
-import { hideSecrets, looksSecret } from '../engine/core/org-mem'
+import { hideSecrets, looksSecret, orgMemDetailsFile } from '../engine/core/org-mem'
+import { orgMemText } from '../engine/app/org-mem'
 import { notProseText, isCheckerAsk } from '../engine/core/checker'
 import { makeAsk, asksAllow } from '../engine/core/questions'
 import { liveIdle } from '../engine/core/live'
@@ -7364,6 +7365,59 @@ test('T-1534: Keep as a note hides secret-looking text in the answer and in its 
   expect(w.files.get(`${otherDir}/.symcc/reports/T-1-try-1.md`)).toBe(report)
   // the report in the main project stays as it was
   expect(w.files.get(REPORT1)).toBe(report)
+})
+
+test('T-1850: an org-mem note keeps a headline and its long details in a file of its own; a worker whose files fit its topic gets the headline with "→ details" and the file in its folder, another task not; remove deletes the file', async () => {
+  const w = world({ current: 'main' })
+  let [b] = addTask({ ...emptyBoard(), mode: 'auto' }, { origin: { why: 'a test' }, title: 'View work', files: ['src/hosts/vscode/view.ts'] }, ISO)
+  ;[b] = addTask(b, { origin: { why: 'a test' }, title: 'Engine work', files: ['src/engine/core/'] }, ISO)
+  await saveBoard(w.$, b)
+  const head = 'Rebuild the webview before running its spec.'
+  const long = 'The spec reads editor/webview/webview.js. '.repeat(60).trim()
+  const file = `${ROOT}/${orgMemDetailsFile('.symcc', head)}`
+  // add: the headline goes in org-mem.md, the details whole in .symcc/org-mem/<id>.md
+  expect(await runTool(w.$, 'orgmem', { action: 'add', notes: [{ text: head, topic: 'ui · surfaces', details: long }, { text: 'Run one test file with test-files.sh.', topic: 'tests' }] })).toContain(`(details in ${orgMemDetailsFile('.symcc', head)})`)
+  expect(w.files.get(`${ROOT}/.symcc/org-mem.md`)).toContain(`[ui · surfaces] ${head}\n`)
+  expect(w.files.get(file)).toBe(`${long}\n`)
+  // the topic's file patterns
+  expect(await runTool(w.$, 'orgmem', { action: 'topic', topic: 'ui · surfaces', when: ['src/hosts/vscode/'] })).toContain('now reaches only tasks whose files match src/hosts/vscode/')
+  expect(await runTool(w.$, 'orgmem', { action: 'list' })).toContain('ui · surfaces 1 (files: src/hosts/vscode/)')
+  expect(await runTool(w.$, 'orgmem', { action: 'list' })).toContain(`${head} (details: ${long.length} characters)`)
+  // the worker on src/hosts/vscode/view.ts: the headline with its path, and the file in its folder
+  S.me = 'me'
+  S.startupDone = true
+  S.driving = true
+  workers.clear()
+  const prompts: string[] = []
+  w.$.agents.spawn = async e => (prompts.push(e.prompt), { agentId: `ag${prompts.length}` })
+  w.$.plugin = { name: 'symcc', root: '/plugin' }
+  w.$.fs.list = async () => []
+  await withStarts(w.$, startWorker(w.$, 'T-1'))
+  const wt1 = `${ROOT}/.symcc/worktrees/T-1`
+  expect(prompts[0]).toContain(`${head} → details: ${orgMemDetailsFile('.symcc', head)}`)
+  expect(prompts[0]).toContain('Details of these notes are in .symcc/org-mem/ in your folder; open one when its headline matters for your task.')
+  expect(prompts[0]).toContain('Run one test file with test-files.sh.')
+  expect(w.files.get(`${wt1}/${orgMemDetailsFile('.symcc', head)}`)).toBe(`${long}\n`)
+  expect(w.files.get(`${wt1}/.symcc/.gitignore`)).toBe('*\n')
+  // the worker on src/engine/core/: not that note (its topic's files don't match), the note of a topic with no files yes
+  await withStarts(w.$, startWorker(w.$, 'T-2'))
+  expect(prompts[1]).not.toContain(head)
+  expect(prompts[1]).not.toContain('Details of these notes')
+  expect(prompts[1]).toContain('Run one test file with test-files.sh.')
+  expect(w.files.has(`${ROOT}/.symcc/worktrees/T-2/${orgMemDetailsFile('.symcc', head)}`)).toBe(false)
+  // a scout (no task files) gets every note
+  const scout = await orgMemText(w.$, undefined)
+  expect(scout).toContain(`${head} → details: ${orgMemDetailsFile('.symcc', head)}`)
+  expect(scout).toContain('Run one test file with test-files.sh.')
+  // replace keeps the details under the new headline (the file moves); remove deletes it
+  const head2 = 'Rebuild the webview first, then run its spec.'
+  expect(await runTool(w.$, 'orgmem', { action: 'replace', which: '1', by: head2 })).toContain(`(details in ${orgMemDetailsFile('.symcc', head2)})`)
+  expect(w.files.has(file)).toBe(false)
+  expect(w.files.get(`${ROOT}/${orgMemDetailsFile('.symcc', head2)}`)).toBe(`${long}\n`)
+  expect(await runTool(w.$, 'orgmem', { action: 'remove', which: '1' })).toContain('Removed note 1')
+  expect(w.files.has(`${ROOT}/${orgMemDetailsFile('.symcc', head2)}`)).toBe(false)
+  // the next call still works
+  expect(await runTool(w.$, 'orgmem', { action: 'list' })).toContain('#1 ')
 })
 
 test('T-927: namedReports takes "<id>-try-*.md" and "T-920\'s answer" as that task\'s latest report', () => {

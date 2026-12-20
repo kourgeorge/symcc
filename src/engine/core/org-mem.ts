@@ -11,6 +11,7 @@
 // section's newest notes and topic counts: orgMemNewest, orgMemTopicCounts, drawn by core/live.ts's liveOrgMem) and may delete one there (deleteOrgMemNote).
 import type { KeyHint } from './panel'
 import { ellipsis, plural } from './text'
+import { matchesWhen } from './test-sets'
 
 /** The file's name inside symcc's data folder (e.g. .symcc/org-mem.md). */
 export const ORG_MEM_FILE_NAME = 'org-mem.md'
@@ -27,8 +28,65 @@ export const LEARNED_MAX = 3
 /** The longest a note may be (T-1849: the lead's add and replace refuse a longer one, never cut it); org-mem goes into every prompt, so notes stay short. */
 export const LEARNED_LINE_CHARS = 100
 
-/** T-1849: why a note of `n` characters is refused ("note 2 is 123 characters; the limit is 100: shorten it"). */
-export const tooLong = (n: number, label: string) => `${label} is ${n} characters; the limit is ${LEARNED_LINE_CHARS}: shorten it`
+/** T-1849: why a note of `n` characters is refused ("note 2 is 123 characters; the limit is 100: shorten it"; T-1850: or put the rest in its details). */
+export const tooLong = (n: number, label: string) => `${label} is ${n} characters; the limit is ${LEARNED_LINE_CHARS}: shorten it and put the rest in details`
+
+/** T-1850: the folder of the notes' details, for data folder `dir` (".symcc/org-mem"): one file per note that has details. */
+export const orgMemDetailsDir = (dir: string) => `${dir}/org-mem`
+
+/**
+ * T-1850: the details file of the note with headline `text` (".symcc/org-mem/1a2b3c.md"): named by the headline's
+ * check word (orgMemNoteKey), not its place in the file, so removing a note never renames another's file. A new
+ * headline (replace) moves the file.
+ */
+export const orgMemDetailsFile = (dir: string, text: string) => `${orgMemDetailsDir(dir)}/${orgMemNoteKey(text)}.md`
+
+/** T-1850: a note's details made plain: line ends unified, trailing spaces and blank edges off, secret-looking parts hidden (hideSecrets); '' for none. */
+export const cleanDetails = (raw: unknown): string =>
+  typeof raw === 'string' ? hideSecrets(raw.replace(/\r\n?/g, '\n').split('\n').map(l => l.trimEnd()).join('\n').replace(/^\n+|\n+$/g, '')) : ''
+
+/** T-1850: the topics' file patterns, for data folder `dir` (".symcc/org-mem-topics.json": {"ui · surfaces": ["src/hosts/vscode/"]}). */
+export const orgMemTopicsFile = (dir: string) => `${dir}/org-mem-topics.json`
+
+/** T-1850: each topic's file patterns (see orgMemForFiles): a topic left out (or with none) reaches every agent. */
+export type OrgMemTopicFiles = Record<string, string[]>
+
+/** T-1850: the topics file's text read: only good topic names (cleanTopic) with a list of non-empty patterns; anything else is left out ({} for a missing or broken file). */
+export function parseOrgMemTopics(text: string | null | undefined): OrgMemTopicFiles {
+  let raw: unknown
+  try {
+    raw = JSON.parse(String(text ?? ''))
+  } catch {
+    return {}
+  }
+  const out: OrgMemTopicFiles = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const t = cleanTopic(k)
+    const when = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map(x => x.trim()) : []
+    if (t && when.length) out[t] = when
+  }
+  return out
+}
+
+/** T-1850: the topics file's text for `topics` (sorted by topic, so a save is stable). */
+export const orgMemTopicsText = (topics: OrgMemTopicFiles): string =>
+  `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map(k => [k, topics[k]!])), null, 2)}\n`
+
+/** T-1850: whether pattern `p` (a topic's) and a task's file or folder `f` meet: `f` matches `p`, or `f` is a folder or glob that holds what `p` names. */
+const filesMeet = (p: string, f: string) => matchesWhen(p, f) || matchesWhen(f, p)
+
+/**
+ * T-1850: org-mem `guide` with only the notes an agent whose task has files `files` gets: a note whose topic has file
+ * patterns (`topics`) only when one of `files` meets one of them (filesMeet); every other note. No files (a scout, a
+ * task with no files): `guide` whole.
+ */
+export function orgMemForFiles(guide: string | null | undefined, topics: OrgMemTopicFiles, files: readonly string[] | undefined): string | null | undefined {
+  const fs = (files ?? []).map(f => f.trim()).filter(Boolean)
+  if (!fs.length || !Object.keys(topics).length) return guide
+  const ok = new Set(orgMemNotes(guide).filter(x => !topics[x.topic]?.length || topics[x.topic]!.some(p => fs.some(f => filesMeet(p, f)))).map(x => x.n))
+  return orgMemLines(guide).filter((_, i) => ok.has(i + 1)).join('\n')
+}
 
 /** T-1849: the longest a suggestion is shown in the lead's board update (longer ones are cut there, and it says so). */
 export const SUGGESTION_SHOW_CHARS = 400
@@ -85,6 +143,8 @@ export function splitLearned(answer: string): { body: string; lines: string[] } 
   let i = at + 1
   // a blank line right after the heading line (before any list line) is allowed
   if (!first) while (i < all.length && !all[i]!.trim() && i + 1 < all.length && (BULLET.test(all[i + 1]!) || !all[i + 1]!.trim())) i++
+  // T-1850: the indent of the section's list lines; a line indented deeper is details of the list line above it
+  let base = -1
   while (i < all.length) {
     const l = all[i]!
     if (FENCE.test(l)) {
@@ -94,7 +154,14 @@ export function splitLearned(answer: string): { body: string; lines: string[] } 
       i++
       continue
     }
+    const indent = l.length - l.trimStart().length
+    if (lines.length && l.trim() && indent > Math.max(base, 0)) {
+      lines[lines.length - 1] += `\n${l.trim()}`
+      i++
+      continue
+    }
     if (!BULLET.test(l)) break
+    if (base < 0) base = indent
     lines.push(l.trim())
     i++
   }
@@ -166,18 +233,28 @@ const CHECKLIST_EDIT = /^checklist\s+[A-Za-z0-9_-]+\s*:\s*(?:add|replace|remove)
 
 /**
  * Raw "Learned:" lines cleaned: the list mark taken off, made one line (spaces squeezed), kept whole (T-1849: never
- * cut); empty, "none", secret-looking and file-content lines are left out; at most LEARNED_MAX are kept.
+ * cut); empty, "none", secret-looking and file-content lines are left out; at most LEARNED_MAX are kept. T-1850: a
+ * suggestion's details (its lines after the first, see splitLearned) stay under it, after a line break, with
+ * secret-looking parts hidden (cleanDetails).
  */
 export function cleanLearned(lines: readonly string[]): string[] {
   const out: string[] = []
-  for (const raw of lines) {
+  for (const raw0 of lines) {
+    const [raw = '', ...more] = raw0.split('\n')
     if (CONTENTS.test(raw.trim())) continue
     const s = raw.replace(/\s+/g, ' ').trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, '').trim()
     if (!s || NOTHING.test(s) || looksSecret(s)) continue
-    out.push(s)
+    const details = cleanDetails(more.filter(l => !CONTENTS.test(l.trim())).join('\n'))
+    out.push(details ? `${s}\n${details}` : s)
     if (out.length >= LEARNED_MAX) break
   }
   return out
+}
+
+/** T-1850: a suggestion (or a note the lead gives) split into its headline (its first line) and its details (the rest, '' for none). */
+export const headAndDetails = (s: string): { head: string; details: string } => {
+  const at = s.indexOf('\n')
+  return at < 0 ? { head: s, details: '' } : { head: s.slice(0, at), details: s.slice(at + 1) }
 }
 
 /** A note's text without its list mark and an old "2026-11-20:" front (the text a lead gives keeps any "[WIP]" or "[link](url)" start). */
@@ -235,7 +312,10 @@ export function debriefLines(answer: string): string[] {
   const split = splitLearned(answer)
   if (split.lines.length) return split.lines
   const lines = String(answer ?? '').split(/\r?\n/).filter(l => l.trim())
-  return lines.length && lines.every(l => BULLET.test(l)) ? lines.map(l => l.trim()) : []
+  // T-1850: indented lines under a list line are its details
+  const indent = (l: string) => l.length - l.trimStart().length
+  if (!lines.length || !BULLET.test(lines[0]!) || !lines.every(l => BULLET.test(l) || indent(l) > indent(lines[0]!))) return []
+  return splitLearned(`Learned:\n${lines.join('\n')}`).lines
 }
 
 /** The most suggestions one task keeps (over all its tries, workers and checkers). */
@@ -260,7 +340,8 @@ export function addSuggestions(kept: readonly string[] | undefined, answer: stri
  */
 export function suggestedText(id: string, lines: readonly string[], tool: string): string {
   if (!lines.length) return ''
-  return [`${id}: Suggested for org-mem (decide with ${tool}; most are skipped):`, ...lines.map(suggestedLine)].join('\n')
+  const details = lines.some(l => l.includes('\n')) ? '; indented lines under one are its details, for add\'s details' : ''
+  return [`${id}: Suggested for org-mem (decide with ${tool}; most are skipped${details}):`, ...lines.map(suggestedLine)].join('\n')
 }
 
 /**
@@ -268,10 +349,13 @@ export function suggestedText(id: string, lines: readonly string[], tool: string
  * "(123 chars, over 100)" so the lead shortens it when adding (a "checklist <role>:" edit is not a note, so not
  * marked); one over SUGGESTION_SHOW_CHARS is cut here for display, and the mark says so.
  */
-function suggestedLine(l: string): string {
-  if (l.length <= LEARNED_LINE_CHARS || CHECKLIST_EDIT.test(l)) return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)}`
+function suggestedLine(s: string): string {
+  // T-1850: its details follow whole, indented, for the orgmem tool's details
+  const { head: l, details } = headAndDetails(s)
+  const more = details ? `\n${details.split('\n').map(x => `    ${x}`).join('\n')}` : ''
+  if (l.length <= LEARNED_LINE_CHARS || CHECKLIST_EDIT.test(l)) return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)}${more}`
   const cut = l.length > SUGGESTION_SHOW_CHARS ? `; cut here at ${SUGGESTION_SHOW_CHARS}` : ''
-  return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)} (${l.length} chars, over ${LEARNED_LINE_CHARS}${cut})`
+  return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)} (${l.length} chars, over ${LEARNED_LINE_CHARS}${cut})${more}`
 }
 
 /** T-717: the topic of a note written without one (old lines, lines written by hand). */
@@ -296,8 +380,8 @@ export const BAD_TOPIC = `a topic is a short name: lower case letters, digits, s
 /** An org-mem line for lesson `text` on day `date` with topic `topic` (T-717): "- 2026-11-21 [tests] lesson" ("- [tests] lesson" without a date). */
 export const orgMemLine = (date: string, text: string, topic: string) => `- ${date ? `${date} ` : ''}[${topic}] ${text}`
 
-/** T-717: a note the lead adds: its text and its topic. */
-export type OrgMemNewNote = { text: string; topic: string }
+/** T-717: a note the lead adds: its text (the headline) and its topic; T-1850: and its details (any length, kept in orgMemDetailsFile). */
+export type OrgMemNewNote = { text: string; topic: string; details?: string }
 
 /** A note the lead gives, made one plain line (list mark, any old "T-12 " task id and any "2026-11-20:" front off, kept whole: add and replace refuse one over LEARNED_LINE_CHARS); '' when it is empty, secret-looking or file contents. */
 export function cleanNote(raw: string): string {
@@ -316,7 +400,7 @@ const joinLines = (lines: readonly string[]) => (lines.length ? `${lines.join('\
  * LEARNED_LINE_CHARS, nothing is added and `long` says which ("note 2 is 123 characters; the limit is 100: shorten
  * it"; a note is never cut). `text` is the new file (unchanged when nothing was added).
  */
-export function orgMemAdd(guide: string | null | undefined, notes: readonly OrgMemNewNote[], date: string, max = ORG_MEM_MAX_LINES): { text: string; added: string[]; repeats: string[]; bad: string[]; noTopic: string[]; full: boolean; long?: string[] } {
+export function orgMemAdd(guide: string | null | undefined, notes: readonly OrgMemNewNote[], date: string, max = ORG_MEM_MAX_LINES): { text: string; added: string[]; repeats: string[]; bad: string[]; noTopic: string[]; full: boolean; long?: string[]; withDetails?: { text: string; details: string }[] } {
   const long = notes.flatMap((raw, i) => {
     const n = cleanNote(raw.text).length
     return n > LEARNED_LINE_CHARS ? [tooLong(n, `note ${i + 1}`)] : []
@@ -333,13 +417,15 @@ export function orgMemAdd(guide: string | null | undefined, notes: readonly OrgM
     if (!s) bad.push(String(raw.text ?? ''))
     else if (!topic) noTopic.push(s)
     else if ([...old, ...added.map(x => x.text)].some(l => sameLesson(l, s))) repeats.push(s)
-    else added.push({ text: s, topic })
+    else added.push({ text: s, topic, details: cleanDetails(raw.details) })
   }
   const text = String(guide ?? '')
   const said = added.map(x => x.text)
   if (added.length && old.length + added.length > max) return { text, added: [], repeats, bad, noTopic, full: true }
   if (!added.length) return { text, added: said, repeats, bad, noTopic, full: false }
-  return { text: joinLines([...old, ...added.map(x => orgMemLine(date, x.text, x.topic))]), added: said, repeats, bad, noTopic, full: false }
+  // T-1850: the added notes that have details (the app writes each one's details file)
+  const withDetails = added.filter(x => x.details).map(x => ({ text: x.text, details: x.details! }))
+  return { text: joinLines([...old, ...added.map(x => orgMemLine(date, x.text, x.topic))]), added: said, repeats, bad, noTopic, full: false, ...(withDetails.length ? { withDetails } : {}) }
 }
 
 /**
@@ -437,14 +523,29 @@ export function orgMemTopics(notes: readonly OrgMemNote[]): { topic: string; cou
 }
 
 /** Org-mem's notes as the lead's orgmem list shows them: one per line, "#3 2026-11-20 [tests] lesson", oldest first, with the count and limit, then (T-717) the topics with their counts. */
-export function orgMemList(guide: string | null | undefined, file: string): string {
+export function orgMemList(guide: string | null | undefined, file: string, o: { details?: (text: string) => string | undefined; topics?: OrgMemTopicFiles } = {}): string {
   const notes = [...orgMemNotes(guide)].reverse()
-  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).`
+  const topics = o.topics ?? {}
+  // T-1850: a topic with file patterns but no notes is listed too, so the lead sees what it set
+  const orphans = Object.keys(topics).filter(t => !notes.some(x => x.topic === t))
+  const patterns = orphans.length ? `\nTopics with files but no notes: ${orphans.map(t => `${t} (files: ${topics[t]!.join(', ')})`).join(', ')}` : ''
+  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}`
+  const details = (x: OrgMemNote) => {
+    const d = o.details?.(x.text)
+    return d ? ` (details: ${plural(d.length, 'character')})` : ''
+  }
   return [
     `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
-    ...notes.map(x => `#${x.n} ${x.date ? `${x.date} ` : ''}[${x.topic}] ${x.text}`),
-    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map(x => `${x.topic} ${x.count}`).join(', ')}`,
+    ...notes.map(x => `#${x.n} ${x.date ? `${x.date} ` : ''}[${x.topic}] ${x.text}${details(x)}`),
+    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map(x => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic]!.join(', ')})` : ''}`).join(', ')}${patterns}`,
   ].join('\n')
+}
+
+/** T-1850: `topics` with topic `topic`'s file patterns set to `when` (blank ones dropped; none: the topic reaches everyone again). */
+export function orgMemSetFiles(topics: OrgMemTopicFiles, topic: string, when: readonly string[]): OrgMemTopicFiles {
+  const w = when.map(x => String(x ?? '').trim()).filter(Boolean)
+  const { [topic]: _, ...rest } = topics
+  return w.length ? { ...rest, [topic]: [...new Set(w)] } : rest
 }
 
 /**
@@ -478,18 +579,28 @@ export function orgMemForProjects(guide: string | null | undefined, all: readonl
  * Org-mem as a prompt shows it: a short heading, then its last ORG_MEM_MAX_LINES lines (each cut, so a hand-edited
  * file can't flood the prompt). `file`: where it is, named in the heading. '' when org-mem is missing or empty.
  */
-export function orgMemSection(guide: string | null | undefined, file: string): string {
-  const lines = orgMemLines(guide).slice(-ORG_MEM_MAX_LINES).map(l => ellipsis(l, 400))
+export function orgMemSection(guide: string | null | undefined, file: string, details?: { has: (text: string) => string | undefined; folder: string }): string {
+  // T-1850: a note with details shows its headline plus " → details: <path>" (details.has gives the path)
+  let some = false
+  const lines = orgMemLines(guide)
+    .slice(-ORG_MEM_MAX_LINES)
+    .map(l => {
+      const at = details?.has(orgMemNotes(l)[0]?.text ?? '')
+      if (at) some = true
+      return `${ellipsis(l, 400)}${at ? ` → details: ${at}` : ''}`
+    })
   if (!lines.length) return ''
-  return `\nOrganizational memory (org-mem): notes earlier agents left about this project (from ${file}; they may be out of date):\n${lines.join('\n')}\n`
+  const where = some ? `\nDetails of these notes are in ${details!.folder}; open one when its headline matters for your task.` : ''
+  return `\nOrganizational memory (org-mem): notes earlier agents left about this project (from ${file}; they may be out of date):\n${lines.join('\n')}${where}\n`
 }
 
 // ---------------- T-619, T-687: the Organizational memory page (opened from the bottom of the Live tab) ----------------
 
 /** One note of org-mem as the Organizational memory page lists it: `n` is its place in the file (1 = the first, oldest line), so
  *  appending new notes keeps the numbers; `date` is '' for a line the owner wrote by hand without one; `topic` (T-717) is the
- *  "[topic]" after the date, TOPIC_UNSORTED for a line without one. */
-export type OrgMemNote = { n: number; date: string; topic: string; text: string }
+ *  "[topic]" after the date, TOPIC_UNSORTED for a line without one. T-1850: `details`, the note's details (its
+ *  orgMemDetailsFile), only where the app read them for a board (orgMemNow); orgMemNotes never sets it. */
+export type OrgMemNote = { n: number; date: string; topic: string; text: string; details?: string }
 
 /** The page's title. */
 export const ORG_MEM_TITLE = 'Organizational memory (org-mem)'
@@ -506,7 +617,7 @@ export const ORG_MEM_ALL = 'all'
 
 /** The page's one-line explanation: where the file is, who adds to it, and its limit. */
 export const orgMemAbout = (file: string) =>
-  `Notes for the agents: symcc puts ${file} (at most ${ORG_MEM_MAX_LINES} lines) into every new worker's, checker's and scout's prompt. Agents may suggest notes right after they hand back a task (one short follow-up question); the lead decides what goes in. You may edit the file by hand too.`
+  `Notes for the agents: symcc puts ${file} (at most ${ORG_MEM_MAX_LINES} lines) into every new worker's, checker's and scout's prompt. Agents may suggest notes right after they hand back a task (one short follow-up question); the lead decides what goes in. You may edit the file by hand too. A note may have longer details: open it to read them (the lead changes them).`
 
 /** The front of a note line: "- 2026-11-20: " (old) or "- 2026-11-21 " (T-717, a "[topic]" follows). */
 const NOTE_FRONT = /^\s*(?:[-*•]\s+)?(\d{4}-\d{2}-\d{2})\s*(:?)\s*/
@@ -569,10 +680,10 @@ export function deleteOrgMemNote(guide: string | null | undefined, n: number, ex
 export const orgMemNoteHead = (x: OrgMemNote) => `#${x.n} · ${x.date || 'written by hand'}`
 
 /** The page's key hints: x deletes the note under the cursor (after a confirm step: y yes, x cancel). No "views" hint: it is a page opened from Live, like a role's or a question's page (T-704). */
-export const orgMemKeys = (confirming = false, notes = true): KeyHint[] =>
+export const orgMemKeys = (confirming = false, notes = true, details = false): KeyHint[] =>
   confirming
     ? [{ key: 'y', word: 'yes, delete' }, { key: 'x', word: 'cancel' }]
-    : [...(notes ? [{ key: '↑↓', word: 'move' }, { key: 'x', word: 'delete' }] : []), { key: 'b', word: 'back' }]
+    : [...(notes ? [{ key: '↑↓', word: 'move' }, ...(details ? [{ key: 'Enter', word: 'details' }] : []), { key: 'x', word: 'delete' }] : []), { key: 'b', word: 'back' }]
 
 // ---------------- T-718: the Live tab's Organizational memory section (drawn by core/live.ts's liveOrgMem) ----------------
 

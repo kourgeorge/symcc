@@ -3,13 +3,13 @@
 // T-656) and a report's "Learned:" lines (a host with no debrief) are only suggestions: they are kept on the task (keepSuggestions) and listed in the lead's board update when the task is
 // done (a dropped task's are thrown away; see the task event listener below). Only the lead changes org-mem, with its
 // orgmem tool (orgMemTool); the owner may delete notes on the org-mem page (its button is at the bottom of the Live tab) or edit the file by hand.
-import { addSuggestions, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemFile, orgMemForProjects, orgMemList, orgMemNotes, orgMemRemove, orgMemReplace, orgMemSection, orgMemSetTopic, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote } from '../core/org-mem'
+import { addSuggestions, cleanDetails, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemDetailsDir, orgMemDetailsFile, orgMemFile, orgMemForFiles, orgMemForProjects, orgMemList, orgMemNotes, orgMemRemove, orgMemReplace, orgMemSection, orgMemSetFiles, orgMemSetTopic, orgMemTopicsFile, orgMemTopicsText, parseOrgMemTopics, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote, type OrgMemTopicFiles } from '../core/org-mem'
 import { find, isFinished, type Board, type BoardTask } from '../core/board-file'
 import { patchTask } from '../core/task'
 import type { Host } from '../host'
 import { onTaskEvent } from './events'
 import { S, toolName } from './state'
-import { change, load, now, oneAtATime, path, safeWrite } from './store'
+import { change, load, now, oneAtATime, path, removeFile, safeWrite } from './store'
 import { brief, noteForLead, tellLead } from './tell'
 
 /** Org-mem's text, or null when it is missing or can't be read. */
@@ -21,10 +21,61 @@ async function readGuide(host: Host): Promise<string | null> {
   }
 }
 
-/** Org-mem as a new agent's prompt shows it (see orgMemSection): '' when the file is missing, empty or can't be read. */
-export async function orgMemText(host: Host, project?: string | readonly string[]): Promise<string> {
+/** T-1850: the details of the note with headline `text` ('' for none, or when its file can't be read). */
+async function readDetails(host: Host, text: string): Promise<string> {
+  try {
+    return String(await host.fs.read(path(orgMemDetailsFile(S.N.dir, text)))).replace(/\s+$/, '')
+  } catch {
+    return ''
+  }
+}
+
+/** T-1850: saves `details` as the note with headline `text`'s details file (made with its folder when missing). */
+async function writeDetails(host: Host, text: string, details: string): Promise<void> {
+  await host.run(['mkdir', '-p', path(orgMemDetailsDir(S.N.dir))]).catch(() => undefined)
+  await safeWrite(host, path(orgMemDetailsFile(S.N.dir, text)), `${details}\n`, "an org-mem note's details")
+}
+
+/** T-1850: deletes the details file of the note with headline `text` (nothing when it has none). */
+const dropDetails = (host: Host, text: string) => removeFile(host, path(orgMemDetailsFile(S.N.dir, text))).catch(() => undefined)
+
+/** T-1850: the topics' file patterns (see orgMemForFiles); {} when the file is missing or broken. */
+async function readTopics(host: Host): Promise<OrgMemTopicFiles> {
+  return parseOrgMemTopics(await Promise.resolve().then(() => host.fs.read(path(orgMemTopicsFile(S.N.dir)))).catch(() => null))
+}
+
+/**
+ * Org-mem as a new agent's prompt shows it (see orgMemSection): '' when the file is missing, empty or can't be read.
+ * T-1230: only the notes for its project(s) `project`; T-1850: only the notes whose topic's file patterns meet its task's
+ * files `o.files` (orgMemForFiles; none: every note). A note with details shows its details file's path; with `o.into`
+ * (the agent's own folder, when it is not the project) those files are copied there at the same path, under a
+ * git-ignored data folder, as copyReports does; a note whose copy fails shows no path.
+ */
+export async function orgMemText(host: Host, project?: string | readonly string[], o: { files?: readonly string[]; into?: string } = {}): Promise<string> {
   const keep = typeof project === 'string' ? [project] : project
-  return orgMemSection(orgMemForProjects(await readGuide(host), Object.keys(S.projects), keep), orgMemFile(S.N.dir))
+  const guide = orgMemForFiles(orgMemForProjects(await readGuide(host), Object.keys(S.projects), keep), await readTopics(host), o.files)
+  const has = new Map<string, string>()
+  let made = false
+  for (const x of orgMemNotes(guide)) {
+    const d = await readDetails(host, x.text)
+    if (!d) continue
+    const rel = orgMemDetailsFile(S.N.dir, x.text)
+    if (o.into && o.into !== S.root) {
+      try {
+        if (!made) {
+          const mk = await host.run(['mkdir', '-p', `${o.into}/${orgMemDetailsDir(S.N.dir)}`])
+          if (mk.exitCode !== 0) break
+          await host.fs.write(`${o.into}/${S.N.dir}/.gitignore`, '*\n')
+          made = true
+        }
+        await host.fs.write(`${o.into}/${rel}`, `${d}\n`)
+      } catch {
+        continue
+      }
+    }
+    has.set(x.text, rel)
+  }
+  return orgMemSection(guide, orgMemFile(S.N.dir), { has: t => has.get(t), folder: `${orgMemDetailsDir(S.N.dir)}/${o.into && o.into !== S.root ? ' in your folder' : ''}` })
 }
 
 /**
@@ -75,9 +126,9 @@ async function onDoneOrDropped(events: readonly { task: string; kind: string; to
 onTaskEvent(onDoneOrDropped)
 
 /** What the lead's orgmem tool gets (see TOOLS in tools.ts). */
-export type OrgMemInput = { action?: unknown; notes?: unknown; note?: unknown; which?: unknown; by?: unknown; topic?: unknown; from?: unknown }
+export type OrgMemInput = { action?: unknown; notes?: unknown; note?: unknown; which?: unknown; by?: unknown; topic?: unknown; from?: unknown; details?: unknown; when?: unknown }
 
-/** T-717: add's notes as {text, topic}: each item an object {text, topic}, or a plain string taking the call's `topic`. */
+/** T-717: add's notes as {text, topic}: each item an object {text, topic}, or a plain string taking the call's `topic`. T-1850: an item's `details`, or the call's for a single note. */
 function newNotes(a: OrgMemInput): OrgMemNewNote[] {
   const all = Array.isArray(a.notes) ? a.notes : [a.notes ?? a.note]
   const shared = typeof a.topic === 'string' ? a.topic : ''
@@ -87,11 +138,16 @@ function newNotes(a: OrgMemInput): OrgMemNewNote[] {
       if (x.trim()) out.push({ text: x, topic: shared })
     } else if (x && typeof x === 'object' && typeof (x as { text?: unknown }).text === 'string' && (x as { text: string }).text.trim()) {
       const t = (x as { topic?: unknown }).topic
-      out.push({ text: (x as { text: string }).text, topic: typeof t === 'string' ? t : shared })
+      const d = (x as { details?: unknown }).details
+      out.push({ text: (x as { text: string }).text, topic: typeof t === 'string' ? t : shared, ...(typeof d === 'string' ? { details: d } : {}) })
     }
   }
+  if (out.length === 1 && out[0]!.details === undefined && typeof a.details === 'string') out[0] = { ...out[0]!, details: a.details }
   return out
 }
+
+/** T-1850: the topic action's `when` (file patterns) as a list, or undefined when not given. */
+const whenOf = (w: unknown): string[] | undefined => (Array.isArray(w) ? w.filter((x): x is string => typeof x === 'string') : typeof w === 'string' ? w.split(/[\s,]+/) : undefined)
 
 /**
  * T-632: the lead's orgmem tool. list (the default): every note with its number and topic, then the topics with their
@@ -108,7 +164,12 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
   const date = now().slice(0, 10)
   const save = (text: string) => safeWrite(host, path(file), text, 'the organizational memory (org-mem)')
   const which = typeof a.which === 'number' || typeof a.which === 'string' ? a.which : undefined
-  if (action === 'list') return orgMemList(await readGuide(host), file)
+  if (action === 'list') {
+    const guide = await readGuide(host)
+    const details = new Map<string, string>()
+    for (const x of orgMemNotes(guide)) details.set(x.text, await readDetails(host, x.text))
+    return orgMemList(guide, file, { details: t => details.get(t) || undefined, topics: await readTopics(host) })
+  }
   return oneAtATime(file, async (): Promise<string> => {
     const old = await readGuide(host)
     if (action === 'add') {
@@ -119,8 +180,11 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
       const parts: string[] = []
       if (r.full) parts.push(`Not added: ${file} would go past ${ORG_MEM_MAX_LINES} lines. Remove or replace a note first (action list shows them).`)
       if (r.added.length) {
+        // T-1850: the details first, so a note never shows in a prompt before its details file is there
+        for (const x of r.withDetails ?? []) await writeDetails(host, x.text, x.details)
         await save(r.text)
-        parts.push(`Added to ${file}: ${r.added.map(x => `"${x}"`).join(', ')}.`)
+        const withD = new Set((r.withDetails ?? []).map(x => x.text))
+        parts.push(`Added to ${file}: ${r.added.map(x => `"${x}"${withD.has(x) ? ` (details in ${orgMemDetailsFile(S.N.dir, x)})` : ''}`).join(', ')}.`)
       }
       if (r.repeats.length) parts.push(`Not added, already there (or close to a note there; use replace to improve it): ${r.repeats.map(x => `"${x}"`).join(', ')}.`)
       if (r.bad.length) parts.push(`Not added (empty, looks secret or is file contents): ${r.bad.length}.`)
@@ -129,26 +193,44 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
     }
     if (action === 'topic') {
       const from = typeof a.from === 'string' && a.from.trim() ? a.from : undefined
+      const t = cleanTopic(a.topic)
+      // T-1850: when sets the topic's file patterns (kept in org-mem-topics.json); [] clears them
+      const when = whenOf(a.when)
+      const said: string[] = []
+      if (when) {
+        if (!t) return `Topics not changed: ${BAD_TOPIC}.`
+        const topicsFile = orgMemTopicsFile(S.N.dir)
+        const next = orgMemSetFiles(await readTopics(host), t, when)
+        await safeWrite(host, path(topicsFile), orgMemTopicsText(next), "org-mem's topic files")
+        said.push(next[t] ? `Topic "${t}" now reaches only tasks whose files match ${next[t]!.join(', ')} (in ${topicsFile}).` : `Topic "${t}" has no files now: its notes reach every agent.`)
+        if (which === undefined && !from) return said[0]!
+      }
       const r = orgMemSetTopic(old, which, typeof a.topic === 'string' ? a.topic : '', from, date)
       const missing = r.missing.length ? ` No note ${r.missing.join(', ')} (skipped).` : ''
-      if (r.why) return `Topics not changed: ${r.why}.${missing}`
+      if (r.why) return [...said, `Topics not changed: ${r.why}.${missing}`].join('\n')
       if (r.changed.length) await save(r.text)
-      const t = cleanTopic(a.topic)
-      return r.changed.length ? `Set topic "${t}" on ${r.changed.length === 1 ? 'note' : 'notes'} ${r.changed.map(x => x.n).join(', ')} in ${file}.${missing}` : `Those notes already have topic "${t}": nothing changed.${missing}`
+      return [...said, r.changed.length ? `Set topic "${t}" on ${r.changed.length === 1 ? 'note' : 'notes'} ${r.changed.map(x => x.n).join(', ')} in ${file}.${missing}` : `Those notes already have topic "${t}": nothing changed.${missing}`].join('\n')
     }
     if (which === undefined) throw new Error(`${action} needs which: the note's number (see action list) or its text`)
     if (action === 'remove') {
       const r = orgMemRemove(old, which)
       if (!r.removed) return `No note ${JSON.stringify(which)} in ${file} (a number from action list, or the note's text): nothing removed.`
       await save(r.text)
+      await dropDetails(host, r.removed.text)
       return `Removed note ${r.removed.n} from ${file}: "${r.removed.text}".`
     }
     if (action === 'replace') {
       const by = typeof a.by === 'string' ? a.by : typeof a.note === 'string' ? a.note : ''
       const r = orgMemReplace(old, which, by, date, typeof a.topic === 'string' ? a.topic : undefined)
       if (r.why) return `Not replaced: ${r.why}.`
+      // T-1850: details given: they become the note's ('' takes them off); left out: the old details follow the new headline
+      const before = await readDetails(host, r.old!.text)
+      const details = typeof a.details === 'string' ? cleanDetails(a.details) : before
+      if (details && (details !== before || r.now !== r.old!.text)) await writeDetails(host, r.now, details)
       await save(r.text)
-      return `Replaced note ${r.old!.n} in ${file}: "${r.old!.text}" is now "${r.now}" [${r.topic}].`
+      if (r.now !== r.old!.text || !details) await dropDetails(host, r.old!.text)
+      const d = details ? ` (details in ${orgMemDetailsFile(S.N.dir, r.now)})` : before ? ' (its details were taken off)' : ''
+      return `Replaced note ${r.old!.n} in ${file}: "${r.old!.text}" is now "${r.now}" [${r.topic}]${d}.`
     }
     throw new Error(`action must be list, add, remove, replace or topic (got ${JSON.stringify(a.action)})`)
   })
@@ -185,7 +267,13 @@ export function resetOrgMemView() {
 /** T-619: org-mem's notes for the org-mem page opened from the Live tab (newest first, see orgMemNotes) and its file's path in the project
  *  (".symcc/org-mem.md"); no notes when the file is missing or can't be read. */
 export async function orgMemNow(host: Host): Promise<{ notes: OrgMemNote[]; file: string }> {
-  return { notes: S.root ? orgMemNotes(await readGuide(host)) : [], file: orgMemFile(S.N.dir) }
+  const notes = S.root ? orgMemNotes(await readGuide(host)) : []
+  // T-1850: each note's details, for the page that opens a note
+  const out = await Promise.all(notes.map(async x => {
+    const details = await readDetails(host, x.text)
+    return details ? { ...x, details } : x
+  }))
+  return { notes: out, file: orgMemFile(S.N.dir) }
 }
 
 /**
@@ -200,6 +288,7 @@ export async function deleteOrgMem(host: Host, n: number, expect?: string, key?:
     const { text, removed } = deleteOrgMemNote(old, n, expect, key)
     if (!removed) return { ok: false, text: `No note ${n} in ${file} (it may have changed): nothing deleted.` }
     await safeWrite(host, path(file), text, 'the organizational memory (org-mem)')
+    await dropDetails(host, removed.text)
     // T-970: only the owner deletes this way (the lead's orgmem tool removes with orgMemRemove), so the lead hears it
     // and doesn't re-add the note or act on an old number
     noteForLead(`The owner deleted org-mem note ${n}: "${brief(removed.text)}"; numbers after it moved up.`)

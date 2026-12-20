@@ -147,6 +147,8 @@ export type PanelChoice = {
   openDays?: string[]
   /** T-1281: the range the Live tab's Today section shows (today when left out) */
   range?: TodayRange
+  /** T-1850: the org-mem notes opened on the Organizational memory page (their numbers): each shows its details */
+  notesOpen?: number[]
 }
 
 /** An approve this panel sent: the task and when (ms). */
@@ -275,7 +277,11 @@ export const panelLiveKeys = (): KeyHint[] => liveKeys().filter(k => k.key !== '
 export const taskHasRunLines = (t: BoardTask): boolean => !!t.runs?.some((r, i) => runLines(t, r, i, 0, null).some(l => l.pick))
 
 function tabKeys(f: ViewFile | null, opened: string, tab: PanelTab, run: string, heading: boolean, merging: boolean): KeyHint[] {
-  if (tab === 'live') return orgMemPageTopic(opened) !== null ? orgMemKeys(false, orgMemOfTopic(orgMemIn(f), orgMemPageTopic(opened)).length > 0) : panelLiveKeys()
+  if (tab === 'live') {
+    if (orgMemPageTopic(opened) === null) return panelLiveKeys()
+    const notes = orgMemOfTopic(orgMemIn(f), orgMemPageTopic(opened))
+    return orgMemKeys(false, notes.length > 0, notes.some(x => x.details))
+  }
   const move = { key: '↑↓', word: 'move' }
   const views = { key: LIVE_VIEW_KEYS, word: 'views' }
   const close = { key: 'Esc', word: 'close' }
@@ -350,7 +356,7 @@ export function panelLines(f: ViewFile | null, choice: PanelChoice, nowMs: numbe
   if (tab === 'live') {
     // T-687: the Organizational memory page, opened from the button at the tab's bottom
     const topic = orgMemPageTopic(choice.opened)
-    body = topic !== null ? orgMemBody(f, choice.cursor, w, topic) : liveBody(f, choice.cursor, nowMs, w, choice.range)
+    body = topic !== null ? orgMemBody(f, choice.cursor, w, topic, choice.notesOpen ?? []) : liveBody(f, choice.cursor, nowMs, w, choice.range)
     keys = panelKeys(f, topic !== null ? choice.opened : '', 'live')
   } else if (tab === 'scouts') {
     body = scoutsBody(f, choice, nowMs, w)

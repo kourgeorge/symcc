@@ -158,7 +158,7 @@ export const orgMemNoteOf = (f: ViewFile | null, id: string): OrgMemNote | undef
 
 /** The Organizational memory page (T-619): what org-mem is, then its notes newest first, each its number, task id and
  *  date, then its text wrapped; the cursor's note is the one x deletes. "No notes yet." when there are none. */
-export function orgMemBody(f: ViewFile, cursor: number, w: number, topic = ''): Body {
+export function orgMemBody(f: ViewFile, cursor: number, w: number, topic = '', open: readonly number[] = []): Body {
   const b = bodyMaker()
   const notes = orgMemOfTopic(orgMemIn(f), topic)
   // T-790: the same header as a task's page: "‹ [Live]" and the count, the title, the subtitle, "[Delete]" (the keys are in the
@@ -181,9 +181,13 @@ export function orgMemBody(f: ViewFile, cursor: number, w: number, topic = ''): 
     const id = orgMemNoteId(x.n)
     b.add([{ text: id === selected ? '› ' : '  ', color: 'ide', bold: true }, { text: orgMemNoteHead(x), color: 'claude', bold: true }])
     for (const l of wrapSegs([{ text: x.text, color: 'text' }], w - 4)) b.add([{ text: '    ', color: 'text' }, ...l])
+    // T-1850: a note's details, read-only, once opened (Enter); a closed one says it has them
+    if (!x.details) continue
+    if (!open.includes(x.n)) b.add([{ text: '    ', color: 'text' }, { text: '▸ details (Enter opens)', color: 'inactive' }])
+    else for (const para of x.details.split('\n')) for (const l of wrapSegs([{ text: para || ' ', color: 'inactive' }], w - 6)) b.add([{ text: '      ', color: 'text' }, ...l])
   }
   b.blank()
-  b.add([{ text: `↑↓ picks a note · x deletes it (asks first) · or edit ${orgMemFile(dataDir(f.name))} by hand`, color: 'inactive' }])
+  b.add([{ text: `↑↓ picks a note · Enter opens its details · x deletes it (asks first) · or edit ${orgMemFile(dataDir(f.name))} by hand`, color: 'inactive' }])
   return { ...b, ids, selected, head: headLines }
 }
 

@@ -1,7 +1,7 @@
 // T-600, T-632: organizational memory (org-mem) (core/org-mem.ts): "Learned:" suggestions from a report, cleaned and kept once; the
 // lead's add / remove / replace / list; the limit; and org-mem shown in prompts.
 import { expect, test } from 'claude-code/testing'
-import { orgMemForProjects, addSuggestions, suggestedText, orgMemAdd, orgMemRemove, orgMemReplace, orgMemList, dropTaskIds, cleanLearned, orgMemSection, sameLesson, splitLearned, ORG_MEM_MAX_LINES, LEARNED_LINE_CHARS, LEARNED_ASK, DEBRIEF_TEXT, debriefLines, orgMemNotes, orgMemNoteHead, orgMemCount, orgMemAbout, deleteOrgMemNote, orgMemNoteKey, ORG_MEM_EMPTY, cleanTopic, orgMemSetTopic, orgMemTopics, TOPIC_MAX_CHARS } from '../engine/core/org-mem'
+import { orgMemForProjects, addSuggestions, suggestedText, orgMemAdd, orgMemRemove, orgMemReplace, orgMemList, dropTaskIds, cleanLearned, orgMemSection, sameLesson, splitLearned, ORG_MEM_MAX_LINES, LEARNED_LINE_CHARS, LEARNED_ASK, DEBRIEF_TEXT, debriefLines, orgMemNotes, orgMemNoteHead, orgMemCount, orgMemAbout, deleteOrgMemNote, orgMemNoteKey, ORG_MEM_EMPTY, cleanTopic, orgMemSetTopic, orgMemTopics, TOPIC_MAX_CHARS, orgMemForFiles, parseOrgMemTopics, orgMemTopicsText, orgMemSetFiles, orgMemDetailsFile } from '../engine/core/org-mem'
 import { parseCommand } from '../engine/core/commands'
 import { checkerVerdict, fillPrompt, scoutPrompt, PROMPT_KINDS, BUILT_IN_PROMPTS } from '../engine/board'
 import { checkerPrompt } from '../engine/core/checker'
@@ -75,11 +75,11 @@ test('T-1849: add refuses a note over 100 characters and saves nothing; a 100-ch
   expect(ok.text).toBe(`- ${D} [tests] ${hundred}\n`)
   const over = hundred + 'f'
   const no = orgMemAdd(ok.text, [n('a fine short note'), n(over)], D)
-  expect(no.long).toEqual(['note 2 is 101 characters; the limit is 100: shorten it'])
+  expect(no.long).toEqual(['note 2 is 101 characters; the limit is 100: shorten it and put the rest in details'])
   expect(no.added).toEqual([])
   expect(no.text).toBe(ok.text)
   const r = orgMemReplace(ok.text, 1, 'z'.repeat(123), D)
-  expect(r.why).toBe('the new note is 123 characters; the limit is 100: shorten it')
+  expect(r.why).toBe('the new note is 123 characters; the limit is 100: shorten it and put the rest in details')
   expect(r.text).toBe(ok.text)
   // the file reader shows an old long line as it is
   const old = `- ${D} [tests] ${'q'.repeat(150)}`
@@ -407,4 +407,51 @@ test('T-1678: a hand-edited org-mem line over 400 characters is cut to 400 with 
   const shown = orgMemSection(`${line}\n`, '.symcc/org-mem.md').split('\n').find(l => l.startsWith(`- ${D}`)) ?? ''
   expect(shown.length).toBeLessThan(400)
   expect(shown.endsWith('x…')).toBe(true)
+})
+
+test('T-1850: a note whose topic has file patterns reaches only tasks whose files match; a topic without patterns, a scout and a task with no files get every note', () => {
+  const g = `- ${D} [ui · surfaces] vscode only\n- ${D} [css] css only\n- ${D} [tests] for everyone\n`
+  const topics = parseOrgMemTopics(orgMemTopicsText({ 'ui · surfaces': ['src/hosts/vscode/'], css: ['src/**/*.css'] }))
+  expect(topics).toEqual({ css: ['src/**/*.css'], 'ui · surfaces': ['src/hosts/vscode/'] })
+  const texts = (s: string | null | undefined) => orgMemNotes(s).map(x => x.text).reverse()
+  expect(texts(orgMemForFiles(g, topics, ['src/hosts/vscode/view.ts']))).toEqual(['vscode only', 'for everyone'])
+  expect(texts(orgMemForFiles(g, topics, ['src/engine/core/']))).toEqual(['for everyone'])
+  expect(texts(orgMemForFiles(g, topics, ['src/hosts/vscode/extension/webview/scouts.css']))).toEqual(['vscode only', 'css only', 'for everyone'])
+  // a task's folder that holds a topic's folder gets its notes too
+  expect(texts(orgMemForFiles(g, topics, ['src/hosts/']))).toEqual(['vscode only', 'for everyone'])
+  // no files (a scout, a task with none): every note, as written
+  expect(orgMemForFiles(g, topics, undefined)).toBe(g)
+  expect(orgMemForFiles(g, topics, [])).toBe(g)
+  expect(orgMemForFiles(g, {}, ['src/engine/core/'])).toBe(g)
+  // setting and clearing a topic's patterns; a broken file reads as none
+  expect(orgMemSetFiles(topics, 'css', [])).toEqual({ 'ui · surfaces': ['src/hosts/vscode/'] })
+  expect(orgMemSetFiles({}, 'css', [' src/a/ ', '', 'src/a/'])).toEqual({ css: ['src/a/'] })
+  expect(parseOrgMemTopics('not json')).toEqual({})
+  expect(parseOrgMemTopics('{"Bad/Name": ["x"], "ok": [], "fine": ["src/", 3]}')).toEqual({ fine: ['src/'] })
+  expect(orgMemList(g, '.symcc/org-mem.md', { topics })).toContain('ui · surfaces 1 (files: src/hosts/vscode/)')
+})
+
+test('T-1850: a note keeps a headline in org-mem.md and its details go in their own file; the prompt shows the headline with the path; a suggestion\'s indented lines are its details', () => {
+  const long = 'Why: '.concat('the vscode webview needs a rebuild after each change. '.repeat(40))
+  const r = orgMemAdd('', [{ text: 'Rebuild the webview before its spec.', topic: 'ui', details: `${long}\r\n  second line  \n` }, { text: 'A plain note without more.', topic: 'ui' }], D)
+  expect(r.text).toBe(`- ${D} [ui] Rebuild the webview before its spec.\n- ${D} [ui] A plain note without more.\n`)
+  expect(r.withDetails).toEqual([{ text: 'Rebuild the webview before its spec.', details: `${long.trimEnd()}\n  second line` }])
+  const file = orgMemDetailsFile('.symcc', 'Rebuild the webview before its spec.')
+  expect(file).toBe(`.symcc/org-mem/${orgMemNoteKey('Rebuild the webview before its spec.')}.md`)
+  const p = orgMemSection(r.text, '.symcc/org-mem.md', { has: t => (t.startsWith('Rebuild') ? file : undefined), folder: '.symcc/org-mem/' })
+  expect(p).toContain(`- ${D} [ui] Rebuild the webview before its spec. → details: ${file}\n`)
+  expect(p).toContain(`- ${D} [ui] A plain note without more.\n`)
+  expect(p).toContain('Details of these notes are in .symcc/org-mem/; open one when its headline matters for your task.')
+  expect(orgMemSection(r.text, '.symcc/org-mem.md')).not.toContain('Details of these notes')
+  // a headline over 100 is still refused, with the hint
+  expect(orgMemAdd('', [{ text: 'x'.repeat(101), topic: 'ui', details: 'more' }], D).long).toEqual(['note 1 is 101 characters; the limit is 100: shorten it and put the rest in details'])
+  // a suggestion with indented lines under it keeps them as its details, and they reach the lead whole
+  const reason = 'A long reason. '.repeat(30).trim()
+  const kept = addSuggestions(undefined, `done\n\nLearned:\n- Rebuild the webview first.\n    It reads editor/webview/webview.js, built by scripts/build-editor.sh.\n    ${reason}\n- A second one.`)
+  expect(kept).toEqual([`Rebuild the webview first.\nIt reads editor/webview/webview.js, built by scripts/build-editor.sh.\n${reason}`, 'A second one.'])
+  const said = suggestedText('T-5', kept, 'symcc orgmem')
+  expect(said).toContain("indented lines under one are its details, for add's details")
+  expect(said).toContain(`- Rebuild the webview first.\n    It reads editor/webview/webview.js, built by scripts/build-editor.sh.\n    ${reason}\n- A second one.`)
+  expect(addSuggestions(undefined, 'Suggested for org-mem:\n- One.\n  its details', true)).toEqual(['One.\nits details'])
+  expect(addSuggestions(undefined, '- One.\n  its details\n- Two.', true)).toEqual(['One.\nits details', 'Two.'])
 })

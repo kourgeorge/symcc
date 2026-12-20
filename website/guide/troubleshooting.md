@@ -79,6 +79,8 @@ your-project/
     ├── stats.html        the page `/symcc-stats html` writes
     ├── processes.json    the agent processes running now (Node host only)
     ├── org-mem.md        organizational memory (org-mem): short notes for the agents, kept by the lead (see below)
+    ├── org-mem/          the longer details of some notes, one file per note (<id>.md)
+    ├── org-mem-topics.json  the file patterns of org-mem topics that only some tasks get
     └── worktrees/
         └── T-3/          a worker's private copy of the project (branch symcc/power-falcon/T-3),
                           kept while it waits for review, removed after it is merged
@@ -114,11 +116,12 @@ test, a trap, where something is).
   finished subagent; in the Node host the same `claude -p` session is resumed (`--resume`) for one
   turn that may only read; in OpenCode the agent's session gets one more prompt. A host that can't
   continue an agent asks instead for a `Learned:` section at the end of the report (up to 3 `- `
-  lines; the section ends at the first blank line or line that isn't a `- ` line).
+  lines; the section ends at the first blank line or line that isn't a `- ` line). Lines indented
+  under a suggestion are its details (see below).
 - **Kept for the lead:** nothing goes into org-mem on its own. symcc keeps the suggestions on the
   task (each made one line and kept whole; one over 100 characters is marked so the lead shortens
   it; secret-looking lines, file contents and
-  exact repeats are left out). When the task merges (or an investigation is marked Done), the lead's
+  exact repeats are left out). A suggestion's indented lines reach the lead whole, under it. When the task merges (or an investigation is marked Done), the lead's
   board update lists them under "Suggested for org-mem" (an answer that comes after that is listed
   on its own); a dropped task's suggestions are thrown away.
 - **The lead's orgmem tool:** the lead adds what is worth keeping (most suggestions are skipped),
@@ -127,11 +130,27 @@ test, a trap, where something is).
   lines look like `- 2026-11-20: the note` (no task id). It refuses a note that repeats one already
   there (even in other words).
 - **The limit:** the file keeps at most 60 lines; an add past that is refused until a note is
-  removed or replaced. A note longer than 100 characters is refused too (never cut): the lead
-  shortens it and tries again.
-- **Who reads it:** every new worker, checker and scout gets the whole file in its prompt,
+  removed or replaced. A note's line is its headline, at most 100 characters: a longer one is
+  refused (never cut), with the hint to put the rest in its details.
+- **Headlines and details:** a note may have details of any length. The lead gives them with
+  `add` or `replace` (`details`), and symcc keeps them in a file of their own,
+  `.symcc/org-mem/<id>.md` (the id comes from the headline, not its number, so removing another
+  note never renames it). `replace` without details keeps the old ones under the new headline,
+  `details ""` takes them off, and `remove` deletes the file too. Only the headline goes into
+  every prompt, followed by `→ details: .symcc/org-mem/<id>.md`, and the prompt says once that the
+  agent should open one when its headline matters for its task. A worker or checker gets those
+  files copied into its own folder at the same path (git-ignored, never committed).
+- **Who reads it:** every new worker, checker and scout gets the file in its prompt,
   under "Organizational memory (org-mem): notes earlier agents left about this project". A missing
   or empty file adds nothing.
+- **Notes for some files only:** a topic may have file patterns, like a test set's `when` (a folder
+  `src/hosts/vscode/`, a glob `src/**/*.css`). The lead sets them with `orgmem` action `topic`
+  and `when` (for example topic `ui · surfaces`, when `["src/hosts/vscode/"]`; `[]` clears them),
+  and `list` shows them; they are kept in `.symcc/org-mem-topics.json`. A note whose topic has
+  patterns goes only to agents whose task's files match one (a task's folder that holds a pattern's
+  folder counts too); notes of a topic without patterns go to everyone. Scouts and tasks with no
+  files get every note. A topic that starts with a project's name still goes only to that
+  project's agents.
 - **Editing:** you may edit, fix or trim the file by hand at any time; any line counts, with or
   without a date.
 - **Seeing and deleting notes:** at the bottom of the board's Live tab, the **Organizational
@@ -144,8 +163,11 @@ test, a trap, where something is).
   the terminal the page starts with the same header as a task's page: `‹ [Live]` (Back; `b` too) with the note count on the right, the title, the
   line "Notes shared with workers, checkers and scouts", a `[Delete]` button (no key in it; the keys are in the
   footer) and a thin rule. Under it come `▍About` (what org-mem is) and `▍Notes` (plain bold `About` and `Notes` in VS Code, no
-  rule or border), the notes newest first, with their number, date and text ("No notes yet." when there are none). To delete
-  a note, put the cursor on it and press `x` (or Enter; in VS Code click its Delete link), then
+  rule or border), the notes newest first, with their number, date and text ("No notes yet." when there are none). A note with
+  details says `▸ details (Enter opens)` under it: Enter opens them under its text and Enter again closes them (in the
+  Cursor and VS Code board and the web board, a click on the note opens it with its details; in Claude Code's VS Code pane
+  they show under the note). Details are read-only on the boards: ask the lead to change them. To delete
+  a note, put the cursor on it and press `x` (or Enter on a note without details; in VS Code click its Delete link), then
   `y` to confirm (in VS Code the line asks inline: `Delete #3? [Yes, delete] Cancel`, no box): exactly that line is taken out of the file. From the prompt (and in OpenCode,
   where the page does it for you): `/symcc-settings orgmem delete N`, N being the note's number on the page.
 

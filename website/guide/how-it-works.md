@@ -81,7 +81,9 @@ Each part is there for a reason. Knowing it makes the rest of the documentation 
   that works around them on purpose.
 - **Org-mem goes through the lead.** Agents only suggest notes at the end of a report. The lead
   decides which ones to keep, so the shared file stays short (60 lines at most), free of repeats,
-  and free of notes that only matter for one task.
+  and free of notes that only matter for one task. Each note is a short headline in every prompt;
+  longer details sit in a file the agent opens when the headline matters, and a topic can be
+  limited to the tasks whose files match its patterns.
 - **Investigations wait for you.** An investigation is a question, and the answer is for you. Even
   in `auto` mode it ends only when you read it and pick Done, Keep as a note or Ask more.
 

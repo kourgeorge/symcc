@@ -267,6 +267,8 @@ export type TuiState = {
   readonly toggle: (g: PanelGroup) => void
   readonly toggleDay: (day: string) => void
   readonly toggleSettingGroup: (title: string) => void
+  /** T-1850: opens or closes org-mem note `n`'s details on the Organizational memory page */
+  readonly toggleNote: (n: number) => void
   readonly keepPage: (f: ViewFile | null) => void
   /** T-1393: tells the band above the prompt that the board panel opened or closed */
   readonly syncPanel: () => void

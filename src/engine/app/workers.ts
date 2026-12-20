@@ -244,7 +244,7 @@ async function queueWorker(host: Host, id: string): Promise<{ started: Promise<v
     // the files the worker may write: an errand's outside folders, a merging task's files, none for an answer
     const files = wf.end === 'done' ? outside : wf.end === 'merge' ? t.files ?? [] : []
     const prompt =
-      WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince(host, t, dir, Date.parse(now()))) +
+      WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project, { files: t.files, into: dir }), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince(host, t, dir, Date.parse(now()))) +
       plainNote +
       (outside.length ? `\n\nYou may write here (outside the project): ${outside.join(', ')}` : '') +
       reportsNote(reports, t.details) +

@@ -11,6 +11,7 @@ import { ran, slash } from './fakes'
 import { vsHref } from '../hosts/claude/ui/vscode'
 import { emptyBoard, showsHeader,type BoardPage } from '../engine/board'
 import { textWidth } from '../engine/core/width'
+import { orgMemDetailsFile } from '../engine/core/org-mem'
 
 /** Seeds the plugin's state values; once the plugin writes one, the kit's own store answers it (and redraws). */
 function stateOf(on: On, seed: Record<string, unknown>) {
@@ -274,6 +275,37 @@ test('T-790: VS Code: the org-mem page has the same header (back button, count, 
   await ui.press({ key: 'orgmem-delete' })
   expect(await ui.find({ key: 'orgmem-delete-yes' })).toBeDefined()
   await ui.unmount()
+})
+
+test('T-1850: a note with details: the terminal page says so, Enter opens them under its text and closes them again (no delete asked)', async ($, on) => {
+  stateOf(on, VIEW)
+  const files = fakeOrgMem(on, NOTES)
+  files[`/proj/${orgMemDetailsFile('.symcc', 'the type check is separate')}`] = 'Why: tsc and bun differ.\nRun both before handing back.\n'
+  const ui = await settings($)
+  await ui.press({ key: 'live-om-all' })
+  expect(await ui.find({ type: 'Text', text: '    ▸ details (Enter opens)' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Why: tsc and bun differ\./ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /↑↓ move · Enter details · x delete · b back$/ })).toBeDefined()
+  await ui.press({ key: 'orgmemRow:3' })
+  expect(await ui.find({ type: 'Text', text: '      Why: tsc and bun differ.' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '      Run both before handing back.' })).toBeDefined()
+  expect(await ui.find({ key: 'orgmem-delete-box' })).toBeUndefined()
+  await ui.press({ key: 'orgmemRow:3' })
+  expect(await ui.find({ type: 'Text', text: /Why: tsc and bun differ\./ })).toBeUndefined()
+  // a note without details still asks to delete on Enter
+  await ui.press({ key: 'orgmemRow:2' })
+  expect(await ui.find({ key: 'orgmem-delete-box' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('T-1850: VS Code: a note\'s details show under its text', async ($, on) => {
+  stateOf(on, VIEW)
+  const files = fakeOrgMem(on, NOTES)
+  files[`/proj/${orgMemDetailsFile('.symcc', 'the type check is separate')}`] = 'Why: tsc and bun differ.\nRun both before handing back.\n'
+  const vs = await settings($, 'vscode')
+  await vs.press({ key: 'live-om-all', link: { href: vsHref('page', 'orgmem') } })
+  expect(await pageText(vs as never)).toContain('Why: tsc and bun differ.\nRun both before handing back.')
+  await vs.unmount()
 })
 
 test('T-742: VS Code: the "← Live" link comes before the first note', async ($, on) => {

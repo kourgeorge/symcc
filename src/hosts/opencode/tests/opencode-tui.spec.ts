@@ -2689,6 +2689,57 @@ test('T-619, T-687: startTui: the Live tab\'s "[all]" button (T-866: not m) open
   board.stop()
 })
 
+test('T-1850: OpenCode: a note with details says so; Enter opens its details under its text (read-only) and closes them again; Enter on a note without details still asks to delete it', async () => {
+  const f0 = orgMemViewFile()
+  const notes = f0.view.org_mem!.map(x => (x.n === 3 ? { ...x, details: 'Why: tsc and bun differ.\nRun both before handing back.' } : x))
+  const f: ViewFile = { ...f0, view: { ...f0.view, org_mem: notes } }
+  // drawn: closed, a "details" line; opened, the details lines; the key hints name Enter
+  const closed = panelLines(f, { tab: 'live', opened: 'orgmem', cursor: 0 }, NOW, 140).lines.map(lineText)
+  expect(closed[closed.findIndex(l => l.includes('#3')) + 2]).toBe('    ▸ details (Enter opens)')
+  expect(closed.join('\n')).not.toContain('Why: tsc and bun differ.')
+  const opened = panelLines(f, { tab: 'live', opened: 'orgmem', cursor: 0, notesOpen: [3] }, NOW, 140).lines.map(lineText)
+  const at = opened.findIndex(l => l.includes('#3'))
+  expect(opened.slice(at + 1, at + 4)).toEqual(['    the type check is separate', '      Why: tsc and bun differ.', '      Run both before handing back.'])
+  expect(panelKeys(f, 'orgmem', 'live').map(k => k.word)).toEqual(['move', 'details', 'delete', 'back'])
+  // startTui: Enter on note 3 opens it, again closes it; on note 2 (no details) nothing is asked or sent
+  const files = new Map([['/work/proj/.symcc/view.json', viewFileText(f)]])
+  const slots: { append: string; render: (input: never) => unknown }[] = []
+  const asked: string[] = []
+  const sent: unknown[] = []
+  const ctx: TuiContext = {
+    location: { directory: '/work/proj' },
+    theme: {},
+    renderer: { width: 140 },
+    client: { session: { command: async input => void sent.push(input) } },
+    keymap: { layer: () => undefined },
+    ui: {
+      toast: { show: () => undefined },
+      dialog: { prompt: async () => undefined, select: async <V,>(o: { title: string }) => (asked.push(o.title), undefined as V | undefined) },
+      panel: { open: () => true, close: () => undefined, current: () => undefined },
+      slot: claim => (slots.push(claim as never), () => undefined),
+    },
+  }
+  const board = startTui(ctx, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
+  await board.refresh()
+  const panel = slots.find(s => s.append === 'session.panel')!.render({ name: BOARD_PANEL, sessionID: 'ses_1', width: 142, focused: true, close: () => undefined } as never) as El
+  const text = () => rowEls(panel).map(r => r.text).join('\n')
+  await board.press('l', 'ses_1')
+  const seg = rowEls(panel).flatMap(r => r.segs).find(x => x.kids?.join('') === '[all]')
+  ;(seg!.props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0, stopPropagation: () => undefined })
+  expect(board.state().opened).toBe('orgmem')
+  expect(text()).not.toContain('Why: tsc and bun differ.')
+  await board.press('open', 'ses_1')
+  expect(text()).toContain('Why: tsc and bun differ.')
+  await board.press('open', 'ses_1')
+  expect(text()).not.toContain('Why: tsc and bun differ.')
+  expect(asked).toEqual([])
+  await board.press('down', 'ses_1')
+  await board.press('open', 'ses_1')
+  expect(asked).toEqual(['Delete note #2 · written by hand from .symcc/org-mem.md?'])
+  expect(sent).toEqual([])
+  board.stop()
+})
+
 // ---------------- T-718: the Live tab's Organizational memory section ----------------
 
 /** A sample org-mem file with topics, oldest first: newest are #8 (hand-written, unsorted), #7 (git), #6 (tests). */

@@ -177,8 +177,10 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     if (orgMemPageTopic(opened()) !== null) {
       if (key === 'back') return openPage('')
       if (key === 'up' || key === 'down') return void setRunCursor(moveCursor(runCursor(), key === 'up' ? -1 : 1, ids.length))
-      // Enter or x on a note asks, then deletes it with /<name>-settings orgmem delete N
       const note = ids.length ? orgMemNoteOf(f, ids[moveCursor(runCursor(), 0, ids.length)]!) : undefined
+      // T-1850: Enter on a note with details opens or closes them
+      if (key === 'open' && note?.details) return void s.toggleNote(note.n)
+      // Enter (on a note without details) or x asks, then deletes it with /<name>-settings orgmem delete N
       if ((key !== 'x' && key !== 'open') || !note) return
       const yes = await ctx.ui.dialog.select({ title: orgMemDeleteAsk(note, orgMemFile(dataDir(f?.name || name))), options: [{ title: 'Yes, delete', value: 'yes' }, { title: 'Cancel', value: 'no' }] })
       if (yes === 'yes') return send(sessionID, { kind: 'orgmem-delete', n: note.n, key: orgMemNoteKey(note.text) })

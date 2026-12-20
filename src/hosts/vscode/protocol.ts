@@ -335,9 +335,10 @@ export type PanelToday = { range: PanelTodayRange; label: string; name: string; 
 /**
  * One note of organizational memory (src/engine/core/org-mem.ts OrgMemNote): `n` is its place in the file (1 = the oldest
  * line), `key` its check word, so a delete never takes another note after the file changed; `head` "#3 · 2026-11-20"
- * and `ask` the delete's question, in the board's words.
+ * and `ask` the delete's question, in the board's words. `details` (T-1850): the note's longer details, shown when the
+ * note is opened (read-only; the lead changes them).
  */
-export type PanelOrgNote = { n: number; date: string; topic: string; text: string; key: string; head: string; ask: string }
+export type PanelOrgNote = { n: number; date: string; topic: string; text: string; key: string; head: string; ask: string; details?: string }
 
 /**
  * Organizational memory (org-mem): the notes every new worker, checker and scout reads in its prompt, newest first,

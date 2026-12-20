@@ -74,6 +74,14 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* T-1850: a note's details under its opened text keep their line breaks; a closed note with details says so */
+.mem-details {
+  white-space: pre-wrap;
+}
+.mem-has {
+  flex: none;
+  font-size: 11px;
+}
 /* T-1803: the Scouts list, one line per scout as Claude Code's (name, how often, state, "last:" and the start of its
    last report, cut with "…"); on a narrow pane the "last:" part goes to a second line */
 .scout-rows {

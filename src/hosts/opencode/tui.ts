@@ -130,6 +130,8 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   const [scroll, setScroll] = r.createSignal(0)
   // the Settings groups open (T-585), and the setting whose pick list or box is open ('' = none)
   const [settingsOpen, setSettingsOpen] = r.createSignal<string[]>([...SETTINGS_OPEN])
+  // T-1850: the org-mem notes opened (Enter) on the Organizational memory page, each showing its details
+  const [notesOpen, setNotesOpen] = r.createSignal<number[]>([])
   const [tab, setTab] = r.createSignal<PanelTab>('live')
   // the open run of the open scout ('' = the scout's page), the cursor over its page's runs, and the run's report
   // (undefined while it is read, null when it can't be)
@@ -332,6 +334,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   const toggleDay = (day: string) => setOpenDays(openDays().includes(day) ? openDays().filter(d => d !== day) : [...openDays(), day])
   /** Opens or closes Settings group `title`; closing it cancels a pick list or box left open for a setting in it
    *  (its answer is not sent), as on the Claude Code board. */
+  const toggleNote = (n: number) => setNotesOpen(notesOpen().includes(n) ? notesOpen().filter(x => x !== n) : [...notesOpen(), n])
   const toggleSettingGroup = (title: string) => {
     const open = settingsOpen().includes(title)
     setSettingsOpen(open ? settingsOpen().filter(t => t !== title) : [...settingsOpen(), title])
@@ -371,7 +374,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
   /** Whether the cursor is on a page's own rows (a scout's runs, the Roles or Kinds list), not the tab's list. */
   const onPage = () => tab() !== 'tasks' && !!opened()
   const draw = () => {
-    return panelLines(file(), { tab: tab(), opened: opened(), run: run(), report: report(), cursor: onPage() ? runCursor() : cursor(), groups: groups(), backlogAll: backlogAll(), range: range(),openDays: openDays(), settingsOpen: settingsOpen(), scroll: scroll(), ...(rows() ? { rows: rows()! } : {}), ...(sent() ? { sent: sent()! } : {}), ...(picks() ? { picks: picks()! } : {}), ...(taskReport() ? { taskReport: taskReport()! } : {}), ...(taskPick() ? { taskPick: taskPick()! } : {}), pageCursor: runCursor(), ...(approving() ? { approving: approving()! } : {}), ...searchChoice(), ...(edit() ? { edit: edit()! } : {}), ...(fromLive() ? { from: 'live' as const } : {}) }, now(), width, logoFrame())
+    return panelLines(file(), { tab: tab(), opened: opened(), run: run(), report: report(), cursor: onPage() ? runCursor() : cursor(), groups: groups(), backlogAll: backlogAll(), range: range(),openDays: openDays(), settingsOpen: settingsOpen(), notesOpen: notesOpen(), scroll: scroll(), ...(rows() ? { rows: rows()! } : {}), ...(sent() ? { sent: sent()! } : {}), ...(picks() ? { picks: picks()! } : {}), ...(taskReport() ? { taskReport: taskReport()! } : {}), ...(taskPick() ? { taskPick: taskPick()! } : {}), pageCursor: runCursor(), ...(approving() ? { approving: approving()! } : {}), ...searchChoice(), ...(edit() ? { edit: edit()! } : {}), ...(fromLive() ? { from: 'live' as const } : {}) }, now(), width, logoFrame())
   }
   /** The rows of the Tasks tab's list, even while a task's page is open (whose draw has no rows), so "open this id"
    *  can put the list cursor on that task and b comes back to it (T-568). */
@@ -383,7 +386,7 @@ export function startTui(ctx: TuiContext, d: TuiDeps): TuiBoard {
     setScroll(0)
     loadSearch()
   }
-  const s: TuiState = { d, name, file, now, opened, tab, run, draw, cursor, setCursor, runCursor, setRunCursor, scroll, setScroll, edit, setEdit, search, searchFor, searchChoice, approving, setApproving, setSent, picks, setPicks, setBacklogAll, range, setRange, fromLive, setFromLive, openPage, showTab, openRun, toggle, toggleDay, toggleSettingGroup, keepPage, syncPanel, listIds, say, send, sendOk, pickReport, asking: '', pendingOpen: undefined, backTo: undefined }
+  const s: TuiState = { d, name, file, now, opened, tab, run, draw, cursor, setCursor, runCursor, setRunCursor, scroll, setScroll, edit, setEdit, search, searchFor, searchChoice, approving, setApproving, setSent, picks, setPicks, setBacklogAll, range, setRange, fromLive, setFromLive, openPage, showTab, openRun, toggle, toggleDay, toggleSettingGroup, toggleNote, keepPage, syncPanel, listIds, say, send, sendOk, pickReport, asking: '', pendingOpen: undefined, backTo: undefined }
   // the dialogs (tui-dialogs.ts) and the keys and mouse (tui-keys.ts) work on the panel through `s`
   const dialogs = makeDialogs(ctx, s)
   const { openEdit } = dialogs
