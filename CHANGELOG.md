@@ -4,11 +4,33 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.20 (2026-12-21)
+
+The board's data shape stays 4; nothing is migrated. Org-mem's new files (`.symcc/org-mem/<id>.md` and
+`.symcc/org-mem-topics.json`) are not part of `board.json`.
+
 ### Changed
+- Org-mem notes are now a short headline of at most 100 characters, shown in every prompt, with the details of each
+  note in its own file, `.symcc/org-mem/<id>.md`. A longer headline is refused, not cut with "…", and suggestions are
+  shown whole.
+- An org-mem topic's file patterns limit its notes to the tasks whose files match them.
+- Renaming or merging an org-mem topic with `from` carries its file patterns along. A refused rename changes nothing,
+  and one that changes no note leaves the topic files alone.
+- An answered investigation offers Done / Analyze by leader / Keep as a note in repo / Ask more, with a link to open
+  its report file, on every board.
+- Lead pop-ups pick an option only when you type its whole label ("Allow", "Don't allow", "Done", "Approve",
+  "Analyze by leader", "Keep as a note in repo"), not any answer that starts with it.
+- VS Code/Cursor panel: an Update button next to Settings when a newer symcc is out.
+- VS Code/Cursor Memory page: notes show as one-liners; click one to open it.
+- Web board: the editor-only settings (Models, machine settings) say "set this in VS Code or Cursor", not "update the
+  extension".
 - The web board is now a host of its own, like any other client. Its machine settings (agents, models, proxy, Node path, safety) are kept in `~/.symcc/web-settings.json` and change on its Settings page; a change restarts its symcc. When you set no agents, it uses the starting client's (Claude Code: `claude`, Copilot CLI: `copilot`, VS Code: the window's `symcc.agents`), not always Cursor's, and the chat says when they can't run (no `ANTHROPIC_API_KEY`) or why it chose Cursor's. Keys come from the environment, never from the browser. Its chat is now saved (in `.symcc/web/`), and it drives by the normal lead rules.
 
 ### Fixed
 - `/symcc-web` no longer needs bun: it runs the web board's Node build (`editor/serve-web.mjs`) with the Node symcc already uses.
+- The "run this in a terminal" command `/symcc-web` gives now works when symcc runs inside VS Code. In Claude Code,
+  OpenCode and Copilot CLI it needs `node` on the PATH.
+- "Move to work" clears an API-error retry pause, so the new try starts at once.
 
 ## 0.7.19 (2026-12-19)
 
