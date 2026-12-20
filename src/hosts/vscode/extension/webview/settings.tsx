@@ -9,7 +9,7 @@ import type { BoardPage, PanelSettingGroup, PanelView } from '../../protocol'
 import type { EditorInfo, Lead, Say } from './App'
 import { Icon } from './parts'
 import { Textfield, valueOf } from './ui'
-import { MACHINE, SOURCES, SAFETY, RESTART_WAIT_MS, plural, words, samePath, baseName, domId, Ctx, Dir, Entry, Part, useEngine, Select, BoardItem, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels } from './settings-controls'
+import { MACHINE, SOURCES, SAFETY, RESTART_WAIT_MS, plural, words, samePath, baseName, domId, Ctx, Dir, Entry, Part, useEngine, Select, BoardItem, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editorSettings } from './settings-controls'
 import { DefsPart } from './settings-defs'
 import { ProjectsPart } from './settings-projects'
 import { ScoutsPart, SafetyPart, AlertsPart, AdvancedPart } from './settings-scouts-safety'
@@ -245,6 +245,12 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
           <Toc parts={parts} current={at} counts={!!terms.length} onPick={jump} />
           <div className={`set-list${scrolled ? ' scrolled' : ''}`} ref={list} onScroll={spy} onWheel={unpin} onPointerDown={unpin} onKeyDown={unpin}>
             <div className="set-in">
+              {editor?.web && (
+                <p className="set-note-line">
+                  <Icon name="info" />
+                  <span>This board runs in the browser: the agents, the models, safety and the connection are set in the symcc extension in VS Code or Cursor, so they show here without a control.</span>
+                </p>
+              )}
               {!editor && (
                 <p className="set-note-line">
                   <Icon name="info" />
@@ -380,7 +386,7 @@ export function AgentsPart({ ctx }: { ctx: Ctx }) {
   const { lead, show } = ctx
   const live = ctx.view.settings?.agents
   const liveWorker = ctx.view.settings?.workerAgents
-  const leadAgent = ctx.editor?.settings.agents?.trim() || live?.id || lead.agents.current
+  const leadAgent = editorSettings(ctx)?.agents?.trim() || live?.id || lead.agents.current
   const workerAgent = effectiveWorkerAgents(ctx)
   useAgentModels(ctx, leadAgent)
   useAgentModels(ctx, workerAgent)

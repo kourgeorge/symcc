@@ -60,3 +60,6 @@ export const setTimelineOpen = (open: boolean | null): void => stateStore.setTim
 
 /** Which view this webview is: the board panel, or the sidebar in the activity bar (the extension's page says). */
 export const surface: 'panel' | 'side' = document.body.dataset.surface === 'side' ? 'side' : 'panel'
+
+/** T-1840: the page runs in the web board (src/hosts/web/page.html says so), with no editor behind it. */
+export const webBoard: boolean = document.body.dataset.host === 'web'

@@ -31,6 +31,13 @@ const keyNote = (has: boolean) => (has ? "Kept in the editor's secret storage; t
 export function ModelsPart({ ctx }: { ctx: Ctx }) {
   const own = ctx.editor?.models
   const [made, setMade] = useState<string | null>(null)
+  if (ctx.editor?.web)
+    return (
+      <p className="set-note-line set-in-sec">
+        <Icon name="info" />
+        <span>Your own models are set in the symcc extension in VS Code or Cursor (they keep the keys in the editor's secret storage).</span>
+      </p>
+    )
   if (!own)
     return (
       <p className="set-note-line set-in-sec">

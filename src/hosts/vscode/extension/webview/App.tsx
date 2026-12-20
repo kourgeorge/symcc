@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem } from '../../protocol'
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
-import { ask, getDraft, getSelectedTask, getTimelineOpen, onMessage, setDraft, setSelectedTask, setTimelineOpen, tell } from './bridge'
+import { ask, getDraft, getSelectedTask, getTimelineOpen, onMessage, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
 import { useDismiss } from './use-dismiss'
 import { GuidePage } from './guide'
 import { LOGO_PLAY_MS, logoClicks } from './logo'
@@ -35,9 +35,10 @@ export type Steps = Record<string, PanelStep[]>
 export type Lead = { settings: LeadSettings; models: ModelInfo[]; modelsByAgent?: Record<string, ModelInfo[]>; slash: SlashItem[]; agents: { list: AgentChoice[]; current: string } }
 /**
  * What the extension tells of itself: its version, its settings (symcc.*), the workspace's folders, the symcc it runs
- * and the owner's own model providers with which have a key; null from an extension from before.
+ * and the owner's own model providers with which have a key; null from an extension from before. `web`: the page runs in
+ * the web board, whose server sends this with the extension's defaults and drops every change (T-1840).
  */
-export type EditorInfo = Omit<Extract<ExtensionToWebview, { type: 'editor' }>, 'type'>
+export type EditorInfo = Omit<Extract<ExtensionToWebview, { type: 'editor' }>, 'type'> & { web?: true }
 
 type SessionDataMsg = { id: number; agent: string; steps: PanelStep[]; source: 'file' | 'memory' | 'empty' }
 type SymccHooks = {
@@ -77,7 +78,7 @@ export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHo
       else if (m.type === 'agents') setLead(l => ({ ...l, agents: { list: m.list, current: m.current }, modelsByAgent: m.current && l.models.length ? { ...l.modelsByAgent, [m.current]: l.models } : l.modelsByAgent }))
       else if (m.type === 'worktrees') setTrees({ list: m.list, atMs: m.atMs, ...(m.error ? { error: m.error } : {}) })
       else if (m.type === 'go') h.current.onGo?.(m.page, m.task)
-      else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders, ...(m.symcc ? { symcc: m.symcc } : {}), ...(m.models ? { models: m.models } : {}) })
+      else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders, ...(m.symcc ? { symcc: m.symcc } : {}), ...(m.models ? { models: m.models } : {}), ...(webBoard ? { web: true as const } : {}) })
     })
     tell({ type: 'ready' })
     return off

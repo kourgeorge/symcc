@@ -6,7 +6,7 @@ import type { PanelScout, PanelSetting, PanelSettingGroup, PanelView } from '../
 import { ask, tell } from './bridge'
 import { Icon } from './parts'
 import { Button, Textarea, valueOf } from './ui'
-import { MACHINE, SOURCES, SAFETY, same, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels } from './settings-controls'
+import { MACHINE, SOURCES, SAFETY, same, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editable, editorSettings } from './settings-controls'
 import { Warning } from './settings-projects'
 
 export function ScoutsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup | undefined }) {
@@ -197,7 +197,7 @@ export const liveOn = (live: NonNullable<PanelView['settings']>['safety'], key: 
 /** What serve runs with now, when it isn't what the switch says: on its way back, no sandbox on this machine, or a symcc that keeps it as it was. */
 export function LiveState({ ctx, x }: { ctx: Ctx; x: (typeof SAFETY)[number] }) {
   const live = ctx.view.settings?.safety
-  const want = ctx.editor?.settings[x.key]
+  const want = editorSettings(ctx)?.[x.key]
   if (!live || want === undefined) return null
   if (x.live === 'sandbox' && want && live.sandbox === 'none' && !ctx.restarting)
     return (
@@ -238,7 +238,8 @@ export function Writable({ ctx }: { ctx: Ctx }) {
   const m = useMachine(ctx, 'safety.sandboxWritable')
   const row = MACHINE['safety.sandboxWritable']
   const live = ctx.view.settings?.safety.writable ?? []
-  if (!ctx.editor)
+  const set = editorSettings(ctx)
+  if (!set)
     return live.length ? (
       <p className="set-ro">
         It may also write {live.map((f, i) => [i ? ', ' : '', <code key={f}>{f}</code>])}.
@@ -255,7 +256,7 @@ export function Writable({ ctx }: { ctx: Ctx }) {
         )}
       </p>
       <p className="set-note">
-        {row.about} Full paths; ~ is your home folder.{!ctx.editor.settings['safety.sandbox'] && ' They count only while the sandbox is on.'}
+        {row.about} Full paths; ~ is your home folder.{!set['safety.sandbox'] && ' They count only while the sandbox is on.'}
       </p>
       <ListEdit items={m.value} noun="folder" placeholder="~/.npm" pick={() => ask({ type: 'pick-folder', title: 'A folder the sandboxed commands may write' })} onSave={m.change} />
       {m.confirm}
@@ -340,14 +341,16 @@ export function InUse({ ctx }: { ctx: Ctx }) {
     <Item id="in-use" label="symcc in use" about={`symcc ${s.version} from ${s.from}`} said={said}>
       <span className="set-ro-line">
         <code className="set-path">{s.root}</code>
-        <span className="set-ro-line">
-          <Button secondary icon="arrow-swap" onClick={() => tell({ type: 'choose-symcc' })}>
-            Choose…
-          </Button>
-          <Button secondary icon="sync" onClick={() => (running ? setAsking(true) : update())}>
-            Update
-          </Button>
-        </span>
+        {!ctx.editor?.web && (
+          <span className="set-ro-line">
+            <Button secondary icon="arrow-swap" onClick={() => tell({ type: 'choose-symcc' })}>
+              Choose…
+            </Button>
+            <Button secondary icon="sync" onClick={() => (running ? setAsking(true) : update())}>
+              Update
+            </Button>
+          </span>
+        )}
       </span>
       {asking && <Confirm text={`Updating restarts symcc once it worked: ${running === 1 ? 'the running worker stops and its task goes' : `the ${running} running workers stop and their tasks go`} back to the board. Update it?`} yes="Update and restart" onYes={update} onNo={() => setAsking(false)} />}
     </Item>
@@ -387,14 +390,16 @@ export function AdvancedPart({ ctx }: { ctx: Ctx }) {
       )}
       {ctx.show('machine-nodePath') && <MachineItem ctx={ctx} k="nodePath">{m => <TextLine label="Node path" mono placeholder="/usr/local/bin/node" value={m.value} onSave={m.change} />}</MachineItem>}
       {ctx.show('actions') && (
-        <Item id="actions" label="symcc" flags={ctx.editor && <span className="set-flag">extension {ctx.editor.version}</span>} about="Restart symcc after a change it didn't pick up; the log says what it did and why it stopped." said={said}>
+        <Item id="actions" label="symcc" flags={editable(ctx) && <span className="set-flag">extension {ctx.editor?.version}</span>} about="Restart symcc after a change it didn't pick up; the log says what it did and why it stopped." said={said}>
           <Button secondary icon="debug-restart" onClick={() => (ctx.view.counts.running ? setAsking(true) : restart())}>
             Restart symcc
           </Button>
-          <Button secondary icon="output" onClick={() => tell({ type: 'log' })}>
-            Show log
-          </Button>
-          {ctx.editor && (
+          {!ctx.editor?.web && (
+            <Button secondary icon="output" onClick={() => tell({ type: 'log' })}>
+              Show log
+            </Button>
+          )}
+          {editable(ctx) && (
             <Button secondary icon="settings-gear" onClick={() => tell({ type: 'open-settings' })}>
               Open in VS Code Settings
             </Button>
