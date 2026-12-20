@@ -66,7 +66,7 @@ export const PANEL_TABS: readonly { tab: PanelTab; label: string; key: 't' | 'l'
 export type PanelKey = 'up' | 'down' | 'open' | 'back' | 'close' | 'prev' | 'next' | LetterKey | ChoiceKey
 
 /** The letter keys the panel takes, each pressed as itself (the task page's take core's taskActions keys: u resume,
- *  z stash to backlog, v keep as a note, l role, h already merged, n needs review); and on the list (T-685) f search
+ *  z stash to backlog, e analyze by leader, v keep as a note in repo, l role, h already merged, n needs review); and on the list (T-685) f search
  *  and m the board mode, as on Claude Code's list; (T-706) g Set up git (the banner's button), n a new role, kind or
  *  scout, e and d a role's or kind's Edit and Remove. j and k are not here: they always move (KEY_BINDS). */
 export const LETTER_KEYS = ['a', 'x', 'd', 't', 's', 'c', 'r', 'p', 'o', 'e', 'u', 'z', 'v', 'l', 'h', 'n', 'f', 'm', 'g'] as const
@@ -783,7 +783,7 @@ export function answerOptions(f: ViewFile | null, id: string, picks: readonly st
  *  TaskVerb (merge now is retry, as on the terminal's page). Copy and Watch worker have none: this
  *  panel can't copy or show a worker, so it leaves them out. */
 export const TASK_ACTION_COMMANDS: Partial<Record<TaskActionId, 'approve' | 'reject' | 'diff' | TaskVerb>> = {
-  approve: 'approve', done: 'approve', reject: 'reject', 'ask-more': 'reject', 'show-changes': 'diff', 'keep-note': 'note',
+  approve: 'approve', done: 'approve', reject: 'reject', 'ask-more': 'reject', 'show-changes': 'diff', analyze: 'analyze', 'keep-note': 'note',
   pause: 'pause', resume: 'resume', 'merge-now': 'retry', retry: 'retry', 'run-now': 'run', 'to-todo': 'todo', stash: 'stash', role: 'role', 'already-merged': 'merged', drop: 'drop', 'needs-review': 'review',
 }
 
