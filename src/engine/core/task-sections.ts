@@ -26,9 +26,10 @@ export type SectionAction = { diff: string }
 
 /**
  * One line of a section: its colored pieces ([] = an empty line), what a press on it does, and for drawing: a stable
- * `key`, and `plain` when its pieces share one look and are drawn as one text (not wrapped).
+ * `key`, and `plain` when its pieces share one look and are drawn as one text (not wrapped). T-1845: `open` is the file
+ * the line names (an investigation's report), for a board that can open it.
  */
-export type SectionLine = { segs: Seg[]; action?: SectionAction; key?: string; plain?: boolean; pick?: ReportPick; shown?: boolean }
+export type SectionLine = { segs: Seg[]; action?: SectionAction; key?: string; plain?: boolean; pick?: ReportPick; shown?: boolean; open?: string }
 
 /** T-1104: whose report the Report section shows: try `try`'s worker or checker report; `id` the agent whose line was pressed (none: the try's last one of that kind). */
 export type ReportPick = { try: number; kind: 'worker' | 'checker'; id?: string }
@@ -80,7 +81,12 @@ export type TaskSectionFacts = {
   numberKeysTaken?: boolean
   /** T-761: what git says of the task's branch (app/branches.ts's taskBranchFacts); left out: no Branch section */
   branch?: TaskBranchFacts | null
+  /** T-1845: the project folder; an investigation's report files are named in full under it (left out: as the board has them) */
+  root?: string
 }
+
+/** T-1845: an investigation's report file as its page names it: the full path under `root` (none: as it is). */
+export const reportPath = (file: string, root?: string) => (root && !file.startsWith('/') ? `${root.replace(/\/+$/, '')}/${file}` : file)
 
 /** The text of `file` among the facts: null when it can't be read or was not read. */
 const textOf = (f: TaskSectionFacts, file: string | undefined): string | null => (file ? (f.texts?.[file] ?? null) : null)
@@ -212,7 +218,8 @@ export function taskSections(t: SymccTask, f: TaskSectionFacts): TaskSection[] {
     const under = (text: string, color: string, key: string) => wrapSegs([{ text, color }], Math.max(12, width - 2)).map((w, j): SectionLine => ({ segs: [{ text: '  ', color: 'text' }, ...w], key: `${key}-${j}` }))
     out.push({ id: 'why', title: 'Why it failed', lines: [...under(whyFailed(t), 'text', 'why'), ...(asks ? under(asks, 'warning', 'why-asks') : []), ...under(`Next: ${failNext(t)}`, 'inactive', 'why-next')] })
   }
-  // An investigation's answer: the full text from its latest report, else the answer saved on the task.
+  // An investigation's answer: the full text from its latest report, else the answer saved on the task. T-1845: every
+  // try's report file first, in full (a terminal makes it a link; a board that can open files opens it on a press).
   const answerShown = showsAnswer(bt)
   if (answerShown) {
     const answer = answerText(bt, textOf(f, latest?.file)).trimEnd()
@@ -220,7 +227,7 @@ export function taskSections(t: SymccTask, f: TaskSectionFacts): TaskSection[] {
       id: 'answer',
       title: latest ? `Answer (try ${latest.try})` : 'Answer',
       lines: [
-        ...(latest ? [plainLine(['  ', latest.file], 'inactive')] : []),
+        ...reports.map(r => plainLine(['  ', reportPath(r.file, f.root)], 'inactive', { open: reportPath(r.file, f.root), key: `answer-file-${r.try}` })),
         ...(answer ? indented(answer, 'text', width, 'answer') : [plainLine('  (no answer saved)', 'inactive')]),
       ],
     })
@@ -267,7 +274,7 @@ export function taskSections(t: SymccTask, f: TaskSectionFacts): TaskSection[] {
       id: 'report',
       title: shown ? `Report · try ${shown.try} · ${shown.kind}${shown.id ? ` ${shortAgentId(shown.id)}` : ''}` : 'Report',
       lines: [
-        ...(!shown ? [plainLine('  no saved report', 'inactive')] : [plainLine(['  ', shown.file], 'inactive')]),
+        ...(!shown ? [plainLine('  no saved report', 'inactive')] : [answerShown ? plainLine(['  ', reportPath(shown.file, f.root)], 'inactive', { open: reportPath(shown.file, f.root) }) : plainLine(['  ', shown.file], 'inactive')]),
         ...(shown && !read ? [plainLine('  (reading the report…)', 'inactive')] : []),
         ...(shown && read && body === null ? [plainLine(`  Could not read the ${shown.kind === 'checker' ? 'checker ' : ''}report file.`, 'error')] : []),
         ...(body !== null ? indented(body.trimEnd(), 'text', width, 'report') : []),

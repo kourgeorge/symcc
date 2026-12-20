@@ -118,6 +118,8 @@ export type VsTaskCtx = {
     choicePress: (i: number) => () => void
     sendAnswer: (text: string) => () => void
     pickReport: (p: ReportPick) => () => void
+    /** T-1845: opens an investigation's report file (its full path) with the system's default app */
+    openFile: (file: string) => () => void
   }
 }
 
@@ -305,7 +307,12 @@ export function taskPageVs(pane: PaneParts, t: SymccTask, x: VsTaskCtx) {
   const answerSec = sec('answer')
   const answer = answerSec
     ? section('answer', answerSec.title, [
-        x.answerFrom ? plain('vs-answer-file', x.answerFrom.file, 'inactive') : null,
+        // T-1845: every try's report file in full, a link that opens it with the system's default app
+        ...answerSec.lines.filter(l => l.open).map(l => (
+          <Button key={`vs-${l.key}`} plain label={l.open!} onPress={on.openFile(l.open!)}>
+            <Text color={C('inactive')}>{l.open}</Text>
+          </Button>
+        )),
         x.answer ? <Markdown key="vs-answer-md" text={x.answer} /> : plain('vs-answer-none', '(no answer saved)', 'inactive'),
       ])
     : null

@@ -736,6 +736,8 @@ function openedPage(f: ViewFile, id: string, nowMs: number, w: number, sent = ''
     ...(v.task_branches?.[t.id] ? { branch: v.task_branches[t.id] } : {}),
     target: intoOf(t),
     dataDir: dataDir(f.name || DEFAULT_NAME),
+    // T-1845: an investigation's report files in full (a terminal makes the path a link)
+    ...(f.root ? { root: f.root } : {}),
     // here a click on a file, like d, shows all the task's changes (there is no one-file diff)
     changesHint: '  d (or a click on a file) shows the changes',
   })

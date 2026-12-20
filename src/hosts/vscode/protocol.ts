@@ -127,6 +127,8 @@ export type PanelTask = {
   timelineCount?: number
   /** the checker's saved report of the try its latest report is about */
   checker?: PanelChecker
+  /** T-1845: an investigation's (an answer shown) saved reports, one per try, oldest first, each file relative to the project */
+  reports?: { try: number; file: string }[]
   needsYou: boolean
   actions: PanelAction[]
   /** the agents that worked on it, newest first ("Try 5", "Try 4 checker"), for their sessions */
@@ -523,6 +525,8 @@ export type FromWebview =
   | { type: 'session'; agent: string; title: string }
   | { type: 'session-read'; id: number; agent: string }
   | { type: 'open-file'; path: string; line?: number }
+  /** T-1845: the web board only (no editor there): a project file's text, read-only, for its View link */
+  | { type: 'read-file'; id: number; path: string }
   | { type: 'worktrees' }
   | { type: 'worktree'; id: number; path: string; action: WorktreeAction; file?: string }
   /** a board setting, as the owner changes it (/symcc-settings NAME VALUE): `value` as typed ("5", "on", "review", test sets as their JSON list), or the lines of test commands */

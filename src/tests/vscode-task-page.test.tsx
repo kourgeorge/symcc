@@ -433,3 +433,19 @@ test('T-1141: a task with 2 tries and reports shows Runs right above Report on t
   expect(secs).toEqual(['vs-sec-time', 'vs-sec-report'])
   await ui.unmount()
 })
+
+// T-1845: an answered investigation names every try's report file in full (a terminal makes it a link); a press on one
+// opens it with the system's default app, on the terminal and in VS Code's side panel alike
+test('T-1845: an answered investigation with 2 tries shows both report files in full, and a press opens one', async ($, on) => {
+  const opened: string[][] = []
+  seedRich(on, 'T-510', argv => (argv[0] === 'open' ? (opened.push(argv), ran()) : ran()))
+  const files = [1, 2].map(n => `/proj/.symcc/reports/T-501-try-${n}.md`)
+  for (const surface of ['terminal', 'vscode'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const all = texts(await ui.drawn())
+    for (const f of files) expect(all.some(s => s.includes(f)), `${surface} ${f}`).toBe(true)
+    await ui.press({ key: surface === 'vscode' ? 'vs-answer-file-1' : 'answer-file-1' })
+    expect(opened.at(-1), surface).toEqual(['open', files[0]!])
+    await ui.unmount()
+  }
+})

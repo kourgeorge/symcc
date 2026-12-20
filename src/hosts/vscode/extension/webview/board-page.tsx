@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PanelAction, PanelChecker, PanelLane, PanelNews, PanelTask, PanelView } from '../../protocol'
 import type { Focus, Say, Steps } from './App'
-import { ask, tell } from './bridge'
+import { ask, tell, webBoard } from './bridge'
 import { WorkerReport } from './chat'
 import { Icon, Linked, Markdown, Size } from './parts'
 import { TaskSession, type SessionRequest } from './session'
@@ -150,6 +150,12 @@ export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, 
               )}
             </DetailSection>
           )}
+          {/* T-1845: an investigation's report files (its answer), right under the work, as Claude Code's Answer */}
+          {!!task.reports?.length && (
+            <DetailSection task={task} part="reports" title="Report files">
+              <ReportFiles reports={task.reports} onTask={onTask} />
+            </DetailSection>
+          )}
           <DetailSection task={task} part="facts" title="Details">
             <p className="facts">
               <span>role {task.role}</span>
@@ -234,6 +240,51 @@ function DetailSection({ task, part, title, className, children }: { task: Panel
       </h4>
       {children}
     </section>
+  )
+}
+
+/**
+ * T-1845: an investigation's saved reports, every try's: in an editor a link opens each file; on the web board (no
+ * editor) View shows the whole report here, read-only, and says so when it can't be read.
+ */
+export function ReportFiles({ reports, onTask, web = webBoard }: { reports: { try: number; file: string }[]; onTask: (id: string) => void; web?: boolean }) {
+  return (
+    <div className="report-files">
+      {reports.map(r => (
+        <ReportFile key={r.file} report={r} onTask={onTask} web={web} />
+      ))}
+    </div>
+  )
+}
+
+export function ReportFile({ report, onTask, web }: { report: { try: number; file: string }; onTask: (id: string) => void; web: boolean }) {
+  const [shown, setShown] = useState<{ text: string; ok: boolean } | null>(null)
+  const view = () =>
+    shown
+      ? setShown(null)
+      : ask({ type: 'read-file', path: report.file }).then(
+          text => setShown({ text, ok: true }),
+          (e: Error) => setShown({ text: e.message, ok: false }),
+        )
+  return (
+    <div className="report-file" data-report-file={report.file}>
+      <p className="dim">
+        Try {report.try}:{' '}
+        {web ? (
+          <>
+            {report.file}{' '}
+            <button type="button" className="link" aria-expanded={!!shown} onClick={view}>
+              {shown ? 'Hide' : 'View'}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="link" title={`Open ${report.file}`} onClick={() => tell({ type: 'open-file', path: report.file })}>
+            Open {report.file}
+          </button>
+        )}
+      </p>
+      {shown && (shown.ok ? <Markdown text={shown.text} onTask={onTask} /> : <p className="empty">{shown.text}</p>)}
+    </div>
   )
 }
 
