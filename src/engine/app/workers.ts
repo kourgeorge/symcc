@@ -85,7 +85,7 @@ export const reportsNote = (copied: readonly string[], details: string) => {
   const extra = copied.filter(f => !details.includes(f))
   if (!extra.length) return ''
   const many = extra.length > 1
-  return `\n\nEarlier answer${many ? 's' : ''} for this task: ${extra.join(', ')}. ${many ? 'They are' : 'It is'} copied into your own folder at that path (git-ignored, never committed): read ${many ? 'them' : 'it'} there before you start, not in the main project folder.`
+  return `\n\nEarlier answer${many ? 's' : ''} for this task: ${extra.join(', ')}. ${many ? 'They are' : 'It is'} copied into your own folder at that path (git-ignored, never committed): read ${many ? 'them all, in that order (oldest first; a later try may only add to an earlier one),' : 'it'} there before you start, not in the main project folder.`
 }
 
 export const behindNote = (behind: number, into: string, why: BehindWhy = 'commits') => {
@@ -205,7 +205,8 @@ async function queueWorker(host: Host, id: string): Promise<{ started: Promise<v
     const { dir, branch, behind, why, merged, commit } = await prepareWorktree(host, { ...t0!, attempts: tryNo }, intoOf(t0!), true)
     // the earlier answers its details name (a keep-note task's reports) are read inside its own folder
     // (and, T-927, the latest answer of the task it comes from); the prompt names the ones its details don't
-    const reports = await copyReports(host, t0!, dir).catch(() => [] as string[])
+    const from = t0!.origin?.task ? find(b, t0!.origin.task) : undefined
+    const reports = await copyReports(host, t0!, dir, !!from && workflowOf(from).end === 'owner-reads').catch(() => [] as string[])
     const roles = await loadRoles(host)
     // the kind files are read again too, so the prompt has the kind's description as it is now
     await loadKinds(host).catch(() => undefined)

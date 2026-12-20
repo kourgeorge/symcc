@@ -1,6 +1,6 @@
 import { renameIfOld } from './board-name'
 import type { SymccTask } from '../../types'
-import { isFinished, liveWorkersFor, type Board, intoOf, find, worktreesToRemove, branchesToDelete, cleanupText, namedReports, latestReportPattern, latestReportOf, isKeepNoteTask, noteSafe, SCRATCH_DIR, SCRATCH_EXCLUDE, commitMessage, createdWithLine, isSha, isTaskCommit } from '../board'
+import { isFinished, liveWorkersFor, type Board, intoOf, find, worktreesToRemove, branchesToDelete, cleanupText, namedReports, latestReportPattern, latestReportOf, allReportsOf, isKeepNoteTask, noteSafe, SCRATCH_DIR, SCRATCH_EXCLUDE, commitMessage, createdWithLine, isSha, isTaskCommit } from '../board'
 import { S, workers, starting, finishing, approving, keptDirty, scratchUse } from './state'
 import { type Host, agentState } from '../host'
 import { load, path } from './store'
@@ -243,30 +243,40 @@ export async function copyTypes($: Host, dir: string, repo = S.root): Promise<bo
   return true
 }
 
+/** A wanted entry of copyReports meaning "every try's report of task <id>, oldest first" (never a real path). */
+const ALL_MARK = '\0all:'
+const ALL_TRIES = (id: string) => `${ALL_MARK}${id}`
+
 /**
  * Copies the report files task `t`'s details name (<data dir>/reports/<id>-try-<N>.md, e.g. a keep-note task's
  * earlier answers; "<id>-try-*.md" or "T-920's answer" means that task's latest report), plus, for a task with
- * from_task, the latest report of the task it comes from (T-927), from the main project into its folder `dir`, at
+ * from_task, the latest report of the task it comes from (T-927; every try's report, oldest first, when that task is an
+ * investigation, `parentInvestigation`: after Ask more each try's answer counts), from the main project into its folder `dir`, at
  * the same path: the data dir is git-ignored, so a
  * new worktree has none, and its worker may not read the main project folder. A .gitignore of "*" in the copied data
  * dir keeps them out of the commit even where the project's .gitignore lacks it. Returns the files copied; a report
  * that can't be read is skipped. T-1534: for a keep-note task (isKeepNoteTask) each copy goes through noteSafe, as its
  * note is public; other tasks get the reports as they are.
  */
-export async function copyReports($: Host, t: Pick<SymccTask, 'details'> & { origin?: SymccTask['origin'] }, dir: string): Promise<string[]> {
-  // T-927: a split or follow-up (from_task) gets the task it comes from's latest report too
+export async function copyReports($: Host, t: Pick<SymccTask, 'details'> & { origin?: SymccTask['origin'] }, dir: string, parentInvestigation = false): Promise<string[]> {
+  // T-927: a split or follow-up (from_task) gets the task it comes from's latest report too (T-1844: all of an investigation's)
   const named = namedReports(t.details, S.N.dir)
-  const wanted = t.origin?.task ? [latestReportPattern(S.N.dir, t.origin.task), ...named] : named
+  const parent = t.origin?.task
+  const wanted = parent ? [parentInvestigation ? ALL_TRIES(parent) : latestReportPattern(S.N.dir, parent), ...named] : named
   if (!wanted.length) return []
   const reports = `${S.N.dir}/reports`
   let names: string[] | null = null
   const files: string[] = []
   for (const w of wanted) {
-    if (!w.endsWith('-try-*.md')) {
+    if (!w.endsWith('-try-*.md') && !w.startsWith(ALL_MARK)) {
       files.push(w)
       continue
     }
     names ??= (await Promise.resolve().then(() => $.fs.list(path(reports))).catch(() => [])).filter(e => e.kind === 'file').map(e => e.name)
+    if (w.startsWith(ALL_MARK)) {
+      files.push(...allReportsOf(w.slice(ALL_MARK.length), names).map(n => `${reports}/${n}`))
+      continue
+    }
     const latest = latestReportOf(w.slice(reports.length + 1, -'-try-*.md'.length), names)
     if (latest) files.push(`${reports}/${latest}`)
   }

@@ -45,7 +45,7 @@ test('taskActions: the buttons of each status, in order, with their keys and at 
   // in review x is Reject, so Drop has no key
   expect(taskActions(tk('review')).find(x => x.id === 'drop')?.key).toBeUndefined()
   expect(ids(taskActions(tk('review'), { merging: true }))).toEqual(['show-changes', 'drop', 'needs-review', 'copy'])
-  expect(ids(taskActions(tk('review', { kind: 'investigation' })))).toEqual(['done', 'keep-note', 'ask-more', 'drop', 'needs-review', 'copy'])
+  expect(ids(taskActions(tk('review', { kind: 'investigation' })))).toEqual(['done', 'analyze', 'keep-note', 'ask-more', 'drop', 'needs-review', 'copy'])
   expect(ids(taskActions(tk('failed')))).toEqual(['retry', 'stash', 'role', 'already-merged', 'drop', 'needs-review', 'copy'])
   expect(main(taskActions(tk('failed')))).toEqual(['retry'])
   expect(ids(taskActions(tk('failed', { attempts: 0 })))).not.toContain('already-merged')
@@ -80,7 +80,7 @@ test('T-751: taskActions come in the header groups: the next step, the task acti
   expect(groups(taskActions(tk('review')))).toEqual(['main approve', 'task show-changes', 'danger reject', 'danger drop', 'page needs-review', 'page copy'])
   expect(groups(taskActions(tk('failed')))).toEqual(['main retry', 'task stash', 'task role', 'task already-merged', 'danger drop', 'page needs-review', 'page copy'])
   // Ask more keeps the investigation going: not a danger action
-  expect(groups(taskActions(tk('review', { kind: 'investigation' })))).toEqual(['main done', 'task keep-note', 'task ask-more', 'danger drop', 'page needs-review', 'page copy'])
+  expect(groups(taskActions(tk('review', { kind: 'investigation' })))).toEqual(['main done', 'task analyze', 'task keep-note', 'task ask-more', 'danger drop', 'page needs-review', 'page copy'])
   // while it asks something there is no next step: Pause is a task action then
   expect(groups(taskActions(tk('doing', { live: { time_ask: T } })))).toEqual(['task pause', 'danger drop', 'page needs-review', 'page copy'])
   expect(groups(taskActions(tk('dropped')))).toEqual(['task retry', 'task already-merged', 'page copy'])
@@ -105,7 +105,7 @@ test('taskActions keys: none is j or k (they always move), none clashes on one p
   for (const s of ['todo', 'paused', 'failed']) expect(taskActions(tk(s)).find(x => x.id === 'stash')?.key).toBe('z')
   expect(taskActions(tk('review', { kind: 'investigation' })).find(x => x.id === 'keep-note')?.key).toBe('v')
   expect(taskActions(tk('todo')).map(actionButtonLabel)).toContain('Stash to backlog')
-  expect(taskActions(tk('review', { kind: 'investigation' })).map(actionButtonLabel)).toContain('Keep as a note')
+  expect(taskActions(tk('review', { kind: 'investigation' })).map(actionButtonLabel)).toEqual(['Done', 'Analyze by leader', 'Keep as a note in repo', 'Ask more', 'Drop', '☐ Needs review', 'Copy'])
 })
 
 test('taskAsks: what a task asks and its choices, for each status', () => {

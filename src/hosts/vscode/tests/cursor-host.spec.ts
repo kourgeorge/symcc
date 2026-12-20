@@ -1052,6 +1052,7 @@ test('panel actions are sent as the owner’s own commands', () => {
   expect(actionCommand('symcc', 'T-5', 'ask-more', ' why so? ')).toEqual({ command: 'symcc-task', args: 'T-5 reject why so?' })
   expect(actionCommand('symcc', 'T-5', 'merge-now')).toEqual({ command: 'symcc-task', args: 'T-5 retry' })
   expect(actionCommand('symcc', 'T-5', 'drop', 'not needed')).toEqual({ command: 'symcc-task', args: 'T-5 drop not needed' })
+  expect(actionCommand('symcc', 'T-5', 'analyze')).toEqual({ command: 'symcc-task', args: 'T-5 analyze' })
   expect(actionCommand('symcc', 'T-5', 'keep-note')).toEqual({ command: 'symcc-task', args: 'T-5 note' })
   expect(actionCommand('symcc', 'T-5', 'run-now')).toEqual({ command: 'symcc-task', args: 'T-5 run' })
   expect(actionCommand('symcc', 'T-5', 'run-now', 'anyway')).toEqual({ command: 'symcc-task', args: 'T-5 run anyway' })

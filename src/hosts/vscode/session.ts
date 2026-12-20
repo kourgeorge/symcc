@@ -33,6 +33,7 @@ const ACTION_COMMANDS: Record<PanelActionId, string> = {
   reject: 'reject',
   'ask-more': 'reject',
   'show-changes': 'diff',
+  analyze: 'analyze',
   'keep-note': 'note',
   pause: 'pause',
   resume: 'resume',

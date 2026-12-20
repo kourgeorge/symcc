@@ -91,6 +91,6 @@ test('the help manual no longer names a or v for Done and Keep as a note on the 
   const text = manual('')
   expect(text).not.toContain('a done')
   expect(text).not.toContain('v keep as a note')
-  expect(text).toContain('Done and Keep as a note (adds a docs task) are buttons with no letter key')
+  expect(text).toContain('Done, Analyze by leader (the lead gets the answer to act on) and Keep as a note in repo (adds a docs task) are buttons with no letter key')
   expect(text).toContain('x ask more')
 })

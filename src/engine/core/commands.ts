@@ -110,13 +110,14 @@ export function defSaveFields(def: 'role' | 'kind', text: string): Partial<Recor
 
 /** What /<name>-task T-5 <verb> does to the task (each the same as the lead's tool): pause, resume, retry, drop
  *  [reason], merged (its work is already merged outside the board), review on|off (needs_review), stash (to the
- *  backlog), todo (out of the backlog), role <name>, note (an answered investigation: Done and keep it as a note),
+ *  backlog), todo (out of the backlog), role <name>, analyze (an answered investigation: Done, and the lead is asked to analyze its answer), note (an
+ *  answered investigation: Done and keep it as a note in the repo),
  *  run [anyway] (T-954: Run now; anyway = "Start anyway" when it waits on unfinished tasks). */
-export const TASK_VERBS = ['pause', 'resume', 'retry', 'drop', 'merged', 'review', 'stash', 'todo', 'role', 'note', 'run'] as const
+export const TASK_VERBS = ['pause', 'resume', 'retry', 'drop', 'merged', 'review', 'stash', 'todo', 'role', 'analyze', 'note', 'run'] as const
 export type TaskVerb = (typeof TASK_VERBS)[number]
 
 /** The usage line of /<name>-task. */
-export const taskUsage = (name: string = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]`
+export const taskUsage = (name: string = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]`
 
 /** The words after the plugin's name, one per command: /<name>-task, /<name>-scout, ... */
 export const COMMAND_WORDS = ['task', 'scout', 'settings', 'help', 'disable', 'enable', 'init', 'drive'] as const

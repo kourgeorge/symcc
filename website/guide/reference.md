@@ -22,7 +22,7 @@ The picture and the video are in [How it works](how-it-works.md#pictures-and-the
 2. **Plan.** The lead turns it into tasks, sets their order and the files each may change.
 3. **Build.** Workers start in parallel, each in its own worktree.
 4. **Check.** symcc runs the scope check and the test gate, and retries on failure.
-5. **Review.** In approve merge mode (stored as `review`) you approve or reject. You can also edit the task's files in `.symcc/worktrees/T-x` and then approve: your edits go in, and the tests run again first. An answered investigation always waits for you (even in `auto`): read its answer, then Done, Keep as a note or Ask more.
+5. **Review.** In approve merge mode (stored as `review`) you approve or reject. You can also edit the task's files in `.symcc/worktrees/T-x` and then approve: your edits go in, and the tests run again first. An answered investigation always waits for you (even in `auto`): read its answer, then Done, Analyze by leader, Keep as a note in repo or Ask more.
 6. **Merge.** symcc updates the task on the latest target branch, re-runs the tests, merges, and the lead tells you. Your own uncommitted edits on that branch are kept; only your files with the same name as a file the task changes hold the merge back: an uncommitted edit (commit or stash it), an untracked file (move, rename or commit it), or a git-ignored file (move or rename it). The task waits for you, then merges by itself once those files are out of the way.
 
 Here is the planning step in the chat:
@@ -139,7 +139,8 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 | `/symcc-task T-3 review on\|off` | Turn `needs_review` on or off for the task |
 | `/symcc-task T-3 stash` / `todo` | Move a task to the backlog, or from the backlog to `todo` |
 | `/symcc-task T-3 role <name>` | Change the task's role |
-| `/symcc-task T-3 note` | An answered investigation: Keep as a note (Done, plus a docs task that writes the answer to `docs/research/`, and adds its line to the index there) |
+| `/symcc-task T-3 analyze` | An answered investigation: Analyze by leader (Done, plus one board update asking the lead to analyze the answer, with its report files; the lead decides what follows). The lead's `approve` tool does the same with `analyze: true` |
+| `/symcc-task T-3 note` | An answered investigation: Keep as a note in repo (Done, plus a docs task that writes the answer to `docs/research/`, and adds its line to the index there) |
 | (lead tool) `change` with `stage` | Not a command: the lead moves a task, with its branch as it is, to a stage of its run: `work` (a new worker try), `check` (a fresh checker now, then the merge queue), `tests` (the merge queue now, no checker: it merges if its tests pass) or `review` (ready for you; approve then runs the tests). A running checker is stopped first; while a worker is still running (this session's or another's) only `work` is allowed (the move never touches its half-done edits). In board mode review, `tests` runs the tests and then waits for your approve. It works from todo, doing, failed, waiting and review, uses no automatic retry, and writes "moved to <stage> by the lead" in the task's timeline |
 | (lead tool) `question` with `action: "notice"` | Not a command: the lead posts an important message (`text`) as a question with one **Got it** button. It stays in Questions for you and NEEDS YOU until you press Got it (the lead gets "The owner read notice Q-n") or tell the lead in the chat you read it (it closes with `answer` "read"). Rare, only for what you must know |
 | `/symcc-task T-5 approve` | Merge a task that is ready for review (an answered investigation: Done) |

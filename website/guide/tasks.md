@@ -283,7 +283,7 @@ closes the other:
   answer, with no extra board update.
 - Answer in the pop-up and the `Q-` question closes with your answer. For a task, your answer
   goes in as the board's buttons would put it (an answer, more time, Allow or Don't allow,
-  Approve, Done, Keep as a note). A reject or "ask more" still needs the lead, which gets your
+  Approve, Done, Analyze by leader, Keep as a note in repo). A reject or "ask more" still needs the lead, which gets your
   reason.
 - Close the pop-up without answering and the question stays on the board.
 - Turn the pop-up down (reject the tool call, for example to talk it through first) and its
@@ -1050,13 +1050,19 @@ The life of an investigation:
    something still asks with its `ask_owner` tool, and the task waits for you as usual.
 3. The task goes to `review` with the note "answered; waiting for you to read it", **even in
    mode `auto`**: an answer is for you, so it never ends on its own. The lead tells you the
-   answer in the chat, short and plain, and offers the three choices.
-4. You pick one of three buttons (on the task page, or tell the lead):
+   answer in the chat, short and plain, and offers the four choices.
+4. You pick one of four buttons, in this order (on the task page, or tell the lead). The answer
+   stays in the task's report files (`.symcc/reports/T-n-try-N.md`) whichever you pick:
    - **Done** ("T-5 is done", tool `symcc approve`; on the Claude Code board a button with
      no letter key, so a word typed while a box is open can't press it; `a` in OpenCode): the task ends `done` with the note
      "answered". Nothing is merged; its folder is removed, and its branch too, unless it
      has commits from earlier tries: then the branch is kept (the reply says so).
-   - **Keep as a note** (a button with no key on the Claude Code board, `v` in OpenCode; tool `symcc approve` with `keep_note: true`): Done, plus a
+   - **Analyze by leader** (a button with no key on the Claude Code board, `e` in OpenCode;
+     tool `symcc approve` with `analyze: true`): Done, plus one board update to the lead:
+     "The owner asked you to analyze T-n's answer (its title). Its report: (the report file or
+     files). Decide what follows." The lead then acts by its usual rules, for example it adds
+     tasks from the answer's recommendations or asks you first.
+   - **Keep as a note in repo** (a button with no key on the Claude Code board, `v` in OpenCode; tool `symcc approve` with `keep_note: true`): Done, plus a
      new small docs task that writes the answer to `docs/research/<topic>.md` and adds one line for it to
      `docs/research/index.md` (so both files are the task's files). That task is
      a normal change: tested and merged as usual.
@@ -1066,11 +1072,15 @@ The life of an investigation:
      back to `todo`, and a fresh try gets your question and the earlier answer in its
      details.
 
+A task the lead adds as a follow-up or split of an investigation (`from_task`) gets that
+investigation's reports copied into its worker's folder: after Ask more that is every try's
+report, oldest first, and the worker's prompt says to read them all.
+
 **On the board** an answered investigation shows `◆ answer` in the status column instead
 of `review`, and every investigation has `[investigation]` after its title. Its page says
 `Type: investigation — nothing is merged` and shows the full answer in an **Answer**
 section (from the latest worker report, or the short answer saved on the task), with Done,
-Keep as a note and Ask more in place of Approve and Reject.
+Analyze by leader, Keep as a note in repo and Ask more in place of Approve and Reject.
 
 **In the stats** (`/symcc-stats`, short and full) an investigation's outcome is
 **answered**. Investigations are counted on their own, in an "Investigations" part: how

@@ -38,7 +38,7 @@ export const boardOpened = (): string => (S.W.backToBoard ? `${BOARD_OPENED} (${
 export function COMMANDS(features: HostFeatures = ALL_FEATURES): { name: string; description: string; argumentHint?: string }[] {
   return [
     { name: S.N.name, description: (features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board")`) + `; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`, argumentHint: '[tasks|status|html]' },
-    { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, note (an answered investigation: keep it as a note), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: '<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]]' },
+    { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, analyze (an answered investigation: Analyze by leader), note (an answered investigation: Keep as a note in repo), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: '<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]]' },
     { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|inherit> (only the VS Code/Cursor extension uses it), model <model|none>, findings auto|backlog|default, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: '[<name> [pause|resume|every N|cron CRON|agents A|model M|findings auto|backlog|default|projects NAMES|prompt TEXT|new TEXT]]' },
     { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: '[name value | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | git setup]' },
     { name: `${S.N.name}-stats`, description: `Show ${S.N.name} time and token stats: the whole team (lead, workers, scouts), totals, averages per task and per try, time per stage, outcomes, by role, origin and day, with bar charts; inside (with a day range) counts only the work inside it; html writes them as a web page with charts and opens it: /${S.N.name}-stats [full|html] [7d [inside]|T-100..T-130]`, argumentHint: '[full|html] [7d [inside]|T-1..T-9]' },
@@ -74,6 +74,8 @@ export function taskDoTool(id: string, c: TaskDo): [string, In] {
       return ['change', { task: id, backlog: c.verb === 'stash' }]
     case 'role':
       return ['change', { task: id, role: c.role ?? '' }]
+    case 'analyze':
+      return ['approve', { task: id, analyze: true }]
     case 'note':
       return ['approve', { task: id, keep_note: true }]
     case 'run':
@@ -93,7 +95,8 @@ function taskDoLine(id: string, c: TaskDo): string {
     case 'stash': return `The owner moved ${id} to the backlog`
     case 'todo': return `The owner moved ${id} from the backlog to todo`
     case 'role': return `The owner set the role of ${id} to ${c.role}`
-    case 'note': return `The owner chose Keep as a note for ${id}`
+    case 'analyze': return `The owner chose Analyze by leader for ${id}`
+    case 'note': return `The owner chose Keep as a note in repo for ${id}`
     case 'run': return `The owner ran ${id} now${c.anyway ? ' (start anyway)' : ''}`
   }
 }
@@ -262,9 +265,9 @@ export async function runCommand(host: Host, command: string, args: string): Pro
       if (!t) return say((await findArchived(host, cmd.id)) ? `${cmd.id} is archived.` : `${cmd.id} is not on the board.`)
       const r = await runTool(host, ...taskDoTool(t.id, cmd)).catch((err: Error) => `error: ${err.message}`)
       const line = `${taskDoLine(t.id, cmd)}: ${brief(r)}`
-      // T-1423: a drop or Keep as a note answers a question of the lead's open form for this task
-      if ((cmd.verb === 'drop' || cmd.verb === 'note') && !r.startsWith('error')) {
-        if (!boardAnswered(t.id, cmd.verb === 'note' ? 'Keep as a note' : `Drop${cmd.reason ? `: ${cmd.reason}` : ''}`, () => noteForLead(line))) noteForLead(line)
+      // T-1423: a drop, Analyze by leader or Keep as a note in repo answers a question of the lead's open form for this task
+      if ((cmd.verb === 'drop' || cmd.verb === 'note' || cmd.verb === 'analyze') && !r.startsWith('error')) {
+        if (!boardAnswered(t.id, cmd.verb === 'note' ? 'Keep as a note in repo' : cmd.verb === 'analyze' ? 'Analyze by leader' : `Drop${cmd.reason ? `: ${cmd.reason}` : ''}`, () => noteForLead(line))) noteForLead(line)
       } else noteForLead(line)
       return say(r)
     }

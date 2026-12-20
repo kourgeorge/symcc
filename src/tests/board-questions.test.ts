@@ -18,7 +18,7 @@ test('the lead asks board questions with AskUserQuestion, which reaches the boar
   expect(guide).not.toContain('close the board question yourself')
   expect(guide).toContain("Don't stack two questions under the same numbers")
   expect(guide).not.toContain('e.g. with AskUserQuestion')
-  expect(guide).toContain('offer the three choices as numbered plain chat text (1 Done, 2 Keep as a note, 3 Ask more), plus "or answer on the board"')
+  expect(guide).toContain('offer the four choices as numbered plain chat text (1 Done, 2 Analyze by leader, 3 Keep as a note in repo, 4 Ask more), plus "or answer on the board"')
   for (const text of [workerQuestionText('T-5', 'Which one?', ['A', 'B']), overtimeLeadText('T-5', 'x', 45)]) {
     expect(text).not.toContain('e.g. with AskUserQuestion')
     expect(text).not.toContain('not AskUserQuestion')

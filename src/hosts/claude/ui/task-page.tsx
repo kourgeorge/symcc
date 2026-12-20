@@ -10,7 +10,7 @@ import { claudeHost } from '../host'
 
 /** The line a task's page shows in place of its review buttons while it merges. */
 export const MERGING_LINE = 'Merging… (tests running)'
-/** Tasks whose Approve, Done, Keep as a note or Merge now was pressed and still runs: the line their page shows meanwhile. */
+/** Tasks whose Approve, Done, Analyze by leader, Keep as a note in repo or Merge now was pressed and still runs: the line their page shows meanwhile. */
 const pressed = new Map<string, string>()
 /** The last such press's result for each task, shown on its page once it ends (until the next press). */
 const lastResult = new Map<string, { text: string; ok: boolean }>()
@@ -30,7 +30,7 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
   const target = intoOf(t)
   const agentId = [...workers.entries()].find(([, w]) => w.task === t.id)?.[0]
   const inReview = t.status === 'review'
-  // An answered investigation in review: nothing to merge; Done, Keep as a note and Ask more instead of Approve and Reject.
+  // An answered investigation in review: nothing to merge; Done, Analyze by leader, Keep as a note in repo and Ask more instead of Approve and Reject.
   const answered = isAnswered(t as BoardTask)
   const showDiff = (file: string) => () => ((S.diffOpen = { task: t.id, file }), $.ui.invalidate('ui.render'))
   // The merge runs without holding the press: the page redraws at once with its merging line (no Approve, Reject or
@@ -60,10 +60,17 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
     () => (boardAnswered(t.id, answered ? 'Done' : 'Approve'), runTool(claudeHost($), 'approve', { task: t.id })),
     r => noteForLead(answered ? `The owner read the answer of ${t.id} and marked it done: ${brief(r)}` : `The owner approved ${t.id}: ${brief(r)}`),
   )
+  // Analyze by leader: Done, and the engine sends the lead one board update asking it to analyze the answer
+  const analyze = startMerge(
+    'Marking it done; the lead analyzes the answer…',
+    `Marking ${t.id} done and asking the lead to analyze its answer…`,
+    () => (boardAnswered(t.id, 'Analyze by leader'), runTool(claudeHost($), 'approve', { task: t.id, analyze: true })),
+    r => noteForLead(`The owner chose Analyze by leader for ${t.id}: ${brief(r)}`),
+  )
   const keepNote = startMerge(
     'Keeping the answer as a note…',
     `Keeping the answer of ${t.id} as a note…`,
-    () => (boardAnswered(t.id, 'Keep as a note'), runTool(claudeHost($), 'approve', { task: t.id, keep_note: true })),
+    () => (boardAnswered(t.id, 'Keep as a note in repo'), runTool(claudeHost($), 'approve', { task: t.id, keep_note: true })),
     r => tellLead(claudeHost($), `The owner kept the answer of ${t.id} as a note: ${brief(r)}`),
   )
   const last = merging ? undefined : lastResult.get(t.id)
@@ -78,11 +85,11 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
   const askReason = () => ((S.rejecting = { task: t.id, reason: '' }), $.ui.invalidate('ui.render'))
   const cancelReject = () => ((S.rejecting = null), $.ui.invalidate('ui.render'))
   // the page's actions (shared with VS Code and OpenCode, see taskActions); the terminal draws each as a Button, and its key hints are the ones with a key
-  // T-899: on an answered investigation Done and Keep as a note end the task and nothing undoes them, so they get no
-  // letter key here (a, v are in everyday words: typing a question while the keys reach the page pressed Done); they
+  // T-899: on an answered investigation Done, Analyze by leader and Keep as a note in repo end the task and nothing undoes them, so they get no
+  // letter key here (a, e, v are in everyday words: typing a question while the keys reach the page pressed Done); they
   // are pressed as buttons only. Ask more (x) only opens its box.
   const actions = taskActions(t as BoardTask, { worker: !!agentId, merging: !!merging }).map((x): TaskAction =>
-    answered && (x.id === 'done' || x.id === 'keep-note') ? (({ key: _, ...rest }) => rest)(x) : x,
+    answered && (x.id === 'done' || x.id === 'analyze' || x.id === 'keep-note') ? (({ key: _, ...rest }) => rest)(x) : x,
   )
   // T-899: while the Ask more / Reject box is open, no letter or digit key on the page presses anything: every key
   // belongs to the box (the box may have lost the focus, e.g. to the lead's pop-up question)
@@ -358,7 +365,7 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
     })()
   /** What each of the page's action buttons does here. */
   const press: Record<TaskActionId, () => void> = {
-    done: approveIt, approve: approveIt, 'keep-note': keepNote, 'ask-more': askReason, reject: askReason,
+    done: approveIt, approve: approveIt, analyze, 'keep-note': keepNote, 'ask-more': askReason, reject: askReason,
     'show-changes': showDiff(''), watch: watchIt, pause: pauseIt, resume: resumeIt, 'merge-now': mergeNow, retry: retryIt, 'run-now': runNowIt, 'to-todo': toTodo, stash: stashIt,
     role: openRolePick, 'already-merged': markMergedIt, drop: dropIt, 'needs-review': toggleReview, copy: copyTask,
   }
@@ -442,7 +449,7 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
     return taskPageVs(pane, t, {
       header, agentId, inReview, runNowAsk: S.runNowAsk === t.id ? runNowQuestion(t.id, waits) : '', answered, target, merging, result, resultOk, rows, changes, reports, shown, reportBody, answerShown, answerFrom, answer, sections, fileWait, overtime, answerable, askedQuestion, choices, why, canPickRole, canMarkMerged, nowRole,
       redraw: () => $.ui.invalidate('ui.render'),
-      on: { back: goBack, open: openTask, approve: approveIt, keepNote, askReason, cancelReject, submitReject, showDiff, pause: pauseIt, resume: resumeIt, mergeNow, retry: retryIt, runNow: runNowIt, startAnyway: runNowGo(true), cancelRunNow, toTodo, stash: stashIt, markMerged: markMergedIt, drop: dropIt, watch: watchIt, toggleReview, copy: copyTask, openRolePick, pickRole, cancelRolePick: () => ((S.rolePick = null), $.ui.invalidate('ui.render')), choicePress, sendAnswer, pickReport },
+      on: { back: goBack, open: openTask, approve: approveIt, analyze, keepNote, askReason, cancelReject, submitReject, showDiff, pause: pauseIt, resume: resumeIt, mergeNow, retry: retryIt, runNow: runNowIt, startAnyway: runNowGo(true), cancelRunNow, toTodo, stash: stashIt, markMerged: markMergedIt, drop: dropIt, watch: watchIt, toggleReview, copy: copyTask, openRolePick, pickRole, cancelRolePick: () => ((S.rolePick = null), $.ui.invalidate('ui.render')), choicePress, sendAnswer, pickReport },
     })
   return (
     <Box flexDirection="column" gap={1}>

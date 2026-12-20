@@ -501,7 +501,7 @@ async function answered(host: Host, t: SymccTask, answer: string, summary: strin
     tellLead(host, `${t.id} "${t.title}" (errand) ended${late ? ` (its time of ${limit} minutes ran out, so this is what it had)` : ''}; nothing was merged. The task is marked done because an errand ends on its own, but that does not mean the job was done. Its report (full: ${S.N.name} board task ${t.id}):\n${reportPart(text)}\n\nRead it: if it says the job was done, tell the owner what it did; if it says something was not done, tell the owner and decide the next step (a new errand, or ask them).`)
     return
   }
-  tellLead(host, `${t.id} "${t.title}" is answered${late ? ` (its time of ${limit} minutes ran out, so this is its answer so far)` : ''} and waits for the owner to read it (nothing was committed, tested or merged). Its answer (full: ${S.N.name} board task ${t.id}):\n${reportPart(text)}\n\nTell the owner it is ready to read. Then, on the owner's word: ${S.N.name} approve ${t.id} is Done (it ends, nothing merged); ${S.N.name} approve ${t.id} with keep_note: true is Keep as a note (also adds a docs task that writes the answer to docs/research/); ${S.N.name} reject ${t.id} with their follow-up question is Ask more (a fresh try).`)
+  tellLead(host, `${t.id} "${t.title}" is answered${late ? ` (its time of ${limit} minutes ran out, so this is its answer so far)` : ''} and waits for the owner to read it (nothing was committed, tested or merged). Its answer (full: ${S.N.name} board task ${t.id}):\n${reportPart(text)}\n\nTell the owner it is ready to read. Then, on the owner's word: ${S.N.name} approve ${t.id} is Done (it ends, nothing merged); ${S.N.name} approve ${t.id} with analyze: true is Analyze by leader (Done, plus a board update asking you to analyze the answer); ${S.N.name} approve ${t.id} with keep_note: true is Keep as a note in repo (also adds a docs task that writes the answer to docs/research/); ${S.N.name} reject ${t.id} with their follow-up question is Ask more (a fresh try).`)
 }
 
 /**
@@ -692,16 +692,21 @@ export async function fullAnswer(host: Host, t: BoardTask): Promise<{ text: stri
 /** Every try's report file of `t` (oldest first), with `latest` (the one the full answer was read from) too. */
 const everyReport = (t: BoardTask, latest?: string): string[] => [...new Set([...taskReports(t).sort((a, b) => a.try - b.try).map(r => r.file), ...(latest ? [latest] : [])])]
 
+/** The one board update Analyze by leader sends: the owner asks the lead to analyze `t`'s answer, in `reports` (oldest first). */
+export const analyzeText = (t: Pick<BoardTask, 'id' | 'title'>, reports: readonly string[]): string =>
+  `The owner asked you to analyze ${t.id}'s answer (${t.title}). ${reports.length ? `Its report${reports.length > 1 ? 's' : ''}: ${reports.join(', ')}` : `No report was saved; read it with ${S.N.name} board task ${t.id}`}. Decide what follows.`
+
 /**
  * Done on answered investigation `t`: it ends done (note "answered"), nothing merged. Its folder's uncommitted
  * changes are its own scratch edits (a switch to an investigation is refused while the folder holds a change
  * try's work), so they are thrown away, and the folder is removed. Its branch is deleted too (with -D), unless it has
  * commits its target branch doesn't have (from an earlier change try): then it is kept and the lead is told. With `keepNote` (Keep as a
  * note) a new small docs task is added too, made by the owner as a follow-up of `t`, that writes
- * docs/research/<topic>.md from the saved answer and merges as usual.
+ * docs/research/<topic>.md from the saved answer and merges as usual. With `analyze` (Analyze by leader) it ends like
+ * Done and the lead gets one board update asking it to analyze the answer, naming its report(s).
  */
-export async function endInvestigation(host: Host, t: BoardTask, keepNote: boolean, handBackFrom?: string): Promise<string> {
-  const full = keepNote ? await fullAnswer(host, t) : { text: '' }
+export async function endInvestigation(host: Host, t: BoardTask, keepNote: boolean, handBackFrom?: string, analyze = false): Promise<string> {
+  const full = keepNote || analyze ? await fullAnswer(host, t) : { text: '' }
   // T-1196: a project that left the table has no repo to look in: its branch is left alone
   const merge_into = keepNote && !plainTask(t) && !projectGone(t) ? await homeBranch(host, repoOf(t)) : undefined
   // notes already written: a new note never overwrites one (it gets -2, -3… instead)
@@ -719,9 +724,11 @@ export async function endInvestigation(host: Host, t: BoardTask, keepNote: boole
   const what = commits === null ? `git could not tell whether it has commits ${intoOf(t)} doesn't have` : `it has ${plural(commits, 'commit')} from an earlier change try that ${intoOf(t)} doesn't have`
   const kept = keep ? ` Its branch ${branch} was kept: ${what}. Delete it by hand once that work is not needed.` : ''
   if ((await removeWorktree(host, t.id, worktreeDir(t.id), handBackFrom, handBackFrom !== undefined).catch(() => false)) && !keep && !plainTask(t) && !projectGone(t)) await git(host, ['branch', '-D', branch], repoOf(t))
-  if (kept) tellLead(host, `${t.id} "${t.title}" is done.${kept}`)
+  if (analyze) tellLead(host, analyzeText(t, everyReport(t, full.file)) + kept)
+  else if (kept) tellLead(host, `${t.id} "${t.title}" is done.${kept}`)
   void startNext.pump(host)
   outcomes.set(t.id, 'done')
+  if (analyze) return `${t.id} done: the answer was read; nothing was merged. The lead was asked to analyze its answer${kept ? `.${kept}` : ''}`
   if (!added) return `${t.id} done: the answer was read; nothing was merged${kept ? `.${kept}` : ''}`
   return `${t.id} done: the answer was read; nothing was merged. Added ${added.id} "${added.title}": it writes ${added.files[0]} from the answer and merges as usual${kept ? `.${kept}` : ''}`
 }

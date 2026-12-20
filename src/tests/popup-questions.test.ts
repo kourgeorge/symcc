@@ -650,6 +650,15 @@ for (const label of ['Ask more?', 'Ask more (send it back with a question)', 'As
     expect(t.details).toBe('Find out why.')
   })
 
+for (const [label, how] of [['Done', 'approve'], ['Analyze by leader', 'approve with analyze'], ['Keep as a note in repo', 'approve with keep_note']] as const)
+  test(`T-1844: "${label}" picked in the pop-up of an answered investigation is ${how}`, async () => {
+    const w = world()
+    await answeredTask(w.host as never)
+    const q = 'T-1 is answered: what now?'
+    const out = (await popupCall(w.host, undefined, { questions: [ask(q, ['Done', 'Analyze by leader', 'Keep as a note in repo', 'Ask more'], { header: 'T-1' })] }, answeredWith({ [q]: label }), w.notice)) as { context: string[] }
+    expect(out.context[0]).toBe(`symcc is applying the owner's answer to T-1 (${how}); a board update says how it ends. Don't approve it again.`)
+  })
+
 test('T-899: Ask more with a question typed after it in the pop-up sends the task to todo with that question', async () => {
   const w = world()
   await answeredTask(w.host as never)

@@ -80,7 +80,7 @@ const task = async (host: ReturnType<typeof world>, id: string) => find(await lo
 
 test('/symcc-task T-5 <word> is parsed: each word with its reason, role or on/off; a wrong one gives the usage line', () => {
   expect(parseCommand('symcc-task', 'T-5')).toEqual({ kind: 'show', id: 'T-5' })
-  for (const verb of ['pause', 'resume', 'retry', 'drop', 'merged', 'stash', 'todo', 'note'] as const) expect(parseCommand('symcc-task', `t5 ${verb}`)).toEqual({ kind: 'task-do', id: 'T-5', verb })
+  for (const verb of ['pause', 'resume', 'retry', 'drop', 'merged', 'stash', 'todo', 'analyze', 'note'] as const) expect(parseCommand('symcc-task', `t5 ${verb}`)).toEqual({ kind: 'task-do', id: 'T-5', verb })
   expect(parseCommand('symcc-task', 'T-5 PAUSE')).toEqual({ kind: 'task-do', id: 'T-5', verb: 'pause' })
   expect(parseCommand('symcc-task', 'T-5 drop  not  needed any more')).toEqual({ kind: 'task-do', id: 'T-5', verb: 'drop', reason: 'not  needed any more' })
   expect(parseCommand('symcc-task', 'T-5 review on')).toEqual({ kind: 'task-do', id: 'T-5', verb: 'review', on: true })

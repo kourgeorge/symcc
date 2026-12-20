@@ -25,7 +25,7 @@ const TURN_STEPS_KEPT = 120
 const STEP_TEXT_KEPT = 4000
 const ANSWERS_WITH_STEPS = 40
 
-export const PANEL_ACTIONS: readonly PanelActionId[] = ['approve', 'reject', 'done', 'keep-note', 'ask-more', 'retry', 'run-now', 'drop', 'pause', 'resume', 'show-changes', 'to-todo', 'merge-now']
+export const PANEL_ACTIONS: readonly PanelActionId[] = ['approve', 'reject', 'done', 'analyze', 'keep-note', 'ask-more', 'retry', 'run-now', 'drop', 'pause', 'resume', 'show-changes', 'to-todo', 'merge-now']
 export const MODES: readonly PanelMode[] = ['paused', 'review', 'auto']
 
 /** The chat as it is saved: no pictures (only how many), the steps of the newest answers only. */

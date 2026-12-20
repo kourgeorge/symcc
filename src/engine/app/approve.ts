@@ -21,12 +21,16 @@ export const mergeOutcome = (id: string) => outcomes.get(id)
 
 /**
  * The owner approved task `id` (in "review"): the same checked merge as for a finished worker. An answered
- * investigation has nothing to merge: approve is its Done (see endInvestigation), and `keepNote` its Keep as a note.
+ * investigation has nothing to merge: approve is its Done (see endInvestigation), `keepNote` its Keep as a note in
+ * repo, and `analyze` its Analyze by leader (Done, plus one board update asking the lead to analyze the answer).
  */
-export async function approve(host: Host, id: string, keepNote = false): Promise<string> {
+export async function approve(host: Host, id: string, keepNote = false, analyze = false): Promise<string> {
   if (!approving.has(id)) outcomes.set(id, 'failed')
   const b = await load(host)
   const t = reviewTask(b, id, 'approve')
+  if (keepNote && analyze) throw new Error(`pick one: keep_note (Keep as a note in repo) or analyze (Analyze by leader), not both`)
+  if (analyze && workflowOf(t).end === 'merge') throw new Error(`${t.id} is a change task: analyze is only for an answered investigation. Approve it without analyze to merge it.`)
+  if (analyze) return endInvestigation(host, t, false, undefined, true)
   // T-1182: the note is a docs task, which needs a project on a board over several repos
   if (workflowOf(t).end !== 'merge' && keepNote && workspaceNow() && !t.project) throw new Error(`${t.id} has no project, and a note is a docs task that needs one on a board over several repos (${projectNames().join(', ')}): give ${t.id} a project (${S.N.name} change project), then keep it as a note`)
   if (workflowOf(t).end !== 'merge') return endInvestigation(host, t, keepNote)

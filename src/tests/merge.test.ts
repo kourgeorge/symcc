@@ -7101,6 +7101,45 @@ test('Done (approve) on an answered investigation ends it done with nothing merg
   expect((await load(w.$)).tasks.length).toBe(1)
 })
 
+test('T-1844: Analyze by leader (approve with analyze) ends it like Done, nothing merged, and sends the lead exactly one board update naming its reports, oldest first', async () => {
+  const w = world()
+  const runs = [
+    { ...startRun([], ISO)[0]!, report: '.symcc/reports/T-1-try-1.md' },
+    { ...startRun([], ISO)[0]!, report: '.symcc/reports/T-1-try-2.md' },
+  ]
+  const [b0] = boardWith('auto', ['npm test'], { kind: 'investigation', timeline: hist('created by the lead') } as Partial<BoardTask>)
+  await saveBoard(w.$, patchTask(b0, 'T-1', { status: 'review', attempts: 2, runs, answer: 'The answer.' }, ISO))
+  w.put(`${ROOT}/.symcc/reports/T-1-try-1.md`, 'first')
+  w.put(`${ROOT}/.symcc/reports/T-1-try-2.md`, 'second')
+  leadQueue.splice(0)
+  const out = await runTool(w.$, 'approve', { task: 'T-1', analyze: true })
+  expect(out).toBe('T-1 done: the answer was read; nothing was merged. The lead was asked to analyze its answer')
+  const b = await load(w.$)
+  const t = find(b, 'T-1')!
+  expect(t.status).toBe('done')
+  expect(t.merged).toBeUndefined()
+  expect(b.tasks.length).toBe(1)
+  expect(movedMain(w)).toBe(false)
+  expect(ranTests(w)).toEqual([])
+  expect(leadQueue).toEqual(["The owner asked you to analyze T-1's answer (Do it). Its reports: .symcc/reports/T-1-try-1.md, .symcc/reports/T-1-try-2.md. Decide what follows."])
+  // keep_note and analyze together, or analyze on a change task, are refused
+  const w2 = world()
+  const [c] = boardWith('review', [], { status: 'review' })
+  await saveBoard(w2.$, c)
+  await expect(runTool(w2.$, 'approve', { task: 'T-1', analyze: true })).rejects.toThrow(/analyze is only for an answered investigation/)
+  await expect(runTool(w2.$, 'approve', { task: 'T-1', analyze: true, keep_note: true })).rejects.toThrow(/pick one/)
+  expect(find(await load(w2.$), 'T-1')!.status).toBe('review')
+})
+
+test('T-1844: /symcc-task T-1 analyze is Analyze by leader: done, and one board update for the lead', async () => {
+  const { w } = await investigationAnswers('auto', 'The cache is never cleared.', { runs: startRun([], ISO) })
+  leadQueue.splice(0)
+  const out = await runCommand(w.$, 'symcc-task', 'T-1 analyze')
+  expect(out?.text).toContain('The lead was asked to analyze its answer')
+  expect(find(await load(w.$), 'T-1')!.status).toBe('done')
+  expect(leadQueue.filter(l => l.startsWith('The owner asked you to analyze T-1'))).toEqual(["The owner asked you to analyze T-1's answer (Do it). Its report: .symcc/reports/T-1-try-1.md. Decide what follows."])
+})
+
 test('Keep as a note (approve with keep_note) ends it like Done and adds a docs task that writes docs/research/<topic>.md from the full answer', async () => {
   const { w } = await investigationAnswers('auto', 'The cache is never cleared.\nI read src/cache.ts.', { runs: startRun([], ISO) })
   const out = await runTool(w.$, 'approve', { task: 'T-1', keep_note: true })
@@ -7336,7 +7375,7 @@ test('T-927: namedReports takes "<id>-try-*.md" and "T-920\'s answer" as that ta
   expect(latestReportOf('T-920', ['T-921-try-1.md'])).toBe(null)
 })
 
-test("T-927: a follow-up's worker folder gets the parent's latest report and its prompt names it; \"T-n-try-*.md\" and \"T-n's answer\" in details copy the latest report", async () => {
+test("T-927, T-1844: a follow-up's worker folder gets the parent investigation's reports (every try, oldest first) and its prompt names them; \"T-n-try-*.md\" and \"T-n's answer\" in details copy the latest report", async () => {
   const w = world({ current: 'main' })
   const [b0] = boardWith('auto', [], { kind: 'investigation', timeline: hist('created by the lead') } as Partial<BoardTask>)
   let b = patchTask(b0, 'T-1', { status: 'done', attempts: 2 }, ISO)
@@ -7360,10 +7399,11 @@ test("T-927: a follow-up's worker folder gets the parent's latest report and its
       : []
   await withStarts(w.$, startWorker(w.$, 'T-2'))
   const wt2 = `${ROOT}/.symcc/worktrees/T-2`
+  // T-1844: the parent is an investigation with two tries (Ask more): both reports, oldest first, and read them all
   expect(w.files.get(`${wt2}/.symcc/reports/T-1-try-2.md`)).toBe('latest answer')
-  expect(w.files.has(`${wt2}/.symcc/reports/T-1-try-1.md`)).toBe(false)
+  expect(w.files.get(`${wt2}/.symcc/reports/T-1-try-1.md`)).toBe('old answer')
   expect(w.files.get(`${wt2}/.symcc/.gitignore`)).toBe('*\n')
-  expect(prompts[0]).toContain('Earlier answer for this task: .symcc/reports/T-1-try-2.md.')
+  expect(prompts[0]).toContain('Earlier answers for this task: .symcc/reports/T-1-try-1.md, .symcc/reports/T-1-try-2.md. They are copied into your own folder at that path (git-ignored, never committed): read them all, in that order (oldest first')
   workers.clear()
   await withStarts(w.$, startWorker(w.$, 'T-3'))
   const wt3 = `${ROOT}/.symcc/worktrees/T-3`
@@ -8027,8 +8067,8 @@ test('the board list shows an answered investigation as "answer" with [investiga
   expect(rowExtra(find(patchTask(b, 'T-1', { status: 'todo' }, ISO), 'T-1')!, b.tasks)).toBe('[investigation]')
 })
 
-test('the task keys of an answered investigation are done, keep as a note and ask more; a change task in review keeps approve and reject', () => {
-  expect(keysFor('review', { extra: { kind: 'investigation' } }).map(k => `${k.key} ${k.word}`).slice(0, 3)).toEqual(['a done', 'v keep as a note', 'x ask more'])
+test('the task keys of an answered investigation are done, analyze by leader, keep as a note in repo and ask more; a change task in review keeps approve and reject', () => {
+  expect(keysFor('review', { extra: { kind: 'investigation' } }).map(k => `${k.key} ${k.word}`).slice(0, 4)).toEqual(['a done', 'e analyze by leader', 'v keep as a note in repo', 'x ask more'])
   expect(keysFor('review').map(k => `${k.key} ${k.word}`).slice(0, 3)).toEqual(['a approve', 'd show changes', 'x reject'])
 })
 

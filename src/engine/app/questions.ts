@@ -276,7 +276,7 @@ export const askMoreQuestion = (answer: string): string => /^ask more\s*:\s*(\S[
 
 /**
  * The owner answered task `id`'s question in the pop-up with `answer`: it is put into the task as the board's buttons
- * would (Allow, Don't allow, an answer, more time; Approve, Done, Keep as a note). What the lead reads about it.
+ * would (Allow, Don't allow, an answer, more time; Approve, Done, Analyze by leader, Keep as a note in repo). What the lead reads about it.
  */
 export async function popupToTask(host: Host, id: string, answer: string): Promise<string> {
   const b = await load(host)
@@ -292,13 +292,15 @@ export async function popupToTask(host: Host, id: string, answer: string): Promi
     }
     // in review: the merge runs for minutes, so it is started and not waited for (as the board's Approve does)
     const answered = isAnswered(t)
+    // "Keep as a note in repo" (and the older "Keep as a note") keeps it as a note; "Analyze by leader" is Done plus one board update
     const keep = answered && picks(answer, 'Keep as a note')
-    if (keep || (answered && picks(answer, 'Done')) || (!answered && picks(answer, 'Approve'))) {
-      void runTool(host, 'approve', keep ? { task: id, keep_note: true } : { task: id }).then(
+    const analyze = answered && picks(answer, 'Analyze')
+    if (keep || analyze || (answered && picks(answer, 'Done')) || (!answered && picks(answer, 'Approve'))) {
+      void runTool(host, 'approve', keep ? { task: id, keep_note: true } : analyze ? { task: id, analyze: true } : { task: id }).then(
         r => noteForLead(`The owner's pop-up answer "${brief(answer)}" on ${id}: ${brief(r)}`),
         (err: Error) => noteForLead(`The owner's pop-up answer "${brief(answer)}" on ${id} failed: ${brief(err.message)}`),
       )
-      return `${n} is applying the owner's answer to ${id} (${keep ? 'approve with keep_note' : 'approve'}); a board update says how it ends. Don't approve it again.`
+      return `${n} is applying the owner's answer to ${id} (${keep ? 'approve with keep_note' : analyze ? 'approve with analyze' : 'approve'}); a board update says how it ends. Don't approve it again.`
     }
     // T-899: Ask more needs the owner's follow-up question: with it ("Ask more: why …") the task goes back to todo with
     // it, as the board's Ask more box sends it; without it the task stays in review (never Done) and the lead asks for it

@@ -68,7 +68,7 @@ export type VsTaskCtx = {
   /** the page's sections (core/task-sections.ts): which ones show, their headings and lines */
   sections: TaskSection[]
   fileWait: string
-  /** the line shown while its Approve, Done, Keep as a note or Merge now runs ('' when none does): no review buttons meanwhile */
+  /** the line shown while its Approve, Done, Analyze by leader, Keep as a note in repo or Merge now runs ('' when none does): no review buttons meanwhile */
   merging: string
   /** the last such press's result, once it ended ('' when there is none to show) */
   result: string
@@ -91,6 +91,7 @@ export type VsTaskCtx = {
     back: () => void
     open: (id: string) => () => void
     approve: () => void
+    analyze: () => void
     keepNote: () => void
     askReason: () => void
     cancelReject: () => void
@@ -128,7 +129,7 @@ type Action = { key: string; label: string; onPress: (press?: Press) => void; ma
  *  marks the one to press (one at most, none while a question waits). VS Code's buttons say no keys. */
 export function vsActions(t: SymccTask, x: Pick<VsTaskCtx, 'agentId'> & Partial<Pick<VsTaskCtx, 'merging'>>, on: VsTaskCtx['on']): Action[] {
   const press: Record<TaskActionId, (press?: Press) => void> = {
-    done: on.approve, approve: on.approve, 'keep-note': on.keepNote, 'ask-more': on.askReason, reject: on.askReason, 'show-changes': on.showDiff(''),
+    done: on.approve, approve: on.approve, analyze: on.analyze, 'keep-note': on.keepNote, 'ask-more': on.askReason, reject: on.askReason, 'show-changes': on.showDiff(''),
     watch: on.watch, pause: on.pause, resume: on.resume, 'merge-now': on.mergeNow, retry: on.retry, 'run-now': on.runNow, 'to-todo': on.toTodo, stash: on.stash,
     role: on.openRolePick, 'already-merged': on.markMerged, drop: on.drop, 'needs-review': on.toggleReview, copy: (p?: Press) => on.copy(p),
   }

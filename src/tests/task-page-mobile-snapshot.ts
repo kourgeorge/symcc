@@ -6016,20 +6016,25 @@ export const TASK_BEFORE_MOBILE: Record<string, unknown> = {
           {
             "type": "Box",
             "props": {"key":"hdr-buttons-0","flexDirection":"row"},
-            "children": [
-              {"type":"Button","props":{"key":"done","label":"Done","variant":"secondary"},"press":{"plugin":"symcc"}},
-              {"type":"Text","children":["   "]},
-              {"type":"Button","props":{"key":"keep-note","label":"Keep as a note","variant":"secondary"},"press":{"plugin":"symcc"}},
-              {"type":"Text","children":[" "]},
-              {"type":"Button","props":{"key":"ask-more","label":"Ask more","variant":"secondary"},"press":{"plugin":"symcc"}},
-              {"type":"Text","children":["   "]},
-              {"type":"Button","props":{"key":"drop","label":"Drop","variant":"secondary"},"press":{"plugin":"symcc"}}
-            ]
+            "children": [{"type":"Button","props":{"key":"done","label":"Done","variant":"secondary"},"press":{"plugin":"symcc"}}]
           },
           {
             "type": "Box",
             "props": {"key":"hdr-buttons-1","flexDirection":"row"},
             "children": [
+              {"type":"Button","props":{"key":"analyze","label":"Analyze by leader","variant":"secondary"},"press":{"plugin":"symcc"}},
+              {"type":"Text","children":[" "]},
+              {"type":"Button","props":{"key":"keep-note","label":"Keep as a note in repo","variant":"secondary"},"press":{"plugin":"symcc"}}
+            ]
+          },
+          {
+            "type": "Box",
+            "props": {"key":"hdr-buttons-2","flexDirection":"row"},
+            "children": [
+              {"type":"Button","props":{"key":"ask-more","label":"Ask more","variant":"secondary"},"press":{"plugin":"symcc"}},
+              {"type":"Text","children":["   "]},
+              {"type":"Button","props":{"key":"drop","label":"Drop","variant":"secondary"},"press":{"plugin":"symcc"}},
+              {"type":"Text","children":["   "]},
               {"type":"Button","props":{"key":"needs-review","label":"☐ Needs review","variant":"secondary"},"press":{"plugin":"symcc"}},
               {"type":"Text","children":[" "]},
               {"type":"Button","props":{"key":"copy","label":"Copy","variant":"secondary"},"press":{"plugin":"symcc"}}

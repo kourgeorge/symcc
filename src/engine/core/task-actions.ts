@@ -11,7 +11,7 @@ import { fileWaitText, type KeyHint } from './panel'
  *  hotkey (none: a button without one), `word` the key hint's word, `main` the one action to press (at most one, none
  *  while the task asks something), `group` its group in the page header's button line (see core/page-header.ts):
  *  main (the next step), task, danger (throws work away: Drop, Reject) or page (needs review, copy). */
-export type TaskActionId = 'done' | 'keep-note' | 'ask-more' | 'approve' | 'reject' | 'show-changes' | 'watch' | 'pause' | 'resume' | 'merge-now' | 'retry' | 'run-now' | 'to-todo' | 'stash' | 'role' | 'already-merged' | 'drop' | 'needs-review' | 'copy'
+export type TaskActionId = 'done' | 'analyze' | 'keep-note' | 'ask-more' | 'approve' | 'reject' | 'show-changes' | 'watch' | 'pause' | 'resume' | 'merge-now' | 'retry' | 'run-now' | 'to-todo' | 'stash' | 'role' | 'already-merged' | 'drop' | 'needs-review' | 'copy'
 /** Which group of a page header's button line an action is in (in this order, T-751): the one next step, the other
  *  task actions, the ones that throw work away (set apart), and the page's settings and actions (at the end). All
  *  are drawn alike (T-775); the order and the gaps between groups tell them apart. */
@@ -20,7 +20,7 @@ export const GROUP_ORDER: readonly ActionGroup[] = ['main', 'task', 'danger', 'p
 export type TaskAction = { id: TaskActionId; label: string; word: string; key?: string; main?: boolean; group: ActionGroup }
 
 /** What a task's page knows beside the task: `worker`, a worker is on it now (Watch worker); `merging`, its
- *  Approve, Done, Keep as a note or Merge now still runs (no Approve, Reject, Done, Keep as a note, Ask more or
+ *  Approve, Done, Analyze by leader, Keep as a note in repo or Merge now still runs (no Approve, Reject, Done, Analyze by leader, Keep as a note in repo, Ask more or
  *  Merge now meanwhile; Show changes stays). */
 export type TaskActionCtx = { worker?: boolean; merging?: boolean }
 
@@ -53,7 +53,7 @@ export function taskAsks(t: BoardTask, maxMinutes?: number): { text: string; cho
 /** The actions a task's page offers now, in the order its buttons show (the terminal's, VS Code's and OpenCode's,
  *  which keeps those it has a slash command for): by group (GROUP_ORDER: the next step, the other task actions, the
  *  ones that throw work away, the page's), each group in its own order. An answered investigation in review gets
- *  Done, Keep as a note and Ask more instead of Approve, Reject and Show changes. */
+ *  Done, Analyze by leader, Keep as a note in repo and Ask more (in that order) instead of Approve, Reject and Show changes. */
 export function canPause(t: BoardTask): boolean {
   return t.status === 'doing' || t.status === 'todo'
 }
@@ -89,7 +89,7 @@ export function taskActions(t: BoardTask, ctx: TaskActionCtx = {}): TaskAction[]
   const out: (TaskAction | false)[] = ctx.merging
     ? []
     : isAnswered(t)
-      ? [a('done', 'Done', 'done', 'a', { main: true }), a('keep-note', 'Keep as a note', 'keep as a note', 'v'), a('ask-more', 'Ask more', 'ask more', 'x')]
+      ? [a('done', 'Done', 'done', 'a', { main: true }), a('analyze', 'Analyze by leader', 'analyze by leader', 'e'), a('keep-note', 'Keep as a note in repo', 'keep as a note in repo', 'v'), a('ask-more', 'Ask more', 'ask more', 'x')]
       : [inReview && a('approve', 'Approve', 'approve', 'a', { main: true }), inReview && a('reject', 'Reject', 'reject', 'x', { group: 'danger' })]
   out.push(
     // the changes stay open to look at while the merge runs

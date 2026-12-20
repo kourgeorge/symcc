@@ -51,7 +51,7 @@ function panelRuns(runs: ScoutRuns[string] | undefined, nowMs: number): PanelSco
 }
 
 /** The task actions the panel has a button for (taskActions' others need the terminal: copy, role, watch). */
-const PANEL_ACTIONS: ReadonlySet<string> = new Set<PanelActionId>(['approve', 'reject', 'done', 'keep-note', 'ask-more', 'retry', 'run-now', 'drop', 'pause', 'resume', 'show-changes', 'to-todo', 'merge-now'])
+const PANEL_ACTIONS: ReadonlySet<string> = new Set<PanelActionId>(['approve', 'reject', 'done', 'analyze', 'keep-note', 'ask-more', 'retry', 'run-now', 'drop', 'pause', 'resume', 'show-changes', 'to-todo', 'merge-now'])
 
 /** The box hint of an action that needs the owner's words first. */
 const ASKS: Partial<Record<PanelActionId, string>> = { reject: 'What is wrong, for the next worker', 'ask-more': 'Your follow-up question', drop: 'Why (optional)' }
@@ -103,7 +103,7 @@ function taskNeed(t: BoardTask, v: PaneView, changes: Record<string, DiffFile[]>
       ...(answer && t.answer ? { text: t.answer } : files.length ? { text: `+${add} −${del} in ${files.length} file${files.length === 1 ? '' : 's'} · tests passed` } : {}),
       ...(files.length ? { files } : {}),
       sinceMs: ms(t.runs?.[t.runs.length - 1]?.ended) ?? ms(t.updated_at),
-      actions: actionsOf(t).filter(a => ['approve', 'done', 'keep-note', 'show-changes', 'reject', 'ask-more'].includes(a.id)),
+      actions: actionsOf(t).filter(a => ['approve', 'done', 'analyze', 'keep-note', 'show-changes', 'reject', 'ask-more'].includes(a.id)),
     }
   }
   if (t.status === 'failed')

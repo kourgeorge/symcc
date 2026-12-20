@@ -11972,20 +11972,25 @@ export const TASK_BEFORE: Record<string, unknown> = {
           {
             "type": "Box",
             "props": {"key":"hdr-buttons-0","flexDirection":"row"},
-            "children": [
-              {"type":"Button","props":{"key":"done","label":"Done","variant":"secondary"},"press":{"plugin":"symcc"}},
-              {"type":"Text","children":["   "]},
-              {"type":"Button","props":{"key":"keep-note","label":"Keep as a note","variant":"secondary"},"press":{"plugin":"symcc"}},
-              {"type":"Text","children":[" "]},
-              {"type":"Button","props":{"key":"ask-more","label":"Ask more","variant":"secondary"},"press":{"plugin":"symcc"}},
-              {"type":"Text","children":["   "]},
-              {"type":"Button","props":{"key":"drop","label":"Drop","variant":"secondary"},"press":{"plugin":"symcc"}}
-            ]
+            "children": [{"type":"Button","props":{"key":"done","label":"Done","variant":"secondary"},"press":{"plugin":"symcc"}}]
           },
           {
             "type": "Box",
             "props": {"key":"hdr-buttons-1","flexDirection":"row"},
             "children": [
+              {"type":"Button","props":{"key":"analyze","label":"Analyze by leader","variant":"secondary"},"press":{"plugin":"symcc"}},
+              {"type":"Text","children":[" "]},
+              {"type":"Button","props":{"key":"keep-note","label":"Keep as a note in repo","variant":"secondary"},"press":{"plugin":"symcc"}}
+            ]
+          },
+          {
+            "type": "Box",
+            "props": {"key":"hdr-buttons-2","flexDirection":"row"},
+            "children": [
+              {"type":"Button","props":{"key":"ask-more","label":"Ask more","variant":"secondary"},"press":{"plugin":"symcc"}},
+              {"type":"Text","children":["   "]},
+              {"type":"Button","props":{"key":"drop","label":"Drop","variant":"secondary"},"press":{"plugin":"symcc"}},
+              {"type":"Text","children":["   "]},
               {"type":"Button","props":{"key":"needs-review","label":"☐ Needs review","variant":"secondary"},"press":{"plugin":"symcc"}},
               {"type":"Text","children":[" "]},
               {"type":"Button","props":{"key":"copy","label":"Copy","variant":"secondary"},"press":{"plugin":"symcc"}}
@@ -12900,15 +12905,32 @@ export const TASK_BEFORE: Record<string, unknown> = {
                 "props": {"key":"done","label":"Done","plain":true},
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"text"},"children":["[Done]"]}]
-              },
-              {"type":"Text","children":["   "]},
+              }
+            ]
+          },
+          {
+            "type": "Box",
+            "props": {"key":"hdr-buttons-1","flexDirection":"row"},
+            "children": [
               {
                 "type": "Button",
-                "props": {"key":"keep-note","label":"Keep as a note","plain":true},
+                "props": {"key":"analyze","label":"Analyze by leader","plain":true},
                 "press": {"plugin":"symcc"},
-                "children": [{"type":"Text","props":{"color":"text"},"children":["[Keep as a note]"]}]
+                "children": [{"type":"Text","props":{"color":"text"},"children":["[Analyze by leader]"]}]
               },
               {"type":"Text","children":[" "]},
+              {
+                "type": "Button",
+                "props": {"key":"keep-note","label":"Keep as a note in repo","plain":true},
+                "press": {"plugin":"symcc"},
+                "children": [{"type":"Text","props":{"color":"text"},"children":["[Keep as a note in repo]"]}]
+              }
+            ]
+          },
+          {
+            "type": "Box",
+            "props": {"key":"hdr-buttons-2","flexDirection":"row"},
+            "children": [
               {
                 "type": "Button",
                 "props": {"key":"ask-more","label":"Ask more","plain":true},
@@ -12921,13 +12943,8 @@ export const TASK_BEFORE: Record<string, unknown> = {
                 "props": {"key":"drop","label":"Drop","plain":true},
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"text"},"children":["[Drop]"]}]
-              }
-            ]
-          },
-          {
-            "type": "Box",
-            "props": {"key":"hdr-buttons-1","flexDirection":"row"},
-            "children": [
+              },
+              {"type":"Text","children":["   "]},
               {
                 "type": "Button",
                 "props": {"key":"needs-review","label":"☐ Needs review","plain":true},

@@ -28,7 +28,7 @@ test('the OpenCode lead guide says to ask the owner with the question tool; the 
   expect(guide).toContain('ask it in the chat with the question tool (one question per form, a short header, the same options as its choices; the owner can always type their own words)')
   expect(guide).toContain('you ask in the chat with the question tool, not as plain text: one question per form, a short header (the task id)')
   expect(guide).toContain('If they dismiss the form, put nothing in: the question stays on the board for them. If they answered on the board first (a "Meanwhile" line), don\'t ask again.')
-  expect(guide).toContain('offer the three choices with the question tool (Done, Keep as a note, Ask more')
+  expect(guide).toContain('offer the four choices with the question tool (Done, Analyze by leader, Keep as a note in repo, Ask more')
   expect(guide).toContain('offer them with the question tool (one question, the options as its choices;')
   expect(guide).toContain('offering those choices with the question tool')
   expect(guide).toContain('- Question for the owner (with the question tool): the question in one sentence, a short header, the choices as buttons.')

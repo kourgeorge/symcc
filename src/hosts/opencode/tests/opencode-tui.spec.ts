@@ -376,9 +376,9 @@ test('the panel: the banner, then the list grouped by state (NEEDS YOU, what run
   const t2 = f.view.tasks.find(t => t.id === 'T-2')!
   expect(panelTaskActions(t2).map(a => a.id)).toEqual(taskActions(t2).filter(a => a.key && a.id !== 'copy').map(a => a.id))
   expect(panelTaskActions(t2).map(a => `${a.key} ${a.id}`)).toEqual(['a approve', 'd show-changes', 'x reject', 'n needs-review'])
-  // an answered investigation in review: done, keep as a note and ask more, as on the other hosts
+  // an answered investigation in review: done, analyze by leader, keep as a note in repo and ask more, as on the other hosts
   const inv = { ...f, view: { ...f.view, tasks: f.view.tasks.map(t => (t.id === 'T-2' ? { ...t, kind: 'investigation' } : t)) } } as ViewFile
-  expect(panelKeys(inv, 'T-2').map(k => `${k.key} ${k.word}`)).toEqual(['a done', 'v keep as a note', 'x ask more', 'n needs review', 'b back'])
+  expect(panelKeys(inv, 'T-2').map(k => `${k.key} ${k.word}`)).toEqual(['a done', 'e analyze by leader', 'v keep as a note in repo', 'x ask more', 'n needs review', 'b back'])
   // its header's state line says "answered: read it" in green, as on the other boards (T-701, T-751)
   const invStatus = panelLines(inv, { opened: 'T-2', cursor: 0 }, NOW, 100).lines.find(l => lineText(l).startsWith('◆ answered'))!
   expect(invStatus.find(s => s.text.includes('answered: read it'))?.color).toBe('success')
@@ -643,7 +643,7 @@ test('T-584: a task page offers every one of core\'s taskActions with a key (but
   }
   const keysOf = (id: string) => panelTaskActions(task(id)).map(a => `${a.key} ${a.id}`)
   expect(keysOf('T-1')).toEqual(['p pause', 'x drop', 'n needs-review'])
-  expect(keysOf('T-2')).toEqual(['a done', 'v keep-note', 'x ask-more', 'n needs-review'])
+  expect(keysOf('T-2')).toEqual(['a done', 'e analyze', 'v keep-note', 'x ask-more', 'n needs-review'])
   expect(keysOf('T-3')).toEqual(['r retry', 'z stash', 'l role', 'h already-merged', 'x drop', 'n needs-review'])
   expect(keysOf('T-4')).toEqual(['o to-todo', 'l role', 'x drop', 'n needs-review'])
   // the footer's hints are buttons for their own keys (u, z, l, h, n too)
@@ -687,6 +687,7 @@ test('T-584: a task page offers every one of core\'s taskActions with a key (but
     drop: id => ({ name: 'symcc-task', text: `${id} drop not needed` }),
     'needs-review': id => ({ name: 'symcc-task', text: `${id} review ${task(id).needs_review ? 'off' : 'on'}` }),
     done: id => ({ name: 'symcc-task', text: `${id} approve` }),
+    analyze: id => ({ name: 'symcc-task', text: `${id} analyze` }),
     'keep-note': id => ({ name: 'symcc-task', text: `${id} note` }),
     'ask-more': id => ({ name: 'symcc-task', text: `${id} reject not needed` }),
   }

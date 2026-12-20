@@ -503,6 +503,15 @@ export function namedReports(details: string, dir: string = DATA_DIR): string[] 
 /** T-927: how namedReports writes "task `id`'s latest report": "<dir>/reports/<id>-try-*.md". */
 export const latestReportPattern = (dir: string, id: string) => `${dir}/reports/${id}-try-*.md`
 
+/** T-1844: every report of task `id` among the file names `names` (of the reports folder), oldest try first. */
+export function allReportsOf(id: string, names: readonly string[]): string[] {
+  const tries = names.flatMap(name => {
+    const m = /^(.+)-try-(\d+)\.md$/.exec(name)
+    return m && m[1] === id ? [{ name, n: Number(m[2]) }] : []
+  })
+  return tries.sort((a, b) => a.n - b.n).map(x => x.name)
+}
+
 /**
  * T-927: the latest report of task `id` among the file names `names` (of the reports folder): the "<id>-try-<N>.md"
  * with the highest N, or null when there is none.

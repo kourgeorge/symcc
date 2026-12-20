@@ -58,7 +58,7 @@ const ACTIONS: Record<string, { keys: string[] }> = {
   'T-507': { keys: ['to-todo', 'role', 'drop', 'copy'] },
   'T-508': { keys: ['copy'] },
   'T-509': { keys: ['retry', 'already-merged', 'copy'] },
-  'T-510': { keys: ['done', 'keep-note', 'ask-more', 'drop', 'copy'] },
+  'T-510': { keys: ['done', 'analyze', 'keep-note', 'ask-more', 'drop', 'copy'] },
   'T-511': { keys: ['already-merged', 'drop', 'copy'] },
 }
 

@@ -19,7 +19,7 @@ export type PanelReportResult = 'done' | 'partial' | 'blocked'
 /** A task's stations, as the Live tab draws them (src/engine/core/live.ts LiveStation). */
 export type PanelStation = 'work' | 'check' | 'queue' | 'tests' | 'you' | 'done'
 
-export type PanelActionId = 'approve' | 'reject' | 'done' | 'keep-note' | 'ask-more' | 'retry' | 'run-now' | 'drop' | 'pause' | 'resume' | 'show-changes' | 'to-todo' | 'merge-now'
+export type PanelActionId = 'approve' | 'reject' | 'done' | 'analyze' | 'keep-note' | 'ask-more' | 'retry' | 'run-now' | 'drop' | 'pause' | 'resume' | 'show-changes' | 'to-todo' | 'merge-now'
 
 /** A button on a card or a task row; `ask` set: it needs the owner's words first (that text is its box's hint). */
 export type PanelAction = { id: PanelActionId; label: string; primary?: boolean; ask?: string }

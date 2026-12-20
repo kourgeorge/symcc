@@ -372,7 +372,8 @@ only; the Organizational memory page has the same header shape, see below):
    The order of the groups and the gaps between them say what is what: first the one next
    step (Pause, Approve, Retry, Resume, Merge now, Move to todo or Done; none while the task
    asks you something); then the other task actions (Role, Watch worker, Show changes, Run now,
-   Stash to backlog, Already merged, Keep as a note, Ask more); then, set apart, the ones that throw
+   Stash to backlog, Already merged; on an answered investigation Analyze by leader, Keep as a
+   note in repo and Ask more, in that order after Done); then, set apart, the ones that throw
    work away (Reject, Drop); then, at the end, the page's own: `[☐ Needs review]` (a checkbox:
    `n` turns it on, `[☑ Needs review]`, and off) and `[Copy]` (`y`).
 
