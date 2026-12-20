@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.7.20
+
+- Carries symcc 0.7.20 (see symcc's CHANGELOG).
+- **Update button**: next to Settings when a newer symcc is out.
+- **Memory page**: notes show as one-liners; click one to open it.
+- **Investigations**: an answered one offers Done / Analyze by leader / Keep as a note in repo / Ask more, with a link
+  to its report file.
+- **Pop-ups**: an option is picked only when you type its whole label.
+- **/symcc-web**: its terminal command works inside VS Code.
+
 ## 0.7.19
 
 - Carries symcc 0.7.19 (see symcc's CHANGELOG). 0.7.18 was not published on its own, so this includes its changes too.

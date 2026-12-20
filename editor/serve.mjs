@@ -52658,6 +52658,37 @@ var orgMemFile = (dir) => `${dir}/${ORG_MEM_FILE_NAME}`;
 var ORG_MEM_MAX_LINES = 60;
 var LEARNED_MAX = 3;
 var LEARNED_LINE_CHARS = 100;
+var tooLong = (n, label3) => `${label3} is ${n} characters; the limit is ${LEARNED_LINE_CHARS}: shorten it and put the rest in details`;
+var orgMemDetailsDir = (dir) => `${dir}/org-mem`;
+var orgMemDetailsFile = (dir, text3) => `${orgMemDetailsDir(dir)}/${orgMemNoteKey(text3)}.md`;
+var cleanDetails = (raw) => typeof raw === "string" ? hideSecrets(raw.replace(/\r\n?/g, "\n").split("\n").map((l) => l.trimEnd()).join("\n").replace(/^\n+|\n+$/g, "")) : "";
+var orgMemTopicsFile = (dir) => `${dir}/org-mem-topics.json`;
+function parseOrgMemTopics(text3) {
+  let raw;
+  try {
+    raw = JSON.parse(String(text3 ?? ""));
+  } catch {
+    return {};
+  }
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    const t = cleanTopic(k);
+    const when2 = Array.isArray(v) ? v.filter((x) => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : [];
+    if (t && when2.length) out[t] = when2;
+  }
+  return out;
+}
+var orgMemTopicsText = (topics) => `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map((k) => [k, topics[k]])), null, 2)}
+`;
+var filesMeet = (p, f) => matchesWhen(p, f) || matchesWhen(f, p);
+function orgMemForFiles(guide, topics, files) {
+  const fs = (files ?? []).map((f) => f.trim()).filter(Boolean);
+  if (!fs.length || !Object.keys(topics).length) return guide;
+  const ok = new Set(orgMemNotes(guide).filter((x) => !topics[x.topic]?.length || topics[x.topic].some((p) => fs.some((f) => filesMeet(p, f)))).map((x) => x.n));
+  return orgMemLines(guide).filter((_, i) => ok.has(i + 1)).join("\n");
+}
+var SUGGESTION_SHOW_CHARS = 400;
 var DEBRIEF_TEXT = `Before you finish: is there a fact from this task that would help other agents on other tasks in this project? For example: how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time and what works instead, or a rule in the notes above that turned out wrong. Suggest 0-${LEARNED_MAX}, under "Suggested for org-mem:", each one short plain sentence (at most ~20 words) that is true beyond this task, not already in the org-mem notes above (not even in other words), with no task ids, file contents or secrets. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may also suggest one edit to it in the same list (it counts in the same limit), one line at a time, as: checklist <role>: add "<line>" | checklist <role>: replace "<old line>" with "<new line>" | checklist <role>: remove "<line>". The lead decides what goes in. Most tasks have nothing to add: then answer "none". Answer only; change no files and run nothing.`;
 var DEBRIEF_MS = 3 * 6e4;
 var LEARNED_ASK = `As the very last part of your report (after everything else) you may add a "Learned:" section: 0 to ${LEARNED_MAX} suggested notes for org-mem, each one line starting with "- ". Nothing goes into org-mem on its own: the lead reads your suggestions when the task ends and decides. Suggest a note only when it is all of these: useful to agents working on other tasks in this project (how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time), true beyond this task, one short plain sentence (at most ~20 words), and not already in the org-mem notes shown above (not even in other words). No file contents, nothing secret, no task ids. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may suggest one edit to it as one more line of the same list (it counts in the same limit), one line at a time, as: checklist <role>: add "<line>" | checklist <role>: replace "<old line>" with "<new line>" | checklist <role>: remove "<line>". Leaving the section out is the normal case.`;
@@ -52681,6 +52712,7 @@ function splitLearned(answer) {
   if (first) lines.push(first);
   let i = at3 + 1;
   if (!first) while (i < all.length && !all[i].trim() && i + 1 < all.length && (BULLET.test(all[i + 1]) || !all[i + 1].trim())) i++;
+  let base = -1;
   while (i < all.length) {
     const l = all[i];
     if (FENCE.test(l)) {
@@ -52689,7 +52721,15 @@ function splitLearned(answer) {
       i++;
       continue;
     }
+    const indent = l.length - l.trimStart().length;
+    if (lines.length && l.trim() && indent > Math.max(base, 0)) {
+      lines[lines.length - 1] += `
+${l.trim()}`;
+      i++;
+      continue;
+    }
     if (!BULLET.test(l)) break;
+    if (base < 0) base = indent;
     lines.push(l.trim());
     i++;
   }
@@ -52723,19 +52763,24 @@ function hideSecrets(s, o = {}) {
 var CONTENTS = /```|^(?:diff --git|@@ |\+\+\+ |--- )/;
 var NOTHING = /^[\s("'*_]*(?:(?:no|none|nothing|n\/a)\b|(?:na|-+)[\s.)]*$)/i;
 var CHECKLIST_EDIT = /^checklist\s+[A-Za-z0-9_-]+\s*:\s*(?:add|replace|remove)\b/i;
-var CHECKLIST_LINE_CHARS = 300;
 function cleanLearned(lines) {
   const out = [];
-  for (const raw of lines) {
+  for (const raw0 of lines) {
+    const [raw = "", ...more] = raw0.split("\n");
     if (CONTENTS.test(raw.trim())) continue;
     const s = raw.replace(/\s+/g, " ").trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, "").trim();
     if (!s || NOTHING.test(s) || looksSecret(s)) continue;
-    const max = CHECKLIST_EDIT.test(s) ? CHECKLIST_LINE_CHARS : LEARNED_LINE_CHARS;
-    out.push(ellipsis(s, max));
+    const details = cleanDetails(more.filter((l) => !CONTENTS.test(l.trim())).join("\n"));
+    out.push(details ? `${s}
+${details}` : s);
     if (out.length >= LEARNED_MAX) break;
   }
   return out;
 }
+var headAndDetails = (s) => {
+  const at3 = s.indexOf("\n");
+  return at3 < 0 ? { head: s, details: "" } : { head: s.slice(0, at3), details: s.slice(at3 + 1) };
+};
 var plainLesson = (line) => line.replace(/^\s*[-*•]?\s*(?:\d{4}-\d{2}-\d{2}\s*:)?\s*/, "");
 function lessonOf(line) {
   const m = /^\s*[-*•]?\s*\d{4}-\d{2}-\d{2}(?!\s*:)\s+/.exec(line);
@@ -52765,7 +52810,10 @@ function debriefLines(answer) {
   const split = splitLearned(answer);
   if (split.lines.length) return split.lines;
   const lines = String(answer ?? "").split(/\r?\n/).filter((l) => l.trim());
-  return lines.length && lines.every((l) => BULLET.test(l)) ? lines.map((l) => l.trim()) : [];
+  const indent = (l) => l.length - l.trimStart().length;
+  if (!lines.length || !BULLET.test(lines[0]) || !lines.every((l) => BULLET.test(l) || indent(l) > indent(lines[0]))) return [];
+  return splitLearned(`Learned:
+${lines.join("\n")}`).lines;
 }
 var SUGGESTIONS_MAX = 12;
 function addSuggestions(kept, answer, debrief = false) {
@@ -52778,7 +52826,16 @@ function addSuggestions(kept, answer, debrief = false) {
 }
 function suggestedText(id, lines, tool) {
   if (!lines.length) return "";
-  return [`${id}: Suggested for org-mem (decide with ${tool}; most are skipped):`, ...lines.map((l) => `- ${l}`)].join("\n");
+  const details = lines.some((l) => l.includes("\n")) ? "; indented lines under one are its details, for add's details" : "";
+  return [`${id}: Suggested for org-mem (decide with ${tool}; most are skipped${details}):`, ...lines.map(suggestedLine)].join("\n");
+}
+function suggestedLine(s) {
+  const { head: l, details } = headAndDetails(s);
+  const more = details ? `
+${details.split("\n").map((x) => `    ${x}`).join("\n")}` : "";
+  if (l.length <= LEARNED_LINE_CHARS || CHECKLIST_EDIT.test(l)) return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)}${more}`;
+  const cut2 = l.length > SUGGESTION_SHOW_CHARS ? `; cut here at ${SUGGESTION_SHOW_CHARS}` : "";
+  return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)} (${l.length} chars, over ${LEARNED_LINE_CHARS}${cut2})${more}`;
 }
 var TOPIC_UNSORTED = "unsorted";
 var TOPIC_MAX_CHARS = 24;
@@ -52796,6 +52853,11 @@ function cleanNote(raw) {
 var joinLines = (lines) => lines.length ? `${lines.join("\n")}
 ` : "";
 function orgMemAdd(guide, notes, date, max = ORG_MEM_MAX_LINES) {
+  const long = notes.flatMap((raw, i) => {
+    const n = cleanNote(raw.text).length;
+    return n > LEARNED_LINE_CHARS ? [tooLong(n, `note ${i + 1}`)] : [];
+  });
+  if (long.length) return { text: String(guide ?? ""), added: [], repeats: [], bad: [], noTopic: [], full: false, long };
   const old = orgMemLines(guide);
   const added = [];
   const repeats = [];
@@ -52807,13 +52869,14 @@ function orgMemAdd(guide, notes, date, max = ORG_MEM_MAX_LINES) {
     if (!s) bad.push(String(raw.text ?? ""));
     else if (!topic) noTopic.push(s);
     else if ([...old, ...added.map((x) => x.text)].some((l) => sameLesson(l, s))) repeats.push(s);
-    else added.push({ text: s, topic });
+    else added.push({ text: s, topic, details: cleanDetails(raw.details) });
   }
   const text3 = String(guide ?? "");
   const said = added.map((x) => x.text);
   if (added.length && old.length + added.length > max) return { text: text3, added: [], repeats, bad, noTopic, full: true };
   if (!added.length) return { text: text3, added: said, repeats, bad, noTopic, full: false };
-  return { text: joinLines([...old, ...added.map((x) => orgMemLine(date, x.text, x.topic))]), added: said, repeats, bad, noTopic, full: false };
+  const withDetails = added.filter((x) => x.details).map((x) => ({ text: x.text, details: x.details }));
+  return { text: joinLines([...old, ...added.map((x) => orgMemLine(date, x.text, x.topic))]), added: said, repeats, bad, noTopic, full: false, ...withDetails.length ? { withDetails } : {} };
 }
 function findOrgMemNote(guide, which) {
   const notes = orgMemNotes(guide);
@@ -52837,6 +52900,7 @@ function orgMemReplace(guide, which, by, date, topic) {
   if (!old) return { text: text3, old: null, now: "", topic: "", why: "no such note" };
   const s = cleanNote(by);
   if (!s) return { text: text3, old, now: "", topic: old.topic, why: "the new note is empty, looks secret or is file contents" };
+  if (s.length > LEARNED_LINE_CHARS) return { text: text3, old, now: "", topic: old.topic, why: tooLong(s.length, "the new note") };
   const t = topic === void 0 ? old.topic : cleanTopic(topic);
   if (!t) return { text: text3, old, now: s, topic: old.topic, why: BAD_TOPIC };
   const twin = orgMemNotes(guide).find((x) => x.n !== old.n && sameLesson(x.text, s));
@@ -52883,14 +52947,34 @@ function orgMemTopics(notes) {
   for (const x of notes) counts.set(x.topic, (counts.get(x.topic) ?? 0) + 1);
   return [...counts].map(([topic, count4]) => ({ topic, count: count4 })).sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic));
 }
-function orgMemList(guide, file) {
+function orgMemList(guide, file, o = {}) {
   const notes = [...orgMemNotes(guide)].reverse();
-  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).`;
+  const topics = o.topics ?? {};
+  const orphans = Object.keys(topics).filter((t) => !notes.some((x) => x.topic === t));
+  const patterns = orphans.length ? `
+Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].join(", ")})`).join(", ")}` : "";
+  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}`;
+  const details = (x) => {
+    const d = o.details?.(x.text);
+    return d ? ` (details: ${plural(d.length, "character")})` : "";
+  };
   return [
     `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
-    ...notes.map((x) => `#${x.n} ${x.date ? `${x.date} ` : ""}[${x.topic}] ${x.text}`),
-    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}`).join(", ")}`
+    ...notes.map((x) => `#${x.n} ${x.date ? `${x.date} ` : ""}[${x.topic}] ${x.text}${details(x)}`),
+    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}`
   ].join("\n");
+}
+function orgMemSetFiles(topics, topic, when2) {
+  const w = when2.map((x) => String(x ?? "").trim()).filter(Boolean);
+  const { [topic]: _, ...rest } = topics;
+  return w.length ? { ...rest, [topic]: [...new Set(w)] } : rest;
+}
+function orgMemMoveFiles(topics, from, to) {
+  const old = topics[from];
+  if (!old || from === to) return { topics };
+  const { [from]: _, ...rest } = topics;
+  if (rest[to]) return { topics: rest, dropped: old };
+  return { topics: { ...rest, [to]: old }, moved: old };
 }
 function dropTaskIds(guide) {
   const text3 = String(guide ?? "");
@@ -52906,19 +52990,26 @@ function orgMemForProjects(guide, all, keep) {
   const ok = new Set(orgMemNotes(guide).filter((x) => mine.some((p) => starts2(x.topic, p)) || !names2.some((p) => starts2(x.topic, p))).map((x) => x.n));
   return orgMemLines(guide).filter((_, i) => ok.has(i + 1)).join("\n");
 }
-function orgMemSection(guide, file) {
-  const lines = orgMemLines(guide).slice(-ORG_MEM_MAX_LINES).map((l) => ellipsis(l, 400));
+function orgMemSection(guide, file, details) {
+  let some = false;
+  const lines = orgMemLines(guide).slice(-ORG_MEM_MAX_LINES).map((l) => {
+    const at3 = details?.has(orgMemNotes(l)[0]?.text ?? "");
+    if (at3) some = true;
+    return `${ellipsis(l, 400)}${at3 ? ` \u2192 details: ${at3}` : ""}`;
+  });
   if (!lines.length) return "";
+  const where = some ? `
+Details of these notes are in ${details.folder}; open one when its headline matters for your task.` : "";
   return `
 Organizational memory (org-mem): notes earlier agents left about this project (from ${file}; they may be out of date):
-${lines.join("\n")}
+${lines.join("\n")}${where}
 `;
 }
 var ORG_MEM_TITLE = "Organizational memory (org-mem)";
 var ORG_MEM_EMPTY = "No notes yet.";
 var orgMemCount = (n) => plural(n, "note");
 var ORG_MEM_ALL = "all";
-var orgMemAbout = (file) => `Notes for the agents: symcc puts ${file} (at most ${ORG_MEM_MAX_LINES} lines) into every new worker's, checker's and scout's prompt. Agents may suggest notes right after they hand back a task (one short follow-up question); the lead decides what goes in. You may edit the file by hand too.`;
+var orgMemAbout = (file) => `Notes for the agents: symcc puts ${file} (at most ${ORG_MEM_MAX_LINES} lines) into every new worker's, checker's and scout's prompt. Agents may suggest notes right after they hand back a task (one short follow-up question); the lead decides what goes in. You may edit the file by hand too. A note may have longer details: open it to read them (the lead changes them).`;
 var NOTE_FRONT = /^\s*(?:[-*•]\s+)?(\d{4}-\d{2}-\d{2})\s*(:?)\s*/;
 var TOPIC_FRONT = /^\[([^\]\n]{1,40})\](?:\s+|$)/;
 function topicAndText(rest) {
@@ -53774,6 +53865,13 @@ function namedReports(details, dir = DATA_DIR) {
   return [...new Set(out)];
 }
 var latestReportPattern = (dir, id) => `${dir}/reports/${id}-try-*.md`;
+function allReportsOf(id, names2) {
+  const tries = names2.flatMap((name) => {
+    const m = /^(.+)-try-(\d+)\.md$/.exec(name);
+    return m && m[1] === id ? [{ name, n: Number(m[2]) }] : [];
+  });
+  return tries.sort((a, b) => a.n - b.n).map((x) => x.name);
+}
 function latestReportOf(id, names2) {
   let best = null;
   let n = -1;
@@ -55268,8 +55366,8 @@ function defSaveFields(def, text3) {
   if (!Object.keys(out).length || out.description !== void 0 && !out.description.trim()) return null;
   return out;
 }
-var TASK_VERBS = ["pause", "resume", "retry", "drop", "merged", "review", "stash", "todo", "role", "note", "run"];
-var taskUsage = (name = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]`;
+var TASK_VERBS = ["pause", "resume", "retry", "drop", "merged", "review", "stash", "todo", "role", "analyze", "note", "run"];
+var taskUsage = (name = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]`;
 var COMMAND_WORDS = ["task", "scout", "settings", "help", "disable", "enable", "init", "drive"];
 var commandNames = (name = DEFAULT_NAME) => [name, ...COMMAND_WORDS.map((w) => `${name}-${w}`)];
 var isId = (s) => !!s && /^t-?\d+$/i.test(s);
@@ -57122,6 +57220,7 @@ var shownNote = (t, nowMs = Date.now()) => {
 function doneHeading(status) {
   return status === "done" ? "Done" : "Work so far";
 }
+var showsAnswer = (t) => workflowOf(t).end !== "merge" && (!!t.answer?.trim() || t.status === "review");
 var DETAIL_LABEL_WIDTH = "Research: ".length;
 
 // ../../engine/core/panel.ts
@@ -57261,7 +57360,7 @@ function taskActions(t, ctx = {}) {
   const inReview = s === "review";
   const fileWait = !!fileWaitText(t);
   const a = (id, label3, word2, key, more = {}) => ({ id, label: label3, word: word2, ...key ? { key } : {}, group: "task", ...more });
-  const out = ctx.merging ? [] : isAnswered(t) ? [a("done", "Done", "done", "a", { main: true }), a("keep-note", "Keep as a note", "keep as a note", "v"), a("ask-more", "Ask more", "ask more", "x")] : [inReview && a("approve", "Approve", "approve", "a", { main: true }), inReview && a("reject", "Reject", "reject", "x", { group: "danger" })];
+  const out = ctx.merging ? [] : isAnswered(t) ? [a("done", "Done", "done", "a", { main: true }), a("analyze", "Analyze by leader", "analyze by leader", "e"), a("keep-note", "Keep as a note in repo", "keep as a note in repo", "v"), a("ask-more", "Ask more", "ask more", "x")] : [inReview && a("approve", "Approve", "approve", "a", { main: true }), inReview && a("reject", "Reject", "reject", "x", { group: "danger" })];
   out.push(
     // the changes stay open to look at while the merge runs
     (inReview && !isAnswered(t) || hasMergedChanges(t)) && a("show-changes", "Show changes", "show changes", "d"),
@@ -61070,8 +61169,8 @@ var ROLES = {
     if (typeof tools === "string") return tools;
     const agents = cleanAgents(a.agents);
     const model = typeof a.model === "string" ? a.model.trim() : "";
-    const tooLong = typeof a.checklist === "string" ? checklistLengthError(a.checklist) : "";
-    if (tooLong) return tooLong;
+    const tooLong2 = typeof a.checklist === "string" ? checklistLengthError(a.checklist) : "";
+    if (tooLong2) return tooLong2;
     return { description, ...agents ? { agents } : {}, ...model ? { model } : {}, skills: listOf(a.skills) ?? [], ...tools.length ? { tools } : {}, ...codeOf(a.code) === false ? { code: false } : {}, prompt: typeof a.checklist === "string" ? a.checklist : "" };
   },
   edited(cur2, a, description) {
@@ -61081,8 +61180,8 @@ var ROLES = {
     const model = typeof a.model === "string" ? a.model.trim() : cur2.model ?? "";
     const skills = a.skills === void 0 ? cur2.skills : listOf(a.skills) ?? cur2.skills;
     const prompt = typeof a.checklist === "string" ? a.checklist : cur2.prompt;
-    const tooLong = prompt.trim() !== cur2.prompt.trim() ? checklistLengthError(prompt) : "";
-    if (tooLong) return tooLong;
+    const tooLong2 = prompt.trim() !== cur2.prompt.trim() ? checklistLengthError(prompt) : "";
+    if (tooLong2) return tooLong2;
     const prose = codeOf(a.code) ?? cur2.code ?? true;
     return { description, ...agents ? { agents } : {}, ...model ? { model } : {}, skills, ...tools.length ? { tools } : {}, ...cur2.off ? { off: true } : {}, ...prose === false ? { code: false } : {}, prompt };
   },
@@ -62549,9 +62648,48 @@ async function readGuide(host) {
     return null;
   }
 }
-async function orgMemText(host, project) {
+async function readDetails(host, text3) {
+  try {
+    return String(await host.fs.read(path(orgMemDetailsFile(S.N.dir, text3)))).replace(/\s+$/, "");
+  } catch {
+    return "";
+  }
+}
+async function writeDetails(host, text3, details) {
+  await host.run(["mkdir", "-p", path(orgMemDetailsDir(S.N.dir))]).catch(() => void 0);
+  await safeWrite(host, path(orgMemDetailsFile(S.N.dir, text3)), `${details}
+`, "an org-mem note's details");
+}
+var dropDetails = (host, text3) => removeFile(host, path(orgMemDetailsFile(S.N.dir, text3))).catch(() => void 0);
+async function readTopics(host) {
+  return parseOrgMemTopics(await Promise.resolve().then(() => host.fs.read(path(orgMemTopicsFile(S.N.dir)))).catch(() => null));
+}
+async function orgMemText(host, project, o = {}) {
   const keep = typeof project === "string" ? [project] : project;
-  return orgMemSection(orgMemForProjects(await readGuide(host), Object.keys(S.projects), keep), orgMemFile(S.N.dir));
+  const guide = orgMemForFiles(orgMemForProjects(await readGuide(host), Object.keys(S.projects), keep), await readTopics(host), o.files);
+  const has2 = /* @__PURE__ */ new Map();
+  let made = false;
+  for (const x of orgMemNotes(guide)) {
+    const d = await readDetails(host, x.text);
+    if (!d) continue;
+    const rel = orgMemDetailsFile(S.N.dir, x.text);
+    if (o.into && o.into !== S.root) {
+      try {
+        if (!made) {
+          const mk = await host.run(["mkdir", "-p", `${o.into}/${orgMemDetailsDir(S.N.dir)}`]);
+          if (mk.exitCode !== 0) break;
+          await host.fs.write(`${o.into}/${S.N.dir}/.gitignore`, "*\n");
+          made = true;
+        }
+        await host.fs.write(`${o.into}/${rel}`, `${d}
+`);
+      } catch {
+        continue;
+      }
+    }
+    has2.set(x.text, rel);
+  }
+  return orgMemSection(guide, orgMemFile(S.N.dir), { has: (t) => has2.get(t), folder: `${orgMemDetailsDir(S.N.dir)}/${o.into && o.into !== S.root ? " in your folder" : ""}` });
 }
 async function keepSuggestions(host, id, answer) {
   if (!S.root) return;
@@ -62597,11 +62735,14 @@ function newNotes(a) {
       if (x.trim()) out.push({ text: x, topic: shared });
     } else if (x && typeof x === "object" && typeof x.text === "string" && x.text.trim()) {
       const t = x.topic;
-      out.push({ text: x.text, topic: typeof t === "string" ? t : shared });
+      const d = x.details;
+      out.push({ text: x.text, topic: typeof t === "string" ? t : shared, ...typeof d === "string" ? { details: d } : {} });
     }
   }
+  if (out.length === 1 && out[0].details === void 0 && typeof a.details === "string") out[0] = { ...out[0], details: a.details };
   return out;
 }
+var whenOf2 = (w) => Array.isArray(w) ? w.filter((x) => typeof x === "string") : typeof w === "string" ? w.split(/[\s,]+/) : void 0;
 async function orgMemTool(host, a) {
   if (!S.root) return "No project folder yet.";
   const file = orgMemFile(S.N.dir);
@@ -62609,18 +62750,26 @@ async function orgMemTool(host, a) {
   const date = now().slice(0, 10);
   const save = (text3) => safeWrite(host, path(file), text3, "the organizational memory (org-mem)");
   const which = typeof a.which === "number" || typeof a.which === "string" ? a.which : void 0;
-  if (action === "list") return orgMemList(await readGuide(host), file);
+  if (action === "list") {
+    const guide = await readGuide(host);
+    const details = /* @__PURE__ */ new Map();
+    for (const x of orgMemNotes(guide)) details.set(x.text, await readDetails(host, x.text));
+    return orgMemList(guide, file, { details: (t) => details.get(t) || void 0, topics: await readTopics(host) });
+  }
   return oneAtATime(file, async () => {
     const old = await readGuide(host);
     if (action === "add") {
       const notes = newNotes(a);
       if (!notes.length) throw new Error("add needs notes: one or more {text, topic}");
       const r = orgMemAdd(old, notes, date);
+      if (r.long) return `Nothing added: ${r.long.join("; ")}.`;
       const parts = [];
       if (r.full) parts.push(`Not added: ${file} would go past ${ORG_MEM_MAX_LINES} lines. Remove or replace a note first (action list shows them).`);
       if (r.added.length) {
+        for (const x of r.withDetails ?? []) await writeDetails(host, x.text, x.details);
         await save(r.text);
-        parts.push(`Added to ${file}: ${r.added.map((x) => `"${x}"`).join(", ")}.`);
+        const withD = new Set((r.withDetails ?? []).map((x) => x.text));
+        parts.push(`Added to ${file}: ${r.added.map((x) => `"${x}"${withD.has(x) ? ` (details in ${orgMemDetailsFile(S.N.dir, x)})` : ""}`).join(", ")}.`);
       }
       if (r.repeats.length) parts.push(`Not added, already there (or close to a note there; use replace to improve it): ${r.repeats.map((x) => `"${x}"`).join(", ")}.`);
       if (r.bad.length) parts.push(`Not added (empty, looks secret or is file contents): ${r.bad.length}.`);
@@ -62629,26 +62778,50 @@ async function orgMemTool(host, a) {
     }
     if (action === "topic") {
       const from = typeof a.from === "string" && a.from.trim() ? a.from : void 0;
+      const t = cleanTopic(a.topic);
+      const when2 = whenOf2(a.when);
+      const said = [];
+      if (when2) {
+        if (!t) return `Topics not changed: ${BAD_TOPIC}.`;
+        const topicsFile = orgMemTopicsFile(S.N.dir);
+        const next = orgMemSetFiles(await readTopics(host), t, when2);
+        await safeWrite(host, path(topicsFile), orgMemTopicsText(next), "org-mem's topic files");
+        said.push(next[t] ? `Topic "${t}" now reaches only tasks whose files match ${next[t].join(", ")} (in ${topicsFile}).` : `Topic "${t}" has no files now: its notes reach every agent.`);
+        if (which === void 0 && !from) return said[0];
+      }
       const r = orgMemSetTopic(old, which, typeof a.topic === "string" ? a.topic : "", from, date);
       const missing = r.missing.length ? ` No note ${r.missing.join(", ")} (skipped).` : "";
-      if (r.why) return `Topics not changed: ${r.why}.${missing}`;
+      if (r.why) return [...said, `Topics not changed: ${r.why}.${missing}`].join("\n");
+      const fromTopic = from ? cleanTopic(from) : "";
+      if (t && fromTopic) {
+        const topicsFile = orgMemTopicsFile(S.N.dir);
+        const m = orgMemMoveFiles(await readTopics(host), fromTopic, t);
+        if (m.moved || m.dropped) await safeWrite(host, path(topicsFile), orgMemTopicsText(m.topics), "org-mem's topic files");
+        if (m.moved) said.push(`Topic "${fromTopic}"'s files (${m.moved.join(", ")}) moved to "${t}" (in ${topicsFile}).`);
+        if (m.dropped) said.push(`Topic "${fromTopic}"'s files (${m.dropped.join(", ")}) were dropped: "${t}" keeps its own (${(m.topics[t] ?? []).join(", ")}).`);
+      }
       if (r.changed.length) await save(r.text);
-      const t = cleanTopic(a.topic);
-      return r.changed.length ? `Set topic "${t}" on ${r.changed.length === 1 ? "note" : "notes"} ${r.changed.map((x) => x.n).join(", ")} in ${file}.${missing}` : `Those notes already have topic "${t}": nothing changed.${missing}`;
+      return [...said, r.changed.length ? `Set topic "${t}" on ${r.changed.length === 1 ? "note" : "notes"} ${r.changed.map((x) => x.n).join(", ")} in ${file}.${missing}` : `Those notes already have topic "${t}": nothing changed.${missing}`].join("\n");
     }
     if (which === void 0) throw new Error(`${action} needs which: the note's number (see action list) or its text`);
     if (action === "remove") {
       const r = orgMemRemove(old, which);
       if (!r.removed) return `No note ${JSON.stringify(which)} in ${file} (a number from action list, or the note's text): nothing removed.`;
       await save(r.text);
+      await dropDetails(host, r.removed.text);
       return `Removed note ${r.removed.n} from ${file}: "${r.removed.text}".`;
     }
     if (action === "replace") {
       const by = typeof a.by === "string" ? a.by : typeof a.note === "string" ? a.note : "";
       const r = orgMemReplace(old, which, by, date, typeof a.topic === "string" ? a.topic : void 0);
       if (r.why) return `Not replaced: ${r.why}.`;
+      const before = await readDetails(host, r.old.text);
+      const details = typeof a.details === "string" ? cleanDetails(a.details) : before;
+      if (details && (details !== before || r.now !== r.old.text)) await writeDetails(host, r.now, details);
       await save(r.text);
-      return `Replaced note ${r.old.n} in ${file}: "${r.old.text}" is now "${r.now}" [${r.topic}].`;
+      if (r.now !== r.old.text || !details) await dropDetails(host, r.old.text);
+      const d = details ? ` (details in ${orgMemDetailsFile(S.N.dir, r.now)})` : before ? " (its details were taken off)" : "";
+      return `Replaced note ${r.old.n} in ${file}: "${r.old.text}" is now "${r.now}" [${r.topic}]${d}.`;
     }
     throw new Error(`action must be list, add, remove, replace or topic (got ${JSON.stringify(a.action)})`);
   });
@@ -62670,7 +62843,12 @@ function resetOrgMemView() {
   orgMemView.confirm = null;
 }
 async function orgMemNow(host) {
-  return { notes: S.root ? orgMemNotes(await readGuide(host)) : [], file: orgMemFile(S.N.dir) };
+  const notes = S.root ? orgMemNotes(await readGuide(host)) : [];
+  const out = await Promise.all(notes.map(async (x) => {
+    const details = await readDetails(host, x.text);
+    return details ? { ...x, details } : x;
+  }));
+  return { notes: out, file: orgMemFile(S.N.dir) };
 }
 async function deleteOrgMem(host, n, expect, key) {
   if (!S.root) return { ok: false, text: "No project folder yet." };
@@ -62680,6 +62858,7 @@ async function deleteOrgMem(host, n, expect, key) {
     const { text: text3, removed } = deleteOrgMemNote(old, n, expect, key);
     if (!removed) return { ok: false, text: `No note ${n} in ${file} (it may have changed): nothing deleted.` };
     await safeWrite(host, path(file), text3, "the organizational memory (org-mem)");
+    await dropDetails(host, removed.text);
     noteForLead(`The owner deleted org-mem note ${n}: "${brief(removed.text)}"; numbers after it moved up.`);
     return { ok: true, text: `Deleted note ${n} from ${file}${removed.date ? ` (${removed.date})` : ""}.` };
   }).catch((err) => ({ ok: false, text: `Couldn't delete note ${n}: ${err?.message ?? err}` }));
@@ -63150,7 +63329,7 @@ Read it: if it says the job was done, tell the owner what it did; if it says som
   tellLead(host, `${t.id} "${t.title}" is answered${late ? ` (its time of ${limit} minutes ran out, so this is its answer so far)` : ""} and waits for the owner to read it (nothing was committed, tested or merged). Its answer (full: ${S.N.name} board task ${t.id}):
 ${reportPart(text3)}
 
-Tell the owner it is ready to read. Then, on the owner's word: ${S.N.name} approve ${t.id} is Done (it ends, nothing merged); ${S.N.name} approve ${t.id} with keep_note: true is Keep as a note (also adds a docs task that writes the answer to docs/research/); ${S.N.name} reject ${t.id} with their follow-up question is Ask more (a fresh try).`);
+Tell the owner it is ready to read. Then, on the owner's word: ${S.N.name} approve ${t.id} is Done (it ends, nothing merged); ${S.N.name} approve ${t.id} with analyze: true is Analyze by leader (Done, plus a board update asking you to analyze the answer); ${S.N.name} approve ${t.id} with keep_note: true is Keep as a note in repo (also adds a docs task that writes the answer to docs/research/); ${S.N.name} reject ${t.id} with their follow-up question is Ask more (a fresh try).`);
 }
 async function doneAfterMerge(host, t, sha) {
   const done = await change(host, (x) => {
@@ -63305,8 +63484,9 @@ async function fullAnswer(host, t) {
   return text3?.trim() ? { text: text3.trim(), file: last.file } : { text: t.answer?.trim() ?? "", ...last ? { file: last.file } : {} };
 }
 var everyReport = (t, latest) => [.../* @__PURE__ */ new Set([...taskReports(t).sort((a, b) => a.try - b.try).map((r) => r.file), ...latest ? [latest] : []])];
-async function endInvestigation(host, t, keepNote, handBackFrom) {
-  const full = keepNote ? await fullAnswer(host, t) : { text: "" };
+var analyzeText = (t, reports) => `The owner asked you to analyze ${t.id}'s answer (${t.title}). ${reports.length ? `Its report${reports.length > 1 ? "s" : ""}: ${reports.join(", ")}` : `No report was saved; read it with ${S.N.name} board task ${t.id}`}. Decide what follows.`;
+async function endInvestigation(host, t, keepNote, handBackFrom, analyze = false) {
+  const full = keepNote || analyze ? await fullAnswer(host, t) : { text: "" };
   const merge_into = keepNote && !plainTask(t) && !projectGone(t) ? await homeBranch(host, repoOf(t)) : void 0;
   const notes = keepNote ? (await Promise.resolve().then(() => host.fs.list(taskProject(t) !== void 0 && !projectGone(t) ? `${repoOf(t)}/docs/research` : path("docs/research"))).catch(() => [])).map((f) => `docs/research/${f.name}`) : [];
   const added = await change(host, (x) => {
@@ -63321,9 +63501,11 @@ async function endInvestigation(host, t, keepNote, handBackFrom) {
   const what = commits === null ? `git could not tell whether it has commits ${intoOf(t)} doesn't have` : `it has ${plural(commits, "commit")} from an earlier change try that ${intoOf(t)} doesn't have`;
   const kept = keep ? ` Its branch ${branch} was kept: ${what}. Delete it by hand once that work is not needed.` : "";
   if (await removeWorktree(host, t.id, worktreeDir(t.id), handBackFrom, handBackFrom !== void 0).catch(() => false) && !keep && !plainTask(t) && !projectGone(t)) await git(host, ["branch", "-D", branch], repoOf(t));
-  if (kept) tellLead(host, `${t.id} "${t.title}" is done.${kept}`);
+  if (analyze) tellLead(host, analyzeText(t, everyReport(t, full.file)) + kept);
+  else if (kept) tellLead(host, `${t.id} "${t.title}" is done.${kept}`);
   void startNext.pump(host);
   outcomes.set(t.id, "done");
+  if (analyze) return `${t.id} done: the answer was read; nothing was merged. The lead was asked to analyze its answer${kept ? `.${kept}` : ""}`;
   if (!added) return `${t.id} done: the answer was read; nothing was merged${kept ? `.${kept}` : ""}`;
   return `${t.id} done: the answer was read; nothing was merged. Added ${added.id} "${added.title}": it writes ${added.files[0]} from the answer and merges as usual${kept ? `.${kept}` : ""}`;
 }
@@ -63480,19 +63662,26 @@ async function copyTypes($, dir, repo = S.root) {
   }
   return true;
 }
-async function copyReports($, t, dir) {
+var ALL_MARK = "\0all:";
+var ALL_TRIES = (id) => `${ALL_MARK}${id}`;
+async function copyReports($, t, dir, parentInvestigation = false) {
   const named2 = namedReports(t.details, S.N.dir);
-  const wanted = t.origin?.task ? [latestReportPattern(S.N.dir, t.origin.task), ...named2] : named2;
+  const parent = t.origin?.task;
+  const wanted = parent ? [parentInvestigation ? ALL_TRIES(parent) : latestReportPattern(S.N.dir, parent), ...named2] : named2;
   if (!wanted.length) return [];
   const reports = `${S.N.dir}/reports`;
   let names2 = null;
   const files = [];
   for (const w of wanted) {
-    if (!w.endsWith("-try-*.md")) {
+    if (!w.endsWith("-try-*.md") && !w.startsWith(ALL_MARK)) {
       files.push(w);
       continue;
     }
     names2 ??= (await Promise.resolve().then(() => $.fs.list(path(reports))).catch(() => [])).filter((e) => e.kind === "file").map((e) => e.name);
+    if (w.startsWith(ALL_MARK)) {
+      files.push(...allReportsOf(w.slice(ALL_MARK.length), names2).map((n) => `${reports}/${n}`));
+      continue;
+    }
     const latest = latestReportOf(w.slice(reports.length + 1, -"-try-*.md".length), names2);
     if (latest) files.push(`${reports}/${latest}`);
   }
@@ -64013,7 +64202,7 @@ var reportsNote = (copied, details) => {
   const many = extra.length > 1;
   return `
 
-Earlier answer${many ? "s" : ""} for this task: ${extra.join(", ")}. ${many ? "They are" : "It is"} copied into your own folder at that path (git-ignored, never committed): read ${many ? "them" : "it"} there before you start, not in the main project folder.`;
+Earlier answer${many ? "s" : ""} for this task: ${extra.join(", ")}. ${many ? "They are" : "It is"} copied into your own folder at that path (git-ignored, never committed): read ${many ? "them all, in that order (oldest first; a later try may only add to an earlier one)," : "it"} there before you start, not in the main project folder.`;
 };
 var behindNote = (behind, into, why2 = "commits") => {
   if (behind <= 0) return "";
@@ -64086,7 +64275,8 @@ async function queueWorker(host, id) {
     if (!plain3 && await waitIfBranchGone(host, b, t0, "start")) return null;
     const tryNo2 = t0.attempts > 0 && goOnRun(t0.runs, now()) ? t0.attempts : t0.attempts + 1;
     const { dir, branch, behind, why: why2, merged, commit } = await prepareWorktree(host, { ...t0, attempts: tryNo2 }, intoOf(t0), true);
-    const reports = await copyReports(host, t0, dir).catch(() => []);
+    const from = t0.origin?.task ? find(b, t0.origin.task) : void 0;
+    const reports = await copyReports(host, t0, dir, !!from && workflowOf(from).end === "owner-reads").catch(() => []);
     const roles = await loadRoles(host);
     await loadKinds(host).catch(() => void 0);
     const t = await change(host, (x) => {
@@ -64115,7 +64305,7 @@ You work in a plain folder (no git, no branch). The board's projects are folders
     const wf = workflowOf(t);
     const outside = wf.writesOutside ? errandFolders(t.files, S.root, S.home, Object.values(S.projects)) : [];
     const files = wf.end === "done" ? outside : wf.end === "merge" ? t.files ?? [] : [];
-    const prompt = WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince2(host, t, dir, Date.parse(now()))) + plainNote + (outside.length ? `
+    const prompt = WORKER_PROMPT(t, b, dir, role, await orgMemText(host, t.project, { files: t.files, into: dir }), learnedAsk(host), await earlierCommits(host, t, dir), await changedSince2(host, t, dir, Date.parse(now()))) + plainNote + (outside.length ? `
 
 You may write here (outside the project): ${outside.join(", ")}` : "") + reportsNote(reports, t.details) + behindNote(behind, intoOf(t), why2);
     const spawn3 = startAgent(
@@ -64772,7 +64962,7 @@ async function runCheckerOn($, t, b, dir, stop2, tryLater) {
     const changed = known ? n.stdout.split("\0").filter(Boolean) : [];
     const tests = checkerTestsText(S.N.name, testCommandsFor(b, t, changed), testSetsOf(b, t).length > 0, known ? void 0 : testSetsOf(b, t));
     const facts = { ...changeValues(t, b, dir), test_command: tests };
-    const prompt = checkerPrompt({ name: S.N.name, task_id: t.id, title: t.title, branch: taskBranch(t), folder: dir, details: t.details, into, role: roleSection(role, facts, t), kind_name: t.kind ?? "change", diff: checkerDiff(d && d.exitCode === 0 ? d.stdout : ""), changed_files: checkerChangedFiles(changed), tests, org_mem: await orgMemText($, find(b, t.id)?.project), learned: learnedAsk($) }, t);
+    const prompt = checkerPrompt({ name: S.N.name, task_id: t.id, title: t.title, branch: taskBranch(t), folder: dir, details: t.details, into, role: roleSection(role, facts, t), kind_name: t.kind ?? "change", diff: checkerDiff(d && d.exitCode === 0 ? d.stdout : ""), changed_files: checkerChangedFiles(changed), tests, org_mem: await orgMemText($, find(b, t.id)?.project, { files: t.files, into: dir }), learned: learnedAsk($) }, t);
     const early = stop2();
     if (early) {
       const why3 = `not started: the task was ${early}`;
@@ -65483,10 +65673,13 @@ async function mergedDiff($, t, file = "") {
 }
 
 // ../../engine/app/approve.ts
-async function approve(host, id, keepNote = false) {
+async function approve(host, id, keepNote = false, analyze = false) {
   if (!approving.has(id)) outcomes.set(id, "failed");
   const b = await load(host);
   const t = reviewTask(b, id, "approve");
+  if (keepNote && analyze) throw new Error(`pick one: keep_note (Keep as a note in repo) or analyze (Analyze by leader), not both`);
+  if (analyze && workflowOf(t).end === "merge") throw new Error(`${t.id} is a change task: analyze is only for an answered investigation. Approve it without analyze to merge it.`);
+  if (analyze) return endInvestigation(host, t, false, void 0, true);
   if (workflowOf(t).end !== "merge" && keepNote && workspaceNow() && !t.project) throw new Error(`${t.id} has no project, and a note is a docs task that needs one on a board over several repos (${projectNames().join(", ")}): give ${t.id} a project (${S.N.name} change project), then keep it as a note`);
   if (workflowOf(t).end !== "merge") return endInvestigation(host, t, keepNote);
   if (keepNote) throw new Error(`${t.id} is a change task: keep_note is only for an answered investigation. Approve it without keep_note to merge it.`);
@@ -65833,8 +66026,8 @@ async function changeTool($, id, a) {
   const noted = note2 ? addDetailsText(t.details, note2, dayOf(Date.now(), localOffset())) : void 0;
   const answerIn = str(a.answer)?.trim();
   const answered2 = answerIn ? withOwnerAnswer(noted ?? (str(a.details) || t.details), answerIn, t.ask?.text, askedLead(t)) : void 0;
-  const tooLong = detailsTooLong(clean(answered2 ?? noted ?? str(a.details) ?? "", Infinity).length);
-  if (tooLong) throw new Error(tooLong);
+  const tooLong2 = detailsTooLong(clean(answered2 ?? noted ?? str(a.details) ?? "", Infinity).length);
+  if (tooLong2) throw new Error(tooLong2);
   if (projectMoves && project && plainTask(t) && await $.fs.exists(worktreeDir(t.id))) await removeWorktree($, t.id, worktreeDir(t.id));
   const noteTimeline = (x) => note2 ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), ["note", noteAddedLine(note2)]) } : {};
   const gone = parseGoneBranch(t.status === "waiting" ? t.ask?.text ?? null : null);
@@ -70113,7 +70306,7 @@ On the board list a task's type shows at the right end of its row ("[bug]", "[do
 The board list goes top to bottom: NEEDS YOU (with its title); then the tasks doing and to do in one list without a title (running first, then to do, then paused); a blank line; then the folded rows "\u25B8 Backlog  N", "\u25B8 Done  N" and "\u25B8 Dropped  N". Enter on a folded row opens it (the backlog shows 5 items, then "\u2026 N more").
 Backlog tasks are ideas and unclear work; they start only when you move them to todo (o).
 In a task ready for review: a approve \xB7 x reject (asks for a reason) \xB7 d show changes.
-In an answered investigation: Done and Keep as a note (adds a docs task) are buttons with no letter key, so typing can't press them by accident \xB7 x ask more (opens a box for the follow-up question; while it is open, typed letters go only to the box).
+In an answered investigation: Done, Analyze by leader (the lead gets the answer to act on) and Keep as a note in repo (adds a docs task) are buttons with no letter key, so typing can't press them by accident \xB7 x ask more (opens a box for the follow-up question; while it is open, typed letters go only to the box).
 On the board list: m switches the mode between approve merge and auto merge (never to paused).` : `There is no board panel here: the commands above answer as text, and the lead
   can show the board too ("show the board", "show T-3").`}
 Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
@@ -70296,7 +70489,7 @@ The project has a shared task board (${S.N.dir}/board.json) that you and the own
 - Workers start by themselves on ready tasks, each in its own copy of the code. When a change task finishes, its change is tested and, if it passes, merged (investigations and errands are not merged). Each task merges into the branch you were on when it was made (the branch checked out in the project then; its worker's copy starts from it). If that branch is gone when it starts or merges, the task waits for the owner with a question; ${S.N.name} change merge_into moves a task to another existing branch. You then get a "[${S.N.name}] Board update" message: decide what's next (retry with ${S.N.name} change / ${S.N.name} retry, split, ${S.N.name} ask the owner, or ${S.N.name} drop). Agents' own reports do not reach you as messages (${S.N.name} mutes them): you get board updates (the outcome; an answered investigation's, an errand's and a scout's update carry the report), "Meanwhile" lines, and now and then a short digest of what is stuck or repeating. Read any task's report with ${S.N.name} board task T-n.
 - The owner's own actions on the board (approve, reject, drop, move to todo, stash, mode and settings changes) and merges they approved don't send you a message: they come as "Meanwhile" lines (also quiet retries, reload restarts and plain merges): at the top of the next board update, or beside the owner's next message if that comes first. They need no reply; just take them into account. Only the owner setting up git, or allowing or refusing a task's files on the board, or answering a task's question there (a board update), wakes you at once with a board update.
 ${popup() ? `- Ask every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") with ${popup()} (2 to 4 short options). ${S.N.name} puts each such question on the board by itself as a Q-n, so don't also add a ${S.N.name} question for it. Whichever the owner answers first closes the other: a board answer comes back as the pop-up's answer, and a pop-up answer closes the Q-n (the tool result says so). If the owner closes the pop-up without answering, the Q-n stays on the board, and a later board answer wakes you with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it." (already closed: act on it and don't ask again). Only for a question with 5 or 6 options, first add it with ${S.N.name} question (action add), then ask it with ${popup()} with the same question text and the first 3 options plus "the rest on the board": the pop-up is tied to that Q-n. Drop a question that no longer matters (${S.N.name} question action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
-- Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time) you ask in the chat with ${popup()}, with the same options (where a line here says numbered plain chat text, use ${popup()} with those options), with the question's header set to exactly the task id (T-5; an id only mentioned in the question text doesn't tie it). ${S.N.name} ties that pop-up to the task's own board question (no Q-n is added): whichever the owner answers first closes the other. A board answer comes back as the pop-up's answer; a pop-up answer is put into the task for you (an answer, more time, Allow or Don't allow, Approve, Done, Keep as a note), and the tool result says what was done and what is left for you (e.g. a reject's reason: then ${S.N.name} reject yourself). ${popup()} takes at most 4 options per question: when a question has more, show the first 3 plus "the rest on the board" (or the owner types one under Other); when the owner picks "the rest on the board", the board question stays open and a board update brings their answer. Don't stack two questions under the same numbers: ask one at a time.` : form() ? `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options; multiSelect true when the owner may pick several: the answer is the picks joined with ", "), then ask it in the chat with the ${form()} tool (one question per form, a short header, the same options as its choices; the owner can always type their own words). Their pick or typed answer closes it: ${S.N.name} question action answer (id and their words). If they dismiss the form, the question stays on the board for them. A board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again; if the owner answered on the board first, don't ask. Drop a question that no longer matters (action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
+- Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time) you ask in the chat with ${popup()}, with the same options (where a line here says numbered plain chat text, use ${popup()} with those options), with the question's header set to exactly the task id (T-5; an id only mentioned in the question text doesn't tie it). ${S.N.name} ties that pop-up to the task's own board question (no Q-n is added): whichever the owner answers first closes the other. A board answer comes back as the pop-up's answer; a pop-up answer is put into the task for you (an answer, more time, Allow or Don't allow, Approve, Done, Analyze by leader, Keep as a note in repo), and the tool result says what was done and what is left for you (e.g. a reject's reason: then ${S.N.name} reject yourself). ${popup()} takes at most 4 options per question: when a question has more, show the first 3 plus "the rest on the board" (or the owner types one under Other); when the owner picks "the rest on the board", the board question stays open and a board update brings their answer. Don't stack two questions under the same numbers: ask one at a time.` : form() ? `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options; multiSelect true when the owner may pick several: the answer is the picks joined with ", "), then ask it in the chat with the ${form()} tool (one question per form, a short header, the same options as its choices; the owner can always type their own words). Their pick or typed answer closes it: ${S.N.name} question action answer (id and their words). If they dismiss the form, the question stays on the board for them. A board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again; if the owner answered on the board first, don't ask. Drop a question that no longer matters (action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
 - Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time, a task the checker sent back twice) you ask in the chat with the ${form()} tool, not as plain text: one question per form, a short header (the task id), the same options as the board's buttons as its choices (the owner can always type their own words), and one question at a time. The owner's pick or typed answer goes into the task like a chat answer (${S.N.name} change with answer: their words; ${S.N.name} approve or reject for a review; for a file request Allow or Don't allow as the answer). If they dismiss the form, put nothing in: the question stays on the board for them. If they answered on the board first (a "Meanwhile" line), don't ask again.` : `- Put every question for the owner that isn't about one task (a settings choice, "add a scout?", "raise the version?") on the board with ${S.N.name} question (action add, with 2 to 6 short options; multiSelect true when the owner may pick several: the answer is the picks joined with ", "), and ask it briefly in the chat too, with the options as numbered plain chat text, plus "${answerTail()}". Never leave a question only in the chat: chat questions scroll away and get forgotten. If the owner answers in the chat, close it with ${S.N.name} question action answer (id and their words); a board answer wakes you at once with a board update saying "The owner answered your question Q-3 (\u2026): <answer>. \u2026 Act on it.", already closed: act on it and don't ask again. Drop a question that no longer matters (action drop). A question about one to-do or running task stays ${S.N.name} ask (any other task, in review, backlog, paused or failed, refuses it: ask the owner in the chat with the task id as the header).
 - Questions the owner can also answer on the board (a review, an answered investigation, a worker's question or file request, more time) you ask as plain chat text with numbered options, plus "${answerTail()}". Don't stack two questions under the same numbers: ask one at a time.`}${S.chat ? `
 - When the owner asks "status", "tasks", "what's running" or "show T-5" in plain words, answer with ${S.N.name} board view status, view tasks, or task T-5, and post that text to the chat. When the owner says "more" or "more tasks" (or the text ended with "say 'more \u2026'"), call the same view (or task) again with page 2, then 3, and so on, and post that. Page again only on "say 'more \u2026'": a filtered list's "+N more match: narrow the search" can't be paged. To show the board as a picture, make it with ${S.N.name} board view html and send the file it names with the chat's reply tool (Telegram's reply takes files).` : ""}
@@ -70308,7 +70501,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - ${pullRequestSignLine(S.N.name)}
 - Work merged by hand: when a task's branch was merged outside the board (by the owner, or by you on the owner's word, e.g. its only failure was the merge tests timing out), don't drop it and don't let a new worker redo it: ${S.N.name} merged T-5 marks it done. ${S.N.name} checks with git that all its commits are in the branch it merges into and refuses with the reason if not; nothing is merged or tested, its folder and branch are cleaned up, and tasks waiting on it start. It works for a task that is to do, running, failed, waiting, paused, in review or dropped. Use it only after the owner's word or a rule the owner set.
 - Investigation or change (the kind parameter of ${S.N.name} add / change): add an investigation when the owner wants an answer, or input for a decision they will make: "is it possible ...", "should we ...", "how does X work", "why is Y slow". Add a change when a lasting result is needed: code, or a document that stays in the project because later tasks or people will read it. A researcher task is an investigation unless you give kind: change. An investigation always waits for the owner to read its answer, even in mode auto; never mark it done yourself. Add an errand (kind: errand) when the owner wants something done that is not a change to the project (tidy a folder outside the repo, gather files, build something on ~/Desktop): the worker's report is its result and the task ends done on its own, in every mode. Investigation: the owner wants an answer to read; errand: the owner wants something done.
-- An answered investigation ("T-5 is answered") waits in review for the owner to read its answer; it has nothing to merge. Tell the owner the answer in the chat, short and plain (read it with ${S.N.name} board task T-5), and offer the three choices ${form() ? `with the ${form()} tool (Done, Keep as a note, Ask more; the owner can always type their own words, e.g. "Ask more: why \u2026"; if they dismiss the form, do nothing: it stays on the board)` : `as numbered plain chat text (1 Done, 2 Keep as a note, 3 Ask more), plus "${answerTail()}"`}. On the owner's word: ${S.N.name} approve T-5 is Done (it ends done; its folder is removed, and its branch too unless it has commits from earlier tries, which are kept; the reply says so), ${S.N.name} approve T-5 with keep_note: true is Keep as a note (Done, plus a new docs task that writes docs/research/<topic>.md from the answer and merges as usual), and ${S.N.name} reject T-5 with their follow-up question is Ask more (a fresh try gets the question and the earlier answer).
+- An answered investigation ("T-5 is answered") waits in review for the owner to read its answer; it has nothing to merge. Tell the owner the answer in the chat, short and plain (read it with ${S.N.name} board task T-5), with its report file's full path (the project folder, then the file on that Report line) to open, and offer the four choices ${form() ? `with the ${form()} tool (Done, Analyze by leader, Keep as a note in repo, Ask more; the owner can always type their own words, e.g. "Ask more: why \u2026"; if they dismiss the form, do nothing: it stays on the board)` : `as numbered plain chat text (1 Done, 2 Analyze by leader, 3 Keep as a note in repo, 4 Ask more), plus "${answerTail()}"`}. On the owner's word: ${S.N.name} approve T-5 is Done (it ends done; its folder is removed, and its branch too unless it has commits from earlier tries, which are kept; the reply says so), ${S.N.name} approve T-5 with analyze: true is Analyze by leader (Done, plus one board update to you), ${S.N.name} approve T-5 with keep_note: true is Keep as a note in repo (Done, plus a new docs task that writes docs/research/<topic>.md from the answer and merges as usual), and ${S.N.name} reject T-5 with their follow-up question is Ask more (a fresh try gets the question and the earlier answer).
 - A worker that tries to edit a file outside its task's files is refused (${S.N.name} records the path as a request) and stops. In mode auto the task waits for you, the lead: decide it yourself. If the files fit the task (its tests, a shared file the change needs, docs that describe what it changed), ${S.N.name} change the task with the wider files (it goes back to work) and tell the owner in one line; if they don't make sense, narrow the plan, drop it, or ${S.N.name} ask the owner (only then it needs them). In mode review the task waits for the owner, asking to allow those files. The owner can allow the files from the board at any time (Allow on the task's page: the files are added and it goes back to work; you are told at once) or not allow them (you are told: then drop it or narrow the plan). If they allow it here in the chat, ${S.N.name} change the task with the wider files (it goes back to work); otherwise ${S.N.name} drop it or change it to a narrower plan. A worker that changes such files another way (e.g. a shell command) fails its try at the merge's scope check. A git command the guard refuses a change or errand worker is a request in the same way (the task waits: "T-n wants to run \`<command>\`, which the guard refuses. Allow it?"): Allow saves that exact command for the task and sends it back to work, Don't allow leaves it refused (you are told); ask with the Allow | Don't allow choice and put their pick in with change and answer: "Allow" or "Don't allow". A typed "yes" in a plain answer does not change the guard; never pass it on as if it did.
 - To bring a task's branch up to date with main, start a new try: ${S.N.name} change T-n with stage: work. ${S.N.name} merges the target branch into the task branch at the start of every try; never tell a worker to run git merge.
 - A worker that needs the owner to decide something calls its own question tool, ${toolName("ask_owner")} (maybe with options, which the board shows as buttons), and stops; that tool is for workers only: you never call it (to make a task wait with your own question, use ${S.N.name} ask). The task then waits for the owner (NEEDS YOU) with that question, and with notify on the owner hears "symcc: T-5 needs you" (the project's name first) (or a chime). You are told too. Answer it yourself only if the owner already clearly said the answer: then ${S.N.name} change the task with answer: that answer, and tell the owner what you answered. Otherwise always ask the owner in the chat, plain and short; if there are options, offer them ${form() ? `with the ${form()} tool (one question, the options as its choices; if they dismiss the form, put nothing in: the question stays on the board)` : `as numbered plain chat text, plus "${answerTail()}"`}. Put their chat answer into the task with ${S.N.name} change and answer: their words. If they answer on the board first (a "Meanwhile" line), don't ask again. If ${S.N.name} change says the task was already answered, tell the owner their board answer was used.
@@ -70331,7 +70524,7 @@ ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts:
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
-- Organizational memory (org-mem, ${S.N.dir}/org-mem.md) is short notes every new worker, checker and scout reads in its prompt. Agents only suggest notes; you decide what goes in, with ${toolName("orgmem")} (action list, add, replace, remove, topic). Every note has one topic you give when adding: ${TOPIC_RULES} A note true only for one repo gets a topic that starts with that project's name (lower case, "." and "_" as "-"), e.g. "api \xB7 tests": only agents working on that project (and scouts looking at it) get it; other notes go to everyone, and an agent with no project (a board-repo task, an investigation, an errand, a scout with no projects) gets every note. When adding a project the answer warns that existing org-mem topics start with its name (they now go only to its agents): rename those topics with orgmem topic, or remove the project and add it under another name. The owner sees the notes on the Organizational memory page (a section at the bottom of the board's Live tab, not in Settings: newest notes and topics; Enter opens a topic, the [all] button next to "newest" opens all notes) and may delete them there. When a board update lists "Suggested for org-mem" for a task, decide briefly, on your own (don't ask the owner about each): add only what is useful to agents on other tasks in this project, true beyond that task, short (one plain sentence, at most about 100 characters, without a task id) and not already there (not even in other words); org-mem goes into every prompt, so prefer replacing an old note with a better one over adding, and replace it with the better one when a note there says nearly the same; most suggestions are skipped. A suggestion starting "checklist <role>:" is an edit to that role's checklist, not an org-mem note: skip most; for one worth keeping, ask the owner with ${popup()}, one checklist question at a time, naming the role, the line before and after, which task suggested it and why, with the options Apply / Skip; on Apply, roles edit with the new checklist and a reason. Project facts go to org-mem, how a role works on any task goes to its checklist; never add an org-mem note that contradicts a role's checklist. Mention in one line what you added (or nothing). At ${ORG_MEM_MAX_LINES} lines add is refused: remove or replace an old note first.
+- Organizational memory (org-mem, ${S.N.dir}/org-mem.md) is short notes every new worker, checker and scout reads in its prompt. Agents only suggest notes; you decide what goes in, with ${toolName("orgmem")} (action list, add, replace, remove, topic). Every note has one topic you give when adding: ${TOPIC_RULES} A note true only for one repo gets a topic that starts with that project's name (lower case, "." and "_" as "-"), e.g. "api \xB7 tests": only agents working on that project (and scouts looking at it) get it; other notes go to everyone, and an agent with no project (a board-repo task, an investigation, an errand, a scout with no projects) gets every note. When adding a project the answer warns that existing org-mem topics start with its name (they now go only to its agents): rename those topics with orgmem topic, or remove the project and add it under another name. The owner sees the notes on the Organizational memory page (a section at the bottom of the board's Live tab, not in Settings: newest notes and topics; Enter opens a topic, the [all] button next to "newest" opens all notes) and may delete them there. When a board update lists "Suggested for org-mem" for a task, decide briefly, on your own (don't ask the owner about each): add only what is useful to agents on other tasks in this project, true beyond that task, short (one plain sentence, at most about 100 characters, without a task id) and not already there (not even in other words); org-mem goes into every prompt, so prefer replacing an old note with a better one over adding, and replace it with the better one when a note there says nearly the same; most suggestions are skipped. A suggestion starting "checklist <role>:" is an edit to that role's checklist, not an org-mem note: skip most; for one worth keeping, ask the owner with ${popup()}, one checklist question at a time, naming the role, the line before and after, which task suggested it and why, with the options Apply / Skip; on Apply, roles edit with the new checklist and a reason. Project facts go to org-mem, how a role works on any task goes to its checklist; never add an org-mem note that contradicts a role's checklist. Mention in one line what you added (or nothing). At ${ORG_MEM_MAX_LINES} lines add is refused: remove or replace an old note first. Add and replace refuse a note over 100 characters (a suggestion marked "over 100" must be shortened first): the note is a short headline, and anything longer goes in its details (add's and replace's details, any length, kept in ${S.N.dir}/org-mem/<id>.md; a suggestion's indented lines are its details). The prompt shows a headline with its details' path, and the agent opens them when they matter, so keep headlines telling. A topic may have file patterns (orgmem topic with when, e.g. topic "ui \xB7 surfaces", when ["src/hosts/vscode/"]): its notes then reach only agents whose task's files match one; set them for a topic whose notes only matter to some files (scouts and tasks with no files still get every note). Renaming a topic with from moves its patterns to the new name; merging into a topic with its own keeps the target's and drops the old ones (the answer says so).
 - Manage task types with ${S.N.name} kinds, never by writing ${S.N.dir}/kinds/ files by hand: action list (the default) shows each task type and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional body); edit changes what you give (a built-in task type is copied to ${S.N.dir}/kinds/ first); reset brings a built-in back; remove deletes an added task type (ask the owner first); off / on turns a task type off or on (change and investigation can't be turned off). An off task type is never picked for a new task, and ${S.N.name} add refuses it. Only change task types when the owner asks.
 - Don't do the tasks' work yourself in the main conversation; let the workers do it. Talk about tasks by ID (T-3). Use ${S.N.name} board to see the board: with nothing it lists the open tasks and the backlog, and done / dropped only as counts; status (todo, doing, review, waiting, failed, paused, done, dropped, backlog, or open) and search (words, matched like the panel's search, plus filter words last:N, top:N, since:2d, status:, type: (the task type), role:, waits-on:T-n, blocks:T-n, stuck) narrow it, e.g. status: ["done"], search: "notify", or search: "last:5 status:done" for the 5 latest done tasks (not the whole list); with task it shows that task in full with its latest worker report (no need to read ${S.N.dir}/reports by hand). Never read symcc's live files (${S.N.dir}/board.json, lead.json, slow.log, events.jsonl, processes.json) with Read or a shell command: the host then shows every later change to them in the chat; use the board, stats and doctor tools instead. Reports (${S.N.dir}/reports/) don't change and may be read.
 
@@ -70418,7 +70611,7 @@ var TOOLS = () => [
     description: "Rewrite a task. details replaces the whole text; add_details adds a note to the end and keeps the rest (not both at once). A running task restarts on the new version, except when only priority, after or needs_review change (saved, its worker keeps running) or only add_details (the note is sent to its running worker as a message, no restart); a waiting, failed or in-review one goes back to work; a paused one stays paused with the change saved (only resume or retry starts it again); a backlog one stays in the backlog. Changing only needs_review (wait for the owner before merging) just sets that flag. backlog: true stashes the task in the backlog (a running one is stopped first); backlog: false moves it from the backlog to todo.",
     inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, title: { type: "string" }, stage: { type: "string", enum: ["work", "check", "tests", "review"], description: "Move the task, with its branch as it is, to this stage of its run (only on its own, nothing else changes): work = a new worker try; check = a fresh checker now, then the merge line; tests = the merge line now, no checker (merges if its tests pass); review = ready for the owner (approve then runs the tests). A running worker or checker is stopped first. Works from todo, doing, failed, waiting and review; uses no automatic retry." }, details: { type: "string", description: "The new details: replaces the whole text. To add a line, use add_details instead." }, add_details: { type: "string", description: `A note added to the end of the details as a new paragraph ("Note (lead, <date>): ..."), keeping the old text; it is written in the task's timeline too. Not together with details.` }, files: { type: "array", items: { type: "string" } }, after: { type: "array", items: { type: "string" }, description: "Task ids that must be done first; each must already be on the board." }, priority: { type: "integer", minimum: -20, maximum: 19, description: "Lower runs first; 0 is normal (urgent: -1, -2\u2026; later: 1, 2\u2026). A whole number from -20 to 19." }, project: { type: "string", description: "The project (a name in the board's project table: a repo anywhere on disk) the task belongs to; only on a board with projects. Empty on a change clears it." }, needs_review: { type: "boolean" }, backlog: { type: "boolean", description: "true: stash in the backlog (never starts); false: move from the backlog to todo." }, role: { type: "string", description: `The worker role for the task (${BUILT_IN_ROLES.join(", ")} or a project role): researcher for "find out whether / how ..." tasks whose result is a note, not code; general when unsure.` }, kind: KIND_PARAM(), answer: { type: "string", description: "The owner's answer to a waiting task's question, in their words: it is added to the details and the task's timeline." }, merge_into: { type: "string", description: "Move the task to another existing local branch: it merges into that one (a task merges into the branch the owner was on when it was made)." } } }
   },
-  { name: "approve", description: 'Approve a task that is ready for review: its work is merged into its branch (the one the owner was on when it was made) by the same checked merge as always (brought up to date, scope checked, tests run again if it had to merge). Only for a task in "review". For an answered investigation it is Done: the task ends done, nothing is merged, its folder is removed, and its branch too unless it has commits from earlier tries, which are kept (the reply says so); with keep_note: true (Keep as a note) a new small docs task is added too that writes docs/research/<topic>.md from the saved answer and merges as usual.', inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, keep_note: { type: "boolean", description: "Only for an answered investigation: also add a docs task that keeps its answer as docs/research/<topic>.md." } } } },
+  { name: "approve", description: 'Approve a task that is ready for review: its work is merged into its branch (the one the owner was on when it was made) by the same checked merge as always (brought up to date, scope checked, tests run again if it had to merge). Only for a task in "review". For an answered investigation it is Done: the task ends done, nothing is merged, its folder is removed, and its branch too unless it has commits from earlier tries, which are kept (the reply says so); with analyze: true (Analyze by leader) it ends the same and you get one board update asking you to analyze its answer; with keep_note: true (Keep as a note in repo) a new small docs task is added too that writes docs/research/<topic>.md from the saved answer and merges as usual.', inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, analyze: { type: "boolean", description: "Only for an answered investigation: Done, plus one board update asking you to analyze its answer (its report paths)." }, keep_note: { type: "boolean", description: "Only for an answered investigation: also add a docs task that keeps its answer as docs/research/<topic>.md." } } } },
   { name: "reject", description: 'Reject a task that is ready for review: nothing is merged, it goes back to "todo" with the reason in its timeline, and a fresh worker picks it up. Only for a task in "review". For an answered investigation it is Ask more: the reason is the follow-up question; it goes back to "todo" and the fresh try gets the question and the earlier answer in its details.', inputSchema: { type: "object", required: ["task", "reason"], properties: { task: { type: "string" }, reason: { type: "string", description: "What is wrong and what to change, for the next worker (for an answered investigation: the follow-up question)." } } } },
   { name: "retry", description: `Put a task (back) to "todo" so a worker picks it up again, e.g. after it failed, or to bring back a dropped task on purpose. For a task whose finished work only waits for the owner's files on its branch ("waiting for your files on ..."), it only tries the merge again, with no worker. Not for a done task.`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" } } } },
   { name: "ask", description: "Make a to-do or running task wait for the owner with a question. Refused for any other task (review, backlog, paused, failed, done, dropped): ask the owner in the chat instead.", inputSchema: { type: "object", required: ["task", "question"], properties: { task: { type: "string" }, question: { type: "string" } } } },
@@ -70449,8 +70642,8 @@ var TOOLS = () => [
   },
   {
     name: "orgmem",
-    description: `Read or change organizational memory (org-mem, ${S.N.dir}/org-mem.md): short notes every new worker, checker and scout gets in its prompt, one line each ("- 2026-11-21 [tests] the note"), at most ${ORG_MEM_MAX_LINES}. Each note has one topic label; only you set topics (old lines without one read as "unsorted"). Only you change it (agents only suggest notes; see "Suggested for org-mem" in board updates). action "list" (the default): every note with its number and topic, oldest first, then the topics with their counts. "add": notes (one or more {text, topic}; text a short plain sentence, no task ids) go at the end with today's date; one that repeats a note there, even in other words, is refused (use replace to improve that note), one without a good topic is refused, and an add that would go past ${ORG_MEM_MAX_LINES} lines adds nothing (remove or replace first). "remove": takes out the note which names (its number from list, or its text). "replace": puts by in the place of the note which names (refused if by repeats another note); it keeps the note's topic unless topic is given. "topic": sets topic on several notes at once: the ones which names (numbers, e.g. "3,7,12") and every note of topic from (to rename a topic or merge it into another). ${TOPIC_RULES}`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "remove", "replace", "topic"], description: "What to do; list when left out." }, notes: { type: "array", items: { type: "object", properties: { text: { type: "string", description: "The note: one short plain sentence." }, topic: { type: "string", description: 'Its topic, e.g. "tests".' } }, required: ["text", "topic"] }, description: "For add: the new notes, each with its topic." }, which: { type: "string", description: `For remove / replace: the note, by its number from list (e.g. "3") or its text. For topic: the notes' numbers, e.g. "3,7,12".` }, by: { type: "string", description: "For replace: the new note." }, topic: { type: "string", description: `For topic: the topic to set. For replace: a new topic (the old one is kept when left out). A topic: lower case letters, digits, spaces, "\xB7" and "-", at most ${TOPIC_MAX_CHARS} characters.` }, from: { type: "string", description: "For topic: also relabel every note that has this topic (rename or merge a topic)." } } }
+    description: `Read or change organizational memory (org-mem, ${S.N.dir}/org-mem.md): short notes every new worker, checker and scout gets in its prompt, one line each ("- 2026-11-21 [tests] the note"), at most ${ORG_MEM_MAX_LINES}. Each note has one topic label; only you set topics (old lines without one read as "unsorted"). Only you change it (agents only suggest notes; see "Suggested for org-mem" in board updates). action "list" (the default): every note with its number and topic, oldest first, then the topics with their counts. "add": notes (one or more {text, topic}; text a short plain sentence, no task ids) go at the end with today's date; one that repeats a note there, even in other words, is refused (use replace to improve that note), one without a good topic is refused, and an add that would go past ${ORG_MEM_MAX_LINES} lines adds nothing (remove or replace first). "remove": takes out the note which names (its number from list, or its text). "replace": puts by in the place of the note which names (refused if by repeats another note); it keeps the note's topic unless topic is given. "topic": sets topic on several notes at once: the ones which names (numbers, e.g. "3,7,12") and every note of topic from (to rename a topic or merge it into another). ${TOPIC_RULES} Details: a note's text is its headline (at most 100 characters, in every prompt); add and replace take optional details of any length, kept in ${S.N.dir}/org-mem/<id>.md: the prompt shows the headline with the path, and the agent opens it when it matters (replace without details keeps the old ones, details "" takes them off; remove deletes them). Topic files: "topic" with when (file patterns like a test set's when: "src/hosts/vscode/", "src/**/*.css") makes that topic's notes reach only agents whose task's files match one (scouts and tasks with no files still get every note); when [] clears them; list shows them; a rename with from moves the old topic's patterns to the new one (a merge into a topic with its own keeps those and drops the old ones).`,
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "remove", "replace", "topic"], description: "What to do; list when left out." }, notes: { type: "array", items: { type: "object", properties: { text: { type: "string", description: "The note's headline: one short plain sentence, at most 100 characters." }, topic: { type: "string", description: 'Its topic, e.g. "tests".' }, details: { type: "string", description: "Optional: more about it, any length (a file of its own the agent opens when the headline matters)." } }, required: ["text", "topic"] }, description: "For add: the new notes, each with its topic." }, which: { type: "string", description: `For remove / replace: the note, by its number from list (e.g. "3") or its text. For topic: the notes' numbers, e.g. "3,7,12".` }, by: { type: "string", description: "For replace: the new note." }, topic: { type: "string", description: `For topic: the topic to set. For replace: a new topic (the old one is kept when left out). A topic: lower case letters, digits, spaces, "\xB7" and "-", at most ${TOPIC_MAX_CHARS} characters.` }, from: { type: "string", description: "For topic: also relabel every note that has this topic (rename or merge a topic)." }, details: { type: "string", description: `For replace: the note's new details, any length ("" takes them off; left out: the old ones are kept). For add with one note: its details.` }, when: { type: "array", items: { type: "string" }, description: `For topic: the topic's file patterns (a folder "src/hosts/vscode/", a glob "src/**/*.css"): its notes reach only agents whose task's files match one; [] clears them.` } } }
   },
   { name: "stats", description: `Read-only: time and token stats of the ${S.N.name} board (incl. archived tasks): the whole team's tokens (lead, workers, scouts) and per merged task, totals, averages and medians per task and per try, time per stage (waiting to start, waiting on other tasks, work, prep, check, merge queue, tests, merge, waiting for the owner), outcomes, by role, origin and day, and per scout how many of its tasks no run of it lists. Use it when the owner asks e.g. "how much did we spend this week?" (range "7d"). A day range counts every whole try of each task changed in it; inside: true counts only the work inside the days (tries and stages cut to them). Gives the full text with every detail; short: true gives the owner's shorter summary.`, inputSchema: { type: "object", properties: { range: { type: "string", description: 'Optional: "7d" (the last 7 days) or "T-100..T-130" (an id range); empty = all tasks.' }, inside: { type: "boolean", description: "Optional, with a day range: true counts only the work inside the window (tries and stages cut to it), not every whole try of a task changed in it." }, short: { type: "boolean", description: "Optional: true for the shorter summary the owner sees with /stats (the same figures, fewer explanations)." } } } },
   {
@@ -70572,8 +70765,8 @@ async function runTool($, name, a) {
         const needs = changeNeedsProject(projectNames());
         if (needs) throw new Error(`Nothing added: ${needs}`);
       }
-      const tooLong = detailsTooLong(clean(str(a.details) ?? "", Infinity).length);
-      if (tooLong) throw new Error(tooLong);
+      const tooLong2 = detailsTooLong(clean(str(a.details) ?? "", Infinity).length);
+      if (tooLong2) throw new Error(tooLong2);
       if (!str(a.why)?.trim()) throw new Error("why is missing: say in one line why this task exists (and fill origin_by, plus request, scout or from_task)");
       const known = await knownScouts($);
       const scout = scoutNameOf(a.scout, S.N.name, known);
@@ -70628,7 +70821,7 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
     case "run":
       return runNowTool($, id, a.anyway === true);
     case "approve":
-      return approve($, id, a.keep_note === true);
+      return approve($, id, a.keep_note === true, a.analyze === true);
     case "reject":
       return rejectTool($, id, a);
     case "scouts":
@@ -71701,7 +71894,7 @@ var boardOpened = () => S.W.backToBoard ? `${BOARD_OPENED} (${S.W.backToBoard} g
 function COMMANDS(features = ALL_FEATURES) {
   return [
     { name: S.N.name, description: (features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board")`) + `; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`, argumentHint: "[tasks|status|html]" },
-    { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, note (an answered investigation: keep it as a note), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: "<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|note|run [anyway]]" },
+    { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, analyze (an answered investigation: Analyze by leader), note (an answered investigation: Keep as a note in repo), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: "<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]]" },
     { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|inherit> (only the VS Code/Cursor extension uses it), model <model|none>, findings auto|backlog|default, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: "[<name> [pause|resume|every N|cron CRON|agents A|model M|findings auto|backlog|default|projects NAMES|prompt TEXT|new TEXT]]" },
     { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: "[name value | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | git setup]" },
     { name: `${S.N.name}-stats`, description: `Show ${S.N.name} time and token stats: the whole team (lead, workers, scouts), totals, averages per task and per try, time per stage, outcomes, by role, origin and day, with bar charts; inside (with a day range) counts only the work inside it; html writes them as a web page with charts and opens it: /${S.N.name}-stats [full|html] [7d [inside]|T-100..T-130]`, argumentHint: "[full|html] [7d [inside]|T-1..T-9]" },
@@ -71733,6 +71926,8 @@ function taskDoTool(id, c) {
       return ["change", { task: id, backlog: c.verb === "stash" }];
     case "role":
       return ["change", { task: id, role: c.role ?? "" }];
+    case "analyze":
+      return ["approve", { task: id, analyze: true }];
     case "note":
       return ["approve", { task: id, keep_note: true }];
     case "run":
@@ -71759,8 +71954,10 @@ function taskDoLine(id, c) {
       return `The owner moved ${id} from the backlog to todo`;
     case "role":
       return `The owner set the role of ${id} to ${c.role}`;
+    case "analyze":
+      return `The owner chose Analyze by leader for ${id}`;
     case "note":
-      return `The owner chose Keep as a note for ${id}`;
+      return `The owner chose Keep as a note in repo for ${id}`;
     case "run":
       return `The owner ran ${id} now${c.anyway ? " (start anyway)" : ""}`;
   }
@@ -71897,8 +72094,8 @@ ${taskText(old, false, b.tasks, void 0, b.archived_done)}`);
       if (!t) return say(await findArchived(host, cmd.id) ? `${cmd.id} is archived.` : `${cmd.id} is not on the board.`);
       const r = await runTool(host, ...taskDoTool(t.id, cmd)).catch((err) => `error: ${err.message}`);
       const line = `${taskDoLine(t.id, cmd)}: ${brief(r)}`;
-      if ((cmd.verb === "drop" || cmd.verb === "note") && !r.startsWith("error")) {
-        if (!boardAnswered(t.id, cmd.verb === "note" ? "Keep as a note" : `Drop${cmd.reason ? `: ${cmd.reason}` : ""}`, () => noteForLead(line))) noteForLead(line);
+      if ((cmd.verb === "drop" || cmd.verb === "note" || cmd.verb === "analyze") && !r.startsWith("error")) {
+        if (!boardAnswered(t.id, cmd.verb === "note" ? "Keep as a note in repo" : cmd.verb === "analyze" ? "Analyze by leader" : `Drop${cmd.reason ? `: ${cmd.reason}` : ""}`, () => noteForLead(line))) noteForLead(line);
       } else noteForLead(line);
       return say(r);
     }
@@ -73635,7 +73832,7 @@ function panelRuns(runs, nowMs) {
     return [{ ended: run2.ended, endedMs, outcome, tone: scoutOutcomeTone(run2.outcome), findings: run2.findings, tasks: [...tasks], ...run2.report ? { report: run2.report } : {}, ...run2.why ? { why: run2.why } : {} }];
   });
 }
-var PANEL_ACTIONS = /* @__PURE__ */ new Set(["approve", "reject", "done", "keep-note", "ask-more", "retry", "run-now", "drop", "pause", "resume", "show-changes", "to-todo", "merge-now"]);
+var PANEL_ACTIONS = /* @__PURE__ */ new Set(["approve", "reject", "done", "analyze", "keep-note", "ask-more", "retry", "run-now", "drop", "pause", "resume", "show-changes", "to-todo", "merge-now"]);
 var ASKS = { reject: "What is wrong, for the next worker", "ask-more": "Your follow-up question", drop: "Why (optional)" };
 function panelAction(x) {
   if (!PANEL_ACTIONS.has(x.id)) return null;
@@ -73671,7 +73868,7 @@ function taskNeed(t, v, changes) {
       ...answer && t.answer ? { text: t.answer } : files.length ? { text: `+${add} \u2212${del} in ${files.length} file${files.length === 1 ? "" : "s"} \xB7 tests passed` } : {},
       ...files.length ? { files } : {},
       sinceMs: ms2(t.runs?.[t.runs.length - 1]?.ended) ?? ms2(t.updated_at),
-      actions: actionsOf(t).filter((a2) => ["approve", "done", "keep-note", "show-changes", "reject", "ask-more"].includes(a2.id))
+      actions: actionsOf(t).filter((a2) => ["approve", "done", "analyze", "keep-note", "show-changes", "reject", "ask-more"].includes(a2.id))
     };
   }
   if (t.status === "failed")
@@ -73782,6 +73979,8 @@ function panelTask(t, nowMs, checkers = {}, deps) {
     ...size ? { size: sizePieces(size) } : {},
     ...t.timeline?.length ? { timeline: panelTimeline(t, nowMs), timelineCount: t.timeline.length } : {},
     ...checker ? { checker } : {},
+    // T-1845: an investigation's report files, every try's, for their Open (or, on the web board, View) links
+    ...showsAnswer(t) && taskReports(t).length ? { reports: taskReports(t) } : {},
     needsYou: needsYou(t, nowMs),
     actions: actionsOf(t),
     sessions: taskSessions(t)
@@ -74793,6 +74992,7 @@ var ACTION_COMMANDS = {
   reject: "reject",
   "ask-more": "reject",
   "show-changes": "diff",
+  analyze: "analyze",
   "keep-note": "note",
   pause: "pause",
   resume: "resume",
@@ -76151,7 +76351,7 @@ var CLEARED_FILE = "chat-cleared.json";
 var TURN_STEPS_KEPT = 120;
 var STEP_TEXT_KEPT = 4e3;
 var ANSWERS_WITH_STEPS = 40;
-var PANEL_ACTIONS2 = ["approve", "reject", "done", "keep-note", "ask-more", "retry", "run-now", "drop", "pause", "resume", "show-changes", "to-todo", "merge-now"];
+var PANEL_ACTIONS2 = ["approve", "reject", "done", "analyze", "keep-note", "ask-more", "retry", "run-now", "drop", "pause", "resume", "show-changes", "to-todo", "merge-now"];
 var MODES2 = ["paused", "review", "auto"];
 function savedChat(chat) {
   let withSteps = 0;
