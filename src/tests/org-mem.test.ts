@@ -500,3 +500,16 @@ test('T-1851: merging a topic with from into one that has its own file patterns 
   expect(list).toContain('surfaces 2 (files: src/engine/core/)')
   expect(list).not.toContain('Topics with files but no notes')
 })
+
+test('T-1854: a from rename that changes no note leaves the topic files alone too', async () => {
+  const { host, files } = memHost()
+  await orgMemTool(host, { action: 'add', notes: [{ text: 'Terminal text is cut by width.', topic: 'surfaces' }] })
+  await orgMemTool(host, { action: 'topic', topic: 'ui', when: ['src/hosts/vscode/'] })
+  await orgMemTool(host, { action: 'topic', topic: 'surfaces', when: ['src/engine/core/'] })
+  const said = await orgMemTool(host, { action: 'topic', topic: 'surfaces', from: 'ui' })
+  expect(said).toContain('Topics not changed')
+  expect(said).not.toContain('were dropped')
+  expect(parseOrgMemTopics(files.get('/repo/.symcc/org-mem-topics.json'))).toEqual({ ui: ['src/hosts/vscode/'], surfaces: ['src/engine/core/'] })
+  // the next call still works
+  expect(await orgMemTool(host, { action: 'topic', topic: 'ui', when: [] })).toContain('Topic "ui" has no files now')
+})

@@ -205,6 +205,10 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
         said.push(next[t] ? `Topic "${t}" now reaches only tasks whose files match ${next[t]!.join(', ')} (in ${topicsFile}).` : `Topic "${t}" has no files now: its notes reach every agent.`)
         if (which === undefined && !from) return said[0]!
       }
+      // T-1854: the notes first; a refused change leaves the topic files alone too
+      const r = orgMemSetTopic(old, which, typeof a.topic === 'string' ? a.topic : '', from, date)
+      const missing = r.missing.length ? ` No note ${r.missing.join(', ')} (skipped).` : ''
+      if (r.why) return [...said, `Topics not changed: ${r.why}.${missing}`].join('\n')
       // T-1851: a rename or merge with from carries from's file patterns along (or drops them when t has its own)
       const fromTopic = from ? cleanTopic(from) : ''
       if (t && fromTopic) {
@@ -214,9 +218,6 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
         if (m.moved) said.push(`Topic "${fromTopic}"'s files (${m.moved.join(', ')}) moved to "${t}" (in ${topicsFile}).`)
         if (m.dropped) said.push(`Topic "${fromTopic}"'s files (${m.dropped.join(', ')}) were dropped: "${t}" keeps its own (${(m.topics[t] ?? []).join(', ')}).`)
       }
-      const r = orgMemSetTopic(old, which, typeof a.topic === 'string' ? a.topic : '', from, date)
-      const missing = r.missing.length ? ` No note ${r.missing.join(', ')} (skipped).` : ''
-      if (r.why) return [...said, `Topics not changed: ${r.why}.${missing}`].join('\n')
       if (r.changed.length) await save(r.text)
       return [...said, r.changed.length ? `Set topic "${t}" on ${r.changed.length === 1 ? 'note' : 'notes'} ${r.changed.map(x => x.n).join(', ')} in ${file}.${missing}` : `Those notes already have topic "${t}": nothing changed.${missing}`].join('\n')
     }
