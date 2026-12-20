@@ -265,10 +265,13 @@ async function leadWording(host: Host, tied: { q: PopupQuestion; link: PopupLink
   }).catch(() => undefined)
 }
 
-/** Does `answer` pick option `label` (its words at the start, any case)? */
-const picks = (answer: string, label: string) => answer.trim().toLowerCase().startsWith(label.toLowerCase())
+/** Does `answer` start with "Ask more" (any case)? Only for Ask more, whose "Ask more: <question>" form carries more words. */
+const picksAskMore = (answer: string) => answer.trim().toLowerCase().startsWith('ask more')
 
-/** Is `answer` the whole option `label` (any case, only spaces or punctuation after it)? T-1846: a typed "Analyze …" is not it. */
+/**
+ * Is `answer` the whole option `label` (any case, only spaces or punctuation after it)? T-1846, T-1848: a typed
+ * sentence that starts with a label ("Analyze …", "Allowing a force push is too risky", "Approve once …") is not it.
+ */
 const isLabel = (answer: string, label: string) => {
   const a = answer.trim().toLowerCase()
   const l = label.toLowerCase()
@@ -293,8 +296,8 @@ export async function popupToTask(host: Host, id: string, answer: string): Promi
   const asks = taskAsks(t, b.max_minutes)
   try {
     if (asks) {
-      if (asks.allow && picks(answer, "Don't allow")) return `${n} put the owner's answer into ${id}: ${await refuseAskedFiles(host, id)}.`
-      if (asks.allow && picks(answer, 'Allow')) return `${n} put the owner's answer into ${id}: ${await allowAskedFiles(host, id, false)}.`
+      if (asks.allow && isLabel(answer, "Don't allow")) return `${n} put the owner's answer into ${id}: ${await refuseAskedFiles(host, id)}.`
+      if (asks.allow && isLabel(answer, 'Allow')) return `${n} put the owner's answer into ${id}: ${await allowAskedFiles(host, id, false)}.`
       return `${n} put the owner's answer into ${id}: ${await runTool(host, 'change', { task: id, answer: answer.trim() })} Don't send it again with ${n} change.`
     }
     // in review: the merge runs for minutes, so it is started and not waited for (as the board's Approve does)
@@ -302,7 +305,7 @@ export async function popupToTask(host: Host, id: string, answer: string): Promi
     // "Keep as a note in repo" (and the older "Keep as a note") keeps it as a note; "Analyze by leader" is Done plus one board update
     const keep = answered && (isLabel(answer, 'Keep as a note in repo') || isLabel(answer, 'Keep as a note'))
     const analyze = answered && isLabel(answer, 'Analyze by leader')
-    if (keep || analyze || (answered && picks(answer, 'Done')) || (!answered && picks(answer, 'Approve'))) {
+    if (keep || analyze || (answered && isLabel(answer, 'Done')) || (!answered && isLabel(answer, 'Approve'))) {
       void runTool(host, 'approve', keep ? { task: id, keep_note: true } : analyze ? { task: id, analyze: true } : { task: id }).then(
         r => noteForLead(`The owner's pop-up answer "${brief(answer)}" on ${id}: ${brief(r)}`),
         (err: Error) => noteForLead(`The owner's pop-up answer "${brief(answer)}" on ${id} failed: ${brief(err.message)}`),
@@ -311,7 +314,7 @@ export async function popupToTask(host: Host, id: string, answer: string): Promi
     }
     // T-899: Ask more needs the owner's follow-up question: with it ("Ask more: why …") the task goes back to todo with
     // it, as the board's Ask more box sends it; without it the task stays in review (never Done) and the lead asks for it
-    if (answered && picks(answer, 'Ask more')) {
+    if (answered && picksAskMore(answer)) {
       const question = askMoreQuestion(answer)
       if (question) return `${n} put the owner's answer into ${id}: ${await runTool(host, 'reject', { task: id, reason: question })} Don't send it again with ${n} reject.`
       return `The owner picked Ask more on ${id}: ${n} left it in review (it is not done). Ask the owner for their follow-up question now, in the chat (they can also type it in the Ask more box on ${id}'s board page), then send it with ${n} reject ${id} and their question as the reason. Don't approve ${id}.`

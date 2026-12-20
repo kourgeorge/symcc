@@ -682,6 +682,83 @@ for (const label of ['Analyze the second option more deeply', 'Keep as a note bu
     expect(t.branch).toBe('symcc/T-1')
   })
 
+test('T-1848: a typed "Done? not yet, first check the cache" on an answered investigation does not end it', async () => {
+  const w = world()
+  await answeredTask(w.host as never)
+  const q = 'T-1 is answered: what now?'
+  const out = (await popupCall(w.host, undefined, { questions: [ask(q, ['Done', 'Analyze by leader', 'Keep as a note in repo', 'Ask more'], { header: 'T-1' })] }, answeredWith({ [q]: 'Done? not yet, first check the cache' }), w.notice)) as { context: string[] }
+  expect(out.context[0]).toMatch(/symcc did not apply this answer to T-1: do it yourself/)
+  expect(out.context[0]).not.toMatch(/approve\)/i)
+  await pause(0)
+  expect(w.board().tasks[0]!.status).toBe('review')
+  expect(w.board().tasks[0]!.branch).toBe('symcc/T-1')
+})
+
+/** A finished (not investigation) task in review (T-1), put on the board. */
+async function reviewTask(host: never) {
+  const t = { id: 'T-1', title: 'Fix the cache', details: 'Clear it.', files: ['a.ts'], status: 'review', note: 'ready for review', priority: 1, after: [], attempts: 1, timeline: [{ at: ISO, text: 'try 1: done' }], branch: 'symcc/T-1', created_at: ISO, updated_at: ISO }
+  await change(host, x => ({ ...x, tasks: [...x.tasks, t as never], next_id: 2 }))
+}
+
+test('T-1848: a typed "Approve once the Linux test passes" on a review task does not approve it', async () => {
+  const w = world()
+  await reviewTask(w.host as never)
+  const q = 'T-1 is ready: approve?'
+  const out = (await popupCall(w.host, undefined, { questions: [ask(q, ['Approve', 'Reject'], { header: 'T-1' })] }, answeredWith({ [q]: 'Approve once the Linux test passes' }), w.notice)) as { context: string[] }
+  expect(out.context[0]).toMatch(/symcc did not apply this answer to T-1: do it yourself/)
+  expect(out.context[0]).not.toMatch(/is applying/)
+  await pause(0)
+  expect(w.board().tasks[0]!.status).toBe('review')
+  expect(w.board().tasks[0]!.branch).toBe('symcc/T-1')
+})
+
+for (const label of ['Approve', 'approve.'])
+  test(`T-1848: the whole label "${label}" on a review task still approves it`, async () => {
+    const w = world()
+    await reviewTask(w.host as never)
+    const q = 'T-1 is ready: approve?'
+    const out = (await popupCall(w.host, undefined, { questions: [ask(q, ['Approve', 'Reject'], { header: 'T-1' })] }, answeredWith({ [q]: label }), w.notice)) as { context: string[] }
+    expect(out.context[0]).toBe("symcc is applying the owner's answer to T-1 (approve); a board update says how it ends. Don't approve it again.")
+  })
+
+const GIT_ASK = { question: 'T-1 wants to run `git push --force origin feat`, which the guard refuses (git push). Allow it?', git: { command: 'git push --force origin feat', reason: 'git push' } }
+
+test('T-1848: a typed "Allowing a force push is too risky, just push normally" on a git request does not allow it: it goes to the task as an answer', async () => {
+  const w = world()
+  await waitingTask(w.host as never, GIT_ASK)
+  const q = 'T-1 wants to force push. Allow?'
+  const typed = 'Allowing a force push is too risky, just push normally'
+  const out = (await popupCall(w.host, undefined, { questions: [ask(q, ['Allow', "Don't allow"], { header: 'T-1' })] }, answeredWith({ [q]: typed }), w.notice)) as { context: string[] }
+  expect(out.context[0]).not.toContain('git command allowed')
+  expect(out.context[0]).toContain("Don't send it again with symcc change")
+  const t = w.board().tasks[0]! as { git_allows?: unknown; timeline: { text: string }[] }
+  expect(t.git_allows).toBeUndefined()
+  expect(t.timeline.map(h => h.text).join('\n')).toContain(typed)
+})
+
+test('T-1848: a typed "Allow it after you pull" on a file request does not allow the files: it goes to the task as an answer', async () => {
+  const w = world()
+  await waitingTask(w.host as never, { question: 'T-1 needs to change files outside its list: b.ts. Allow them?', asked_files: ['b.ts'] })
+  const q = 'May T-1 touch b.ts?'
+  const out = (await popupCall(w.host, undefined, { questions: [ask(q, ['Allow', "Don't allow"], { header: 'T-1' })] }, answeredWith({ [q]: 'Allow it after you pull' }), w.notice)) as { context: string[] }
+  expect(out.context[0]).toContain("Don't send it again with symcc change")
+  expect(w.board().tasks[0]!.files).toEqual(['a.ts'])
+})
+
+test('T-1848: the whole label "don\'t allow." on a git request still refuses it, and "Allow." on a file request still allows the files', async () => {
+  const w = world()
+  await waitingTask(w.host as never, GIT_ASK)
+  const q = 'T-1 wants to force push. Allow?'
+  const out = (await popupCall(w.host, undefined, { questions: [ask(q, ['Allow', "Don't allow"], { header: 'T-1' })] }, answeredWith({ [q]: "don't allow." }), w.notice)) as { context: string[] }
+  expect(out.context[0]).toContain('T-1: git command not allowed')
+  expect((w.board().tasks[0]! as { git_allows?: unknown }).git_allows).toBeUndefined()
+  const w2 = world()
+  await waitingTask(w2.host as never, { question: 'T-1 needs to change files outside its list: b.ts. Allow them?', asked_files: ['b.ts'] })
+  const q2 = 'May T-1 touch b.ts?'
+  await popupCall(w2.host, undefined, { questions: [ask(q2, ['Allow', "Don't allow"], { header: 'T-1' })] }, answeredWith({ [q2]: 'Allow.' }), w2.notice)
+  expect(w2.board().tasks[0]!.files).toContain('b.ts')
+})
+
 test('T-899: Ask more with a question typed after it in the pop-up sends the task to todo with that question', async () => {
   const w = world()
   await answeredTask(w.host as never)
