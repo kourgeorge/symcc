@@ -24,8 +24,14 @@ export const ORG_MEM_MAX_LINES = 60
 /** The most "Learned:" suggestions taken from one report. */
 export const LEARNED_MAX = 3
 
-/** The longest a kept line may be (longer ones are cut, with "…"); org-mem goes into every prompt, so notes stay short. */
+/** The longest a note may be (T-1849: the lead's add and replace refuse a longer one, never cut it); org-mem goes into every prompt, so notes stay short. */
 export const LEARNED_LINE_CHARS = 100
+
+/** T-1849: why a note of `n` characters is refused ("note 2 is 123 characters; the limit is 100: shorten it"). */
+export const tooLong = (n: number, label: string) => `${label} is ${n} characters; the limit is ${LEARNED_LINE_CHARS}: shorten it`
+
+/** T-1849: the longest a suggestion is shown in the lead's board update (longer ones are cut there, and it says so). */
+export const SUGGESTION_SHOW_CHARS = 400
 
 /**
  * T-656: the debrief. After a worker or checker hands back, symcc sends the same agent this one follow-up message (it
@@ -158,12 +164,9 @@ const NOTHING = /^[\s("'*_]*(?:(?:no|none|nothing|n\/a)\b|(?:na|-+)[\s.)]*$)/i
 /** T-1499: a suggested edit to a role's checklist ("checklist general: add ..."); it may be longer than a note. */
 const CHECKLIST_EDIT = /^checklist\s+[A-Za-z0-9_-]+\s*:\s*(?:add|replace|remove)\b/i
 
-/** T-1499: the longest a checklist suggestion may be. */
-export const CHECKLIST_LINE_CHARS = 300
-
 /**
- * Raw "Learned:" lines cleaned: the list mark taken off, made one line (spaces squeezed), cut at LEARNED_LINE_CHARS;
- * empty, "none", secret-looking and file-content lines are left out; at most LEARNED_MAX are kept.
+ * Raw "Learned:" lines cleaned: the list mark taken off, made one line (spaces squeezed), kept whole (T-1849: never
+ * cut); empty, "none", secret-looking and file-content lines are left out; at most LEARNED_MAX are kept.
  */
 export function cleanLearned(lines: readonly string[]): string[] {
   const out: string[] = []
@@ -171,8 +174,7 @@ export function cleanLearned(lines: readonly string[]): string[] {
     if (CONTENTS.test(raw.trim())) continue
     const s = raw.replace(/\s+/g, ' ').trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, '').trim()
     if (!s || NOTHING.test(s) || looksSecret(s)) continue
-    const max = CHECKLIST_EDIT.test(s) ? CHECKLIST_LINE_CHARS : LEARNED_LINE_CHARS
-    out.push(ellipsis(s, max))
+    out.push(s)
     if (out.length >= LEARNED_MAX) break
   }
   return out
@@ -258,7 +260,18 @@ export function addSuggestions(kept: readonly string[] | undefined, answer: stri
  */
 export function suggestedText(id: string, lines: readonly string[], tool: string): string {
   if (!lines.length) return ''
-  return [`${id}: Suggested for org-mem (decide with ${tool}; most are skipped):`, ...lines.map(l => `- ${l}`)].join('\n')
+  return [`${id}: Suggested for org-mem (decide with ${tool}; most are skipped):`, ...lines.map(suggestedLine)].join('\n')
+}
+
+/**
+ * T-1849: one suggestion's line in the lead's board update, whole; a note over LEARNED_LINE_CHARS is marked
+ * "(123 chars, over 100)" so the lead shortens it when adding (a "checklist <role>:" edit is not a note, so not
+ * marked); one over SUGGESTION_SHOW_CHARS is cut here for display, and the mark says so.
+ */
+function suggestedLine(l: string): string {
+  if (l.length <= LEARNED_LINE_CHARS || CHECKLIST_EDIT.test(l)) return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)}`
+  const cut = l.length > SUGGESTION_SHOW_CHARS ? `; cut here at ${SUGGESTION_SHOW_CHARS}` : ''
+  return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)} (${l.length} chars, over ${LEARNED_LINE_CHARS}${cut})`
 }
 
 /** T-717: the topic of a note written without one (old lines, lines written by hand). */
@@ -286,7 +299,7 @@ export const orgMemLine = (date: string, text: string, topic: string) => `- ${da
 /** T-717: a note the lead adds: its text and its topic. */
 export type OrgMemNewNote = { text: string; topic: string }
 
-/** A note the lead gives, made one plain line (list mark, any old "T-12 " task id and any "2026-11-20:" front off, cut at LEARNED_LINE_CHARS); '' when it is empty, secret-looking or file contents. */
+/** A note the lead gives, made one plain line (list mark, any old "T-12 " task id and any "2026-11-20:" front off, kept whole: add and replace refuse one over LEARNED_LINE_CHARS); '' when it is empty, secret-looking or file contents. */
 export function cleanNote(raw: string): string {
   const s = String(raw ?? '').replace(/\s+/g, ' ').trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, '').replace(/^T-\d+\s+/, '')
   return cleanLearned([plainLesson(s)])[0] ?? ''
@@ -299,10 +312,16 @@ const joinLines = (lines: readonly string[]) => (lines.length ? `${lines.join('\
  * Org-mem `guide` with `notes` added at its end as "- 2026-11-21 [topic] lesson" (day `date`, T-717: each note's
  * topic, see cleanTopic). A note that near-matches one already there, or one added just before (sameLesson), is
  * refused as a repeat; an empty or secret-looking one as bad; one with a missing or bad topic as `noTopic`. When the
- * new notes would take org-mem past `max` lines, nothing is added (`full`). `text` is the new file (unchanged when
- * nothing was added).
+ * new notes would take org-mem past `max` lines, nothing is added (`full`). T-1849: when any note is longer than
+ * LEARNED_LINE_CHARS, nothing is added and `long` says which ("note 2 is 123 characters; the limit is 100: shorten
+ * it"; a note is never cut). `text` is the new file (unchanged when nothing was added).
  */
-export function orgMemAdd(guide: string | null | undefined, notes: readonly OrgMemNewNote[], date: string, max = ORG_MEM_MAX_LINES): { text: string; added: string[]; repeats: string[]; bad: string[]; noTopic: string[]; full: boolean } {
+export function orgMemAdd(guide: string | null | undefined, notes: readonly OrgMemNewNote[], date: string, max = ORG_MEM_MAX_LINES): { text: string; added: string[]; repeats: string[]; bad: string[]; noTopic: string[]; full: boolean; long?: string[] } {
+  const long = notes.flatMap((raw, i) => {
+    const n = cleanNote(raw.text).length
+    return n > LEARNED_LINE_CHARS ? [tooLong(n, `note ${i + 1}`)] : []
+  })
+  if (long.length) return { text: String(guide ?? ''), added: [], repeats: [], bad: [], noTopic: [], full: false, long }
   const old = orgMemLines(guide)
   const added: OrgMemNewNote[] = []
   const repeats: string[] = []
@@ -359,6 +378,7 @@ export function orgMemReplace(guide: string | null | undefined, which: string | 
   if (!old) return { text, old: null, now: '', topic: '', why: 'no such note' }
   const s = cleanNote(by)
   if (!s) return { text, old, now: '', topic: old.topic, why: 'the new note is empty, looks secret or is file contents' }
+  if (s.length > LEARNED_LINE_CHARS) return { text, old, now: '', topic: old.topic, why: tooLong(s.length, 'the new note') }
   const t = topic === undefined ? old.topic : cleanTopic(topic)
   if (!t) return { text, old, now: s, topic: old.topic, why: BAD_TOPIC }
   const twin = orgMemNotes(guide).find(x => x.n !== old.n && sameLesson(x.text, s))

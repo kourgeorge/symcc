@@ -115,6 +115,7 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
       const notes = newNotes(a)
       if (!notes.length) throw new Error('add needs notes: one or more {text, topic}')
       const r = orgMemAdd(old, notes, date)
+      if (r.long) return `Nothing added: ${r.long.join('; ')}.`
       const parts: string[] = []
       if (r.full) parts.push(`Not added: ${file} would go past ${ORG_MEM_MAX_LINES} lines. Remove or replace a note first (action list shows them).`)
       if (r.added.length) {

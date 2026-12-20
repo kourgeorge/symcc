@@ -116,7 +116,8 @@ test, a trap, where something is).
   continue an agent asks instead for a `Learned:` section at the end of the report (up to 3 `- `
   lines; the section ends at the first blank line or line that isn't a `- ` line).
 - **Kept for the lead:** nothing goes into org-mem on its own. symcc keeps the suggestions on the
-  task (each made one line and cut at about 100 characters; secret-looking lines, file contents and
+  task (each made one line and kept whole; one over 100 characters is marked so the lead shortens
+  it; secret-looking lines, file contents and
   exact repeats are left out). When the task merges (or an investigation is marked Done), the lead's
   board update lists them under "Suggested for org-mem" (an answer that comes after that is listed
   on its own); a dropped task's suggestions are thrown away.
@@ -126,7 +127,8 @@ test, a trap, where something is).
   lines look like `- 2026-11-20: the note` (no task id). It refuses a note that repeats one already
   there (even in other words).
 - **The limit:** the file keeps at most 60 lines; an add past that is refused until a note is
-  removed or replaced.
+  removed or replaced. A note longer than 100 characters is refused too (never cut): the lead
+  shortens it and tries again.
 - **Who reads it:** every new worker, checker and scout gets the whole file in its prompt,
   under "Organizational memory (org-mem): notes earlier agents left about this project". A missing
   or empty file adds nothing.

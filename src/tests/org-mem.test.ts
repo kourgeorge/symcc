@@ -25,11 +25,10 @@ test('the "Learned:" section is split off the end of a report; none: nothing', (
   expect(checkerVerdict('src/a.ts:1 breaks\n\nLearned:\n- x')).toEqual({ ok: false, report: 'src/a.ts:1 breaks' })
 })
 
-test('lines are cleaned: one line, list mark off, cut, no secrets, no file contents, no "none", at most 3', () => {
+test('lines are cleaned: one line, list mark off, kept whole (T-1849), no secrets, no file contents, no "none", at most 3', () => {
   const long = 'x '.repeat(200)
   expect(cleanLearned(['-   run   tests with  npm test ', '1. second', '* third', '- fourth'])).toEqual(['run tests with npm test', 'second', 'third'])
-  expect(cleanLearned([long])[0]!.length).toBe(LEARNED_LINE_CHARS)
-  expect(cleanLearned([long])[0]!.endsWith('…')).toBe(true)
+  expect(cleanLearned([long])[0]).toBe(long.trim())
   expect(cleanLearned(['- API_KEY=abc123', '- token: sk-abcdefghijklmnop', '- ghp_abcdefghijklmnopqrstu', '- key is ' + 'aB3xK9qZ7mN2'.repeat(4), '```ts', '- none', 'n/a', '- ok line'])).toEqual(['ok line'])
   // T-1584: a name in front of the secret word (DB_PASSWORD=, MY_API_KEY:) or after it (SECRET_KEY_BASE=); token counts stay
   expect(cleanLearned(['- DB_PASSWORD=abc', '- set MY_API_KEY: abc', '- SECRET_KEY_BASE=abc', '- input_tokens: 100 and max_tokens=4096 are fine'])).toEqual(['input_tokens: 100 and max_tokens=4096 are fine'])
@@ -55,13 +54,36 @@ test('T-632: suggestions are kept once (exact repeats skipped), cleaned, and lis
   expect(sameLesson('the guard allows a repo under /tmp', 'the guard does not allow a repo under /tmp')).toBe(false)
 })
 
-test('T-632: a 150-character suggestion is cut near 100 (T-656), with "…"', () => {
-  const long = 'word '.repeat(30).trim()
-  expect(long.length).toBeGreaterThan(140)
+test('T-1849: a 130-character suggestion is kept whole and reaches the lead\'s update whole, marked over the limit', () => {
+  const long = `${'word '.repeat(25)}abcde`
+  expect(long.length).toBe(130)
   const [s] = addSuggestions(undefined, `done\n\nLearned:\n- ${long}`)
-  expect(s!.length <= LEARNED_LINE_CHARS).toBe(true)
-  expect(s!.length >= LEARNED_LINE_CHARS - 5).toBe(true)
-  expect(s!.endsWith('…')).toBe(true)
+  expect(s).toBe(long)
+  const said = suggestedText('T-5', [s!, 'short one'], 'symcc orgmem').split('\n')
+  expect(said[1]).toBe(`- ${long} (130 chars, over 100)`)
+  expect(said[2]).toBe('- short one')
+  // a very long one is cut for display only, and the line says so
+  const huge = 'y'.repeat(500)
+  expect(suggestedText('T-5', [huge], 'x').split('\n')[1]).toBe(`- ${'y'.repeat(399)}… (500 chars, over 100; cut here at 400)`)
+})
+
+test('T-1849: add refuses a note over 100 characters and saves nothing; a 100-character note is saved whole; replace refuses one and keeps the old note', () => {
+  const hundred = 'a'.repeat(95) + ' bcde'
+  expect(hundred.length).toBe(100)
+  const ok = orgMemAdd(null, [n(hundred)], D)
+  expect(ok.added).toEqual([hundred])
+  expect(ok.text).toBe(`- ${D} [tests] ${hundred}\n`)
+  const over = hundred + 'f'
+  const no = orgMemAdd(ok.text, [n('a fine short note'), n(over)], D)
+  expect(no.long).toEqual(['note 2 is 101 characters; the limit is 100: shorten it'])
+  expect(no.added).toEqual([])
+  expect(no.text).toBe(ok.text)
+  const r = orgMemReplace(ok.text, 1, 'z'.repeat(123), D)
+  expect(r.why).toBe('the new note is 123 characters; the limit is 100: shorten it')
+  expect(r.text).toBe(ok.text)
+  // the file reader shows an old long line as it is
+  const old = `- ${D} [tests] ${'q'.repeat(150)}`
+  expect(orgMemSection(`${old}\n`, '.symcc/org-mem.md')).toContain(old)
 })
 
 test('T-632, T-717: the lead adds notes as "- date [topic] lesson" (no task id); a near repeat is refused; an add past 60 lines adds nothing', () => {

@@ -1489,6 +1489,10 @@ test('T-632: the lead\'s orgmem tool adds, replaces, removes and lists notes in 
   expect(await runTool(w.$, 'orgmem', { action: 'replace', which: '2', by: 'Saved-picture tests are in tests/*-snapshot.ts.', topic: 'tests' })).toContain('[tests]')
   expect(await runTool(w.$, 'orgmem', { action: 'remove', which: 1 })).toContain('Removed note 1')
   expect(await w.$.fs.read(GUIDE)).toBe(`- ${day} [tests] Saved-picture tests are in tests/*-snapshot.ts.\n`)
+  // T-1849: a note over 100 characters is refused, never cut; nothing is saved, the old note stays
+  expect(await runTool(w.$, 'orgmem', { action: 'add', notes: [{ text: 'x'.repeat(101), topic: 'tests' }] })).toBe('Nothing added: note 1 is 101 characters; the limit is 100: shorten it.')
+  expect(await runTool(w.$, 'orgmem', { action: 'replace', which: '1', by: 'y'.repeat(123) })).toBe('Not replaced: the new note is 123 characters; the limit is 100: shorten it.')
+  expect(await w.$.fs.read(GUIDE)).toBe(`- ${day} [tests] Saved-picture tests are in tests/*-snapshot.ts.\n`)
   // full: an add past the limit adds nothing and says to remove or replace first
   const full = Array.from({ length: 60 }, (_, i) => `- ${day}: lesson number ${i} about thing${i}`).join('\n') + '\n'
   await w.$.fs.write(GUIDE, full)
