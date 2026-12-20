@@ -86,3 +86,16 @@ test('the Now views are spaced apart and their headers take the theme’s sectio
   expect(narrow).toContain('margin-top: 2px;')
   for (const part of [views, view, between]) expect(part).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
 })
+
+test('a Memory note is one line, its text cut with an ellipsis, and wraps whole once opened (T-1839)', async () => {
+  const css = await readFile(join(webview, 'scouts.css'), 'utf8')
+  const rule = (selector: string) => {
+    const bodies = css.split(`\n${selector} {`).slice(1).map(rest => rest.slice(0, rest.indexOf('}')))
+    expect(`${selector}: ${bodies.length > 0}`).toBe(`${selector}: true`)
+    return bodies.join('\n')
+  }
+  expect(rule('.mem-row')).toContain('white-space: nowrap;')
+  const cut = rule('.mem-cut')
+  for (const part of ['overflow: hidden;', 'text-overflow: ellipsis;', 'white-space: nowrap;', 'min-width: 0;']) expect(cut).toContain(part)
+  expect(rule('.mem-text')).toContain('white-space: normal;')
+})
