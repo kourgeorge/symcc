@@ -7,8 +7,8 @@
 // T-1843: the web board is a host of its own. It keeps its machine settings on this machine (serve-web.ts); when they
 // name no agents it runs the starting client's (webAgents), and its chat is kept in <data dir>/web/.
 // T-1858: the server stops when the session that started it ends: /<name>-web passes it --owner-pid, the process symcc
-// runs in (host.processes.self: Claude Code, OpenCode or Copilot CLI's own program, the editor's serve in VS Code and
-// Cursor), which it checks every 10 s. `/<name>-web keep` starts it with no owner (it runs until stop), or, on a running
+// runs in (host.processes.self: Claude Code, OpenCode or Copilot CLI's own program; in VS Code and Cursor the parent of
+// the editor's serve, the window's extension host, as serve restarts on a settings change), which it checks every 10 s. `/<name>-web keep` starts it with no owner (it runs until stop), or, on a running
 // one, drops the owner from web.json, which the server reads at its next check.
 
 import { etimeArgv, holderFromPs, type Host } from '../host'
@@ -31,7 +31,7 @@ export const webBundle = (host: Host) => `${host.plugin.root}/editor/serve-web.m
 /** the source, run with bun only when the bundle is missing */
 export const webScript = (host: Host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`
 
-type Proc = { execPath?: string; env?: Record<string, string | undefined> }
+type Proc = { execPath?: string; env?: Record<string, string | undefined>; ppid?: number }
 
 /**
  * The Node (or bun) symcc itself runs in: in VS Code and Cursor that is the symcc.nodePath setting's Node when it is
@@ -126,9 +126,12 @@ const lifeLine = (info: WebInfo) =>
 
 /**
  * T-1858: the pid of the program this session runs in (host.processes.self), or undefined when the host can't tell.
- * Claude Code's self() answers only after a first ask, so it is asked a few times.
+ * Claude Code's self() answers only after a first ask, so it is asked a few times. In VS Code and Cursor symcc runs in
+ * the editor's serve (it sets SYMCC_SERVE_AGENTS), which the extension restarts on a settings change, a crash or an
+ * update while the window stays open: there the owner is serve's parent, the window's extension host.
  */
-async function ownerPid(host: Host): Promise<number | undefined> {
+export async function ownerPid(host: Host, client: string | undefined = S.W.updateWith, proc: Proc | undefined = (globalThis as { process?: Proc }).process): Promise<number | undefined> {
+  if (!client && proc?.env?.SYMCC_SERVE_AGENTS) return Number.isInteger(proc.ppid) && proc.ppid! > 1 ? proc.ppid : undefined
   const p = host.processes
   if (!p) return undefined
   for (let i = 0; i < 10; i++) {

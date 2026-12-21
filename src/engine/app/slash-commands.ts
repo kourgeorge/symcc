@@ -48,7 +48,7 @@ export function COMMANDS(features: HostFeatures = ALL_FEATURES): { name: string;
     { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects; set up git afterwards (the board's Set up git button, /${S.N.name}-settings git setup, or a yes to the lead); where a board exists it changes nothing` },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
     { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
-    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; when it already runs, show its URLs; stop stops it`, argumentHint: '[stop]' },
+    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; it stops when this session ends (keep: it runs until stopped); when it already runs, show its URLs (keep switches it to running until stopped); stop stops it`, argumentHint: '[keep|stop]' },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: '[topic]' },
   ]
 }

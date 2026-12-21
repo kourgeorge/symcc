@@ -7,7 +7,7 @@ import { emptyBoard } from '../engine/board'
 import { runCommand, COMMANDS } from '../engine/app/symcc'
 import { manual, leadGuide } from '../engine/app/manual'
 import { S } from '../engine/app/state'
-import { webAgents, webRuntime } from '../engine/app/web-board'
+import { ownerPid, webAgents, webRuntime } from '../engine/app/web-board'
 import { SYMCC_WORDS } from '../engine/host'
 import { test } from './reset'
 import { fakeHost, done } from './fake-host'
@@ -189,7 +189,7 @@ test('T-1836: where the runtime is not found, /symcc-web answers the Node comman
   expect(await web(w)).toContain('Started the web board')
 })
 
-type Proc = { execPath?: string; env?: Record<string, string | undefined> }
+type Proc = { execPath?: string; env?: Record<string, string | undefined>; ppid?: number }
 /** Runs `f` with symcc's runtime seen as `p` (webRuntime reads globalThis.process), then puts the real one back. */
 async function asRuntime<T>(p: Proc, f: () => Promise<T>): Promise<T> {
   const g = globalThis as { process?: Proc }
@@ -234,7 +234,7 @@ test('T-1837: when the start fails inside the editor\'s Electron, the by-hand co
 
 test('T-1829: /symcc-web is a command of every client, in /symcc-help', async () => {
   world()
-  expect(COMMANDS().some(c => c.name === 'symcc-web' && c.argumentHint === '[stop]')).toBe(true)
+  expect(COMMANDS().some(c => c.name === 'symcc-web' && c.argumentHint === '[keep|stop]' && c.description.includes('keep'))).toBe(true)
   expect(manual('')).toContain('/symcc-web [keep|stop]')
   expect(leadGuide()).toContain('/symcc-web')
 })
@@ -313,4 +313,16 @@ test("T-1858: a host that can't tell its program starts the board with no owner 
   const text = await web(w)
   expect(w.starts[0]!.includes('--owner-pid')).toBe(false)
   expect(text).toContain("It keeps running until /symcc-web stop (this client can't tell which program runs this session).")
+})
+
+test("T-1858: in VS Code and Cursor the owner is the editor serve's parent (the window's extension host), not serve, which restarts on a settings change", async () => {
+  const w = world()
+  S.W = { ...SYMCC_WORDS, updateWith: '' }
+  await asRuntime({ env: { SYMCC_SERVE_AGENTS: 'copilot' }, ppid: 2222 }, () => web(w))
+  expect(optionOf(w.starts[0]!, '--owner-pid')).toBe('2222')
+  // with no parent to name, no owner (it runs until stop), never serve itself
+  expect(await ownerPid(w.host, '', { env: { SYMCC_SERVE_AGENTS: 'claude' } })).toBe(undefined)
+  // the Node CLI (no serve) and the other clients keep their own program
+  expect(await ownerPid(w.host, '', { env: {}, ppid: 2222 })).toBe(OWNER)
+  expect(await ownerPid(w.host, 'copilot', { env: { SYMCC_SERVE_AGENTS: 'copilot' }, ppid: 2222 })).toBe(OWNER)
 })
