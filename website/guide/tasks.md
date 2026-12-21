@@ -696,7 +696,7 @@ What you do yourself on the board (approve, reject, drop, move to todo, stash, m
 settings changes, answering a task) don't wake the lead. They are
 kept as short lines ("The owner approved T-5: …"), like quiet retries and reload restarts, and put under "Meanwhile" at the
 top of the next board update (at most 10 in one update; the rest wait for the next one, none is dropped). They are still in each task's timeline.
-One retry is not quiet: when its first failing test also failed in 2 or more other tasks, it wakes the lead
+One retry is not quiet: when its first failing test also failed in 1 or more other tasks, it wakes the lead
 ("… Add one fix task now; the other tasks can wait on it."), since the break is likely shared.
 A completed task (merged, also one you approved) always wakes the lead.
 
@@ -715,9 +715,8 @@ always says what happened ("T-743 merged", not "Good news: …").
   review. Then, only if something needs you, one line saying what.
 - **Quiet lines** (a retry on its own, a restart after a reload): symcc adds them
   as "Meanwhile" lines to the next update instead of waking the lead; they need no message to
-  you. The exception: a retry whose first failing test also failed in 2 or more other tasks
-  wakes the lead, which then adds one fix task ("Add one fix task now"). With only one other
-  task it stays a Meanwhile line ("one fix task may save retries"), and the lead decides. When a task gives up after its last retry and its first failing test also failed in other
+  you. The exception: a retry whose first failing test also failed in 1 or more other tasks
+  wakes the lead, which then adds one fix task ("Add one fix task now"). When a task gives up after its last retry and its first failing test also failed in other
   tasks, its message says "Add one fix task now" too.
   A merge always wakes the lead, so no completion is missed; an update that holds only
   "✓ T-n ... merged" lines, or only "Starting ..." lines (sent just to let symcc start
