@@ -108,6 +108,9 @@ test('the built-in prompts are filled in for the task: no placeholder is left, a
   expect(c).not.toContain('What to look for')
   expect(c).toContain('A problem sends the work back only if the change made things worse than main')
   expect(c).toContain('under "Follow-ups (not blocking)" before your last line')
+  // T-1861: nothing passes follow-ups to the lead; a scout reads them after the merge
+  expect(c).toContain('still end with OK on its own last line. A scout reviews them after the merge.')
+  expect(c).not.toContain('The lead turns')
   expect(c).not.toContain('no style wishes')
   expect(c).toContain(`/tmp also works.\nIf you need a file, a here-document is fine only when its text has no git command and no path into the main project folder (build such words from pieces, like 'gi'+'t'). In Bash, use full paths: a ".." path piece, or a cd above the project, is refused.\n`)
   expect(c).not.toContain('file-writing tool')
