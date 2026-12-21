@@ -639,9 +639,9 @@ export async function settle(host: Host, t: SymccTask, b: Board, r: CheckResult,
     const first = r.checker ? undefined : failedFirst((await load(host)).tasks, t.id, Date.parse(now()) - 7 * 86400000)
     const which = first?.what ? ` (${first.isTest ? 'test' : 'command'}: ${first.what})` : ''
     const also = first?.also.length ? `it also failed ${first.also.join(', ')}${first.since ? ` since ${first.since.slice(0, 10)}` : ''}: likely not this task's change` : ''
-    // T-1771: failing in 2 or more other tasks too is a shared break: the lead acts on it now, not as a Meanwhile line
-    const shared = (first?.also.length ?? 0) >= 2
-    const tail = !also ? 'Nothing to do.' : shared ? `${also}. Add one fix task now; the other tasks can wait on it.` : `${also}; one fix task may save retries`
+    // T-1771, T-1859: failing in 1 or more other tasks too is a shared break: the lead acts on it now, not as a Meanwhile line
+    const shared = (first?.also.length ?? 0) >= 1
+    const tail = shared ? `${also}. Add one fix task now; the other tasks can wait on it.` : 'Nothing to do.'
     const text = `${t.id} "${t.title}" ${r.checker ? 'was sent back by the checker' : r.timedOut !== undefined ? `ran out of time in its tests (${r.timedOut} min)` : 'failed its tests'}${which}; retrying on its own (${tries + 1} of ${retries}). ${tail}`
     if (shared) tellLead(host, text)
     else noteForLead(text)

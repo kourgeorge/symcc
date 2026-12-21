@@ -4402,15 +4402,15 @@ test('T-1587: the lead note names the first failing test, and the other tasks th
   }
   const tests = (name: string) => ({ 'npm test': { exitCode: 1, stdout: out(name), stderr: '' } })
   await tryEnds(fails('board > saves', 'board > saves'), { tests: tests('board > saves') })
-  const both = meanwhile.join('\n')
+  const both = leadQueue.join('\n')
   expect(both).toContain('failed its tests (test: board > saves); retrying on its own (1 of 2). it also failed T-2 since ')
-  expect(both).toContain('likely not this task\'s change; one fix task may save retries')
-  meanwhile.splice(0)
+  expect(both).toContain('likely not this task\'s change. Add one fix task now; the other tasks can wait on it.')
+  meanwhile.splice(0); leadQueue.splice(0)
   await tryEnds(fails('board > saves', 'something else'), { tests: tests('board > saves') })
   expect(meanwhile.join('\n')).toContain('failed its tests (test: board > saves); retrying on its own (1 of 2). Nothing to do.')
 })
 
-test('T-1771: a test that also failed in 2 other tasks asks the lead for one fix task now; in 1 other it stays a Meanwhile line; the not merged message names them', async () => {
+test('T-1771, T-1859: a test that also failed in 1 or 2 other tasks asks the lead for one fix task now; the not merged message names them', async () => {
   const out = (name: string) => `(fail) ${name} [1.23ms]\n 1 fail`
   const others = (n: number) => async (w: ReturnType<typeof world>) => {
     for (let i = 0; i < n; i++) await change(w.$, b => { const [b2, t2] = addTask(b, { origin: { why: 'a test' }, title: `Other ${i}`, files: ['lib/'] }, ISO); return patchTask(b2, t2.id, { status: 'failed', runs: [{ started: ISO, ended: new Date().toISOString(), ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test', failed_tests: ['board > saves'] }] }, ISO) })
@@ -4425,11 +4425,12 @@ test('T-1771: a test that also failed in 2 other tasks asks the lead for one fix
   expect(lead).toContain(': likely not this task\'s change. Add one fix task now; the other tasks can wait on it.')
   expect(meanwhile.join('\n')).not.toContain('board > saves')
   meanwhile.splice(0); leadQueue.splice(0)
-  // the second one: still the quiet Meanwhile line
+  // T-1859: the second one wakes the lead too, not a quiet Meanwhile line
   await tryEnds(others(1), { tests })
-  expect(meanwhile.join('\n')).toContain('it also failed T-2 since ')
-  expect(meanwhile.join('\n')).toContain('one fix task may save retries')
-  expect(leadQueue.join('\n')).not.toContain('board > saves')
+  const one = leadQueue.join('\n')
+  expect(one).toContain('failed its tests (test: board > saves); retrying on its own (1 of 2). it also failed T-2 since ')
+  expect(one).toContain(': likely not this task\'s change. Add one fix task now; the other tasks can wait on it.')
+  expect(meanwhile.join('\n')).not.toContain('board > saves')
   meanwhile.splice(0); leadQueue.splice(0)
   // no tries left: the not merged message names the other tasks
   await tryEnds(others(1), { tests, extra: { test_tries: 2 } })
