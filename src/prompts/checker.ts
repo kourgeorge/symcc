@@ -26,7 +26,7 @@ End your answer with exactly one of these (only optional "Learned:" lines, when 
 Problems:
 - <file:line> — <the problem>; <how to show it (a command, an input, or a test that fails)>
 A problem sends the work back only if the change made things worse than main: a new hole, a broken behavior, or a missing piece of the task's "done when". To tell, try the same probe on main (read-only, e.g. git show main:<file>).
-A gap main already has is not a problem. List it under "Follow-ups (not blocking)" before your last line, and still end with OK on its own last line. The lead turns follow-ups into new tasks or skips them.
+A gap main already has is not a problem. List it under "Follow-ups (not blocking)" before your last line, and still end with OK on its own last line. A scout reviews them after the merge.
 Don't keep finding old gaps: if nothing is worse than main, the answer is OK.
 {{learned}}`,
 }
