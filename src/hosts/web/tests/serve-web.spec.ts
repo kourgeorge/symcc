@@ -1,7 +1,7 @@
 // The web host (serve-web.ts) against a real serve: the page needs the token, foreign requests are refused, and a
 // webview's ready posted in gets the board's view back on the event stream.
 import { afterAll, expect, test } from 'bun:test'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -259,6 +259,87 @@ test('T-1829: --background with no --root starts the board for the current folde
   expect(alive(info!.pid)).toBe(false)
   expect(await readFile(infoFile, 'utf8').catch(() => 'gone')).toBe('gone')
 }, 90_000)
+
+/** T-1858: starts the board with --background (the source, with bun) and `more` options; answers its info file and WebInfo. */
+async function background(more: string[]) {
+  const { root, state } = await project()
+  const script = join(dirname(dirname(fileURLToPath(import.meta.url))), 'serve-web.ts')
+  const dead = 'http://127.0.0.1:9'
+  const env = { ...process.env, SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead }
+  const r = spawnSync(process.execPath, [script, '--background', '--local', '--state-dir', state, '--settings', join(state, 'web-settings.json'), ...more], { cwd: root, env, encoding: 'utf8', timeout: 60_000 })
+  const infoFile = join(root, '.symcc', 'web.json')
+  const info = parseWebInfo(await readFile(infoFile, 'utf8').catch(() => ''))
+  expect(r.status).toBe(0)
+  expect(info).toBeDefined()
+  return { infoFile, info: info! }
+}
+
+const CHECK_MS = 300
+/** T-1858: how long a board whose owner ended may take to be gone (a few checks and its close, on a busy machine) */
+const GONE_WAIT_MS = 8_000
+
+test('T-1858: with --owner-pid the board stops once that process ends, and removes its info file, within the check time', async () => {
+  const owner = spawn('sleep', ['60'], { stdio: 'ignore' })
+  const { infoFile, info } = await background(['--owner-pid', String(owner.pid), '--owner-check-ms', String(CHECK_MS)])
+  try {
+    expect(info.owner).toBe(owner.pid)
+    await new Promise<void>(done => setTimeout(done, CHECK_MS * 3))
+    expect(alive(info.pid)).toBe(true)
+    await new Promise<void>(done => {
+      owner.on('exit', () => done())
+      owner.kill()
+    })
+    for (let i = 0; i < GONE_WAIT_MS / 100 && alive(info.pid); i++) await new Promise<void>(done => setTimeout(done, 100))
+    expect(alive(info.pid)).toBe(false)
+    expect(await readFile(infoFile, 'utf8').catch(() => 'gone')).toBe('gone')
+  } finally {
+    owner.kill()
+    if (alive(info.pid)) process.kill(info.pid, 'SIGTERM')
+  }
+}, 120_000)
+
+/** Stops `pid` with SIGTERM and checks it ends. */
+async function stopBoard(pid: number) {
+  if (alive(pid)) process.kill(pid, 'SIGTERM')
+  for (let i = 0; i < 150 && alive(pid); i++) await new Promise<void>(done => setTimeout(done, 100))
+  expect(alive(pid)).toBe(false)
+}
+
+test('T-1858: with no --owner-pid it is still running after the same wait', async () => {
+  const { info } = await background(['--owner-check-ms', String(CHECK_MS)])
+  try {
+    expect(info.owner).toBe(undefined)
+    await new Promise<void>(done => setTimeout(done, GONE_WAIT_MS))
+    expect(alive(info.pid)).toBe(true)
+  } finally {
+    await stopBoard(info.pid)
+  }
+}, 120_000)
+
+test('T-1858: a web.json with its owner dropped (what /symcc-web keep writes) keeps it running after that owner ends', async () => {
+  const owner = spawn('sleep', ['60'], { stdio: 'ignore' })
+  const { infoFile, info } = await background(['--owner-pid', String(owner.pid), '--owner-check-ms', String(CHECK_MS)])
+  try {
+    const { owner: _o, ...noOwner } = info
+    await writeFile(infoFile, JSON.stringify(noOwner))
+    await new Promise<void>(done => setTimeout(done, CHECK_MS * 3))
+    await new Promise<void>(done => {
+      owner.on('exit', () => done())
+      owner.kill()
+    })
+    await new Promise<void>(done => setTimeout(done, GONE_WAIT_MS))
+    expect(alive(info.pid)).toBe(true)
+  } finally {
+    owner.kill()
+    await stopBoard(info.pid)
+  }
+}, 120_000)
+
+test('T-1858: --owner-pid and --owner-check-ms take numbers', () => {
+  expect(parseArgs(['--owner-pid', '4242', '--owner-check-ms', '500'], '/here')).toEqual({ root: '/here', args: [], ownerPid: 4242, ownerCheckMs: 500 })
+  expect(parseArgs(['--owner-pid', 'x'], '/here')).toContain('--owner-pid takes a process id')
+  expect(parseArgs(['--owner-check-ms', '0'], '/here')).toContain('--owner-check-ms takes')
+})
 
 test("close() ends quickly for a server whose --node can't be started", async () => {
   const { root, state } = await project()

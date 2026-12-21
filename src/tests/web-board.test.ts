@@ -16,6 +16,7 @@ const ROOT = '/repo'
 const INFO = `${ROOT}/.symcc/web.json`
 const SCRIPT = '/plugin/src/hosts/web/serve-web.ts'
 const BUNDLE = '/plugin/editor/serve-web.mjs'
+const OWNER = 3333
 
 function world(opts: { bun?: boolean; bundle?: boolean } = {}) {
   const files = new Map<string, string>([[`${ROOT}/.symcc/board.json`, JSON.stringify(emptyBoard())], [SCRIPT, '// serve-web']])
@@ -33,7 +34,8 @@ function world(opts: { bun?: boolean; bundle?: boolean } = {}) {
       const pid = ++nextPid
       live.add(pid)
       const token = `tok${pid}`
-      const info = { pid, started: Date.now() - 1000, port: 5000 + pid, root: ROOT, urls: [`http://127.0.0.1:${5000 + pid}/?token=${token}`, `http://192.168.1.7:${5000 + pid}/?token=${token}`], warning: 'Anyone on your network who has this link can control the board; use --local to keep it on this machine.' }
+      const owner = a.includes('--owner-pid') ? { owner: Number(a[a.indexOf('--owner-pid') + 1]) } : {}
+      const info = { pid, started: Date.now() - 1000, port: 5000 + pid, root: ROOT, urls: [`http://127.0.0.1:${5000 + pid}/?token=${token}`, `http://192.168.1.7:${5000 + pid}/?token=${token}`], warning: 'Anyone on your network who has this link can control the board; use --local to keep it on this machine.', ...owner }
       files.set(a[a.indexOf('--info') + 1]!, JSON.stringify(info))
       return done({ stdout: `symcc board for ${ROOT}:\n  ${info.urls.join('\n  ')}\n` })
     }
@@ -49,6 +51,13 @@ function world(opts: { bun?: boolean; bundle?: boolean } = {}) {
     }
     if (a[0] === 'rm') {
       files.delete(a[a.length - 1]!)
+      return done()
+    }
+    if (a[0] === 'mv') {
+      const [from, to] = a.slice(-2) as [string, string]
+      if (!files.has(from)) return done({ exitCode: 1, stderr: `no file ${from}` })
+      files.set(to, files.get(from)!)
+      files.delete(from)
       return done()
     }
     return done()
@@ -72,6 +81,8 @@ function world(opts: { bun?: boolean; bundle?: boolean } = {}) {
   S.root = ROOT
   S.me = 'me'
   S.writing = Promise.resolve()
+  // T-1858: the program this session runs in (host.processes.self)
+  w.host.processes = { self: () => ({ pid: OWNER, started: Date.now() - 60_000 }), alive: async () => undefined }
   return { ...w, files, live, starts, kills, setBun: (on: boolean) => void (bun = on) }
 }
 
@@ -224,7 +235,7 @@ test('T-1837: when the start fails inside the editor\'s Electron, the by-hand co
 test('T-1829: /symcc-web is a command of every client, in /symcc-help', async () => {
   world()
   expect(COMMANDS().some(c => c.name === 'symcc-web' && c.argumentHint === '[stop]')).toBe(true)
-  expect(manual('')).toContain('/symcc-web [stop]')
+  expect(manual('')).toContain('/symcc-web [keep|stop]')
   expect(leadGuide()).toContain('/symcc-web')
 })
 
@@ -255,4 +266,51 @@ test("T-1843: from Copilot CLI it passes copilot; from VS Code the window's own 
   expect(webAgents('', { env: {} })).toBe(undefined)
   expect(webAgents('', undefined)).toBe(undefined)
   expect(webAgents('claude', undefined)).toBe('claude')
+})
+
+test('T-1858: /symcc-web passes the session\'s program as --owner-pid; /symcc-web keep passes none; any other argument gives the usage line', async () => {
+  const w = world()
+  const text = await web(w)
+  expect(optionOf(w.starts[0]!, '--owner-pid')).toBe(String(OWNER))
+  expect(text).toContain('It stops when the session that started it ends; /symcc-web keep keeps it running.')
+  await web(w, 'stop')
+  const kept = await web(w, 'keep')
+  expect(w.starts.length).toBe(2)
+  expect(w.starts[1]!.includes('--owner-pid')).toBe(false)
+  expect(kept).toContain('It keeps running until /symcc-web stop.')
+  for (const bad of ['nonsense', 'keep stop', 'start']) expect(await web(w, bad)).toContain('Usage: /symcc-web [keep|stop]')
+  expect(w.starts.length).toBe(2)
+  // the next call still works
+  expect(await web(w, 'keep')).toContain('already running')
+})
+
+test('T-1858: a second /symcc-web keeps the first owner; /symcc-web keep on a running board with an owner drops it from web.json and says so', async () => {
+  const w = world()
+  await web(w)
+  expect(JSON.parse(w.files.get(INFO)!).owner).toBe(OWNER)
+  // another session (another program) asks: same links, same owner
+  w.host.processes = { self: () => ({ pid: 4444, started: Date.now() }), alive: async () => undefined }
+  const second = await web(w)
+  expect(w.starts.length).toBe(1)
+  expect(second).toContain('tok4101')
+  expect(second).toContain('It stops when the session that started it ends')
+  expect(JSON.parse(w.files.get(INFO)!).owner).toBe(OWNER)
+  const kept = await web(w, 'keep')
+  expect(w.starts.length).toBe(1)
+  expect(kept).toContain('tok4101')
+  expect(kept).toContain('Switched it to keep running')
+  const after = JSON.parse(w.files.get(INFO)!)
+  expect(after.owner).toBe(undefined)
+  expect(after.pid).toBe(4101)
+  expect(after.urls[0]).toContain('tok4101')
+  expect(await web(w, 'keep')).toContain('It keeps running until /symcc-web stop.')
+  expect(await web(w)).toContain('It keeps running until /symcc-web stop.')
+})
+
+test("T-1858: a host that can't tell its program starts the board with no owner and says it keeps running", async () => {
+  const w = world()
+  delete w.host.processes
+  const text = await web(w)
+  expect(w.starts[0]!.includes('--owner-pid')).toBe(false)
+  expect(text).toContain("It keeps running until /symcc-web stop (this client can't tell which program runs this session).")
 })

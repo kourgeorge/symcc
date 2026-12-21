@@ -18,6 +18,9 @@
 //       from /symcc-web). A change restarts serve with it. Keys are never typed in the browser: serve reads them from
 //       this process's environment (ANTHROPIC_API_KEY, CURSOR_API_KEY, ...). With no --state-dir, the chat is kept in
 //       <project>/.symcc/web/. It drives the board by the normal lead rules, like any other client.
+//       T-1858: --owner-pid <pid> (from /symcc-web) makes it stop, as on SIGTERM, once that process is gone; it checks
+//       every 10 s (--owner-check-ms). Each check also reads --info: a file of this server with no owner (written by
+//       /symcc-web keep) means it keeps running from then on. Started by hand it has no owner and runs until Ctrl-C.
 
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -60,6 +63,10 @@ export type WebOptions = {
   logFile?: string
   /** T-1843: the file the web board's machine settings are kept in (default: ~/.symcc/web-settings.json) */
   settings?: string
+  /** T-1858, the command line only: the process (the client of the session that started it) whose end stops the server */
+  ownerPid?: number
+  /** T-1858: how often the owner is checked (default 10 s; tests) */
+  ownerCheckMs?: number
 }
 
 /** T-1843: where the web board keeps its machine settings when --settings names no file. */
@@ -78,7 +85,7 @@ export async function writeWebSettings(file: string, set: WebSettings): Promise<
   await rename(tmp, file)
 }
 /** What a running server keeps in its --info file (/symcc-web reads it): who it is, where, and the URLs it printed. */
-export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string }
+export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number }
 export type WebServer = {
   /** the 127.0.0.1 URL, with the token */
   url: string
@@ -525,7 +532,7 @@ export function startupError(e: unknown, o: WebOptions): string {
   return `symcc web: ${typeof err.message === 'string' ? err.message : String(e)}`
 }
 
-export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--background] [serve options]'
+export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--background] [serve options]'
 
 /** The command line as WebOptions, or the line to print instead; --root defaults to `cwd` (the current folder). */
 export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptions | string {
@@ -546,11 +553,15 @@ export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptio
     else if (a === '--info') o.info = value()
     else if (a === '--log') o.logFile = value()
     else if (a === '--settings') o.settings = value()
+    else if (a === '--owner-pid') o.ownerPid = Number(value())
+    else if (a === '--owner-check-ms') o.ownerCheckMs = Number(value())
     else if (a === '--help' || a === '-h') return USAGE
     else if (a !== undefined) o.args!.push(a)
   }
   if (!o.root) o.root = cwd
   if (o.port !== undefined && !(Number.isInteger(o.port) && o.port >= 0 && o.port < 65536)) return 'symcc web: --port takes a number from 0 to 65535'
+  if (o.ownerPid !== undefined && !(Number.isInteger(o.ownerPid) && o.ownerPid > 1)) return 'symcc web: --owner-pid takes a process id'
+  if (o.ownerCheckMs !== undefined && !(Number.isInteger(o.ownerCheckMs) && o.ownerCheckMs > 0)) return 'symcc web: --owner-check-ms takes a number of milliseconds'
   return o
 }
 
@@ -564,7 +575,15 @@ export function parseWebInfo(text: string): WebInfo | undefined {
   }
   const i = j as Partial<WebInfo> | null
   if (!i || typeof i !== 'object' || !Number.isInteger(i.pid) || typeof i.started !== 'number' || typeof i.port !== 'number' || !Array.isArray(i.urls)) return undefined
-  return { pid: i.pid!, started: i.started, port: i.port, root: String(i.root ?? ''), urls: i.urls.map(String), warning: typeof i.warning === 'string' ? i.warning : '' }
+  return {
+    pid: i.pid!,
+    started: i.started,
+    port: i.port,
+    root: String(i.root ?? ''),
+    urls: i.urls.map(String),
+    warning: typeof i.warning === 'string' ? i.warning : '',
+    ...(Number.isInteger(i.owner) && i.owner! > 0 ? { owner: i.owner } : {}),
+  }
 }
 
 /** Writes `info` to `file` whole (a temp file renamed over it), making its folder when needed. */
@@ -579,6 +598,50 @@ export async function writeWebInfo(file: string, info: WebInfo): Promise<void> {
 export async function removeWebInfo(file: string, pid: number): Promise<void> {
   const now = parseWebInfo(await readFile(file, 'utf8').catch(() => ''))
   if (now?.pid === pid) await unlink(file).catch(() => undefined)
+}
+
+/** Whether process `pid` runs (EPERM: it runs, as another user). */
+export function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return (e as { code?: string }).code === 'EPERM'
+  }
+}
+
+/** T-1858: the default time between two owner checks. */
+export const OWNER_CHECK_MS = 10_000
+
+/**
+ * T-1858: every `everyMs`, calls `gone` once process `owner` has ended. Before each check it reads `info` (when given):
+ * a file of this server (its pid) that names no owner means /symcc-web keep was asked, and the checks end. Answers a
+ * function that ends the checks.
+ */
+export function watchOwner(owner: number, o: { info?: string; everyMs?: number; log?: (line: string) => void }, gone: () => void): () => void {
+  const log = o.log ?? (line => process.stderr.write(`symcc web: ${line}\n`))
+  let busy = false
+  const t = setInterval(async () => {
+    if (busy) return
+    busy = true
+    try {
+      if (o.info) {
+        const now = parseWebInfo(await readFile(o.info, 'utf8').catch(() => ''))
+        if (now && now.pid === process.pid && now.owner === undefined) {
+          clearInterval(t)
+          return log(`kept running after process ${owner} ends (/symcc-web keep)`)
+        }
+      }
+      if (!pidAlive(owner)) {
+        clearInterval(t)
+        log(`process ${owner}, the session that started this board, ended; stopping`)
+        gone()
+      }
+    } finally {
+      busy = false
+    }
+  }, o.everyMs ?? OWNER_CHECK_MS)
+  return () => clearInterval(t)
 }
 
 /** How long --background waits for the server to write its info file. */
@@ -653,7 +716,15 @@ if (isMain()) {
   const info = o.info ? resolve(o.info) : undefined
   if (info) {
     const root = await realpath(resolve(o.root))
-    await writeWebInfo(info, { pid: process.pid, started: Date.now() - process.uptime() * 1000, port: web.port, root, urls: web.urls(), warning: web.address !== '127.0.0.1' ? LAN_WARNING : '' })
+    await writeWebInfo(info, {
+      pid: process.pid,
+      started: Date.now() - process.uptime() * 1000,
+      port: web.port,
+      root,
+      urls: web.urls(),
+      warning: web.address !== '127.0.0.1' ? LAN_WARNING : '',
+      ...(o.ownerPid ? { owner: o.ownerPid } : {}),
+    })
   }
   const stop = () =>
     void web
@@ -662,4 +733,5 @@ if (isMain()) {
       .then(() => process.exit(0))
   process.on('SIGINT', stop)
   process.on('SIGTERM', stop)
+  if (o.ownerPid) watchOwner(o.ownerPid, { ...(info ? { info } : {}), ...(o.ownerCheckMs ? { everyMs: o.ownerCheckMs } : {}) }, stop)
 }

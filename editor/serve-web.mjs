@@ -629,7 +629,7 @@ function startupError(e, o) {
   if (err.code === "EADDRINUSE") return `symcc web: port ${typeof err.port === "number" ? err.port : o.port ?? 0} is in use; pick another --port, or 0 for any free port`;
   return `symcc web: ${typeof err.message === "string" ? err.message : String(e)}`;
 }
-var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--background] [serve options]";
+var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--background] [serve options]";
 function parseArgs(argv, cwd = process.cwd()) {
   const o = { root: "", args: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -648,11 +648,15 @@ function parseArgs(argv, cwd = process.cwd()) {
     else if (a === "--info") o.info = value();
     else if (a === "--log") o.logFile = value();
     else if (a === "--settings") o.settings = value();
+    else if (a === "--owner-pid") o.ownerPid = Number(value());
+    else if (a === "--owner-check-ms") o.ownerCheckMs = Number(value());
     else if (a === "--help" || a === "-h") return USAGE;
     else if (a !== void 0) o.args.push(a);
   }
   if (!o.root) o.root = cwd;
   if (o.port !== void 0 && !(Number.isInteger(o.port) && o.port >= 0 && o.port < 65536)) return "symcc web: --port takes a number from 0 to 65535";
+  if (o.ownerPid !== void 0 && !(Number.isInteger(o.ownerPid) && o.ownerPid > 1)) return "symcc web: --owner-pid takes a process id";
+  if (o.ownerCheckMs !== void 0 && !(Number.isInteger(o.ownerCheckMs) && o.ownerCheckMs > 0)) return "symcc web: --owner-check-ms takes a number of milliseconds";
   return o;
 }
 function parseWebInfo(text) {
@@ -664,7 +668,15 @@ function parseWebInfo(text) {
   }
   const i = j;
   if (!i || typeof i !== "object" || !Number.isInteger(i.pid) || typeof i.started !== "number" || typeof i.port !== "number" || !Array.isArray(i.urls)) return void 0;
-  return { pid: i.pid, started: i.started, port: i.port, root: String(i.root ?? ""), urls: i.urls.map(String), warning: typeof i.warning === "string" ? i.warning : "" };
+  return {
+    pid: i.pid,
+    started: i.started,
+    port: i.port,
+    root: String(i.root ?? ""),
+    urls: i.urls.map(String),
+    warning: typeof i.warning === "string" ? i.warning : "",
+    ...Number.isInteger(i.owner) && i.owner > 0 ? { owner: i.owner } : {}
+  };
 }
 async function writeWebInfo(file, info) {
   mkdirSync(dirname(file), { recursive: true });
@@ -676,6 +688,41 @@ async function writeWebInfo(file, info) {
 async function removeWebInfo(file, pid) {
   const now = parseWebInfo(await readFile(file, "utf8").catch(() => ""));
   if (now?.pid === pid) await unlink(file).catch(() => void 0);
+}
+function pidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+}
+var OWNER_CHECK_MS = 1e4;
+function watchOwner(owner, o, gone) {
+  const log = o.log ?? ((line) => process.stderr.write(`symcc web: ${line}
+`));
+  let busy = false;
+  const t = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      if (o.info) {
+        const now = parseWebInfo(await readFile(o.info, "utf8").catch(() => ""));
+        if (now && now.pid === process.pid && now.owner === void 0) {
+          clearInterval(t);
+          return log(`kept running after process ${owner} ends (/symcc-web keep)`);
+        }
+      }
+      if (!pidAlive(owner)) {
+        clearInterval(t);
+        log(`process ${owner}, the session that started this board, ended; stopping`);
+        gone();
+      }
+    } finally {
+      busy = false;
+    }
+  }, o.everyMs ?? OWNER_CHECK_MS);
+  return () => clearInterval(t);
 }
 var BACKGROUND_WAIT_MS = 25e3;
 async function startInBackground(argv, o, wait = BACKGROUND_WAIT_MS) {
@@ -747,19 +794,30 @@ if (isMain()) {
   const info = o.info ? resolve(o.info) : void 0;
   if (info) {
     const root = await realpath(resolve(o.root));
-    await writeWebInfo(info, { pid: process.pid, started: Date.now() - process.uptime() * 1e3, port: web.port, root, urls: web.urls(), warning: web.address !== "127.0.0.1" ? LAN_WARNING : "" });
+    await writeWebInfo(info, {
+      pid: process.pid,
+      started: Date.now() - process.uptime() * 1e3,
+      port: web.port,
+      root,
+      urls: web.urls(),
+      warning: web.address !== "127.0.0.1" ? LAN_WARNING : "",
+      ...o.ownerPid ? { owner: o.ownerPid } : {}
+    });
   }
   const stop = () => void web.close().then(() => info ? removeWebInfo(info, process.pid) : void 0).then(() => process.exit(0));
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+  if (o.ownerPid) watchOwner(o.ownerPid, { ...info ? { info } : {}, ...o.ownerCheckMs ? { everyMs: o.ownerCheckMs } : {} }, stop);
 }
 export {
   LAN_WARNING,
+  OWNER_CHECK_MS,
   USAGE,
   defaultSettingsFile,
   machineNetwork,
   parseArgs,
   parseWebInfo,
+  pidAlive,
   readWebSettings,
   removeWebInfo,
   splitHost,
@@ -767,6 +825,7 @@ export {
   startLines,
   startWebServer,
   startupError,
+  watchOwner,
   writeWebInfo,
   writeWebSettings
 };

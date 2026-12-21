@@ -70289,7 +70289,8 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
                        branch (they can't be got back); for other tasks such work is only listed
   /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
                        (the extension: prints the steps)
-  /${S.N.name}-web [stop]          start the web board for this project in the background and show its URLs; stop stops it
+  /${S.N.name}-web [keep|stop]     start the web board for this project in the background and show its URLs; it stops
+                       when this session ends, unless keep (also on a running one); stop stops it
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 c settings \xB7 m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify, scout_findings and
@@ -70520,7 +70521,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. Each scout can have its own findings choice (${S.N.name} scouts, findings: auto, backlog or default); it wins over the board. A scout set to "backlog" puts every task you add with origin_by that scout in the backlog, whatever you ask (the answer says "<scout>'s findings go to the backlog"); a scout set to "auto" lets you decide even when the board is on backlog. A scout with no choice (or default) follows the scout_findings setting (${S.N.name} settings), the board's default for scouts: "auto" (the default) lets you decide where a scout finding goes; "backlog" puts every task you add with origin_by scout in the backlog, whatever you ask (the answer says "scout_findings is backlog: added to the backlog"). A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). With backlog, still tell the owner what the scout found, so they can decide. ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
 ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts: every task you add goes to the backlog (the answer says "plan mode: ... added to the backlog"), and no new worker or scout starts; workers already running keep going. When plan mode ends you are told once which tasks were added to the backlog during it: ask the owner which to move to todo; don't move them yourself.
 ` : ""}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
-- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; /${S.N.name}-web stop stops it).
+- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it).
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
@@ -71819,7 +71820,15 @@ function parseWebInfo(text3) {
   }
   const i = j;
   if (!i || typeof i !== "object" || !Number.isInteger(i.pid) || typeof i.started !== "number" || typeof i.port !== "number" || !Array.isArray(i.urls)) return void 0;
-  return { pid: i.pid, started: i.started, port: i.port, root: String(i.root ?? ""), urls: i.urls.map(String), warning: typeof i.warning === "string" ? i.warning : "" };
+  return {
+    pid: i.pid,
+    started: i.started,
+    port: i.port,
+    root: String(i.root ?? ""),
+    urls: i.urls.map(String),
+    warning: typeof i.warning === "string" ? i.warning : "",
+    ...Number.isInteger(i.owner) && i.owner > 0 ? { owner: i.owner } : {}
+  };
 }
 async function readInfo(host) {
   const text3 = await host.fs.read(webInfoFile()).catch(() => "");
@@ -71840,18 +71849,46 @@ async function running(host) {
   return void 0;
 }
 var stopHint = () => `Stop it with /${S.N.name}-web stop.`;
+var lifeLine = (info) => info.owner ? `It stops when the session that started it ends; /${S.N.name}-web keep keeps it running.` : `It keeps running until /${S.N.name}-web stop.`;
+async function ownerPid(host) {
+  const p = host.processes;
+  if (!p) return void 0;
+  for (let i = 0; i < 10; i++) {
+    const pid = p.self()?.pid;
+    if (pid && Number.isInteger(pid) && pid > 1) return pid;
+    await host.clock.sleep(200);
+  }
+  return void 0;
+}
 var urlsText = (info) => [...info.urls.map((u) => `  ${u}`), ...info.warning ? [info.warning] : []].join("\n");
 function byHand(s, why2) {
   return [`Could not start the web board from here (${why2}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(s)}`].join("\n");
 }
 var lastLine = (s) => s.trim().split("\n").filter(Boolean).slice(-1)[0]?.trim() ?? "";
-async function start(host) {
+async function keepRunning(host, info) {
+  const { owner: _owner, ...kept } = info;
+  await safeWrite(host, webInfoFile(), `${JSON.stringify(kept)}
+`, `${S.N.dir}/web.json`);
+  return kept;
+}
+async function start(host, keep) {
   const now2 = await running(host);
-  if (now2) return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), stopHint()].join("\n");
+  if (now2) {
+    if (keep && now2.owner) {
+      const kept = await keepRunning(host, now2).catch(() => void 0);
+      const line = kept ? `Switched it to keep running after the session that started it ends; it runs until /${S.N.name}-web stop.` : `Could not switch it to keep running (${S.N.dir}/web.json could not be written).`;
+      return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), line, stopHint()].join("\n");
+    }
+    return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), lifeLine(now2), stopHint()].join("\n");
+  }
   const s = await webStart(host);
   if (!await host.fs.exists(s.script)) return byHand(s, `${s.script} is missing`);
   const agents = webAgents();
-  const r = await host.run([s.runtime, s.script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile(), "--state-dir", webStateDir(), ...agents ? ["--agents", agents] : []], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
+  const owner2 = keep ? void 0 : await ownerPid(host);
+  const r = await host.run(
+    [s.runtime, s.script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile(), "--state-dir", webStateDir(), ...agents ? ["--agents", agents] : [], ...owner2 ? ["--owner-pid", String(owner2)] : []],
+    { cwd: S.root, timeoutMs: START_MS }
+  ).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
   if (r.exitCode !== 0) {
     const missing = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr);
     const why2 = missing ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`;
@@ -71860,7 +71897,8 @@ async function start(host) {
   }
   const info = await readInfo(host);
   if (!info) return byHand(s, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`);
-  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), stopHint()].join("\n");
+  const life = keep || owner2 ? lifeLine(info) : `It keeps running until /${S.N.name}-web stop (this client can't tell which program runs this session).`;
+  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), life, stopHint()].join("\n");
 }
 async function stop(host) {
   const info = await readInfo(host);
@@ -71877,9 +71915,10 @@ async function stop(host) {
 var busy;
 async function webBoardCommand(host, args) {
   const a = args.trim().toLowerCase();
-  if (a !== "" && a !== "stop") return `Usage: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs); /${S.N.name}-web stop stops it.`;
+  if (a !== "" && a !== "stop" && a !== "keep")
+    return `Usage: /${S.N.name}-web [keep|stop]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it.`;
   while (busy) await busy.catch(() => void 0);
-  const p = a === "stop" ? stop(host) : start(host);
+  const p = a === "stop" ? stop(host) : start(host, a === "keep");
   busy = p;
   try {
     return await p;

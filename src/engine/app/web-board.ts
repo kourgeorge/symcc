@@ -6,13 +6,17 @@
 // `/<name>-web stop` stops it. Where the server cannot be started from here, the answer is the one-line command.
 // T-1843: the web board is a host of its own. It keeps its machine settings on this machine (serve-web.ts); when they
 // name no agents it runs the starting client's (webAgents), and its chat is kept in <data dir>/web/.
+// T-1858: the server stops when the session that started it ends: /<name>-web passes it --owner-pid, the process symcc
+// runs in (host.processes.self: Claude Code, OpenCode or Copilot CLI's own program, the editor's serve in VS Code and
+// Cursor), which it checks every 10 s. `/<name>-web keep` starts it with no owner (it runs until stop), or, on a running
+// one, drops the owner from web.json, which the server reads at its next check.
 
 import { etimeArgv, holderFromPs, type Host } from '../host'
 import { S } from './state'
-import { path, removeFile } from './store'
+import { path, removeFile, safeWrite } from './store'
 
-/** What a running web board keeps in web.json (serve-web.ts writes it: its WebInfo). */
-export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string }
+/** What a running web board keeps in web.json (serve-web.ts writes it: its WebInfo). T-1858: `owner` is the pid it stops after (none: it runs until stop). */
+export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number }
 
 /** How long serve-web --background may take (it waits up to 25 s for the server). */
 const START_MS = 40_000
@@ -81,7 +85,15 @@ export function parseWebInfo(text: string): WebInfo | undefined {
   }
   const i = j as Partial<WebInfo> | null
   if (!i || typeof i !== 'object' || !Number.isInteger(i.pid) || typeof i.started !== 'number' || typeof i.port !== 'number' || !Array.isArray(i.urls)) return undefined
-  return { pid: i.pid!, started: i.started, port: i.port, root: String(i.root ?? ''), urls: i.urls.map(String), warning: typeof i.warning === 'string' ? i.warning : '' }
+  return {
+    pid: i.pid!,
+    started: i.started,
+    port: i.port,
+    root: String(i.root ?? ''),
+    urls: i.urls.map(String),
+    warning: typeof i.warning === 'string' ? i.warning : '',
+    ...(Number.isInteger(i.owner) && i.owner! > 0 ? { owner: i.owner } : {}),
+  }
 }
 
 async function readInfo(host: Host): Promise<WebInfo | undefined> {
@@ -108,6 +120,24 @@ async function running(host: Host): Promise<WebInfo | undefined> {
 }
 
 const stopHint = () => `Stop it with /${S.N.name}-web stop.`
+/** T-1858: how long it runs, in one line */
+const lifeLine = (info: WebInfo) =>
+  info.owner ? `It stops when the session that started it ends; /${S.N.name}-web keep keeps it running.` : `It keeps running until /${S.N.name}-web stop.`
+
+/**
+ * T-1858: the pid of the program this session runs in (host.processes.self), or undefined when the host can't tell.
+ * Claude Code's self() answers only after a first ask, so it is asked a few times.
+ */
+async function ownerPid(host: Host): Promise<number | undefined> {
+  const p = host.processes
+  if (!p) return undefined
+  for (let i = 0; i < 10; i++) {
+    const pid = p.self()?.pid
+    if (pid && Number.isInteger(pid) && pid > 1) return pid
+    await host.clock.sleep(200)
+  }
+  return undefined
+}
 const urlsText = (info: WebInfo) => [...info.urls.map(u => `  ${u}`), ...(info.warning ? [info.warning] : [])].join('\n')
 
 function byHand(s: { runtime: string; script: string }, why: string): string {
@@ -116,14 +146,32 @@ function byHand(s: { runtime: string; script: string }, why: string): string {
 
 const lastLine = (s: string) => s.trim().split('\n').filter(Boolean).slice(-1)[0]?.trim() ?? ''
 
-async function start(host: Host): Promise<string> {
+/** T-1858: /<name>-web keep on a running server that has an owner: web.json without it, which the server reads at its next check. */
+async function keepRunning(host: Host, info: WebInfo): Promise<WebInfo> {
+  const { owner: _owner, ...kept } = info
+  await safeWrite(host, webInfoFile(), `${JSON.stringify(kept)}\n`, `${S.N.dir}/web.json`)
+  return kept
+}
+
+async function start(host: Host, keep: boolean): Promise<string> {
   const now = await running(host)
-  if (now) return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), stopHint()].join('\n')
+  if (now) {
+    if (keep && now.owner) {
+      const kept = await keepRunning(host, now).catch(() => undefined)
+      const line = kept ? `Switched it to keep running after the session that started it ends; it runs until /${S.N.name}-web stop.` : `Could not switch it to keep running (${S.N.dir}/web.json could not be written).`
+      return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), line, stopHint()].join('\n')
+    }
+    return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), lifeLine(now), stopHint()].join('\n')
+  }
   const s = await webStart(host)
   if (!(await host.fs.exists(s.script))) return byHand(s, `${s.script} is missing`)
   const agents = webAgents()
+  const owner = keep ? undefined : await ownerPid(host)
   const r = await host
-    .run([s.runtime, s.script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile(), '--state-dir', webStateDir(), ...(agents ? ['--agents', agents] : [])], { cwd: S.root, timeoutMs: START_MS })
+    .run(
+      [s.runtime, s.script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile(), '--state-dir', webStateDir(), ...(agents ? ['--agents', agents] : []), ...(owner ? ['--owner-pid', String(owner)] : [])],
+      { cwd: S.root, timeoutMs: START_MS },
+    )
     .catch((e: unknown) => ({ exitCode: 127, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
   if (r.exitCode !== 0) {
     const missing = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr)
@@ -134,7 +182,8 @@ async function start(host: Host): Promise<string> {
   }
   const info = await readInfo(host)
   if (!info) return byHand(s, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`)
-  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), stopHint()].join('\n')
+  const life = keep || owner ? lifeLine(info) : `It keeps running until /${S.N.name}-web stop (this client can't tell which program runs this session).`
+  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), life, stopHint()].join('\n')
 }
 
 async function stop(host: Host): Promise<string> {
@@ -152,12 +201,13 @@ async function stop(host: Host): Promise<string> {
 
 let busy: Promise<string> | undefined
 
-/** /<name>-web [stop]: the answer (see the top of this file). One call at a time, so two quick calls start one board. */
+/** /<name>-web [keep|stop]: the answer (see the top of this file). One call at a time, so two quick calls start one board. */
 export async function webBoardCommand(host: Host, args: string): Promise<string> {
   const a = args.trim().toLowerCase()
-  if (a !== '' && a !== 'stop') return `Usage: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs); /${S.N.name}-web stop stops it.`
+  if (a !== '' && a !== 'stop' && a !== 'keep')
+    return `Usage: /${S.N.name}-web [keep|stop]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it.`
   while (busy) await busy.catch(() => undefined)
-  const p = a === 'stop' ? stop(host) : start(host)
+  const p = a === 'stop' ? stop(host) : start(host, a === 'keep')
   busy = p
   try {
     return await p
