@@ -126,9 +126,10 @@ test, a trap, where something is).
   on its own); a dropped task's suggestions are thrown away.
 - **The lead's orgmem tool:** the lead adds what is worth keeping (most suggestions are skipped),
   or replaces a close note with a better one, and tells you in one line what it added. The tool
-  can `list` the notes, `add` one or more, `remove` one (by number or text) and `replace` one. New
-  lines look like `- 2026-11-20: the note` (no task id). It refuses a note that repeats one already
-  there (even in other words).
+  can `list` the notes, `add` one or more, `remove` one (by number or text), `replace` one, and
+  `topic`: set a topic on several notes at once, or rename or merge a topic with `from`. New
+  lines look like `- 2026-11-20 [tests] the note`: the date, one topic label, then the note (no
+  task id). It refuses a note that repeats one already there (even in other words).
 - **The limit:** the file keeps at most 60 lines; an add past that is refused until a note is
   removed or replaced. A note's line is its headline, at most 100 characters: a longer one is
   refused (never cut), with the hint to put the rest in its details.
