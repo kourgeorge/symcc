@@ -445,7 +445,7 @@ test('a tick that stops waiting stops its claude -p worker: the task goes back t
       // a worker whose shell started (wrote its pid) must have been stopped and named
       expect(`${minutes}: ${ran}`).toBe(`${minutes}: false`)
       expect(await readFile(`${repo}/.symcc/worktrees/T-1/hello.txt`, 'utf8').catch(() => 'none')).toBe('none')
-      await rm(pidFile, { force: true })
+      await rm(pidFile, { recursive: true, force: true })
     }
     expect(ran).toBe(true)
     expect(tick.stderr).toContain('stopped T-1')
