@@ -537,9 +537,9 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
   const plan = hasTestSets(b, t) ? testPlan(b, t, changed) : []
   const testsOn = (failedAt?: number, same?: boolean): { tests?: RunTests } => (plan.length ? { tests: { parts: testParts(plan, cmds, failedAt), ...(same ? { same: true as const } : {}) } } : {})
   // T-527: the code about to be tested (its git tree, the target merged in). When this same tree already passed
-  // these same test commands, the run is skipped. Unknown (git could not tell): the tests run as usual.
+  // these same test commands in the same container image (T-1869; none = the host), the run is skipped. Unknown (git could not tell): the tests run as usual.
   const tree = testsRun && cmds.length ? await testedTree($, candidate, dir) : ''
-  const skipped = !!tree && treePassed(await readPassedTrees($), tree, cmds)
+  const skipped = !!tree && treePassed(await readPassedTrees($), tree, cmds, containerOf(b) ?? '')
   if (skipped) testsRun = false
   const ranNow = testsRun
   if (testsRun && cmds.length) {
@@ -585,7 +585,7 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
         if (s) return s
       }
       // all passed: remembered during the turn, so two sessions never write the file at once; a failed, timed-out or stopped run never is
-      if (tree) await recordPassedTree($, tree, cmds)
+      if (tree) await recordPassedTree($, tree, cmds, image ?? '')
       return undefined
     })()
     // T-1575: each test set that finished gets its own timeline line (✓, ✗), before the move to the merge or back to the worker
@@ -645,9 +645,9 @@ export async function readPassedTrees($: Host) {
   return parsePassedTrees(await $.fs.read(path(`${S.N.dir}/${PASSED_TREES_FILE}`)).catch(() => null))
 }
 
-/** T-527: remembers that tree `tree` passed all of `commands`. A file that can't be written only means the next run is not skipped. */
-async function recordPassedTree($: Host, tree: string, commands: readonly string[]) {
-  const list = addPassedTree(await readPassedTrees($), tree, commands, Date.now())
+/** T-527: remembers that tree `tree` passed all of `commands` in container image `image` ('' = the host). A file that can't be written only means the next run is not skipped. */
+async function recordPassedTree($: Host, tree: string, commands: readonly string[], image: string) {
+  const list = addPassedTree(await readPassedTrees($), tree, commands, image, Date.now())
   await safeWrite($, path(`${S.N.dir}/${PASSED_TREES_FILE}`), passedTreesText(list), 'the passed trees').catch(() => undefined)
 }
 

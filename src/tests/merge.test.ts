@@ -720,6 +720,49 @@ test('T-527: a failed run is not recorded as passed, so the same tree is tested 
   expect(ranTests(w)).toEqual(['/bin/sh -c npm test'])
 })
 
+test('T-1869: a tree that passed on the host is tested again in the container once the container setting is on', async () => {
+  const { w, again } = treeWorld()
+  const inContainer: string[] = []
+  const run = w.$.run.bind(w.$)
+  ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: unknown) => {
+    if (argv[1] === 'run') { inContainer.push(`${argv[0]} ${argv.at(-1)}`); return Promise.resolve({ exitCode: 0, stdout: '', stderr: '' }) }
+    if (argv.includes('--git-common-dir')) return Promise.resolve(ok(`${ROOT}/.git\n`))
+    return run(argv as string[], o as never)
+  }
+  const [b, t] = boardWith('auto', ['npm test'])
+  expect((await checkAndMerge(w.$, t, WT, b, 'finish', [])).detail).toContain('; tests passed')
+  expect(ranTests(w)).toEqual(['/bin/sh -c npm test'])
+  again()
+  const r = await checkAndMerge(w.$, { ...t, attempts: 2 }, WT, { ...b, container: 'img' }, 'finish', [])
+  expect(r.detail).toBe(`merged into main (${H1.slice(0, 8)}); tests passed`)
+  expect(r.detail).not.toContain('already passed')
+  expect(inContainer).toEqual(['podman npm test'])
+  const saved = JSON.parse(w.files.get(PASSED)!).passed as { tree: string; image?: string }[]
+  expect(saved.map(e => [e.tree, e.image])).toEqual([[TREE1, undefined], [TREE1, 'img']])
+})
+
+test('T-1869: a tree that passed in image "a" skips the run in "a" and runs it in "b"', async () => {
+  const { w, again } = treeWorld()
+  const inContainer: string[] = []
+  const run = w.$.run.bind(w.$)
+  ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: unknown) => {
+    if (argv[1] === 'run') { inContainer.push(argv[argv.length - 4]!); return Promise.resolve({ exitCode: 0, stdout: '', stderr: '' }) }
+    if (argv.includes('--git-common-dir')) return Promise.resolve(ok(`${ROOT}/.git\n`))
+    return run(argv as string[], o as never)
+  }
+  const [b, t] = boardWith('auto', ['npm test'])
+  expect((await checkAndMerge(w.$, t, WT, { ...b, container: 'a' }, 'finish', [])).detail).toContain('; tests passed')
+  expect(inContainer).toEqual(['a'])
+  again()
+  inContainer.length = 0
+  expect((await checkAndMerge(w.$, { ...t, attempts: 2 }, WT, { ...b, container: 'a' }, 'finish', [])).detail).toContain('already passed')
+  expect(inContainer).toEqual([])
+  again()
+  expect((await checkAndMerge(w.$, { ...t, attempts: 3 }, WT, { ...b, container: 'b' }, 'finish', [])).detail).toBe(`merged into main (${H1.slice(0, 8)}); tests passed`)
+  expect(inContainer).toEqual(['b'])
+  expect(ranTests(w)).toEqual([])
+})
+
 test('T-527: when git cannot give the tree, the tests run and nothing is recorded', async () => {
   const w = world()
   const [b, t] = boardWith('auto', ['npm test'])
@@ -764,17 +807,17 @@ for (const [what, text] of [
 
 test('T-527: the passed-trees file keeps only the newest entries', () => {
   let list: ReturnType<typeof addPassedTree> = []
-  for (let i = 0; i < PASSED_TREES_MAX + 50; i++) list = addPassedTree(list, i.toString(16).padStart(40, '0'), ['npm test'], i)
+  for (let i = 0; i < PASSED_TREES_MAX + 50; i++) list = addPassedTree(list, i.toString(16).padStart(40, '0'), ['npm test'], '', i)
   expect(list.length).toBe(PASSED_TREES_MAX)
   expect(list[0]!.at).toBe(50)
   // the same tree and commands again: one entry, moved to the end
-  list = addPassedTree(list, list[0]!.tree, ['npm test'], 999)
+  list = addPassedTree(list, list[0]!.tree, ['npm test'], '', 999)
   expect(list.length).toBe(PASSED_TREES_MAX)
   expect(list.at(-1)!.at).toBe(999)
   const back = parsePassedTrees(passedTreesText(list))
   expect(back).toEqual(list)
-  expect(treePassed(back, list[0]!.tree, ['npm test'])).toBe(true)
-  expect(treePassed(back, list[0]!.tree, ['npm test', 'x'])).toBe(false)
+  expect(treePassed(back, list[0]!.tree, ['npm test'], '')).toBe(true)
+  expect(treePassed(back, list[0]!.tree, ['npm test', 'x'], '')).toBe(false)
   expect(parsePassedTrees('not json')).toEqual([])
 })
 
