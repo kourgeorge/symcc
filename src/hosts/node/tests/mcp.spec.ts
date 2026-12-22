@@ -197,15 +197,33 @@ test('T-1694: with a serve session driving, the MCP server starts no work, add r
       expect(await exists(`${dir}/mcp-worker.pid`)).toBe(false)
 
       // add through the server: serve runs it and merges it
-      const addedAt = Date.now()
+      // T-1715: serve notices the board change on its 2 s timer, not at its next 30 s heartbeat. Measured against serve's
+      // own heartbeats (lead.json's `heartbeat`, written before the beat pumps), not a wall clock, so a busy machine that
+      // slows both timers doesn't fail it (T-1868): add right after a beat; the try must start before the beat after it
+      const beat = async () => (JSON.parse(await readFile(`${dir}/.symcc/lead.json`, 'utf8')) as { heartbeat: number }).heartbeat
+      const beatBefore = await beat()
+      await until(async () => (await beat()) !== beatBefore, 120_000)
+      const beatAt = await beat()
+      expect(beatAt).not.toBe(beatBefore)
       expect(await callText('add', addArgs('First'))).toContain('T-1')
-      // T-1715: serve notices the board change within its 2 s timer, not the 30 s heartbeat: the worker starts (about 3 s alone; first start is slower with 5 copies at once, so 20 s here; alone both waits are under 10 s)
-      // (the merge itself takes about 5 s alone and much longer on a busy machine, so its bound is only the whole run)
-      await until(() => exists(`${dir}/worker.pid`))
-      expect(Date.now() - addedAt).toBeLessThan(20_000)
-      await until(async () => (await git('log', '--format=%s', 'main')).stdout.includes('First'))
-      expect(Date.now() - addedAt).toBeLessThan(40_000)
+      const startedAt = async () => {
+        const t = (JSON.parse(await readFile(`${dir}/.symcc/board.json`, 'utf8')) as { tasks: { id: string; runs?: { started: string }[] }[] }).tasks.find(x => x.id === 'T-1')
+        return t?.runs?.[0] ? Date.parse(t.runs[0].started) : 0
+      }
+      // the first beat after beatAt that was seen while waiting (0: none came before the try started)
+      let nextBeat = 0
+      await until(async () => {
+        const b = await beat()
+        if (b !== beatAt && !nextBeat) nextBeat = b
+        return (await startedAt()) > 0
+      }, 120_000)
+      const started = await startedAt()
+      expect(started).toBeGreaterThan(0)
+      if (nextBeat) expect(started).toBeLessThan(nextBeat)
+      // the merge takes about 5 s alone and over a minute on a busy machine: no time bound, only that serve did it
+      await until(async () => (await git('log', '--format=%s', 'main')).stdout.includes('First'), 240_000)
       expect((await git('log', '--format=%s', 'main')).stdout).toContain('First')
+      expect(await exists(`${dir}/worker.pid`)).toBe(true)
       expect(await exists(`${dir}/mcp-worker.pid`)).toBe(false)
 
       // news: what serve wrote to the log
@@ -221,10 +239,8 @@ test('T-1694: with a serve session driving, the MCP server starts no work, add r
       // a slow second task runs in serve; closing the server leaves it, and lead.json, alone
       await writeFile(`${dir}-slow`, '1')
       await rm(`${dir}/worker.pid`, { recursive: true, force: true })
-      const addedSecondAt = Date.now()
       expect(await callText('add', addArgs('Second'))).toContain('T-2')
-      await until(() => exists(`${dir}/worker.pid`))
-      expect(Date.now() - addedSecondAt).toBeLessThan(20_000)
+      await until(() => exists(`${dir}/worker.pid`), 120_000)
       workerPid = Number((await readFile(`${dir}/worker.pid`, 'utf8')).trim())
       expect(workerPid).toBeGreaterThan(0)
       child.stdin.end()
@@ -244,7 +260,7 @@ test('T-1694: with a serve session driving, the MCP server starts no work, add r
     await rm(`${dir}-slow`, { recursive: true, force: true })
     await rm(dir, { recursive: true, force: true })
   }
-}, 300_000)
+}, 600_000)
 
 test('T-1698: serve then the MCP server, serve stops: after the beat (30 s) the MCP server still starts no worker and lead.json stays gone', async () => {
   const dir = await realpath(await mkdtemp('/tmp/symcc-node-mcp-stop-'))
