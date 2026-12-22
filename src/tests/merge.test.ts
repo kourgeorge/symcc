@@ -9534,3 +9534,47 @@ test('T-1520: with the container setting a merge test command runs in a containe
   expect((await checkAndMerge(w2.$, t1, WT, b1)).ok).toBe(true)
   expect(ranTests(w2)).toEqual(['/bin/sh -c npm test'])
 })
+
+// ---------------- T-1878: a git error in the middle of check-and-merge fails the try cleanly ----------------
+
+/** A fake git answer: `git <cmd> --name-only … <base>..<head>` (changedSince's diff, touchedSince's log) fails with exit 128 and "fatal: bad object". */
+const badObject = (cmd: 'diff' | 'log') => (args: string[]) => (args.includes(cmd) && args.includes('--name-only') && /^[^.]+\.\.[^.]+$/.test(args.at(-1)!) ? fail('fatal: bad object', 128) : undefined)
+
+/** T-1's worker hands back on an auto board while `git <cmd> --name-only base..head` fails; the task as it ends. */
+async function handBackWithBadObject(cmd: 'diff' | 'log') {
+  const w = world({ answer: badObject(cmd) })
+  const [b] = boardWith('auto', ['npm test'])
+  await saveBoard(w.$, b)
+  w.put(`${WT}/.git`, 'gitdir: x')
+  workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: T0 })
+  await workerFinished(w.$, 'ag1', 'made the change')
+  return { w, t: find(await load(w.$), 'T-1')! as BoardTask }
+}
+
+for (const [cmd, said] of [['diff', 'git diff --name-only'], ['log', 'git log --name-only']] as const) {
+  test(`T-1878: a hand-back whose \`${said} base..head\` fails ends failed with "checking failed", nothing merged, no finishing mark and an empty merge line`, async () => {
+    const { w, t } = await handBackWithBadObject(cmd)
+    const why = `checking failed: ${said}: fatal: bad object`
+    expect(w.calls.some(c => c.includes(` git ${cmd} `) && c.includes('--name-only') && /\s[^.\s]+\.\.[^.\s]+$/.test(c))).toBe(true)
+    expect(t.status).toBe('failed')
+    expect(t.note).toBe(why)
+    const line = t.timeline.at(-1)!
+    expect(line.kind).toBe('failed')
+    expect(line.reason).toBe('other')
+    expect(line.result).toBe(why)
+    expect(w.git.main).toBe(M1)
+    expect(w.calls.some(c => c.includes('update-ref -m'))).toBe(false)
+    expect(finishingSet.has('T-1')).toBe(false)
+    expect(t.live?.checking).toBeUndefined()
+    expect(lineTasks(w)).toEqual([])
+  })
+}
+
+test('T-1878: approve while `git diff --name-only base..head` fails answers with that error and keeps the task in review', async () => {
+  const w = await inReview({ answer: badObject('diff') })
+  const out = await runTool(w.$, 'approve', { task: 'T-1' })
+  expect(out).toBe('T-1 was not merged and stays in review: checking failed: git diff --name-only: fatal: bad object. Fix that, then approve it again.')
+  expect(find(await load(w.$), 'T-1')!.status).toBe('review')
+  expect(w.git.main).toBe(M1)
+  expect(lineTasks(w)).toEqual([])
+})
