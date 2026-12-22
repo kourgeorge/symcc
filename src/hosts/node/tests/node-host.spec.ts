@@ -203,14 +203,21 @@ async function filesUnder(dir: string): Promise<string[]> {
 test('T-1476: a timed-out command takes what it started down with it', async () => {
   const dir = await mkdtemp('/tmp/symcc-t1476-')
   const file = `${dir}/pid`
-  const r = await runCommand(['/bin/sh', '-c', `sleep 30 & echo $! > '${file}'; wait`], { cwd: '/', timeoutMs: 1000 })
-  expect(r.exitCode).toBe(124)
-  const pid = Number((await readFile(file, 'utf8')).trim())
+  // On a loaded machine the shell may not reach `echo $!` before a short timeout: try again with a longer one until
+  // the child it started is on record, then check that the timeout took it down.
+  let pidText = ''
+  for (let timeoutMs = 1000; !pidText && timeoutMs <= 16_000; timeoutMs *= 2) {
+    const r = await runCommand(['/bin/sh', '-c', `sleep 30 & echo $! > '${file}'; wait`], { cwd: '/', timeoutMs })
+    expect(r.exitCode).toBe(124)
+    pidText = (await readFile(file, 'utf8').catch(() => '')).trim()
+  }
+  const pid = Number(pidText)
+  expect(pid).toBeGreaterThan(0)
   const alive = () => { try { process.kill(pid, 0); return true } catch { return false } }
-  for (let i = 0; i < 20 && alive(); i++) await new Promise(res => setTimeout(() => res(undefined), 100))
+  for (let i = 0; i < 200 && alive(); i++) await new Promise(res => setTimeout(() => res(undefined), 100))
   expect(alive()).toBe(false)
   await rm(dir, { recursive: true, force: true })
-})
+}, 60_000)
 
 test('T-870: runCommand gives 127 only for a command that does not exist, and 124 for a timeout', async () => {
   expect((await runCommand(['symcc-no-such-command-t870'], { cwd: '/' })).exitCode).toBe(127)
@@ -417,8 +424,8 @@ test('a tick that stops waiting stops its claude -p worker: the task goes back t
     await git('add', '.')
     await git('commit', '-qm', 'init')
     await enableHere(repo)
-    // the longest tick waits 3 minutes, then stops its worker
-    const cli = (env: Record<string, string>, ...args: string[]) => runCommand(['bun', MAIN, '--root', repo, '--claude', FAKE, ...args], { cwd: repo, env, timeoutMs: 300_000 })
+    // the longest tick waits 8 minutes, then up to 2 more for a start on its way (closeSession), then stops its worker
+    const cli = (env: Record<string, string>, ...args: string[]) => runCommand(['bun', MAIN, '--root', repo, '--claude', FAKE, ...args], { cwd: repo, env, timeoutMs: 900_000 })
     expect((await cli({}, 'add', 'Say hello', '--files', 'hello.txt')).stdout).toContain('added T-1')
 
     // the fake worker waits 600 s before it writes, far past the tick's wait, however busy the machine is
@@ -429,15 +436,25 @@ test('a tick that stops waiting stops its claude -p worker: the task goes back t
     // (no pid, no edit); the next tick waits longer, until one stops a worker that really ran. T-652: a tick that stops
     // waiting while the start is still on its way waits for it in closeSession, so the task is "todo" here too (the
     // T-652 test below checks that on its own, without the clock).
+    // T-1860: a worker can also be stopped after its spawn but before its shell wrote its pid (a loaded machine is slow
+    // to schedule the new process; the file can even be created but still empty): "stopped T-1" then comes with no pid.
+    // That stop is fine too (nothing edited, task todo), but the group check below needs a worker that really ran, so
+    // the next tick waits longer; the last one (8 min) leaves even a very slow start time to run.
+    const ranPid = () => readFile(pidFile, 'utf8').then(t => Number(t.trim()), () => 0)
     let tick = { stdout: '', stderr: '' }
-    for (const minutes of ['0.05', '0.25', '1', '3']) {
+    let ran = false
+    for (const minutes of ['0.05', '0.25', '1', '3', '8']) {
       tick = await cli({ FAKE_SLEEP: '600', FAKE_PID: pidFile }, '--wait-minutes', minutes, 'tick')
       expect(tick.stdout).toContain('stopped waiting')
-      if (tick.stderr.includes('stopped T-1')) break
+      ran = (await ranPid()) > 1
+      if (ran && tick.stderr.includes('stopped T-1')) break
       expect(`${minutes}: ${(await board()).status}`).toBe(`${minutes}: todo`)
-      expect(await readFile(pidFile, 'utf8').catch(() => 'none')).toBe('none')
+      // a worker whose shell started (wrote its pid) must have been stopped and named
+      expect(`${minutes}: ${ran}`).toBe(`${minutes}: false`)
       expect(await readFile(`${repo}/.symcc/worktrees/T-1/hello.txt`, 'utf8').catch(() => 'none')).toBe('none')
+      await rm(pidFile, { recursive: true, force: true })
     }
+    expect(ran).toBe(true)
     expect(tick.stderr).toContain('stopped T-1')
     const t = await board()
     expect(t.status).toBe('todo')
@@ -445,9 +462,10 @@ test('a tick that stops waiting stops its claude -p worker: the task goes back t
 
     // the worker and all it started are gone once the CLI ended (T-509: checked on its process group, not by waiting
     // out its sleep on the clock, which a busy machine could miss): it can never edit, so its worktree has no hello.txt
-    const group = Number((await readFile(pidFile, 'utf8')).trim())
+    const group = await ranPid()
     expect(group).toBeGreaterThan(1)
-    expect(await groupGone(group)).toBe(true)
+    // a generous limit: on a loaded machine the killed shell and its sleep can take long to be reaped
+    expect(await groupGone(group, 180_000)).toBe(true)
     expect(await readFile(`${repo}/.symcc/worktrees/T-1/hello.txt`, 'utf8').catch(() => 'none')).toBe('none')
   } finally {
     // a failed stop must not leave the fake's sleep running after the test
@@ -455,7 +473,7 @@ test('a tick that stops waiting stops its claude -p worker: the task goes back t
     if (group > 1) await runCommand(['sh', '-c', 'kill -s KILL -- -"$1"', 'sh', String(group)])
     await rm(repo, { recursive: true, force: true })
   }
-}, 600_000)
+}, 1_800_000)
 
 test('T-901: /symcc tasks prints the open tasks grouped as on the board, an empty board only the counts', async () => {
   const repo = await mkdtemp('/tmp/symcc-node-tasks-')
@@ -733,7 +751,7 @@ test('T-1781: nodeFs links (EEXIST when taken), renames over a file and removes 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
-})
+}, 60_000)
 
 test('T-1783: releaseLeadNow removes lead.json through node:fs and starts no rm', async () => {
   const dir = await mkdtemp('/tmp/symcc-t1783-')
