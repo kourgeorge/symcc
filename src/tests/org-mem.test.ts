@@ -513,3 +513,28 @@ test('T-1854: a from rename that changes no note leaves the topic files alone to
   // the next call still works
   expect(await orgMemTool(host, { action: 'topic', topic: 'ui', when: [] })).toContain('Topic "ui" has no files now')
 })
+
+test('T-1856: a topics file with a JSON mistake is reported and never written over; prompts still ignore it', async () => {
+  const { host, files } = memHost()
+  await orgMemTool(host, { action: 'add', notes: [{ text: 'Rebuild the webview before its spec.', topic: 'ui' }, { text: 'Terminal text is cut by width.', topic: 'surfaces' }] })
+  const broken = '{\n  "ui": ["src/hosts/vscode/"],\n}\n'
+  files.set('/repo/.symcc/org-mem-topics.json', broken)
+  const notes = files.get('/repo/.symcc/org-mem.md')
+  // (1) when is refused and the file is left as it is
+  const a = await orgMemTool(host, { action: 'topic', topic: 'surfaces', when: ['src/engine/core/'] })
+  expect(a).toContain("Topics not changed: .symcc/org-mem-topics.json can't be read (")
+  expect(a).toContain('fix or delete it first.')
+  expect(files.get('/repo/.symcc/org-mem-topics.json')).toBe(broken)
+  // (2) a from move is refused too, and the notes keep their topics
+  const b = await orgMemTool(host, { action: 'topic', topic: 'ui · surfaces', from: 'ui' })
+  expect(b).toContain('Topics not changed')
+  expect(files.get('/repo/.symcc/org-mem-topics.json')).toBe(broken)
+  expect(files.get('/repo/.symcc/org-mem.md')).toBe(notes)
+  // (3) list says it can't be read; a prompt still gets every note
+  expect(await orgMemTool(host, { action: 'list' })).toContain("org-mem-topics.json can't be read: its file patterns are ignored.")
+  expect(await orgMemText(host, undefined, { files: ['src/tests/x.ts'] })).toContain('Rebuild the webview')
+  // a missing file: no warning, and the next call works again
+  files.delete('/repo/.symcc/org-mem-topics.json')
+  expect(await orgMemTool(host, { action: 'list' })).not.toContain("can't be read")
+  expect(await orgMemTool(host, { action: 'topic', topic: 'surfaces', when: ['src/engine/core/'] })).toContain('now reaches only tasks')
+})
