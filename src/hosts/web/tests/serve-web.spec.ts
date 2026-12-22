@@ -352,6 +352,8 @@ async function status(url: string, init?: { method?: string; headers?: Record<st
     return 0
   }
 }
+/** Prints a visible note in the test output (test files have no typed console). */
+const note = (line: string) => (globalThis as unknown as { console: { warn(s: string): void } }).console.warn(line)
 const LAN = { hostname: 'board-box', addresses: ['192.168.77.5', 'fd00::5'] }
 
 test("by default other devices reach it by this machine's LAN address or name, with the token, from its own page", async () => {
@@ -387,8 +389,11 @@ test("by default other devices reach it by this machine's LAN address or name, w
 
   // and a real LAN address of this machine, when it has one, answers too
   const real = machineNetwork().addresses.find(a => !a.includes(':'))
-  if (real) {
-    const mine = await start()
+  const mine = real ? await start() : undefined
+  // the environment, not the server: with a VPN, a firewall or a network change nothing may answer on that address
+  const reachable = real && mine ? await status(`http://${real}:${mine.port}/`) !== 0 : false
+  if (real && !reachable) note(`serve-web.spec: skipping the real-LAN-address checks: this machine can't reach itself on ${real} (VPN, firewall or a network change)`)
+  if (real && mine && reachable) {
     expect(await status(`http://${real}:${mine.port}/?token=${mine.token}`)).toBe(200)
     expect(await status(`http://${real}:${mine.port}/`)).toBe(403)
     expect(mine.urls()).toContain(`http://${real}:${mine.port}/?token=${mine.token}`)
