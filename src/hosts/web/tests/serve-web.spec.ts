@@ -305,35 +305,28 @@ async function stopBoard(pid: number) {
   expect(alive(pid)).toBe(false)
 }
 
-test('T-1858: with no --owner-pid it is still running after the same wait', async () => {
-  const { info } = await background(['--owner-check-ms', String(CHECK_MS)])
-  try {
-    expect(info.owner).toBe(undefined)
-    await new Promise<void>(done => setTimeout(done, GONE_WAIT_MS))
-    expect(alive(info.pid)).toBe(true)
-  } finally {
-    await stopBoard(info.pid)
-  }
-}, 120_000)
-
-test('T-1858: a web.json with its owner dropped (what /symcc-web keep writes) keeps it running after that owner ends', async () => {
+test('T-1858: with no --owner-pid it is still running after the same wait, and so is one whose web.json dropped its owner (what /symcc-web keep writes) after that owner ends', async () => {
+  const plain = (await background(['--owner-check-ms', String(CHECK_MS)])).info
   const owner = spawn('sleep', ['60'], { stdio: 'ignore' })
-  const { infoFile, info } = await background(['--owner-pid', String(owner.pid), '--owner-check-ms', String(CHECK_MS)])
+  const kept = await background(['--owner-pid', String(owner.pid), '--owner-check-ms', String(CHECK_MS)])
   try {
-    const { owner: _o, ...noOwner } = info
-    await writeFile(infoFile, JSON.stringify(noOwner))
+    expect(plain.owner).toBe(undefined)
+    const { owner: _o, ...noOwner } = kept.info
+    await writeFile(kept.infoFile, JSON.stringify(noOwner))
     await new Promise<void>(done => setTimeout(done, CHECK_MS * 3))
     await new Promise<void>(done => {
       owner.on('exit', () => done())
       owner.kill()
     })
     await new Promise<void>(done => setTimeout(done, GONE_WAIT_MS))
-    expect(alive(info.pid)).toBe(true)
+    expect(alive(plain.pid)).toBe(true)
+    expect(alive(kept.info.pid)).toBe(true)
   } finally {
     owner.kill()
-    await stopBoard(info.pid)
+    await stopBoard(plain.pid)
+    await stopBoard(kept.info.pid)
   }
-}, 120_000)
+}, 150_000)
 
 test('T-1858: --owner-pid and --owner-check-ms take numbers', () => {
   expect(parseArgs(['--owner-pid', '4242', '--owner-check-ms', '500'], '/here')).toEqual({ root: '/here', args: [], ownerPid: 4242, ownerCheckMs: 500 })
