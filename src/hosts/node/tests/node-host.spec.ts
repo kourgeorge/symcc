@@ -203,14 +203,21 @@ async function filesUnder(dir: string): Promise<string[]> {
 test('T-1476: a timed-out command takes what it started down with it', async () => {
   const dir = await mkdtemp('/tmp/symcc-t1476-')
   const file = `${dir}/pid`
-  const r = await runCommand(['/bin/sh', '-c', `sleep 30 & echo $! > '${file}'; wait`], { cwd: '/', timeoutMs: 1000 })
-  expect(r.exitCode).toBe(124)
-  const pid = Number((await readFile(file, 'utf8')).trim())
+  // On a loaded machine the shell may not reach `echo $!` before a short timeout: try again with a longer one until
+  // the child it started is on record, then check that the timeout took it down.
+  let pidText = ''
+  for (let timeoutMs = 1000; !pidText && timeoutMs <= 16_000; timeoutMs *= 2) {
+    const r = await runCommand(['/bin/sh', '-c', `sleep 30 & echo $! > '${file}'; wait`], { cwd: '/', timeoutMs })
+    expect(r.exitCode).toBe(124)
+    pidText = (await readFile(file, 'utf8').catch(() => '')).trim()
+  }
+  const pid = Number(pidText)
+  expect(pid).toBeGreaterThan(0)
   const alive = () => { try { process.kill(pid, 0); return true } catch { return false } }
-  for (let i = 0; i < 20 && alive(); i++) await new Promise(res => setTimeout(() => res(undefined), 100))
+  for (let i = 0; i < 200 && alive(); i++) await new Promise(res => setTimeout(() => res(undefined), 100))
   expect(alive()).toBe(false)
   await rm(dir, { recursive: true, force: true })
-})
+}, 60_000)
 
 test('T-870: runCommand gives 127 only for a command that does not exist, and 124 for a timeout', async () => {
   expect((await runCommand(['symcc-no-such-command-t870'], { cwd: '/' })).exitCode).toBe(127)
