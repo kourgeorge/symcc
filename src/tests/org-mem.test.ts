@@ -538,3 +538,44 @@ test('T-1856: a topics file with a JSON mistake is reported and never written ov
   expect(await orgMemTool(host, { action: 'list' })).not.toContain("can't be read")
   expect(await orgMemTool(host, { action: 'topic', topic: 'surfaces', when: ['src/engine/core/'] })).toContain('now reaches only tasks')
 })
+
+test('T-1874: a topics file with a bad entry is reported and never written over', async () => {
+  const { host, files } = memHost()
+  await orgMemTool(host, { action: 'add', notes: [{ text: 'Rebuild the webview before its spec.', topic: 'ui' }, { text: 'Terminal text is cut by width.', topic: 'surfaces' }] })
+  const bad = '{"ui":"src/","tests":["src/tests/"]}'
+  files.set('/repo/.symcc/org-mem-topics.json', bad)
+  const list = await orgMemTool(host, { action: 'list' })
+  expect(list).toContain("org-mem-topics.json can't be read: its file patterns are ignored.")
+  expect(list).toContain('"ui": expected a list of patterns')
+  const a = await orgMemTool(host, { action: 'topic', topic: 'surfaces', when: ['src/engine/core/'] })
+  expect(a).toContain('Topics not changed: ')
+  expect(a).toContain('"ui": expected a list of patterns')
+  expect(files.get('/repo/.symcc/org-mem-topics.json')).toBe(bad)
+  // a bad topic name and a list with a non-string are named too
+  files.set('/repo/.symcc/org-mem-topics.json', '{"Bad/Name":["x"],"fine":["src/",3]}')
+  const l2 = await orgMemTool(host, { action: 'list' })
+  expect(l2).toContain('"Bad/Name": not a good topic name')
+  expect(l2).toContain('"fine": expected a list of patterns')
+  // an empty list is no problem, and writes work again
+  files.set('/repo/.symcc/org-mem-topics.json', '{"x": []}')
+  expect(await orgMemTool(host, { action: 'list' })).not.toContain("can't be read")
+  expect(await orgMemTool(host, { action: 'topic', topic: 'surfaces', when: ['src/engine/core/'] })).toContain('now reaches only tasks')
+})
+
+test('T-1874: a topics file that is there but can\'t be read is reported and never written over; a missing one is fine', async () => {
+  const { host, files } = memHost()
+  await orgMemTool(host, { action: 'add', notes: [{ text: 'Terminal text is cut by width.', topic: 'surfaces' }] })
+  const kept = '{"surfaces":["src/engine/core/"]}'
+  files.set('/repo/.symcc/org-mem-topics.json', kept)
+  const read = host.fs.read
+  host.fs.read = async p => (p.endsWith('org-mem-topics.json') ? Promise.reject(new Error('EACCES: permission denied')) : read(p))
+  const a = await orgMemTool(host, { action: 'topic', topic: 'ui', when: ['src/hosts/vscode/'] })
+  expect(a).toContain("Topics not changed: .symcc/org-mem-topics.json can't be read (EACCES: permission denied)")
+  expect(files.get('/repo/.symcc/org-mem-topics.json')).toBe(kept)
+  expect(await orgMemTool(host, { action: 'list' })).toContain('Why: EACCES: permission denied.')
+  // the read works again: so does the next call
+  host.fs.read = read
+  expect(await orgMemTool(host, { action: 'topic', topic: 'ui', when: ['src/hosts/vscode/'] })).toContain('now reaches only tasks')
+  files.delete('/repo/.symcc/org-mem-topics.json')
+  expect(await orgMemTool(host, { action: 'list' })).not.toContain("can't be read")
+})

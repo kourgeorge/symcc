@@ -69,7 +69,10 @@ export function parseOrgMemTopics(text: string | null | undefined): OrgMemTopicF
   return out
 }
 
-/** T-1856: why the topics file's text can't be read ("Unexpected token…", "it is not a JSON object"); undefined when it can, or when the file is missing or blank. */
+/**
+ * T-1856: why the topics file's text can't be read ("Unexpected token…", "it is not a JSON object"); undefined when it can, or when the file is missing or blank.
+ * T-1874: also each entry parseOrgMemTopics would drop (`"ui": expected a list of patterns`, a bad topic name); an empty list is fine.
+ */
 export function orgMemTopicsProblem(text: string | null | undefined): string | undefined {
   if (text == null || !String(text).trim()) return undefined
   let raw: unknown
@@ -78,7 +81,13 @@ export function orgMemTopicsProblem(text: string | null | undefined): string | u
   } catch (e) {
     return e instanceof Error && e.message ? e.message : 'not valid JSON'
   }
-  return !raw || typeof raw !== 'object' || Array.isArray(raw) ? 'it is not a JSON object' : undefined
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'it is not a JSON object'
+  const bad: string[] = []
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!cleanTopic(k)) bad.push(`${JSON.stringify(k)}: not a good topic name`)
+    else if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) bad.push(`${JSON.stringify(k)}: expected a list of patterns`)
+  }
+  return bad.length ? bad.join('; ') : undefined
 }
 
 /** T-1856: the line orgmem list adds when the topics file can't be read. */
@@ -538,10 +547,10 @@ export function orgMemTopics(notes: readonly OrgMemNote[]): { topic: string; cou
 }
 
 /** Org-mem's notes as the lead's orgmem list shows them: one per line, "#3 2026-11-20 [tests] lesson", oldest first, with the count and limit, then (T-717) the topics with their counts. */
-export function orgMemList(guide: string | null | undefined, file: string, o: { details?: (text: string) => string | undefined; topics?: OrgMemTopicFiles; topicsBroken?: boolean } = {}): string {
+export function orgMemList(guide: string | null | undefined, file: string, o: { details?: (text: string) => string | undefined; topics?: OrgMemTopicFiles; topicsProblem?: string } = {}): string {
   const notes = [...orgMemNotes(guide)].reverse()
   const topics = o.topics ?? {}
-  const broken = o.topicsBroken ? `\n${TOPICS_UNREADABLE}` : ''
+  const broken = o.topicsProblem ? `\n${TOPICS_UNREADABLE} Why: ${o.topicsProblem}.` : ''
   // T-1850: a topic with file patterns but no notes is listed too, so the lead sees what it set
   const orphans = Object.keys(topics).filter(t => !notes.some(x => x.topic === t))
   const patterns = orphans.length ? `\nTopics with files but no notes: ${orphans.map(t => `${t} (files: ${topics[t]!.join(', ')})`).join(', ')}` : ''

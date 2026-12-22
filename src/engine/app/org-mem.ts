@@ -39,9 +39,17 @@ async function writeDetails(host: Host, text: string, details: string): Promise<
 /** T-1850: deletes the details file of the note with headline `text` (nothing when it has none). */
 const dropDetails = (host: Host, text: string) => removeFile(host, path(orgMemDetailsFile(S.N.dir, text))).catch(() => undefined)
 
-/** T-1850: the topics' file patterns (see orgMemForFiles); {} when the file is missing or broken. T-1856: `problem` says why a file that is there can't be read. */
+/** T-1850: the topics' file patterns (see orgMemForFiles); {} when the file is missing or broken. T-1856: `problem` says why a file that is there can't be read (T-1874: a bad entry or a read error too). */
 async function readTopicsFile(host: Host): Promise<{ topics: OrgMemTopicFiles; problem?: string }> {
-  const text = await Promise.resolve().then(() => host.fs.read(path(orgMemTopicsFile(S.N.dir)))).catch(() => null)
+  const file = path(orgMemTopicsFile(S.N.dir))
+  let text: string
+  try {
+    text = await host.fs.read(file)
+  } catch (e) {
+    // T-1874: only a file that isn't there is "no topics"; any other read error (no permission…) is a problem
+    const there = await Promise.resolve().then(() => host.fs.exists(file)).catch(() => true)
+    return there ? { topics: {}, problem: String((e as Error)?.message || e || 'read failed').slice(0, 200) } : { topics: {} }
+  }
   return { topics: parseOrgMemTopics(text), problem: orgMemTopicsProblem(text) }
 }
 
@@ -172,7 +180,7 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
     const details = new Map<string, string>()
     for (const x of orgMemNotes(guide)) details.set(x.text, await readDetails(host, x.text))
     const tf = await readTopicsFile(host)
-    return orgMemList(guide, file, { details: t => details.get(t) || undefined, topics: tf.topics, topicsBroken: !!tf.problem })
+    return orgMemList(guide, file, { details: t => details.get(t) || undefined, topics: tf.topics, topicsProblem: tf.problem })
   }
   return oneAtATime(file, async (): Promise<string> => {
     const old = await readGuide(host)
