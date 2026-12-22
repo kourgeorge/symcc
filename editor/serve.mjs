@@ -52679,6 +52679,17 @@ function parseOrgMemTopics(text3) {
   }
   return out;
 }
+function orgMemTopicsProblem(text3) {
+  if (text3 == null || !String(text3).trim()) return void 0;
+  let raw;
+  try {
+    raw = JSON.parse(String(text3));
+  } catch (e) {
+    return e instanceof Error && e.message ? e.message : "not valid JSON";
+  }
+  return !raw || typeof raw !== "object" || Array.isArray(raw) ? "it is not a JSON object" : void 0;
+}
+var TOPICS_UNREADABLE = "org-mem-topics.json can't be read: its file patterns are ignored.";
 var orgMemTopicsText = (topics) => `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map((k) => [k, topics[k]])), null, 2)}
 `;
 var filesMeet = (p, f) => matchesWhen(p, f) || matchesWhen(f, p);
@@ -52884,8 +52895,8 @@ function findOrgMemNote(guide, which) {
   if (!Number.isNaN(num5)) return notes.find((x) => x.n === num5) ?? null;
   const w = wordsOf(lessonOf(String(which ?? "")));
   if (!w) return null;
-  const same2 = notes.find((x) => wordsOf(x.text) === w);
-  if (same2) return same2;
+  const same3 = notes.find((x) => wordsOf(x.text) === w);
+  if (same3) return same3;
   const near = notes.filter((x) => sameLesson(x.text, String(which)));
   return near.length === 1 ? near[0] : null;
 }
@@ -52950,10 +52961,12 @@ function orgMemTopics(notes) {
 function orgMemList(guide, file, o = {}) {
   const notes = [...orgMemNotes(guide)].reverse();
   const topics = o.topics ?? {};
+  const broken = o.topicsBroken ? `
+${TOPICS_UNREADABLE}` : "";
   const orphans = Object.keys(topics).filter((t) => !notes.some((x) => x.topic === t));
   const patterns = orphans.length ? `
 Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].join(", ")})`).join(", ")}` : "";
-  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}`;
+  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}`;
   const details = (x) => {
     const d = o.details?.(x.text);
     return d ? ` (details: ${plural(d.length, "character")})` : "";
@@ -52961,7 +52974,7 @@ Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].j
   return [
     `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
     ...notes.map((x) => `#${x.n} ${x.date ? `${x.date} ` : ""}[${x.topic}] ${x.text}${details(x)}`),
-    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}`
+    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}${broken}`
   ].join("\n");
 }
 function orgMemSetFiles(topics, topic, when2) {
@@ -59929,12 +59942,12 @@ function windowsToolMapper(run2, platform = nodePlatform(), now2 = () => Date.no
   let failedAt = 0;
   let isWin;
   return async (argv, init) => {
-    const same2 = { argv, init, mapped: false };
+    const same3 = { argv, init, mapped: false };
     isWin ??= Promise.resolve(typeof platform === "string" ? platform : platform()).then((p) => p === "win32", () => false);
-    if (!await isWin) return same2;
+    if (!await isWin) return same3;
     const first = argv[0] ?? "";
     const tool = (/^\//.test(first) ? first.slice(first.lastIndexOf("/") + 1) : first).toLowerCase();
-    if (!tool || !UNIX_TOOLS.has(tool)) return same2;
+    if (!tool || !UNIX_TOOLS.has(tool)) return same3;
     if (!usrBin) {
       if (failedAt && now2() - failedAt < RETRY_GIT_MS) throw new Error(NEEDS_GIT_TOOLS);
       const found = await gitUsrBin(run2);
@@ -60395,6 +60408,7 @@ var START_LINE_END = " Nothing to do for it.";
 var MEANWHILE_SHOWN = 10;
 var ROUTINE_LEAD_WINDOW_MS = 3e4;
 var OWNER_TURN_HOLD_MS = 5 * 6e4;
+var turnClock = { now: () => Date.now() };
 function meanwhileText(lines) {
   if (!lines.length) return "";
   return ["Meanwhile (nothing to answer):", ...lines.map((l) => `- ${l}`)].join("\n");
@@ -60404,7 +60418,7 @@ function tellLead(host, text3, how) {
   newsHost(host);
   S.leadHost = host;
   ending = false;
-  if (S.ownerTurnOpen && !S.leadHoldTimer && Date.now() - S.ownerTurnAt >= OWNER_TURN_HOLD_MS) S.ownerTurnOpen = false;
+  if (S.ownerTurnOpen && !S.leadHoldTimer && turnClock.now() - S.ownerTurnAt >= OWNER_TURN_HOLD_MS) S.ownerTurnOpen = false;
   leadQueue.push(text3);
   if (how?.kind) lineKinds.set(text3, how.kind);
   else lineKinds.delete(text3);
@@ -60450,7 +60464,7 @@ function markReady(pick2) {
 }
 function ensureOwnerTurnLimit(host) {
   if (S.leadHoldTimer || !S.ownerTurnOpen) return;
-  const left = Math.max(0, OWNER_TURN_HOLD_MS - (Date.now() - S.ownerTurnAt));
+  const left = Math.max(0, OWNER_TURN_HOLD_MS - (turnClock.now() - S.ownerTurnAt));
   slotTimer(host, "leadHoldTimer", left, () => leadTurnEnded(host));
 }
 function sendReadyBoardUpdate(host) {
@@ -60540,7 +60554,7 @@ function noteForLead(text3) {
 }
 function ownerTurnStarted() {
   S.ownerTurnOpen = true;
-  S.ownerTurnAt = Date.now();
+  S.ownerTurnAt = turnClock.now();
   S.leadHoldTimer?.cancel();
   S.leadHoldTimer = null;
   if (S.leadHost) ensureOwnerTurnLimit(S.leadHost);
@@ -61823,14 +61837,15 @@ function parsePassedTrees(text3) {
   const list2 = v && typeof v === "object" && Array.isArray(v.passed) ? v.passed : [];
   return list2.filter((e) => {
     const x = e;
-    return !!x && typeof x.tree === "string" && isTreeId(x.tree) && Array.isArray(x.commands) && x.commands.every((c) => typeof c === "string") && typeof x.at === "number";
+    return !!x && typeof x.tree === "string" && isTreeId(x.tree) && Array.isArray(x.commands) && x.commands.every((c) => typeof c === "string") && (x.image === void 0 || typeof x.image === "string") && typeof x.at === "number";
   });
 }
 var sameCommands = (a, b) => a.length === b.length && a.every((c, i) => c === b[i]);
-var treePassed = (list2, tree, commands) => isTreeId(tree) && list2.some((e) => e.tree === tree && sameCommands(e.commands, commands));
-function addPassedTree(list2, tree, commands, at3) {
-  const rest = list2.filter((e) => !(e.tree === tree && sameCommands(e.commands, commands)));
-  return [...rest, { tree, commands: [...commands], at: at3 }].slice(-PASSED_TREES_MAX);
+var same2 = (e, tree, commands, image) => e.tree === tree && sameCommands(e.commands, commands) && (e.image ?? "") === image;
+var treePassed = (list2, tree, commands, image) => isTreeId(tree) && list2.some((e) => same2(e, tree, commands, image));
+function addPassedTree(list2, tree, commands, image, at3) {
+  const rest = list2.filter((e) => !same2(e, tree, commands, image));
+  return [...rest, { tree, commands: [...commands], ...image ? { image } : {}, at: at3 }].slice(-PASSED_TREES_MAX);
 }
 var passedTreesText = (list2) => JSON.stringify({ passed: list2 }) + "\n";
 var testsSkippedText = (tree) => `tests: this exact code already passed (tree ${tree.slice(0, 7)}); not run again`;
@@ -62142,9 +62157,9 @@ ${m.stderr}`)) return { ok: false, reason: "clash", detail: `conflicts with the 
   let testsRun = mode === "finish" || candidate !== head || retest;
   const cmds = testCommandsFor(b, t, changed);
   const plan = hasTestSets(b, t) ? testPlan(b, t, changed) : [];
-  const testsOn = (failedAt, same2) => plan.length ? { tests: { parts: testParts(plan, cmds, failedAt), ...same2 ? { same: true } : {} } } : {};
+  const testsOn = (failedAt, same3) => plan.length ? { tests: { parts: testParts(plan, cmds, failedAt), ...same3 ? { same: true } : {} } } : {};
   const tree = testsRun && cmds.length ? await testedTree($, candidate, dir) : "";
-  const skipped = !!tree && treePassed(await readPassedTrees($), tree, cmds);
+  const skipped = !!tree && treePassed(await readPassedTrees($), tree, cmds, containerOf(b) ?? "");
   if (skipped) testsRun = false;
   const ranNow2 = testsRun;
   if (testsRun && cmds.length) {
@@ -62188,7 +62203,7 @@ ${r.stderr}`) };
         const s2 = stopped2();
         if (s2) return s2;
       }
-      if (tree) await recordPassedTree($, tree, cmds);
+      if (tree) await recordPassedTree($, tree, cmds, image ?? "");
       return void 0;
     })();
     await testSetLines($, t, (failed2 ? failed2.tests : testsOn().tests)?.parts);
@@ -62231,8 +62246,8 @@ async function testedTree($, commit, dir) {
 async function readPassedTrees($) {
   return parsePassedTrees(await $.fs.read(path(`${S.N.dir}/${PASSED_TREES_FILE}`)).catch(() => null));
 }
-async function recordPassedTree($, tree, commands) {
-  const list2 = addPassedTree(await readPassedTrees($), tree, commands, Date.now());
+async function recordPassedTree($, tree, commands, image) {
+  const list2 = addPassedTree(await readPassedTrees($), tree, commands, image, Date.now());
   await safeWrite($, path(`${S.N.dir}/${PASSED_TREES_FILE}`), passedTreesText(list2), "the passed trees").catch(() => void 0);
 }
 async function onTarget($, cwd, id, sha, target, tryNo2) {
@@ -62661,9 +62676,11 @@ async function writeDetails(host, text3, details) {
 `, "an org-mem note's details");
 }
 var dropDetails = (host, text3) => removeFile(host, path(orgMemDetailsFile(S.N.dir, text3))).catch(() => void 0);
-async function readTopics(host) {
-  return parseOrgMemTopics(await Promise.resolve().then(() => host.fs.read(path(orgMemTopicsFile(S.N.dir)))).catch(() => null));
+async function readTopicsFile(host) {
+  const text3 = await Promise.resolve().then(() => host.fs.read(path(orgMemTopicsFile(S.N.dir)))).catch(() => null);
+  return { topics: parseOrgMemTopics(text3), problem: orgMemTopicsProblem(text3) };
 }
+var readTopics = async (host) => (await readTopicsFile(host)).topics;
 async function orgMemText(host, project, o = {}) {
   const keep = typeof project === "string" ? [project] : project;
   const guide = orgMemForFiles(orgMemForProjects(await readGuide(host), Object.keys(S.projects), keep), await readTopics(host), o.files);
@@ -62754,7 +62771,8 @@ async function orgMemTool(host, a) {
     const guide = await readGuide(host);
     const details = /* @__PURE__ */ new Map();
     for (const x of orgMemNotes(guide)) details.set(x.text, await readDetails(host, x.text));
-    return orgMemList(guide, file, { details: (t) => details.get(t) || void 0, topics: await readTopics(host) });
+    const tf = await readTopicsFile(host);
+    return orgMemList(guide, file, { details: (t) => details.get(t) || void 0, topics: tf.topics, topicsBroken: !!tf.problem });
   }
   return oneAtATime(file, async () => {
     const old = await readGuide(host);
@@ -62781,6 +62799,10 @@ async function orgMemTool(host, a) {
       const t = cleanTopic(a.topic);
       const when2 = whenOf2(a.when);
       const said = [];
+      if (when2 || from) {
+        const problem = (await readTopicsFile(host)).problem;
+        if (problem) return `Topics not changed: ${orgMemTopicsFile(S.N.dir)} can't be read (${problem}); fix or delete it first.`;
+      }
       if (when2) {
         if (!t) return `Topics not changed: ${BAD_TOPIC}.`;
         const topicsFile = orgMemTopicsFile(S.N.dir);
@@ -64070,13 +64092,13 @@ async function cleanLeftoverTmp(host) {
   if (fresh.length) host.ui.toast(S.N.toast(`couldn't remove leftover temp files in ${S.N.dir}/: ${fresh.join("; ")}`));
 }
 async function timedOut(host, id, t, max, minutes) {
-  const same2 = (cur2) => cur2?.status === "doing" && (!t || cur2.attempts === t.attempts);
+  const same3 = (cur2) => cur2?.status === "doing" && (!t || cur2.attempts === t.attempts);
   const before = find(await load(host), id);
-  if (!same2(before)) return;
+  if (!same3(before)) return;
   const sha = mergedThisTry(before) ?? (S.gitState === "ok" ? await alreadyMerged(host, before).catch(() => null) : null);
   const out = await change(host, (x) => {
     const cur2 = find(x, id);
-    if (!same2(cur2)) return [x, null];
+    if (!same3(cur2)) return [x, null];
     const next = sha ? putTask(x, mergedDone(cur2, sha, `stopped after ${Math.round(minutes)} min`, now())) : patchTask(x, id, { status: "failed", note: outOfTimeNote(max), timeline: withTimeline(cur2.timeline, now(), tryEntry(cur2, "out-of-time", "out of time; its work so far is kept in its folder and branch", { reason: "timeout" })), ...endedBy(cur2, now(), "timed out", `ran over ${max} min`) }, now());
     return [next, cur2];
   });
@@ -64157,11 +64179,11 @@ async function answerOvertime(host, id, answer) {
   return `${t.id} has ${pick2.add} more minutes: its limit is now ${out} min, and its worker goes on.`;
 }
 async function stuckTry(host, id, t, label3, minutes) {
-  const same2 = (cur2) => cur2?.status === "doing" && (!t || cur2.attempts === t.attempts);
+  const same3 = (cur2) => cur2?.status === "doing" && (!t || cur2.attempts === t.attempts);
   const why2 = `stuck on one tool call for ${Math.round(minutes)} min (likely an approval prompt): ${label3.slice(0, 80)}`;
   const out = await change(host, (x) => {
     const cur2 = find(x, id);
-    if (!same2(cur2)) return [x, null];
+    if (!same3(cur2)) return [x, null];
     const retries2 = x.auto_retries ?? DEFAULT_AUTO_RETRIES;
     const next2 = timeoutTry(cur2, retries2, why2, (retry, tries) => retry ? `${why2}; a new try will start (${tries + 1} of ${retries2})` : `${why2}; no automatic retries left`);
     return [putTask(x, next2), { next: next2, retries: retries2 }];
@@ -65175,8 +65197,8 @@ async function checkRepo($, path2) {
 async function savePath($, b, name, rawPath, skip, ready2 = async () => null) {
   const c = await checkRepo($, expand(rawPath));
   if ("error" in c) return c;
-  const same2 = Object.entries(b.projects ?? {}).find(([n, p]) => n !== skip && p.path === c.top);
-  if (same2) return { error: `Nothing changed: ${c.top} is already the project '${same2[0]}'` };
+  const same3 = Object.entries(b.projects ?? {}).find(([n, p]) => n !== skip && p.path === c.top);
+  if (same3) return { error: `Nothing changed: ${c.top} is already the project '${same3[0]}'` };
   const no = await ready2();
   if (no) return no;
   await change($, (x) => [{ ...x, projects: { ...x.projects ?? {}, [name]: { ...x.projects?.[name] ?? {}, path: c.top } } }, null]);
@@ -65195,11 +65217,11 @@ async function addProject($, name, rawPath, tests) {
   const c = await checkRepo($, expand(rawPath));
   if ("error" in c) return c;
   const b = await load($);
-  const same2 = Object.entries(b.projects ?? {}).find(([, p]) => p.path === c.top);
+  const same3 = Object.entries(b.projects ?? {}).find(([, p]) => p.path === c.top);
   const withTests = (n) => (x) => [tests ? applyProjectSettings(x, n, { test_sets: tests }).board : x, null];
-  if (same2) {
-    if (tests) await change($, withTests(same2[0]));
-    return { text: `${c.top} is already the project ${same2[0]}${tests ? "; test commands saved" : ""}` };
+  if (same3) {
+    if (tests) await change($, withTests(same3[0]));
+    return { text: `${c.top} is already the project ${same3[0]}${tests ? "; test commands saved" : ""}` };
   }
   const parts = c.top.split("/").filter(Boolean);
   const base = parts[parts.length - 1] ?? "";
@@ -68675,8 +68697,8 @@ async function showDriver(host) {
   refreshStatus(host);
   const d = S.driver;
   const old = shownDriver;
-  const same2 = d?.since === old?.since && d?.active === old?.active && d?.name === old?.name && (d?.active !== void 0 || !d || !old || d.heartbeat - old.heartbeat < BEAT_SHOWN_MS);
-  if (same2 && !!d === !!old) return;
+  const same3 = d?.since === old?.since && d?.active === old?.active && d?.name === old?.name && (d?.active !== void 0 || !d || !old || d.heartbeat - old.heartbeat < BEAT_SHOWN_MS);
+  if (same3 && !!d === !!old) return;
   shownDriver = d;
   await updateView(host, (v) => {
     const { driver: _, ...rest } = v;
@@ -69974,9 +69996,9 @@ ${list2}`;
   if (ask.fix === null) return list2;
   const fixable = found.filter((f) => f.fixable && f.fix && f.id);
   const want = ask.fix;
-  const same2 = (a, b) => a.toLowerCase() === b.toLowerCase();
-  const picked = want === "all" ? fixable : fixable.filter((f) => want.some((w) => same2(w, f.id)));
-  const gone = want === "all" ? [] : want.filter((w) => !fixable.some((f) => same2(w, f.id)));
+  const same3 = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const picked = want === "all" ? fixable : fixable.filter((f) => want.some((w) => same3(w, f.id)));
+  const gone = want === "all" ? [] : want.filter((w) => !fixable.some((f) => same3(w, f.id)));
   const done = [];
   for (const f of picked) {
     const failed2 = await f.fix().catch((e) => String(e?.message ?? e).slice(0, 150));
@@ -70032,8 +70054,8 @@ async function findMerged($, t) {
   const missing = lines.filter((l) => l.startsWith("+")).length;
   if (missing || !lines.length) throw new Error(notMergedText(t.id, missing || 1, into));
   const eq = await git($, ["log", "--left-only", "--cherry-mark", "--no-merges", "--format=%m%H", `refs/heads/${into}...refs/heads/${branch}`], repo);
-  const same2 = eq.exitCode === 0 ? eq.stdout.split("\n").map((l) => l.trim()).find((l) => l.startsWith("=")) : void 0;
-  const sha = same2?.slice(1);
+  const same3 = eq.exitCode === 0 ? eq.stdout.split("\n").map((l) => l.trim()).find((l) => l.startsWith("=")) : void 0;
+  const sha = same3?.slice(1);
   const head = (await git($, ["rev-parse", "--verify", "-q", `refs/heads/${into}`], repo)).stdout.trim();
   return { sha: sha && isSha(sha) ? sha : head, commits: own, rebased: true };
 }
@@ -73445,8 +73467,8 @@ function providerGuards(guard, asked = { shell: 0, edit: 0 }) {
         const to = v && "args" in v && v.args && typeof v.args === "object" ? v.args : {};
         const command = typeof to.command === "string" ? to.command : args.command;
         const workingDirectory = typeof to.workingDirectory === "string" ? to.workingDirectory : args.workingDirectory;
-        const same2 = command === args.command && workingDirectory === args.workingDirectory;
-        return yield* core.execute(ctx, same2 ? args : { ...args, command, workingDirectory });
+        const same3 = command === args.command && workingDirectory === args.workingDirectory;
+        return yield* core.execute(ctx, same3 ? args : { ...args, command, workingDirectory });
       },
       getCwd: (...a) => core.getCwd(...a),
       getWorkspacePath: (...a) => core.getWorkspacePath(...a)

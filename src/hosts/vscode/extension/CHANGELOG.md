@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.21
+
+- Carries symcc 0.7.21 (see symcc's CHANGELOG); no extension changes.
+
 ## 0.7.20
 
 - Carries symcc 0.7.20 (see symcc's CHANGELOG).
