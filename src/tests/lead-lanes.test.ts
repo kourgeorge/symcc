@@ -112,9 +112,12 @@ test('held routine lines release after five minutes when the owner turn has no e
   const w = world()
   ownerTyped('Add all of them')
   tellLead(w.host, 'T-1 merged.', { kind: 'done' })
-  await w.advance(OWNER_TURN_HOLD_MS - 1)
+  // tell.ts counts the hold from the owner's prompt with the real Date.now(), which this world's fake clock can't
+  // stop: on a busy machine some real ms pass before tellLead sets the hold timer, and it is that much shorter.
+  const realMsSpent = Date.now() - S.ownerTurnAt
+  await w.advance(OWNER_TURN_HOLD_MS - realMsSpent - 1)
   expect(w.sent).toEqual([])
-  await w.advance(1)
+  await w.advance(realMsSpent + 1)
   expect(w.sent).toHaveLength(1)
   expect(w.sent[0]!.text).toContain('T-1 merged.')
 })
