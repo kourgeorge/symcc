@@ -37,7 +37,8 @@ async function scratchRepo(): Promise<string> {
   await writeFile(`${repo}/check.sh`, 'test "$(cat hello.txt)" = "hello from the fake worker"\n')
   await writeFile(`${repo}/.gitignore`, '.symcc/\n')
   await git(repo, 'add', '.')
-  await git(repo, 'commit', '-qm', 'init')
+  // --no-verify: a machine's own commit hooks (a global hooks folder) can take seconds per commit and aren't under test
+  await git(repo, 'commit', '--no-verify', '-qm', 'init')
   return repo
 }
 
@@ -696,12 +697,12 @@ test("the Worktrees page: a worker's folder against the branch it merges into, t
     await git(repo, 'worktree', 'add', '-q', '-b', 'symcc/T-7', leftover, 'main')
     await writeFile(`${leftover}/a.txt`, 'one\n')
     await git(leftover, 'add', 'a.txt')
-    await git(leftover, 'commit', '-qm', 'Add a.txt')
+    await git(leftover, 'commit', '--no-verify', '-qm', 'Add a.txt')
     await writeFile(`${leftover}/check.sh`, 'echo changed\n')
     await writeFile(`${leftover}/new.txt`, 'new\n')
     await writeFile(`${repo}/b.txt`, 'main moved on\n')
     await git(repo, 'add', 'b.txt')
-    await git(repo, 'commit', '-qm', 'Add b.txt')
+    await git(repo, 'commit', '--no-verify', '-qm', 'Add b.txt')
     await git(repo, 'worktree', 'add', '-q', '-b', 'mine', other, 'main')
     await git(repo, 'worktree', 'add', '-q', '-b', 'symcc/T-1', `${repo}/.symcc/worktrees/T-1`, 'main')
 
@@ -735,7 +736,7 @@ test("the Worktrees page: a worker's folder against the branch it merges into, t
     await rm(repo, { recursive: true, force: true })
     await rm(other, { recursive: true, force: true })
   }
-}, 60_000)
+}, 120_000)
 
 test("the Worktrees page on a board with projects: a worker's folder of a project's task and the project's own checkouts are listed too, also where the board's folder is no repository", async () => {
   const base = await realpath(await mkdtemp('/tmp/symcc-cursor-trees-'))

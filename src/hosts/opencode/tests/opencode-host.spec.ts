@@ -2191,11 +2191,13 @@ test('T-1417: a copy the plugin stopped (a reload) writes no view.json any more:
     const endNew = await copy().setup(fakeCtx(p.main).ctx)
     await until(async () => S.driving === true && (await view())?.driving === true)
     await settle()
-    // each copy's writes of the view file (the file goes in through a temp name, then mv)
+    // each copy's writes of the view file (the file goes in through a temp name, then mv). T-1868: both copies share one
+    // fs object (nodeFs), so each gets its own copy here: wrapping the shared one counted every write for both copies,
+    // and a late write of the new copy on a busy machine then failed the old copy's "nothing is written"
     const writes = [0, 0]
     hosts.forEach((h, i) => {
-      const write = h.fs.write
-      h.fs.write = async (file, text) => (file.includes('view.json') && writes[i]!++, write(file, text))
+      const fs = h.fs
+      h.fs = { ...fs, write: async (file, text) => (file.includes('view.json') && writes[i]!++, fs.write(file, text)) }
     })
     // the old copy is still finishing a task: its publish says driving false (as its cleanup left it); nothing is written
     await hosts[0]!.ui.panel!.updateView(v => ({ ...v, driving: false, tasks: [] }))
@@ -2206,7 +2208,8 @@ test('T-1417: a copy the plugin stopped (a reload) writes no view.json any more:
     // the live copy still writes
     await hosts[1]!.ui.panel!.updateView(v => ({ ...v, mode: 'paused' }))
     await until(async () => (await view())?.mode === 'paused')
-    expect(writes[1]).toBe(1)
+    // at least this one: a busy machine can still be writing an earlier view of the new copy
+    expect(writes[1]).toBeGreaterThan(0)
     await endNew!()
     await settle()
   } finally {
