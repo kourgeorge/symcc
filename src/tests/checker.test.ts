@@ -59,7 +59,8 @@ function world(changed: string[] = ['src/a.ts', 'src/a.test.ts']) {
   // tree: what `rev-parse <commit>^{tree}` gives (T-526); empty: git can't tell, so no passed tree is recorded
   // moves: each commit main was moved to, in order
   // slowStatus: `git status` waits this many promise turns before it answers, as a real git takes a moment (T-740)
-  const git = { main: M1, head: H0, dirty: true, detached: false, checkoutFails: false, gone: false, tree: '', moves: [] as string[], slowStatus: 0, edits: false, nameOnly: 'ok' as 'ok' | 'fail' | 'throw', clash: false }
+  // noBranch: the task's branch symcc/T-1 doesn't exist yet (T-1877)
+  const git = { main: M1, head: H0, dirty: true, detached: false, checkoutFails: false, gone: false, tree: '', moves: [] as string[], slowStatus: 0, edits: false, nameOnly: 'ok' as 'ok' | 'fail' | 'throw', clash: false, noBranch: false }
   // the project's test commands (T-565): fails makes each one exit 1 with output; hold: a run in folder `cwd` waits for `until`
   const tests = { fails: false, output: '(fail) src/a.test.ts > doIt handles empty input\n 0 pass\n 1 fail', hold: null as { cwd: string; until: Promise<void> } | null }
   const files = new Map<string, string>()
@@ -80,6 +81,7 @@ function world(changed: string[] = ['src/a.ts', 'src/a.test.ts']) {
     if (git.gone && s === 'rev-parse refs/heads/main') return { exitCode: 128, stdout: '', stderr: "fatal: ambiguous argument 'refs/heads/main'" }
     if (s === 'rev-parse refs/heads/main') return ok(git.main)
     if (s === 'symbolic-ref -q HEAD') return git.detached ? fail() : ok('refs/heads/symcc/T-1')
+    if (git.noBranch && (s === 'rev-parse -q --verify refs/heads/symcc/T-1' || s === 'rev-parse --verify -q refs/heads/symcc/T-1')) return fail()
     if (s === 'rev-parse -q --verify refs/heads/symcc/T-1') return ok(git.head)
     if (a[0] === 'checkout' && a.includes('-B')) {
       if (git.checkoutFails) return fail('cannot checkout')
@@ -1815,6 +1817,28 @@ test('T-1072: a move refuses a done task and a bad stage', async () => {
   await expect(runTool(w.$, 'change', { task: 'T-1', stage: 'work' })).rejects.toThrow('done')
   await saveBoard(w.$, boardWith(false, { status: 'failed', note: 'x' }))
   await expect(runTool(w.$, 'change', { task: 'T-1', stage: 'soon' })).rejects.toThrow('stage must be one of')
+})
+
+test('T-1877: a task with no branch is refused a move to check, tests or review and is left as it was; work still queues a try', async () => {
+  const w = world()
+  inRepo(w)
+  w.git.noBranch = true
+  await saveBoard(w.$, boardWith(true, { status: 'todo', attempts: 0, runs: [] }))
+  const before = find(await load(w.$), 'T-1')!
+  for (const stage of ['check', 'tests', 'review']) {
+    await expect(runTool(w.$, 'change', { task: 'T-1', stage })).rejects.toThrow('has no branch yet')
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('todo')
+    expect(t.timeline.length).toBe(before.timeline.length)
+  }
+  await turns(20)
+  expect(w.spawns.length).toBe(0)
+  expect(checkerRuns.size).toBe(0)
+  const said = await runTool(w.$, 'change', { task: 'T-1', stage: 'work' })
+  expect(said).toContain('a new worker try is queued')
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.note).toBe('moved to work by the lead; queued')
+  expect(t.timeline.length).toBe(before.timeline.length + 1)
 })
 
 test('T-1072: stage work on a failed task starts a worker try (doing, a new try)', async () => {
