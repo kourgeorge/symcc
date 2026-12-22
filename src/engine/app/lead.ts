@@ -81,7 +81,10 @@ async function claimLeadNow(host: Host, fresh: boolean): Promise<boolean> {
     return false
   }
   const was = S.driving
-  const [move, leadBefore] = await locked(host, async () => {
+  // T-1876: a follower's heartbeat writes nothing, so it reads lead.json without the board lock (writeLead renames
+  // a whole file into place, so this read never sees half a file; text that won't parse is 'become' and takes the lock)
+  const seen = await readLeadText(host)
+  const [move, leadBefore] = whoDrives(seen, S.me, Date.now()) === 'follow' ? (['follow', seen] as const) : await locked(host, async () => {
     const text = await readLeadText(host)
     const m = whoDrives(text, S.me, Date.now())
     // T-952: the heartbeat keeps `since` (when this window claimed the board) and saves `active` (its owner's last prompt or turn end)

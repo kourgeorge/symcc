@@ -230,6 +230,44 @@ test('/clear in the gap after the board was handed over: the new id still gets i
   expect(await claimLead(w.host)).toBe(true)
 })
 
+test('T-1876: a follower heartbeat reads lead.json without the board lock: no ln, no rm, no board.lock', async () => {
+  S.root = ROOT
+  S.me = 'b'
+  S.driving = false
+  const w = world('b')
+  await saveBoard(w.host, emptyBoard())
+  w.files.set(w.lead, leadText('a', Date.now()))
+  const lock = `${ROOT}/${S.N.lockFile}`
+  const runs: (readonly string[])[] = []
+  const locks: string[] = []
+  const run = w.host.run.bind(w.host)
+  ;(w.host as { run: typeof run }).run = async (argv, ...rest) => {
+    runs.push(argv)
+    if (argv.includes(lock)) locks.push(argv.join(' '))
+    return run(argv, ...rest)
+  }
+  const write = w.host.fs.write.bind(w.host.fs)
+  ;(w.host.fs as { write: typeof write }).write = async (file, text) => {
+    if (file.includes(S.N.lockFile)) locks.push(file)
+    return write(file, text)
+  }
+  expect(w.host.fs.link).toBeUndefined()
+  const before = w.files.get(w.lead)
+  for (let i = 0; i < 3; i++) expect(await claimLead(w.host)).toBe(false)
+  expect(S.driving).toBe(false)
+  expect(S.claiming).toBe(false)
+  expect(runs.filter(a => a[0] === 'ln' || a[0] === 'rm')).toEqual([])
+  expect(locks).toEqual([])
+  expect(w.files.has(lock)).toBe(false)
+  expect(w.files.get(w.lead)).toBe(before)
+  // a torn lead.json (won't parse) is not 'follow': the heartbeat takes the lock, re-reads it and drives
+  w.files.set(w.lead, before!.slice(0, 10))
+  expect(await claimLead(w.host)).toBe(true)
+  expect(runs.some(a => a[0] === 'ln')).toBe(true)
+  expect(parseLead(w.files.get(w.lead)!)?.session).toBe('b')
+  expect(w.files.has(lock)).toBe(false)
+})
+
 test('T-1025: carriedText moves lead.json to the new id, keeping driver times and a pending handTo/handAt', () => {
   expect(parseLead(carriedText(parseLead(handRequest(leadText('a', t0, { since: t0 - 5, active: t0 - 1 }), 'b', t0 + 10))!, 'a2', t0 + 20))).toEqual({ session: 'a2', heartbeat: t0 + 20, since: t0 - 5, active: t0 - 1, handTo: 'b', handAt: t0 + 10 })
   expect(parseLead(carriedText(parseLead(leadText('a', t0))!, 'a2', t0 + 20))).toEqual({ session: 'a2', heartbeat: t0 + 20 })
