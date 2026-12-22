@@ -69,6 +69,21 @@ export function parseOrgMemTopics(text: string | null | undefined): OrgMemTopicF
   return out
 }
 
+/** T-1856: why the topics file's text can't be read ("Unexpected token…", "it is not a JSON object"); undefined when it can, or when the file is missing or blank. */
+export function orgMemTopicsProblem(text: string | null | undefined): string | undefined {
+  if (text == null || !String(text).trim()) return undefined
+  let raw: unknown
+  try {
+    raw = JSON.parse(String(text))
+  } catch (e) {
+    return e instanceof Error && e.message ? e.message : 'not valid JSON'
+  }
+  return !raw || typeof raw !== 'object' || Array.isArray(raw) ? 'it is not a JSON object' : undefined
+}
+
+/** T-1856: the line orgmem list adds when the topics file can't be read. */
+export const TOPICS_UNREADABLE = "org-mem-topics.json can't be read: its file patterns are ignored."
+
 /** T-1850: the topics file's text for `topics` (sorted by topic, so a save is stable). */
 export const orgMemTopicsText = (topics: OrgMemTopicFiles): string =>
   `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map(k => [k, topics[k]!])), null, 2)}\n`
@@ -523,13 +538,14 @@ export function orgMemTopics(notes: readonly OrgMemNote[]): { topic: string; cou
 }
 
 /** Org-mem's notes as the lead's orgmem list shows them: one per line, "#3 2026-11-20 [tests] lesson", oldest first, with the count and limit, then (T-717) the topics with their counts. */
-export function orgMemList(guide: string | null | undefined, file: string, o: { details?: (text: string) => string | undefined; topics?: OrgMemTopicFiles } = {}): string {
+export function orgMemList(guide: string | null | undefined, file: string, o: { details?: (text: string) => string | undefined; topics?: OrgMemTopicFiles; topicsBroken?: boolean } = {}): string {
   const notes = [...orgMemNotes(guide)].reverse()
   const topics = o.topics ?? {}
+  const broken = o.topicsBroken ? `\n${TOPICS_UNREADABLE}` : ''
   // T-1850: a topic with file patterns but no notes is listed too, so the lead sees what it set
   const orphans = Object.keys(topics).filter(t => !notes.some(x => x.topic === t))
   const patterns = orphans.length ? `\nTopics with files but no notes: ${orphans.map(t => `${t} (files: ${topics[t]!.join(', ')})`).join(', ')}` : ''
-  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}`
+  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}`
   const details = (x: OrgMemNote) => {
     const d = o.details?.(x.text)
     return d ? ` (details: ${plural(d.length, 'character')})` : ''
@@ -537,7 +553,7 @@ export function orgMemList(guide: string | null | undefined, file: string, o: { 
   return [
     `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
     ...notes.map(x => `#${x.n} ${x.date ? `${x.date} ` : ''}[${x.topic}] ${x.text}${details(x)}`),
-    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map(x => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic]!.join(', ')})` : ''}`).join(', ')}${patterns}`,
+    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map(x => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic]!.join(', ')})` : ''}`).join(', ')}${patterns}${broken}`,
   ].join('\n')
 }
 
