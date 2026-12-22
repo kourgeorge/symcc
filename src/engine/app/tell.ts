@@ -22,6 +22,8 @@ export const MEANWHILE_SHOWN = 10
 export const ROUTINE_LEAD_WINDOW_MS = 30_000
 /** A routine summary is never held through an owner's turn for longer than this. */
 export const OWNER_TURN_HOLD_MS = 5 * 60_000
+/** The clock the owner's turn is timed by (Date.now); a test that drives a fake host clock sets now to read that clock instead (T-1870). */
+export const turnClock = { now: (): number => Date.now() }
 
 /** The "Meanwhile": block for `lines` ('' when there are none). */
 export function meanwhileText(lines: readonly string[]): string {
@@ -47,7 +49,7 @@ export function tellLead(host: Host, text: string, how?: { urgent?: boolean; kin
   S.leadHost = host
   ending = false
   // an owner's turn older than its time limit (no timer could be set for it) is over
-  if (S.ownerTurnOpen && !S.leadHoldTimer && Date.now() - S.ownerTurnAt >= OWNER_TURN_HOLD_MS) S.ownerTurnOpen = false
+  if (S.ownerTurnOpen && !S.leadHoldTimer && turnClock.now() - S.ownerTurnAt >= OWNER_TURN_HOLD_MS) S.ownerTurnOpen = false
   leadQueue.push(text)
   // `kind`: 'done' (a plain finished task, nothing to act on) or 'start' (an agent start); no kind = needs a decision
   if (how?.kind) lineKinds.set(text, how.kind)
@@ -121,7 +123,7 @@ function markReady(pick: (line: string) => boolean) {
 /** Sets the owner's turn's time limit (OWNER_TURN_HOLD_MS from its start) if none is set: then the turn ends as with leadTurnEnded. */
 function ensureOwnerTurnLimit(host: Host) {
   if (S.leadHoldTimer || !S.ownerTurnOpen) return
-  const left = Math.max(0, OWNER_TURN_HOLD_MS - (Date.now() - S.ownerTurnAt))
+  const left = Math.max(0, OWNER_TURN_HOLD_MS - (turnClock.now() - S.ownerTurnAt))
   slotTimer(host, 'leadHoldTimer', left, () => leadTurnEnded(host))
 }
 
@@ -252,7 +254,7 @@ export function noteForLead(text: string) {
  */
 export function ownerTurnStarted() {
   S.ownerTurnOpen = true
-  S.ownerTurnAt = Date.now()
+  S.ownerTurnAt = turnClock.now()
   S.leadHoldTimer?.cancel()
   S.leadHoldTimer = null
   if (S.leadHost) ensureOwnerTurnLimit(S.leadHost)

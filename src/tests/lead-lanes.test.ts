@@ -1,15 +1,29 @@
 import { expect } from 'claude-code/testing'
 import { leadTurnEnded } from '../engine/engine'
 import { ownerTyped, sessionEnd } from '../engine/app/symcc'
-import { noteForLead, tellLead, ROUTINE_LEAD_WINDOW_MS, OWNER_TURN_HOLD_MS, LEAD_RETRY_MS } from '../engine/app/tell'
+import { noteForLead, tellLead, turnClock, ROUTINE_LEAD_WINDOW_MS, OWNER_TURN_HOLD_MS, LEAD_RETRY_MS } from '../engine/app/tell'
 import { S } from '../engine/app/state'
 import { fakeHost } from './fake-host'
-import { test } from './reset'
+import { test as resetTest } from './reset'
 
 type Timer = { at: number; run: () => void; cancelled: boolean }
 
+// The owner's turn is timed by turnClock (Date.now); each test pins it to the fake clock below, so real time passing
+// on a busy machine can't shorten a timer (T-1870). The runtime's Date is read-only, so it can't be pinned itself.
+let now = 0
+const test = (name: string, body: () => Promise<void>): void =>
+  resetTest(name, async () => {
+    const realNow = turnClock.now
+    now = 0
+    turnClock.now = () => now
+    try {
+      await body()
+    } finally {
+      turnClock.now = realNow
+    }
+  })
+
 function world() {
-  let now = 0
   const timers: Timer[] = []
   const sent: { text: string; urgent: boolean }[] = []
   const { host } = fakeHost({
