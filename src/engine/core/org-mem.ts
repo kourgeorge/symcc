@@ -72,6 +72,7 @@ export function parseOrgMemTopics(text: string | null | undefined): OrgMemTopicF
 /**
  * T-1856: why the topics file's text can't be read ("Unexpected token…", "it is not a JSON object"); undefined when it can, or when the file is missing or blank.
  * T-1874: also each entry parseOrgMemTopics would drop (`"ui": expected a list of patterns`, a bad topic name); an empty list is fine.
+ * T-1879: also a name that cleans to the same topic as an earlier one (`"UI": same topic as "ui"`).
  */
 export function orgMemTopicsProblem(text: string | null | undefined): string | undefined {
   if (text == null || !String(text).trim()) return undefined
@@ -83,9 +84,14 @@ export function orgMemTopicsProblem(text: string | null | undefined): string | u
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'it is not a JSON object'
   const bad: string[] = []
+  const firstRaw = new Map<string, string>()
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!cleanTopic(k)) bad.push(`${JSON.stringify(k)}: not a good topic name`)
+    const t = cleanTopic(k)
+    if (!t) bad.push(`${JSON.stringify(k)}: not a good topic name`)
     else if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) bad.push(`${JSON.stringify(k)}: expected a list of patterns`)
+    // T-1879: two names that clean to one topic would lose an entry on the next write
+    if (t && firstRaw.has(t)) bad.push(`${JSON.stringify(k)}: same topic as ${JSON.stringify(firstRaw.get(t))}`)
+    else if (t) firstRaw.set(t, k)
   }
   return bad.length ? bad.join('; ') : undefined
 }

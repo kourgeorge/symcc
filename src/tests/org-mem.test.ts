@@ -1,7 +1,7 @@
 // T-600, T-632: organizational memory (org-mem) (core/org-mem.ts): "Learned:" suggestions from a report, cleaned and kept once; the
 // lead's add / remove / replace / list; the limit; and org-mem shown in prompts.
 import { expect, test } from 'claude-code/testing'
-import { orgMemForProjects, addSuggestions, suggestedText, orgMemAdd, orgMemRemove, orgMemReplace, orgMemList, dropTaskIds, cleanLearned, orgMemSection, sameLesson, splitLearned, ORG_MEM_MAX_LINES, LEARNED_LINE_CHARS, LEARNED_ASK, DEBRIEF_TEXT, debriefLines, orgMemNotes, orgMemNoteHead, orgMemCount, orgMemAbout, deleteOrgMemNote, orgMemNoteKey, ORG_MEM_EMPTY, cleanTopic, orgMemSetTopic, orgMemTopics, TOPIC_MAX_CHARS, orgMemForFiles, parseOrgMemTopics, orgMemTopicsText, orgMemSetFiles, orgMemDetailsFile } from '../engine/core/org-mem'
+import { orgMemForProjects, addSuggestions, suggestedText, orgMemAdd, orgMemRemove, orgMemReplace, orgMemList, dropTaskIds, cleanLearned, orgMemSection, sameLesson, splitLearned, ORG_MEM_MAX_LINES, LEARNED_LINE_CHARS, LEARNED_ASK, DEBRIEF_TEXT, debriefLines, orgMemNotes, orgMemNoteHead, orgMemCount, orgMemAbout, deleteOrgMemNote, orgMemNoteKey, ORG_MEM_EMPTY, cleanTopic, orgMemSetTopic, orgMemTopics, TOPIC_MAX_CHARS, orgMemForFiles, parseOrgMemTopics, orgMemTopicsText, orgMemSetFiles, orgMemDetailsFile, orgMemTopicsProblem } from '../engine/core/org-mem'
 import { parseCommand } from '../engine/core/commands'
 import { orgMemTool, orgMemText } from '../engine/app/org-mem'
 import { S } from '../engine/app/state'
@@ -559,6 +559,23 @@ test('T-1874: a topics file with a bad entry is reported and never written over'
   // an empty list is no problem, and writes work again
   files.set('/repo/.symcc/org-mem-topics.json', '{"x": []}')
   expect(await orgMemTool(host, { action: 'list' })).not.toContain("can't be read")
+  expect(await orgMemTool(host, { action: 'topic', topic: 'surfaces', when: ['src/engine/core/'] })).toContain('now reaches only tasks')
+})
+
+test('T-1879: two topic names that clean to one topic are reported and the file is never written over', async () => {
+  const { host, files } = memHost()
+  await orgMemTool(host, { action: 'add', notes: [{ text: 'Rebuild the webview before its spec.', topic: 'ui' }, { text: 'Terminal text is cut by width.', topic: 'surfaces' }] })
+  const dup = '{"ui":["a/"],"UI":["b/"]}'
+  files.set('/repo/.symcc/org-mem-topics.json', dup)
+  expect(orgMemTopicsProblem(dup)).toBe('"UI": same topic as "ui"')
+  const list = await orgMemTool(host, { action: 'list' })
+  expect(list).toContain('"UI": same topic as "ui"')
+  const a = await orgMemTool(host, { action: 'topic', topic: 'surfaces', when: ['src/engine/core/'] })
+  expect(a).toContain('Topics not changed: ')
+  expect(a).toContain('"UI": same topic as "ui"')
+  expect(files.get('/repo/.symcc/org-mem-topics.json')).toBe(dup)
+  // the file fixed by hand: writes work again
+  files.set('/repo/.symcc/org-mem-topics.json', '{"ui":["a/"]}')
   expect(await orgMemTool(host, { action: 'topic', topic: 'surfaces', when: ['src/engine/core/'] })).toContain('now reaches only tasks')
 })
 
