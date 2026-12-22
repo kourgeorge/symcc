@@ -695,7 +695,7 @@ End your answer with exactly one of these (only optional "Learned:" lines, when 
 Problems:
 - <file:line> — <the problem>; <how to show it (a command, an input, or a test that fails)>
 A problem sends the work back only if the change made things worse than main: a new hole, a broken behavior, or a missing piece of the task's "done when". To tell, try the same probe on main (read-only, e.g. git show main:<file>).
-A gap main already has is not a problem. List it under "Follow-ups (not blocking)" before your last line, and still end with OK on its own last line. The lead turns follow-ups into new tasks or skips them.
+A gap main already has is not a problem. List it under "Follow-ups (not blocking)" before your last line, and still end with OK on its own last line. A scout reviews them after the merge.
 Don't keep finding old gaps: if nothing is worse than main, the answer is OK.
 {{learned}}`
 };
@@ -2499,6 +2499,18 @@ function parseOrgMemTopics(text) {
   }
   return out;
 }
+function orgMemTopicsProblem(text) {
+  if (text == null || !String(text).trim())
+    return;
+  let raw;
+  try {
+    raw = JSON.parse(String(text));
+  } catch (e) {
+    return e instanceof Error && e.message ? e.message : "not valid JSON";
+  }
+  return !raw || typeof raw !== "object" || Array.isArray(raw) ? "it is not a JSON object" : undefined;
+}
+var TOPICS_UNREADABLE = "org-mem-topics.json can't be read: its file patterns are ignored.";
 var orgMemTopicsText = (topics) => `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map((k) => [k, topics[k]])), null, 2)}
 `;
 var filesMeet = (p, f) => matchesWhen(p, f) || matchesWhen(f, p);
@@ -2841,11 +2853,13 @@ function orgMemTopics(notes) {
 function orgMemList(guide, file, o = {}) {
   const notes = [...orgMemNotes(guide)].reverse();
   const topics = o.topics ?? {};
+  const broken = o.topicsBroken ? `
+${TOPICS_UNREADABLE}` : "";
   const orphans = Object.keys(topics).filter((t) => !notes.some((x) => x.topic === t));
   const patterns = orphans.length ? `
 Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].join(", ")})`).join(", ")}` : "";
   if (!notes.length)
-    return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}`;
+    return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}`;
   const details = (x) => {
     const d = o.details?.(x.text);
     return d ? ` (details: ${plural(d.length, "character")})` : "";
@@ -2853,7 +2867,7 @@ Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].j
   return [
     `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
     ...notes.map((x) => `#${x.n} ${x.date ? `${x.date} ` : ""}[${x.topic}] ${x.text}${details(x)}`),
-    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}`
+    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}${broken}`
   ].join(`
 `);
 }
@@ -10992,6 +11006,7 @@ var START_LINE_END = " Nothing to do for it.";
 var MEANWHILE_SHOWN = 10;
 var ROUTINE_LEAD_WINDOW_MS = 30000;
 var OWNER_TURN_HOLD_MS = 5 * 60000;
+var turnClock = { now: () => Date.now() };
 function meanwhileText(lines) {
   if (!lines.length)
     return "";
@@ -11004,7 +11019,7 @@ function tellLead(host, text, how) {
   newsHost(host);
   S.leadHost = host;
   ending = false;
-  if (S.ownerTurnOpen && !S.leadHoldTimer && Date.now() - S.ownerTurnAt >= OWNER_TURN_HOLD_MS)
+  if (S.ownerTurnOpen && !S.leadHoldTimer && turnClock.now() - S.ownerTurnAt >= OWNER_TURN_HOLD_MS)
     S.ownerTurnOpen = false;
   leadQueue.push(text);
   if (how?.kind)
@@ -11062,7 +11077,7 @@ function markReady(pick) {
 function ensureOwnerTurnLimit(host) {
   if (S.leadHoldTimer || !S.ownerTurnOpen)
     return;
-  const left = Math.max(0, OWNER_TURN_HOLD_MS - (Date.now() - S.ownerTurnAt));
+  const left = Math.max(0, OWNER_TURN_HOLD_MS - (turnClock.now() - S.ownerTurnAt));
   slotTimer(host, "leadHoldTimer", left, () => leadTurnEnded(host));
 }
 function sendReadyBoardUpdate(host) {
@@ -11168,7 +11183,7 @@ function noteForLead(text) {
 }
 function ownerTurnStarted() {
   S.ownerTurnOpen = true;
-  S.ownerTurnAt = Date.now();
+  S.ownerTurnAt = turnClock.now();
   S.leadHoldTimer?.cancel();
   S.leadHoldTimer = null;
   if (S.leadHost)
@@ -12552,14 +12567,15 @@ function parsePassedTrees(text) {
   const list = v && typeof v === "object" && Array.isArray(v.passed) ? v.passed : [];
   return list.filter((e) => {
     const x = e;
-    return !!x && typeof x.tree === "string" && isTreeId(x.tree) && Array.isArray(x.commands) && x.commands.every((c) => typeof c === "string") && typeof x.at === "number";
+    return !!x && typeof x.tree === "string" && isTreeId(x.tree) && Array.isArray(x.commands) && x.commands.every((c) => typeof c === "string") && (x.image === undefined || typeof x.image === "string") && typeof x.at === "number";
   });
 }
 var sameCommands = (a, b) => a.length === b.length && a.every((c, i) => c === b[i]);
-var treePassed = (list, tree, commands2) => isTreeId(tree) && list.some((e) => e.tree === tree && sameCommands(e.commands, commands2));
-function addPassedTree(list, tree, commands2, at2) {
-  const rest = list.filter((e) => !(e.tree === tree && sameCommands(e.commands, commands2)));
-  return [...rest, { tree, commands: [...commands2], at: at2 }].slice(-PASSED_TREES_MAX);
+var same2 = (e, tree, commands2, image) => e.tree === tree && sameCommands(e.commands, commands2) && (e.image ?? "") === image;
+var treePassed = (list, tree, commands2, image) => isTreeId(tree) && list.some((e) => same2(e, tree, commands2, image));
+function addPassedTree(list, tree, commands2, image, at2) {
+  const rest = list.filter((e) => !same2(e, tree, commands2, image));
+  return [...rest, { tree, commands: [...commands2], ...image ? { image } : {}, at: at2 }].slice(-PASSED_TREES_MAX);
 }
 var passedTreesText = (list) => JSON.stringify({ passed: list }) + `
 `;
@@ -12944,9 +12960,9 @@ ${m.stderr}`))
   let testsRun = mode === "finish" || candidate !== head || retest;
   const cmds = testCommandsFor(b, t, changed);
   const plan2 = hasTestSets(b, t) ? testPlan(b, t, changed) : [];
-  const testsOn = (failedAt, same2) => plan2.length ? { tests: { parts: testParts(plan2, cmds, failedAt), ...same2 ? { same: true } : {} } } : {};
+  const testsOn = (failedAt, same3) => plan2.length ? { tests: { parts: testParts(plan2, cmds, failedAt), ...same3 ? { same: true } : {} } } : {};
   const tree = testsRun && cmds.length ? await testedTree($, candidate, dir) : "";
-  const skipped = !!tree && treePassed(await readPassedTrees($), tree, cmds);
+  const skipped = !!tree && treePassed(await readPassedTrees($), tree, cmds, containerOf(b) ?? "");
   if (skipped)
     testsRun = false;
   const ranNow2 = testsRun;
@@ -12999,7 +13015,7 @@ ${r.stderr}`) };
           return s2;
       }
       if (tree)
-        await recordPassedTree($, tree, cmds);
+        await recordPassedTree($, tree, cmds, image ?? "");
       return;
     })();
     await testSetLines($, t, (failed2 ? failed2.tests : testsOn().tests)?.parts);
@@ -13050,8 +13066,8 @@ async function testedTree($, commit, dir) {
 async function readPassedTrees($) {
   return parsePassedTrees(await $.fs.read(path(`${S.N.dir}/${PASSED_TREES_FILE}`)).catch(() => null));
 }
-async function recordPassedTree($, tree, commands2) {
-  const list = addPassedTree(await readPassedTrees($), tree, commands2, Date.now());
+async function recordPassedTree($, tree, commands2, image) {
+  const list = addPassedTree(await readPassedTrees($), tree, commands2, image, Date.now());
   await safeWrite($, path(`${S.N.dir}/${PASSED_TREES_FILE}`), passedTreesText(list), "the passed trees").catch(() => {
     return;
   });
@@ -13534,9 +13550,11 @@ async function writeDetails(host, text, details2) {
 var dropDetails = (host, text) => removeFile(host, path(orgMemDetailsFile(S.N.dir, text))).catch(() => {
   return;
 });
-async function readTopics(host) {
-  return parseOrgMemTopics(await Promise.resolve().then(() => host.fs.read(path(orgMemTopicsFile(S.N.dir)))).catch(() => null));
+async function readTopicsFile(host) {
+  const text = await Promise.resolve().then(() => host.fs.read(path(orgMemTopicsFile(S.N.dir)))).catch(() => null);
+  return { topics: parseOrgMemTopics(text), problem: orgMemTopicsProblem(text) };
 }
+var readTopics = async (host) => (await readTopicsFile(host)).topics;
 async function orgMemText(host, project, o = {}) {
   const keep = typeof project === "string" ? [project] : project;
   const guide = orgMemForFiles(orgMemForProjects(await readGuide(host), Object.keys(S.projects), keep), await readTopics(host), o.files);
@@ -13646,7 +13664,8 @@ async function orgMemTool(host, a) {
     const details2 = new Map;
     for (const x of orgMemNotes(guide))
       details2.set(x.text, await readDetails(host, x.text));
-    return orgMemList(guide, file, { details: (t) => details2.get(t) || undefined, topics: await readTopics(host) });
+    const tf = await readTopicsFile(host);
+    return orgMemList(guide, file, { details: (t) => details2.get(t) || undefined, topics: tf.topics, topicsBroken: !!tf.problem });
   }
   return oneAtATime(file, async () => {
     const old = await readGuide(host);
@@ -13681,6 +13700,11 @@ async function orgMemTool(host, a) {
       const t = cleanTopic(a.topic);
       const when2 = whenOf2(a.when);
       const said = [];
+      if (when2 || from) {
+        const problem = (await readTopicsFile(host)).problem;
+        if (problem)
+          return `Topics not changed: ${orgMemTopicsFile(S.N.dir)} can't be read (${problem}); fix or delete it first.`;
+      }
       if (when2) {
         if (!t)
           return `Topics not changed: ${BAD_TOPIC}.`;
@@ -14443,8 +14467,8 @@ The task now waits for you, not the owner: decide yourself. To go on, ${S.N.name
     const first = r.checker ? undefined : failedFirst((await load(host)).tasks, t.id, Date.parse(now()) - 7 * 86400000);
     const which = first?.what ? ` (${first.isTest ? "test" : "command"}: ${first.what})` : "";
     const also = first?.also.length ? `it also failed ${first.also.join(", ")}${first.since ? ` since ${first.since.slice(0, 10)}` : ""}: likely not this task's change` : "";
-    const shared = (first?.also.length ?? 0) >= 2;
-    const tail = !also ? "Nothing to do." : shared ? `${also}. Add one fix task now; the other tasks can wait on it.` : `${also}; one fix task may save retries`;
+    const shared = (first?.also.length ?? 0) >= 1;
+    const tail = shared ? `${also}. Add one fix task now; the other tasks can wait on it.` : "Nothing to do.";
     const text = `${t.id} "${t.title}" ${r.checker ? "was sent back by the checker" : r.timedOut !== undefined ? `ran out of time in its tests (${r.timedOut} min)` : "failed its tests"}${which}; retrying on its own (${tries + 1} of ${retries}). ${tail}`;
     if (shared)
       tellLead(host, text);
@@ -15195,14 +15219,14 @@ async function cleanLeftoverTmp(host) {
     host.ui.toast(S.N.toast(`couldn't remove leftover temp files in ${S.N.dir}/: ${fresh.join("; ")}`));
 }
 async function timedOut(host, id, t, max, minutes) {
-  const same2 = (cur) => cur?.status === "doing" && (!t || cur.attempts === t.attempts);
+  const same3 = (cur) => cur?.status === "doing" && (!t || cur.attempts === t.attempts);
   const before = find(await load(host), id);
-  if (!same2(before))
+  if (!same3(before))
     return;
   const sha = mergedThisTry(before) ?? (S.gitState === "ok" ? await alreadyMerged(host, before).catch(() => null) : null);
   const out = await change(host, (x) => {
     const cur = find(x, id);
-    if (!same2(cur))
+    if (!same3(cur))
       return [x, null];
     const next = sha ? putTask(x, mergedDone(cur, sha, `stopped after ${Math.round(minutes)} min`, now())) : patchTask(x, id, { status: "failed", note: outOfTimeNote(max), timeline: withTimeline(cur.timeline, now(), tryEntry(cur, "out-of-time", "out of time; its work so far is kept in its folder and branch", { reason: "timeout" })), ...endedBy(cur, now(), "timed out", `ran over ${max} min`) }, now());
     return [next, cur];
@@ -15304,11 +15328,11 @@ async function answerOvertime(host, id, answer) {
   return `${t.id} has ${pick2.add} more minutes: its limit is now ${out} min, and its worker goes on.`;
 }
 async function stuckTry(host, id, t, label2, minutes) {
-  const same2 = (cur) => cur?.status === "doing" && (!t || cur.attempts === t.attempts);
+  const same3 = (cur) => cur?.status === "doing" && (!t || cur.attempts === t.attempts);
   const why = `stuck on one tool call for ${Math.round(minutes)} min (likely an approval prompt): ${label2.slice(0, 80)}`;
   const out = await change(host, (x) => {
     const cur = find(x, id);
-    if (!same2(cur))
+    if (!same3(cur))
       return [x, null];
     const retries2 = x.auto_retries ?? DEFAULT_AUTO_RETRIES;
     const next2 = timeoutTry(cur, retries2, why, (retry, tries) => retry ? `${why}; a new try will start (${tries + 1} of ${retries2})` : `${why}; no automatic retries left`);
@@ -16531,9 +16555,9 @@ async function savePath($, b, name, rawPath, skip, ready2 = async () => null) {
   const c = await checkRepo($, expand(rawPath));
   if ("error" in c)
     return c;
-  const same2 = Object.entries(b.projects ?? {}).find(([n, p]) => n !== skip && p.path === c.top);
-  if (same2)
-    return { error: `Nothing changed: ${c.top} is already the project '${same2[0]}'` };
+  const same3 = Object.entries(b.projects ?? {}).find(([n, p]) => n !== skip && p.path === c.top);
+  if (same3)
+    return { error: `Nothing changed: ${c.top} is already the project '${same3[0]}'` };
   const no = await ready2();
   if (no)
     return no;
@@ -16556,12 +16580,12 @@ async function addProject($, name, rawPath, tests) {
   if ("error" in c)
     return c;
   const b = await load($);
-  const same2 = Object.entries(b.projects ?? {}).find(([, p]) => p.path === c.top);
+  const same3 = Object.entries(b.projects ?? {}).find(([, p]) => p.path === c.top);
   const withTests = (n) => (x) => [tests ? applyProjectSettings(x, n, { test_sets: tests }).board : x, null];
-  if (same2) {
+  if (same3) {
     if (tests)
-      await change($, withTests(same2[0]));
-    return { text: `${c.top} is already the project ${same2[0]}${tests ? "; test commands saved" : ""}` };
+      await change($, withTests(same3[0]));
+    return { text: `${c.top} is already the project ${same3[0]}${tests ? "; test commands saved" : ""}` };
   }
   const parts = c.top.split("/").filter(Boolean);
   const base = parts[parts.length - 1] ?? "";
@@ -20702,8 +20726,8 @@ async function showDriver(host) {
   refreshStatus(host);
   const d = S.driver;
   const old = shownDriver;
-  const same2 = d?.since === old?.since && d?.active === old?.active && d?.name === old?.name && (d?.active !== undefined || !d || !old || d.heartbeat - old.heartbeat < BEAT_SHOWN_MS);
-  if (same2 && !!d === !!old)
+  const same3 = d?.since === old?.since && d?.active === old?.active && d?.name === old?.name && (d?.active !== undefined || !d || !old || d.heartbeat - old.heartbeat < BEAT_SHOWN_MS);
+  if (same3 && !!d === !!old)
     return;
   shownDriver = d;
   await updateView(host, (v) => {
@@ -22180,9 +22204,9 @@ ${list2}`;
     return list2;
   const fixable = found.filter((f) => f.fixable && f.fix && f.id);
   const want = ask2.fix;
-  const same2 = (a, b) => a.toLowerCase() === b.toLowerCase();
-  const picked = want === "all" ? fixable : fixable.filter((f) => want.some((w) => same2(w, f.id)));
-  const gone = want === "all" ? [] : want.filter((w) => !fixable.some((f) => same2(w, f.id)));
+  const same3 = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const picked = want === "all" ? fixable : fixable.filter((f) => want.some((w) => same3(w, f.id)));
+  const gone = want === "all" ? [] : want.filter((w) => !fixable.some((f) => same3(w, f.id)));
   const done = [];
   for (const f of picked) {
     const failed2 = await f.fix().catch((e) => String(e?.message ?? e).slice(0, 150));
@@ -22251,9 +22275,9 @@ async function findMerged($, t) {
   if (missing || !lines.length)
     throw new Error(notMergedText(t.id, missing || 1, into));
   const eq = await git($, ["log", "--left-only", "--cherry-mark", "--no-merges", "--format=%m%H", `refs/heads/${into}...refs/heads/${branch}`], repo);
-  const same2 = eq.exitCode === 0 ? eq.stdout.split(`
+  const same3 = eq.exitCode === 0 ? eq.stdout.split(`
 `).map((l) => l.trim()).find((l) => l.startsWith("=")) : undefined;
-  const sha = same2?.slice(1);
+  const sha = same3?.slice(1);
   const head = (await git($, ["rev-parse", "--verify", "-q", `refs/heads/${into}`], repo)).stdout.trim();
   return { sha: sha && isSha(sha) ? sha : head, commits: own, rebased: true };
 }
@@ -22541,7 +22565,8 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        branch (they can't be got back); for other tasks such work is only listed
   /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
                        (the extension: prints the steps)
-  /${S.N.name}-web [stop]          start the web board for this project in the background and show its URLs; stop stops it
+  /${S.N.name}-web [keep|stop]     start the web board for this project in the background and show its URLs; it stops
+                       when this session ends, unless keep (also on a running one); stop stops it
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks · l live · s scouts · c settings · m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify, scout_findings and
@@ -22776,7 +22801,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. Each scout can have its own findings choice (${S.N.name} scouts, findings: auto, backlog or default); it wins over the board. A scout set to "backlog" puts every task you add with origin_by that scout in the backlog, whatever you ask (the answer says "<scout>'s findings go to the backlog"); a scout set to "auto" lets you decide even when the board is on backlog. A scout with no choice (or default) follows the scout_findings setting (${S.N.name} settings), the board's default for scouts: "auto" (the default) lets you decide where a scout finding goes; "backlog" puts every task you add with origin_by scout in the backlog, whatever you ask (the answer says "scout_findings is backlog: added to the backlog"). A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). With backlog, still tell the owner what the scout found, so they can decide. ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
 ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts: every task you add goes to the backlog (the answer says "plan mode: ... added to the backlog"), and no new worker or scout starts; workers already running keep going. When plan mode ends you are told once which tasks were added to the backlog during it: ask the owner which to move to todo; don't move them yourself.
 ` : ""}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
-- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; /${S.N.name}-web stop stops it).
+- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it).
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
@@ -22789,7 +22814,7 @@ Talk like a team lead about the board. News first: the first line says what happ
 - Board update: one line per task, "<mark> T-n  <what happened>   <what it means, ≤ 8 words>". Marks: ✓ merged, ✗ failed, ↺ sent back / retrying, ▶ started, ⌕ checker, ◐ needs your review. Then, only if something needs the owner, one line saying what. E.g.
     ✓ T-743  merged (b089022)    a reopen keeps the same try
     ▶ T-745  started             catch up with main before each try
-- Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile", need no reply. "Add one fix task now": do it; "may save retries": you pick.
+- Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile", need no reply. "Add one fix task now": do it.
 - Out of work (last task merged, nothing to do, running or waiting) with a backlog: name 2-3 backlog items to move to todo (bugs and safety first), so the owner can pick.
 - A quiet update (only starts, or only "✓ merged" lines) asks for one short line per task: give just that, nothing else.
 - New task: "Added T-n  <title in ≤ 10 words>", then one line for what waits on what, if anything.
@@ -24263,7 +24288,15 @@ function parseWebInfo(text) {
   const i = j;
   if (!i || typeof i !== "object" || !Number.isInteger(i.pid) || typeof i.started !== "number" || typeof i.port !== "number" || !Array.isArray(i.urls))
     return;
-  return { pid: i.pid, started: i.started, port: i.port, root: String(i.root ?? ""), urls: i.urls.map(String), warning: typeof i.warning === "string" ? i.warning : "" };
+  return {
+    pid: i.pid,
+    started: i.started,
+    port: i.port,
+    root: String(i.root ?? ""),
+    urls: i.urls.map(String),
+    warning: typeof i.warning === "string" ? i.warning : "",
+    ...Number.isInteger(i.owner) && i.owner > 0 ? { owner: i.owner } : {}
+  };
 }
 async function readInfo(host) {
   const text = await host.fs.read(webInfoFile()).catch(() => "");
@@ -24291,6 +24324,21 @@ async function running(host) {
   return;
 }
 var stopHint = () => `Stop it with /${S.N.name}-web stop.`;
+var lifeLine = (info) => info.owner ? `It stops when the session that started it ends; /${S.N.name}-web keep keeps it running.` : `It keeps running until /${S.N.name}-web stop.`;
+async function ownerPid(host, client = S.W.updateWith, proc = globalThis.process) {
+  if (!client && proc?.env?.SYMCC_SERVE_AGENTS)
+    return Number.isInteger(proc.ppid) && proc.ppid > 1 ? proc.ppid : undefined;
+  const p = host.processes;
+  if (!p)
+    return;
+  for (let i = 0;i < 10; i++) {
+    const pid = p.self()?.pid;
+    if (pid && Number.isInteger(pid) && pid > 1)
+      return pid;
+    await host.clock.sleep(200);
+  }
+  return;
+}
 var urlsText = (info) => [...info.urls.map((u) => `  ${u}`), ...info.warning ? [info.warning] : []].join(`
 `);
 function byHand(s, why) {
@@ -24299,16 +24347,32 @@ function byHand(s, why) {
 }
 var lastLine = (s) => s.trim().split(`
 `).filter(Boolean).slice(-1)[0]?.trim() ?? "";
-async function start(host) {
+async function keepRunning(host, info) {
+  const { owner: _owner, ...kept } = info;
+  await safeWrite(host, webInfoFile(), `${JSON.stringify(kept)}
+`, `${S.N.dir}/web.json`);
+  return kept;
+}
+async function start(host, keep) {
   const now2 = await running(host);
-  if (now2)
-    return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), stopHint()].join(`
+  if (now2) {
+    if (keep && now2.owner) {
+      const kept = await keepRunning(host, now2).catch(() => {
+        return;
+      });
+      const line = kept ? `Switched it to keep running after the session that started it ends; it runs until /${S.N.name}-web stop.` : `Could not switch it to keep running (${S.N.dir}/web.json could not be written).`;
+      return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), line, stopHint()].join(`
 `);
+    }
+    return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), lifeLine(now2), stopHint()].join(`
+`);
+  }
   const s = await webStart(host);
   if (!await host.fs.exists(s.script))
     return byHand(s, `${s.script} is missing`);
   const agents2 = webAgents();
-  const r = await host.run([s.runtime, s.script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile(), "--state-dir", webStateDir(), ...agents2 ? ["--agents", agents2] : []], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
+  const owner2 = keep ? undefined : await ownerPid(host);
+  const r = await host.run([s.runtime, s.script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile(), "--state-dir", webStateDir(), ...agents2 ? ["--agents", agents2] : [], ...owner2 ? ["--owner-pid", String(owner2)] : []], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
   if (r.exitCode !== 0) {
     const missing = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr);
     const why = missing ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`;
@@ -24319,7 +24383,8 @@ async function start(host) {
   const info = await readInfo(host);
   if (!info)
     return byHand(s, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`);
-  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), stopHint()].join(`
+  const life = keep || owner2 ? lifeLine(info) : `It keeps running until /${S.N.name}-web stop (this client can't tell which program runs this session).`;
+  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), life, stopHint()].join(`
 `);
 }
 async function stop(host) {
@@ -24340,13 +24405,13 @@ async function stop(host) {
 var busy;
 async function webBoardCommand(host, args) {
   const a = args.trim().toLowerCase();
-  if (a !== "" && a !== "stop")
-    return `Usage: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs); /${S.N.name}-web stop stops it.`;
+  if (a !== "" && a !== "stop" && a !== "keep")
+    return `Usage: /${S.N.name}-web [keep|stop]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it.`;
   while (busy)
     await busy.catch(() => {
       return;
     });
-  const p = a === "stop" ? stop(host) : start(host);
+  const p = a === "stop" ? stop(host) : start(host, a === "keep");
   busy = p;
   try {
     return await p;
@@ -24372,7 +24437,7 @@ function COMMANDS(features = ALL_FEATURES) {
     { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects; set up git afterwards (the board's Set up git button, /${S.N.name}-settings git setup, or a yes to the lead); where a board exists it changes nothing` },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
     { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
-    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; when it already runs, show its URLs; stop stops it`, argumentHint: "[stop]" },
+    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; it stops when this session ends (keep: it runs until stopped); when it already runs, show its URLs (keep switches it to running until stopped); stop stops it`, argumentHint: "[keep|stop]" },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: "[topic]" }
   ];
 }

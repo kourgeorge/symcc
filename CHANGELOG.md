@@ -4,6 +4,25 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.21 (2026-12-22)
+
+The board's data shape stays 4; nothing is migrated. The container image a merge test ran in is kept in
+`passed-trees.json`, not in `board.json`; an entry without one reads as a run on the host.
+
+### Changed
+- `/symcc-web`: the web board's server stops when the session that started it ends, unless you start it with
+  `/symcc-web keep`.
+- A test that fails in one other task too wakes the lead with "Add one fix task now", so one task fixes it for both.
+- Checker: its follow-ups are reviewed by a scout after the merge.
+- Merge tests: a tree that already passed is tested again when the container image changed.
+- Docs: the org-mem note format and topic action, and the four choices an answered investigation offers.
+
+### Fixed
+- A broken `.symcc/org-mem-topics.json` is reported, never silently overwritten.
+- Tests that failed or hung under load: `pane.test.tsx`, the Node host's "a tick that stops waiting stops its
+  claude -p worker", the T-1694 MCP and Worktrees page host tests, and lead-lanes' "held routine lines release after
+  five minutes".
+
 ## 0.7.20 (2026-12-21)
 
 The board's data shape stays 4; nothing is migrated. Org-mem's new files (`.symcc/org-mem/<id>.md` and
