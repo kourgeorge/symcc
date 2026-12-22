@@ -63432,8 +63432,8 @@ The task now waits for you, not the owner: decide yourself. To go on, ${S.N.name
     const first = r.checker ? void 0 : failedFirst((await load(host)).tasks, t.id, Date.parse(now()) - 7 * 864e5);
     const which = first?.what ? ` (${first.isTest ? "test" : "command"}: ${first.what})` : "";
     const also = first?.also.length ? `it also failed ${first.also.join(", ")}${first.since ? ` since ${first.since.slice(0, 10)}` : ""}: likely not this task's change` : "";
-    const shared = (first?.also.length ?? 0) >= 2;
-    const tail = !also ? "Nothing to do." : shared ? `${also}. Add one fix task now; the other tasks can wait on it.` : `${also}; one fix task may save retries`;
+    const shared = (first?.also.length ?? 0) >= 1;
+    const tail = shared ? `${also}. Add one fix task now; the other tasks can wait on it.` : "Nothing to do.";
     const text3 = `${t.id} "${t.title}" ${r.checker ? "was sent back by the checker" : r.timedOut !== void 0 ? `ran out of time in its tests (${r.timedOut} min)` : "failed its tests"}${which}; retrying on its own (${tries + 1} of ${retries}). ${tail}`;
     if (shared) tellLead(host, text3);
     else noteForLead(text3);
@@ -70534,7 +70534,7 @@ Talk like a team lead about the board. News first: the first line says what happ
 - Board update: one line per task, "<mark> T-n  <what happened>   <what it means, \u2264 8 words>". Marks: \u2713 merged, \u2717 failed, \u21BA sent back / retrying, \u25B6 started, \u2315 checker, \u25D0 needs your review. Then, only if something needs the owner, one line saying what. E.g.
     \u2713 T-743  merged (b089022)    a reopen keeps the same try
     \u25B6 T-745  started             catch up with main before each try
-- Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile", need no reply. "Add one fix task now": do it; "may save retries": you pick.
+- Quiet lines (own retries, reload restarts, plain merges) sit under "Meanwhile", need no reply. "Add one fix task now": do it.
 - Out of work (last task merged, nothing to do, running or waiting) with a backlog: name 2-3 backlog items to move to todo (bugs and safety first), so the owner can pick.
 - A quiet update (only starts, or only "\u2713 merged" lines) asks for one short line per task: give just that, nothing else.
 - New task: "Added T-n  <title in \u2264 10 words>", then one line for what waits on what, if anything.
