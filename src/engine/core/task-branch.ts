@@ -78,32 +78,11 @@ function cellSegs(cells: { ch: string; color: string }[]): Seg[] {
 export function taskBranchLines(t: Pick<SymccTask, 'status' | 'runs' | 'merged'>, f: TaskBranchFacts, nowMs: number, width: number): Seg[][] {
   const inner = liveInner(width)
   const dim = t.status === 'failed' || t.status === 'dropped'
-  const tries = new Map(taskCommits(t).filter(c => c.try !== undefined).map(c => [c.sha, c.try!]))
-  const taskShas = new Set(f.commits.map(c => c.sha))
-  // the events, oldest first: main's commits, the branch's own commits and catch-ups, the merge
-  const evs: Ev[] = [
-    ...f.main.filter(c => !taskShas.has(c.sha)).map((c): Ev => ({ kind: 'main', at: c.at, sha: c.sha })),
-    ...f.commits
-      .filter(c => !(f.merged && c.catchUp && c.sha === f.merged.sha))
-      .map((c): Ev => ({ kind: c.catchUp ? 'catch' : 'own', at: c.at, sha: c.sha, ...(tries.get(c.sha) ?? c.try ? { try: tries.get(c.sha) ?? c.try } : {}) })),
-  ]
-  const order = { main: 0, catch: 1, own: 2, merged: 3 }
-  evs.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind])
-  if (f.merged) evs.push({ kind: 'merged', at: Math.max(f.merged.at, evs[evs.length - 1]?.at ?? -Infinity), sha: f.merged.sha })
-  // main commits after the merge come after it
-  const mergedAt = evs.findIndex(e => e.kind === 'merged')
-  if (mergedAt >= 0) {
-    const late = evs.filter((e, i) => i < mergedAt && e.kind === 'main' && f.merged && e.at > f.merged.at)
-    if (late.length) {
-      const rest = evs.filter(e => !late.includes(e))
-      evs.splice(0, evs.length, ...rest, ...late)
-    }
-  }
+  const evs = branchEvents(t, f)
   const ownAll = evs.filter(e => e.kind === 'own')
   const name = cutTitle(f.into, 12)
   const indent = Math.max(4, textWidth(name)) + 3
   const mergedLabels = f.merged ? [` merged ${branchTime(f.merged.at, nowMs)} (${f.merged.sha.slice(0, SHA)})`, ` merged (${f.merged.sha.slice(0, SHA)})`, ' merged'] : []
-
   /** The events placed with `step` columns between dots, at most `keep` main dots in a row, the first `cut` own commits left out. */
   const place = (step: number, keep: number, cut: number): { placed: Placed[]; need: number; mainNeed: number } => {
     let list = evs
@@ -223,4 +202,59 @@ export function taskBranchLines(t: Pick<SymccTask, 'status' | 'runs' | 'merged'>
   const tryLine = under(p => (p.try ? `try ${p.try}` : ''), LIVE_TONE.dim)
   const earlier: Seg[] | null = cut > 0 ? [lead(), { text: `… ${cut} earlier`, color: LIVE_TONE.dim }] : null
   return [mainLine, midLine, branchLine, ...[shas, tryLine, earlier].filter((x): x is Seg[] => !!x)].map(l => fitSegs(l, Math.max(1, Math.floor(width))))
+}
+
+/** The events of the picture, oldest first: main's commits, the branch's own commits (with their try) and catch-ups, the merge. */
+function branchEvents(t: Pick<SymccTask, 'status' | 'runs' | 'merged'>, f: TaskBranchFacts): Ev[] {
+  const tries = new Map(taskCommits(t).filter(c => c.try !== undefined).map(c => [c.sha, c.try!]))
+  const taskShas = new Set(f.commits.map(c => c.sha))
+  // the events, oldest first: main's commits, the branch's own commits and catch-ups, the merge
+  const evs: Ev[] = [
+    ...f.main.filter(c => !taskShas.has(c.sha)).map((c): Ev => ({ kind: 'main', at: c.at, sha: c.sha })),
+    ...f.commits
+      .filter(c => !(f.merged && c.catchUp && c.sha === f.merged.sha))
+      .map((c): Ev => ({ kind: c.catchUp ? 'catch' : 'own', at: c.at, sha: c.sha, ...(tries.get(c.sha) ?? c.try ? { try: tries.get(c.sha) ?? c.try } : {}) })),
+  ]
+  const order = { main: 0, catch: 1, own: 2, merged: 3 }
+  evs.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind])
+  if (f.merged) evs.push({ kind: 'merged', at: Math.max(f.merged.at, evs[evs.length - 1]?.at ?? -Infinity), sha: f.merged.sha })
+  // main commits after the merge come after it
+  const mergedAt = evs.findIndex(e => e.kind === 'merged')
+  if (mergedAt >= 0) {
+    const late = evs.filter((e, i) => i < mergedAt && e.kind === 'main' && f.merged && e.at > f.merged.at)
+    if (late.length) {
+      const rest = evs.filter(e => !late.includes(e))
+      evs.splice(0, evs.length, ...rest, ...late)
+    }
+  }
+  return evs
+}
+
+/** One point of the graph a board draws in its own look (taskBranchGraph), oldest first: a commit of main, one of the
+ *  task's own (`try`: "try 2"), a catch-up (`label`: "caught up 19:21") or the merge (`label`: "merged 15:50 (4825c84)");
+ *  `sha` is the short sha. */
+export type TaskBranchPoint = { kind: 'main' | 'own' | 'catch' | 'merged'; sha: string; try?: string; label?: string }
+
+/** The Branch section as data, in the same words as taskBranchLines (T-1917): the branch it merges into, its newest
+ *  commit ("9b8816c · 28 min ago"), the fork time, every point oldest first, whether it is dim (a failed or dropped
+ *  task), and "no commits yet" when the task made none. */
+export type TaskBranchGraph = { into: string; tip: string; fork?: string; points: TaskBranchPoint[]; dim: boolean; empty?: string }
+
+/** The picture of taskBranchLines as data, for a board that draws its own dots and lines (VS Code's task page). */
+export function taskBranchGraph(t: Pick<SymccTask, 'status' | 'runs' | 'merged'>, f: TaskBranchFacts, nowMs: number): TaskBranchGraph {
+  const evs = branchEvents(t, f)
+  const points = evs.map((e): TaskBranchPoint => {
+    const sha = e.sha.slice(0, SHA)
+    if (e.kind === 'catch') return { kind: e.kind, sha, label: `caught up ${branchTime(e.at, nowMs)}` }
+    if (e.kind === 'merged') return { kind: e.kind, sha, label: `merged ${branchTime(f.merged!.at, nowMs)} (${sha})` }
+    return { kind: e.kind, sha, ...(e.kind === 'own' && e.try ? { try: `try ${e.try}` } : {}) }
+  })
+  return {
+    into: f.into,
+    tip: `${f.tip.sha.slice(0, SHA)} · ${agoText(nowMs - f.tip.at)}`,
+    ...(f.fork ? { fork: branchTime(f.fork.at, nowMs) } : {}),
+    points,
+    dim: t.status === 'failed' || t.status === 'dropped',
+    ...(evs.some(e => e.kind !== 'main') ? {} : { empty: 'no commits yet' }),
+  }
 }

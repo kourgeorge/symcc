@@ -111,7 +111,196 @@
   font-size: 12px;
   color: var(--dim);
 }
-.task-session h4,
+/* T-1917: the Details rows, core's detailRows: a label column and a value column; values wrap in a narrow pane. Each
+   piece has core's colour name (details.ts Seg), drawn in the theme's colour for it. */
+.detail-rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+.detail-row {
+  display: contents;
+}
+.detail-rows dt {
+  color: var(--dim);
+}
+.detail-rows dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.detail-rows .is-bold {
+  font-weight: 600;
+}
+.detail-rows .is-italic {
+  font-style: italic;
+}
+.dseg-inactive,
+.dseg-subtle {
+  color: var(--dim);
+}
+.dseg-success {
+  color: var(--good);
+}
+.dseg-error {
+  color: var(--bad);
+}
+.dseg-warning {
+  color: var(--warn);
+}
+.dseg-ide,
+.dseg-autoAccept {
+  color: var(--run);
+}
+.dseg-claude,
+.dseg-suggestion {
+  color: var(--ask);
+}
+/* T-1917: the Branch section: core's title line (normal case, it names the branch) and its picture, which scrolls in
+   its own box when wider than the pane. Columns are the fork and each point; rows: main, marks, the task's line, sha, try. */
+.task-body > .detail-section .part-head .branch-title {
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.task-body > .detail-section .part-head .size {
+  font-weight: 400;
+  text-transform: none;
+}
+.task-branch-box {
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 2px;
+}
+.task-branch {
+  --branch: var(--vscode-scmGraph-foreground1, var(--ask));
+  --own: var(--vscode-scmGraph-foreground2, var(--good));
+  --dot: 8px;
+  display: grid;
+  grid-auto-rows: auto;
+  align-items: center;
+  width: max-content;
+  font-size: 11px;
+  color: var(--dim);
+}
+.task-branch.is-dim {
+  opacity: 0.6;
+}
+.tb-into {
+  padding-right: 8px;
+  color: var(--fg);
+  font-weight: 600;
+}
+.tb-tip {
+  padding-left: 8px;
+  font-family: var(--mono);
+}
+.tb-cell {
+  position: relative;
+  display: block;
+  min-width: 26px;
+  padding-right: 14px;
+  white-space: nowrap;
+}
+.tb-main,
+.tb-line {
+  height: 16px;
+}
+/* a line through the cell (::before) and its dot (::after) */
+.tb-main::before,
+.tb-line.is-line::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 7px;
+  border-top: 2px solid var(--branch);
+}
+.tb-main.is-fork::before {
+  left: calc(var(--dot) / 2);
+}
+.tb-line::before {
+  border-color: var(--own) !important;
+}
+.tb-main.has-dot::after,
+.tb-line.has-dot::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  background: var(--branch);
+  z-index: 1;
+}
+.tb-line.has-dot::after {
+  background: var(--own);
+}
+/* the task's line leaves main at the fork (╰), meets it at a catch-up (┴) and ends at its last point (or goes up: ╯) */
+.tb-line.is-corner::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--dot) / 2 - 1px);
+  right: 0;
+  top: -8px;
+  height: 15px;
+  border-left: 2px solid var(--own);
+  border-bottom: 2px solid var(--own);
+  border-bottom-left-radius: 6px;
+}
+.tb-line.is-corner.is-open::before {
+  right: -6px;
+}
+.tb-line.is-end::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  width: calc(var(--dot) / 2);
+  top: 7px;
+  border-top: 2px solid var(--own);
+}
+.tb-line.is-up:not(.has-dot)::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--dot) / 2 - 1px);
+  top: -8px;
+  height: 17px;
+  border-left: 2px solid var(--own);
+}
+.tb-mark {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  min-height: 14px;
+}
+.tb-mark.is-drop {
+  padding-left: calc(var(--dot) / 2 + 4px);
+}
+.tb-mark.is-drop::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--dot) / 2 - 1px);
+  top: 0;
+  bottom: 0;
+  border-left: 2px solid var(--own);
+}
+.tb-arrow {
+  color: var(--ask);
+}
+.tb-sha {
+  font-family: var(--mono);
+  color: var(--fg);
+}
+.tb-empty {
+  padding-left: 4px;
+  font-style: italic;
+}
 .tree-part h4 {
   font-size: 11px;
   font-weight: 600;

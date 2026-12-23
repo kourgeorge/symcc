@@ -45,7 +45,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
     ['work', 'workTitle(task)'],
     ['reports', 'Report files'],
     ['facts', 'Details'],
-    ['branch', 'Branch'],
+    ['branch', 'branchTitle(task)'],
     ['deps', 'Dependencies'],
     ['what', 'What to do'],
     ['checker', 'Checker report'],
@@ -72,9 +72,9 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   inPart('work', '<Markdown text={task.done} onTask={onTask} />')
   inPart('work', '<Linked text={task.note} onTask={onTask} />')
   inPart('reports', '<ReportFiles reports={task.reports} onTask={onTask} />')
-  inPart('facts', 'role {task.role}')
+  inPart('facts', '<DetailRows rows={task.rows} onTask={onTask} />')
   inPart('facts', '<WorkerReport result={task.reportResult} task={task} />')
-  inPart('branch', '<Size size={task.size} />')
+  inPart('branch', '<BranchGraph branch={task.branch} />')
   inPart('deps', '<TaskDepChips task={task} tasks={tasks} onTask={onTask} />')
   inPart('what', '<Markdown text={task.details} onTask={onTask} />')
   inPart('checker', '<CheckerReport checker={task.checker} onTask={onTask} />')

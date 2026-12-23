@@ -114,6 +114,15 @@ export type PanelDepRef = {
 
 export type PanelDoneDay = { day: string; label: string; tasks: PanelTask[] }
 
+/** T-1917: a piece of a Details row's value, in core's colour name (details.ts Seg: 'success', 'inactive', 'ide', …). */
+export type PanelDetailSeg = { text: string; color: string; bold?: boolean; italic?: boolean }
+export type PanelDetailRow = { label: string; segs: PanelDetailSeg[] }
+
+/** T-1917: one point of the task's branch picture (core's TaskBranchPoint), oldest first. */
+export type PanelBranchPoint = { kind: 'main' | 'own' | 'catch' | 'merged'; sha: string; try?: string; label?: string }
+/** T-1917: the task's Branch section: core's title line (taskBranchTitle) and its picture as data (taskBranchGraph). */
+export type PanelTaskBranch = { title: string; into: string; tip: string; fork?: string; points: PanelBranchPoint[]; dim: boolean; empty?: string }
+
 export type PanelTask = {
   id: string
   title: string
@@ -141,6 +150,10 @@ export type PanelTask = {
   afterInfo?: Record<string, PanelDepRef>
   /** its change's size: where the change is, its files, the lines added and removed */
   size?: PanelSize
+  /** T-1917: the task page's Details rows, core's detailRows (labels, order and words); '' continues the row above */
+  rows?: PanelDetailRow[]
+  /** T-1917: its branch against the one it merges into (core's Branch section: title and picture); absent: no branch */
+  branch?: PanelTaskBranch
   /** its timeline, newest first: the latest lines, out of `timelineCount` */
   timeline?: PanelTimeline[]
   timelineCount?: number
