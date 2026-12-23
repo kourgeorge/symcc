@@ -624,3 +624,20 @@ test('T-1905: an org-mem.md that is there but can\'t be read is never written ov
   expect(files.get(F)).toContain('A new lesson here.')
   expect(await orgMemTool(host, { action: 'remove', which: 1 })).toContain('Removed note 1')
 })
+
+test('T-1905: a missing org-mem.md in a project path holding "permission" or "eio" is no notes; its first add works', async () => {
+  const { host, files } = memHost()
+  S.root = '/Users/x/permissions-eio'
+  const read = host.fs.read
+  host.fs.read = async p => (files.has(p) ? read(p) : Promise.reject(Object.assign(new Error(`ENOENT: no such file or directory, open '${p}'`), { code: 'ENOENT' })))
+  expect(await orgMemTool(host, { action: 'add', notes: [{ text: 'A lesson about things.', topic: 'tests' }] })).toContain('Added to')
+  expect(files.get('/Users/x/permissions-eio/.symcc/org-mem.md')).toContain('A lesson about things.')
+  // no code: the message start says ENOENT, the path in it is not read as a reason
+  files.delete('/Users/x/permissions-eio/.symcc/org-mem.md')
+  host.fs.read = async p => (files.has(p) ? read(p) : Promise.reject(new Error(`ENOENT: no such file or directory, open '${p}'`)))
+  expect(await orgMemTool(host, { action: 'add', notes: [{ text: 'Another lesson here.', topic: 'tests' }] })).toContain('Added to')
+  // a code that says the file is there still refuses
+  host.fs.read = async p => (p.endsWith('/org-mem.md') ? Promise.reject(Object.assign(new Error(`open '${p}'`), { code: 'EACCES' })) : read(p))
+  expect(await orgMemTool(host, { action: 'remove', which: 1 })).toContain("can't be read")
+  expect(files.get('/Users/x/permissions-eio/.symcc/org-mem.md')).toContain('Another lesson here.')
+})

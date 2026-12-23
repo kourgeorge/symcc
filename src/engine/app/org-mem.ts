@@ -15,7 +15,12 @@ import { brief, noteForLead, tellLead } from './tell'
 
 /** The read error's reason when it isn't plainly "no such file" (T-1905: a host's exists is false on a permission error too). */
 const readFailure = (e: unknown) => String((e as Error)?.message || e || 'read failed').slice(0, 200)
-const NOT_MISSING = /EACCES|EPERM|permission|EISDIR|EIO|EMFILE|ENFILE|EBUSY/i
+/** True when a read error says the file is there (its code, or the start of its message: never the path in it). */
+const notMissing = (e: unknown) => {
+  const code = (e as { code?: unknown })?.code
+  if (typeof code === 'string' && code) return code !== 'ENOENT' && code !== 'ENOTDIR'
+  return /^(?:\w*Error:\s*)?(?:EACCES|EPERM|EISDIR|EIO|EMFILE|ENFILE|EBUSY)\b|^(?:\w*Error:\s*)?permission denied/i.test(String((e as Error)?.message ?? e))
+}
 
 /** Org-mem's text (null when it is missing). T-1905: `problem` says why a file that is there can't be read (text null too). */
 async function readGuideFile(host: Host): Promise<{ text: string | null; problem?: string }> {
@@ -24,7 +29,7 @@ async function readGuideFile(host: Host): Promise<{ text: string | null; problem
     return { text: await host.fs.read(file) }
   } catch (e) {
     // only a file that isn't there is "no notes"; any other read error (no permission…) is a problem, never an empty list
-    const there = NOT_MISSING.test(String((e as Error)?.message ?? e)) || (await Promise.resolve().then(() => host.fs.exists(file)).catch(() => true))
+    const there = notMissing(e) || (await Promise.resolve().then(() => host.fs.exists(file)).catch(() => true))
     return there ? { text: null, problem: readFailure(e) } : { text: null }
   }
 }

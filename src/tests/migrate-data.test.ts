@@ -819,3 +819,13 @@ test('T-1905: field-guide.md is never moved over an org-mem.md that is there but
   await doctor(w.host, 'fix migrate-data')
   expect(w.files.get(`${D}/org-mem.md`)).toBe(notes)
 })
+
+test('T-1905: a missing org-mem.md whose path holds "permission" or "eio" still gets field-guide.md moved to it', async () => {
+  const w = world()
+  const read = w.host.fs.read
+  // a Node-style ENOENT message with the path in it: only its code or start says what failed
+  w.host.fs.read = async p => (p === `${D}/org-mem.md` ? Promise.reject(new Error("ENOENT: no such file or directory, open '/Users/x/permissions-eio/.symcc/org-mem.md'")) : read(p))
+  await doctor(w.host, 'fix migrate-data')
+  expect(w.files.has(`${D}/field-guide.md`)).toBe(false)
+  expect(w.files.get(`${D}/org-mem.md`)).toBe('- 2026-11-01: an old note\n')
+})

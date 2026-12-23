@@ -408,7 +408,11 @@ export async function migrateData(host: Host, reuseBackup?: string, nameIt = fal
       await host.fs.read(to)
       return false
     } catch (e) {
-      if (/EACCES|EPERM|permission|EISDIR|EIO|EMFILE|ENFILE|EBUSY/i.test(String((e as Error)?.message ?? e))) return false
+      // the error's code, or the start of its message (never the path in it), says the file is there
+      const code = (e as { code?: unknown })?.code
+      if (typeof code === 'string' && code) {
+        if (code !== 'ENOENT' && code !== 'ENOTDIR') return false
+      } else if (/^(?:\w*Error:\s*)?(?:EACCES|EPERM|EISDIR|EIO|EMFILE|ENFILE|EBUSY)\b|^(?:\w*Error:\s*)?permission denied/i.test(String((e as Error)?.message ?? e))) return false
       return !(await Promise.resolve().then(() => host.fs.exists(to)).catch(() => true))
     }
   }
