@@ -4866,6 +4866,25 @@ test('"+30 min" moves the limit later: the worker goes on, is not asked again be
   expect((r.t as BoardTask).live?.extra_minutes).toBeUndefined()
 })
 
+test('an unclear answer to "give it more time?" is refused and changes nothing; "+30 min" still works after it', async () => {
+  await overTime(async w => {
+    await runFor(w, 50)
+    await check(w.$)
+    const spawned: string[] = []
+    w.$.agents.spawn = async e => (spawned.push(String(e.name)), { agentId: 'ag9' })
+    const before = find(await load(w.$), 'T-1') as BoardTask
+    await expect(runTool(w.$, 'change', { task: 'T-1', answer: 'not sure' })).rejects.toThrow(/asks for more time; answer one of/)
+    const t = find(await load(w.$), 'T-1') as BoardTask
+    expect(t.status).toBe('doing')
+    expect(t.live?.time_ask).toBeDefined()
+    expect(workers.has('ag1')).toBe(true)
+    expect(spawned).toEqual([])
+    expect(t.timeline.length).toBe(before.timeline.length)
+    expect(await runTool(w.$, 'change', { task: 'T-1', answer: '+30 min' })).toContain('its limit is now 75 min')
+    await workerFinished(w.$, 'ag1', 'made the change')
+  })
+})
+
 test('"Stop it" tells the worker to wrap up; its hand-back is saved as the report and the task fails with its work kept', async () => {
   let sent: { to: string; text: string }[] = []
   let w0: ReturnType<typeof world> | undefined
@@ -8403,6 +8422,27 @@ test('Done on an investigation whose branch has commits from a change try keeps 
   expect(w.calls).toContain(`root: git worktree remove --force ${WT}`)
   expect(w.calls.some(c => /branch -D/.test(c))).toBe(false)
   expect(leadQueue.join('\n')).toContain('Its branch symcc/T-1 was kept')
+})
+
+/** The fake git's answer when `git rev-list --count` fails (git can't tell how many commits the branch has). */
+const countFails = (args: string[]) => (args[0] === 'rev-list' && args[1] === '--count' ? { exitCode: 128, stdout: '', stderr: 'fatal: bad revision' } : undefined)
+
+test('Done on an investigation whose commit count git cannot tell keeps the branch and says so', async () => {
+  const { w } = await investigationAnswers('auto', 'The answer.')
+  w.git.answer = countFails
+  const out = await runTool(w.$, 'approve', { task: 'T-1' })
+  expect(out).toContain('Its branch symcc/T-1 was kept: git could not tell whether it has commits main doesn\'t have')
+  expect(w.calls.some(c => /branch -D/.test(c))).toBe(false)
+  expect(find(await load(w.$), 'T-1')!.status).toBe('done')
+})
+
+test('switching a change task to an investigation is refused when git cannot count the commits on its branch', async () => {
+  const w = world({ answer: countFails })
+  const [b] = boardWith('auto', [], { status: 'failed' })
+  await saveBoard(w.$, b)
+  w.put(`${WT}/.git`, 'gitdir: x')
+  await expect(runTool(w.$, 'change', { task: 'T-1', kind: 'investigation' })).rejects.toThrow('has work from earlier tries on its branch')
+  expect(kindOf(find(await load(w.$), 'T-1')!)).toBe('change')
 })
 
 test('Done on an investigation throws its scratch edits away before removing its folder', async () => {
