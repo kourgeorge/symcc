@@ -2852,7 +2852,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(opened).toEqual(['T-5'])
   })
 
-  test('T-1790: panelView passes the Now line (agents busy, running or next scout); the work pane draws "Now: agents 1/3 busy" and the scout part opens Scouts', async () => {
+  test('T-1790: panelView passes the Now line (agents busy, running or next scout); the work pane draws "Now: agents 1/3 busy" as the first row of Today (T-1897) and the scout part opens Scouts', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
     const { panelView } = await import('../view')
@@ -2869,11 +2869,19 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const opened: string[] = []
     const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined, onScouts: () => opened.push('scouts') })
     const html = renderToHtml(tree)
-    const line = html.slice(html.lastIndexOf('<p', html.indexOf('class="now-line"')), html.indexOf('</p>', html.indexOf('class="now-line"')))
-    expect(line.replace(/<[^>]+>/g, '')).toBe('Now: agents 1/3 busy · ⌕ gaps-bot 4m · next: simplify in 40m')
+    // T-1897: the Now line is Today's first row (as the terminal's ▍Today), not on its own above Needs you
+    const today = html.slice(html.indexOf('<section heading="Today"'))
+    const rowAt = today.indexOf('data-today-row="now"')
+    expect(rowAt).toBeGreaterThan(-1)
+    expect(today.indexOf('data-today-row=')).toBe(rowAt)
+    expect(html.indexOf('class="now-line"')).toBeGreaterThan(html.indexOf('<section heading="Today"'))
+    expect(html.indexOf('class="now-line"')).toBeGreaterThan(html.indexOf('<section heading="Needs you"'))
+    const line = today.slice(today.lastIndexOf('<dt', today.indexOf('class="now-line"')), today.indexOf('</dd>', today.indexOf('class="now-line"')))
+    expect(line.replace(/<\/dt>/, ': ').replace(/<[^>]+>/g, '')).toBe('Now: agents 1/3 busy · ⌕ gaps-bot 4m · next: simplify in 40m')
     // the mode stays in the title bar only
     expect(line).not.toContain('auto merge')
-    expect(html.indexOf('<section heading="Needs you"')).toBeGreaterThan(html.indexOf('class="now-line"'))
+    // in every range
+    expect(v.today!.map(t => t.rows[0]?.key)).toEqual(['now', 'now', 'now', 'now'])
     ;(findVNode(tree, x => x.type === 'button' && x.props.className === 'now-line-scouts')!.props.onClick as () => void)()
     expect(opened).toEqual(['scouts'])
     // no scout running: the next one due alone
@@ -2884,7 +2892,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(none.now).toEqual({ busy: 1, max: 3, scouts: [] })
     const bare = WorkViews({ view: none, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined })
     expect(findVNode(bare, x => x.type === 'button' && x.props.className === 'now-line-scouts')).toBeUndefined()
-    expect(renderToHtml(bare).replace(/<[^>]+>/g, '')).toContain('Now: agents 1/3 busy')
+    expect(renderToHtml(bare).replace(/<[^>]+>/g, '')).toContain('Nowagents 1/3 busy')
   })
 
   test('T-1770: with nothing running, the Running view shows why (the idle text) and still lists Up next', async () => {

@@ -386,10 +386,11 @@ function panelBranches(view: Parameters<typeof liveBranchBlocks>[0], nowMs: numb
   }))
 }
 
-/** Claude Code's Today section (core's liveTodayRows) for each of its ranges, so the client switches without asking. */
-function panelToday(view: Parameters<typeof liveTodayRows>[0], nowMs: number): PanelToday[] {
+/** Claude Code's Today section (core's liveTodayRows) for each of its ranges, so the client switches without asking;
+ *  T-1897: each starts with core's Now row (`now`, liveNowSegs without its label), which the client draws from `PanelView.now`. */
+function panelToday(view: Parameters<typeof liveTodayRows>[0], nowMs: number, now: readonly LiveSeg[]): PanelToday[] {
   const offset = localOffset(nowMs)
-  return TODAY_RANGES.map(r => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map(x => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...(x.chart ? { chart: x.chart } : {}), ...(x.bar ? { bar: x.bar } : {}) })) }))
+  return TODAY_RANGES.map(r => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range, now).map(x => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...(x.chart ? { chart: x.chart } : {}), ...(x.bar ? { bar: x.bar } : {}) })) }))
 }
 
 /** Another window drives the board and this one is on: the board's notice and its Drive here button; none while this
@@ -429,7 +430,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const trains = liveTrains(view, nowMs, runningLanes)
   const lanes = [...runningLanes.map(l => panelLane(l, byId.get(l.id), nowMs, trains.lanes[l.id])), ...liveFinishedLanes(view, nowMs).map(l => panelLane(l, byId.get(l.id), nowMs))]
   const branches = panelBranches({ ...view, ...(v.branches ? { branches: v.branches } : {}) }, nowMs)
-  const today = panelToday({ tasks, ...(v.today_team ? { today_team: v.today_team } : {}), ...(v.archived ? { archived: v.archived } : {}) }, nowMs)
+  const today = panelToday({ tasks, ...(v.today_team ? { today_team: v.today_team } : {}), ...(v.archived ? { archived: v.archived } : {}) }, nowMs, liveNowSegs({ ...view, scouts: v.scouts ?? [] }, runningLanes, nowMs).slice(1))
   const sections = panelSections(tasks, nowMs, localOffset(nowMs))
   const done = [...sections.doneToday, ...sections.doneDays.flatMap(day => day.tasks)]
   const doneIds = new Set(done.map(t => t.id))

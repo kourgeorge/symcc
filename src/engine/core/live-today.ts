@@ -514,7 +514,7 @@ export type TodayShare = { who: TodayWho; tokens: number; share: string }
  */
 export type TodayChart = { hours: number[]; days?: number; tips: string[]; busiest: string; current: boolean }
 /** T-973: the labels of the Today rows. */
-export const TODAY_ROW = { results: 'Results', tokens: 'Tokens', time: 'Agent time', cost: 'Cost', perTask: 'Per task', hours: 'Hours', yesterday: 'Yesterday', week: '7 days' } as const
+export const TODAY_ROW = { now: 'Now', results: 'Results', tokens: 'Tokens', time: 'Agent time', cost: 'Cost', perTask: 'Per task', hours: 'Hours', yesterday: 'Yesterday', week: '7 days' } as const
 
 /**
  * T-973: ▍Today's figures as label/value rows (VS Code's Live tab draws them as a block, the labels in one column), the
@@ -522,13 +522,16 @@ export const TODAY_ROW = { results: 'Results', tokens: 'Tokens', time: 'Agent ti
  * Agent time (and the cost when known; at 0 only a Cost row, when the cost is known), Per task (the medians, first try, tries, the checker's send-backs; only when
  * there are some), Hours (the day's sparkline and the busiest hour; only once tokens were spent), Yesterday and 7 days
  * (merged · tokens · time; only when not all 0). Nothing is cut: the client wraps.
+ * T-1897: given `now` (the Now line without its "Now: " label, liveNowSegs(…).slice(1)), the first row is Now, as the
+ * terminal's ▍Today starts with its Now line (T-938), in every range.
  */
-export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team' | 'archived'>, nowMs: number, offsetMin: number = localOffset(nowMs), range: TodayRange = 'today'): LiveRow[] {
+export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team' | 'archived'>, nowMs: number, offsetMin: number = localOffset(nowMs), range: TodayRange = 'today', now?: readonly LiveSeg[]): LiveRow[] {
   const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin, range, v.archived)
   const d = liveToday(v.tasks, nowMs, offsetMin, range, v.archived)
   const tokens = Math.max(more.who.reduce((s, x) => s + x.tokens, 0), d.tokens, ...more.hours)
   const dot: LiveSeg = { text: ' · ', tone: 'dim' }
   const rows: LiveRow[] = [
+    ...(now ? [{ key: 'now', label: TODAY_ROW.now, segs: [...now] }] : []),
     { key: 'results', label: TODAY_ROW.results, segs: [{ text: `✓ ${d.merged} merged`, tone: 'passed' }, dot, { text: `↺ ${d.sentBack} sent back`, tone: 'warning' }, dot, { text: `✗ ${d.failed} failed`, tone: 'failed' }] },
   ]
   const sh = shares(more.who)
