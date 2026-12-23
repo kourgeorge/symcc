@@ -1,5 +1,5 @@
 // Saving settings, for the lead's settings tool (runTool in tools.ts) and the owner (/<name>-settings, the Settings view).
-import { settingShown, type SettingsInput, type SettingChange,isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, testSetsRefusal, type Board, settingSetText, SETTING_NAMES, isScoutFindings, isTestsWithChanges, notifyOf, type TestSet } from '../board'
+import { settingShown, type SettingsInput, type SettingChange,isMode, readNotify, notifySet, notifyRefusal, applySettings, applyProjectSettings, testSetsRefusal, type Board, settingSetText, SETTING_NAMES, isTestsWithChanges, notifyOf, type TestSet } from '../board'
 import { projectNames, projectRefusal } from './git'
 import { addProject, changeProjectPath, removeProject } from './projects'
 import { scheduleScouts } from './scouts'
@@ -11,7 +11,7 @@ import { pump } from './workers'
 import { setBoardMode, setSymcc } from './board-mode'
 import { enableHere } from './lead'
 import { joinWords, quoted } from '../core/text'
-import { MODES, NOTIFY_CHOICES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES } from '../core/board-file'
+import { MODES, NOTIFY_CHOICES, TESTS_WITH_CHANGES_CHOICES } from '../core/board-file'
 import { str } from './tool-args'
 
 /** What a settings call with the old sound_set is told (T-695: the sound set is part of notify now). */
@@ -33,7 +33,6 @@ export function unknownSetting(a: SettingsInput): string {
  */
 export async function saveSettings($: Host, a: SettingsInput, who: string): Promise<{ error?: string; changes: SettingChange[]; mode?: string }> {
   if (a.mode !== undefined && !isMode(a.mode)) return { error: `mode must be ${joinWords(quoted(MODES), 'or')} (got ${JSON.stringify(a.mode)})`, changes: [] }
-  if (a.scout_findings !== undefined && !isScoutFindings(a.scout_findings)) return { error: `scout_findings must be ${joinWords(quoted(SCOUT_FINDINGS_CHOICES), 'or')} (got ${JSON.stringify(a.scout_findings)})`, changes: [] }
   if (a.tests_with_changes !== undefined && !isTestsWithChanges(a.tests_with_changes)) return { error: `tests_with_changes must be ${joinWords(quoted(TESTS_WITH_CHANGES_CHOICES), 'or')} (got ${JSON.stringify(a.tests_with_changes)})`, changes: [] }
   if (a.checker !== undefined && typeof a.checker !== 'boolean' && a.checker !== 'on' && a.checker !== 'off') return { error: `checker must be "off" or "on" (got ${JSON.stringify(a.checker)})`, changes: [] }
   if (a.sound_set !== undefined) return { error: SOUND_SET_GONE, changes: [] }
@@ -88,7 +87,7 @@ export async function saveSettings($: Host, a: SettingsInput, who: string): Prom
 }
 
 /** T-970: the settings whose change the lead is told of (ownerSettings): the ones that change the work. */
-const WORK_SETTINGS = new Set(['mode', 'max_parallel', 'test_sets', 'test_minutes', 'checker', 'scout_findings', 'max_minutes', 'auto_retries', 'tests_with_changes'])
+const WORK_SETTINGS = new Set(['mode', 'max_parallel', 'test_sets', 'test_minutes', 'checker', 'max_minutes', 'auto_retries', 'tests_with_changes'])
 
 /** The owner double-clicked the logo: plays this board's notify sound once; `line` says what happened ("sound is off", or what played). */
 export async function playOwnerSound($: Host) {

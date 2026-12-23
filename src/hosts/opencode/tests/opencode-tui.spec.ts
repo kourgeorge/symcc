@@ -1646,12 +1646,12 @@ test('T-559: the Scouts tab lists the scouts from view.json, a scout\'s page sho
   expect(p.find(l => l.includes('found · 1 finding · task T-4'))).toMatch(/^› 10m ago/)
   expect(p.some(l => l.includes('nothing · 0 findings · no tasks'))).toBe(true)
   expect(p).toContain('  .symcc/scouts/docs-check.md')
-  expect(panelKeys(f, 'docs-check', 'scouts').map(k => k.word)).toEqual(['run now', 'resume', 'edit', 'findings', 'move', 'report', 'back'])
+  expect(panelKeys(f, 'docs-check', 'scouts').map(k => k.word)).toEqual(['run now', 'resume', 'edit', 'move', 'report', 'back'])
   // the panel's footer also says [ ] prev/next, as there are other scouts
-  expect(page.keys.map(k => k.word)).toEqual(['run now', 'resume', 'edit', 'findings', 'move', 'report', 'prev/next', 'back'])
+  expect(page.keys.map(k => k.word)).toEqual(['run now', 'resume', 'edit', 'move', 'report', 'prev/next', 'back'])
   // a running scout has no "run now"; a waiting one pauses
   const running = { ...f, view: { ...f.view, scouts: f.view.scouts.map(s => ({ ...s, running: s.name === 'deps' })) } }
-  expect(panelKeys(running, 'deps', 'scouts').map(k => k.word)).toEqual(['pause', 'edit', 'findings', 'back'])
+  expect(panelKeys(running, 'deps', 'scouts').map(k => k.word)).toEqual(['pause', 'edit', 'back'])
   // a run's page: its line and its report (read by the TUI from its file)
   const run = (report?: string | null) => panelLines(f, { tab: 'scouts', opened: 'docs-check', run: '2026-11-19T11:50:00.000Z', report, cursor: 0 }, NOW, 100).lines.map(lineText)
   expect(run('1. README is stale\n2. no guide')).toContain('  2. no guide')
@@ -1662,7 +1662,7 @@ test('T-559: the Scouts tab lists the scouts from view.json, a scout\'s page sho
   // Settings, every group open: every group's title, every setting with its value and default
   const settings = panelLines(f, { tab: 'settings', opened: '', cursor: 1, settingsOpen: ALL_GROUPS }, NOW, 140)
   const s = settings.lines.map(lineText)
-  for (const g of ['Work', 'Checks before merging', 'Workers', 'Scouts', 'Board and alerts']) expect(s).toContain(`  ▾ ${g}`)
+  for (const g of ['Work', 'Checks before merging', 'Workers', 'Board and alerts']) expect(s).toContain(`  ▾ ${g}`)
   // T-1047: rows are "label ..... value", with no default or range on the row
   const mp = SETTINGS.find(x => x.name === 'max_parallel')!
   expect(s.find(l => l.includes(mp.label))).toMatch(new RegExp(`${mp.label} \\.+ 2$`))
@@ -1679,7 +1679,7 @@ test('T-559: the Scouts tab lists the scouts from view.json, a scout\'s page sho
   expect(s.some((l, i) => i > at && l.includes('mode · default auto merge · paused / approve merge / auto merge'))).toBe(true)
   // and a 30-column panel keeps every closed group's line inside it
   const narrow = panelLines(f, { tab: 'settings', opened: '', cursor: 0, settingsOpen: [] }, NOW, 30).lines.map(lineText)
-  expect(narrow.filter(l => l.includes('▸')).length).toBe(5)
+  expect(narrow.filter(l => l.includes('▸')).length).toBe(4)
   for (const l of narrow) expect(l.length).toBeLessThan(31)
   expect(settings.ids).toContain('notify')
   // T-695: one notify row holds the sound set (voice / sound 1 / sound 2 / sound 3 / off); no sound_set row
@@ -2033,11 +2033,6 @@ test('T-562: startTui: Settings opens Roles, a role\'s page turns it on and rese
   answers.prompt.push('15', 'none', 'Check the lock file too.', 'often')
   for (let i = 0; i < 4; i++) await board.press('e', 'ses_1')
   expect(toasts.some(t => t.includes('whole number'))).toBe(true)
-  // T-862: e on a scout's page can pick the scout's own findings choice
-  answers.select.push('findings', 'backlog')
-  await board.press('e', 'ses_1')
-  // T-912: f moves its findings choice on (deps has none in the view file: board default → auto)
-  await board.press('f', 'ses_1')
   expect(sent).toEqual([
     { sessionID: 'ses_1', name: 'symcc-settings', text: 'role tester on' },
     { sessionID: 'ses_1', name: 'symcc-settings', text: 'role tester reset' },
@@ -2045,34 +2040,17 @@ test('T-562: startTui: Settings opens Roles, a role\'s page turns it on and rese
     { sessionID: 'ses_1', name: 'symcc-scout', text: 'deps every 15' },
     { sessionID: 'ses_1', name: 'symcc-scout', text: 'deps model none' },
     { sessionID: 'ses_1', name: 'symcc-scout', text: 'deps prompt Check the lock file too.' },
-    { sessionID: 'ses_1', name: 'symcc-scout', text: 'deps findings backlog' },
-    { sessionID: 'ses_1', name: 'symcc-scout', text: 'deps findings auto' },
   ])
   board.stop()
 })
 
-test('T-912: OpenCode shows the board default on the Scouts list, each scout\'s findings choice in its row and a Findings line on its page', () => {
+test('T-1895: OpenCode\'s Scouts list and scout page have no findings default line, column or Findings line, even from an old view file', () => {
   const f = scoutsViewFile()
-  const withFindings = (board: 'auto' | 'backlog', deps?: 'auto' | 'backlog') => ({ ...f, view: { ...f.view, scout_findings: board, scouts: f.view.scouts!.map(s => (s.name === 'deps' && deps ? { ...s, findings: deps } : s)) } })
-  const list = (v: ViewFile) => panelLines(v, { tab: 'scouts', opened: '', cursor: 0 }, NOW, 120).lines.map(lineText)
-  const page = (v: ViewFile) => panelLines(v, { tab: 'scouts', opened: 'deps', cursor: 0 }, NOW, 120).lines.map(lineText)
-  expect(list(withFindings('auto'))).toContain('  scout findings by default: auto')
-  expect(list(withFindings('backlog'))).toContain('  scout findings by default: backlog')
-  expect(list(withFindings('auto', 'backlog')).find(l => l.includes('deps'))).toContain('→ backlog')
-  expect(list(withFindings('auto', 'auto')).find(l => l.includes('deps'))).toContain('→ todo (auto)')
-  expect(list(withFindings('auto')).find(l => l.includes('deps'))).toContain('board: auto')
-  expect(list(withFindings('backlog')).find(l => l.includes('docs-check'))).toContain('board: backlog')
-  expect(page(withFindings('auto', 'auto'))).toContain('Findings: auto: the lead decides; bugs usually go to todo  (f changes it)')
-  expect(page(withFindings('auto', 'backlog'))).toContain('Findings: backlog: every task from this scout waits in the backlog  (f changes it)')
-  expect(page(withFindings('auto'))).toContain('Findings: board default: follows the board setting (now auto)  (f changes it)')
-  expect(page(withFindings('backlog'))).toContain('Findings: board default: follows the board setting (now backlog)  (f changes it)')
-  // the old "findings →" in the header's state is gone (the Findings line says it)
-  expect(page(withFindings('auto', 'backlog')).some(l => l.includes('findings →'))).toBe(false)
-  // a click on the Findings line presses f
-  const drawn = panelLines(withFindings('auto'), { tab: 'scouts', opened: 'deps', cursor: 0 }, NOW, 120)
-  const at = drawn.lines.findIndex(l => lineText(l).startsWith('Findings: '))
-  expect(drawn.hits[at]).toEqual({ key: 'f' })
-  expect(actionCommand({ kind: 'scout-edit', scout: 'deps', field: 'findings', value: 'default' })).toEqual({ name: 'symcc-scout', text: 'deps findings default' })
+  const old = { ...f, view: { ...f.view, scout_findings: 'backlog', scouts: f.view.scouts!.map(s => ({ ...s, findings: 'backlog' })) } } as unknown as ViewFile
+  const list = panelLines(old, { tab: 'scouts', opened: '', cursor: 0 }, NOW, 120).lines.map(lineText)
+  const page = panelLines(old, { tab: 'scouts', opened: 'deps', cursor: 0 }, NOW, 120).lines.map(lineText)
+  expect(list.some(l => l.includes('deps'))).toBe(true)
+  for (const l of [...list, ...page]) expect(l).not.toMatch(/findings by default|→ backlog|→ todo|board: (auto|backlog)|^Findings/)
 })
 
 test('T-1826: OpenCode\'s "Change scout" lists the shared scout settings in their order; Cron sends /symcc-scout cron, none removes it, a bad one says the lead tool\'s words', async () => {
@@ -2105,7 +2083,7 @@ test('T-1826: OpenCode\'s "Change scout" lists the shared scout settings in thei
   answers.select.push(undefined)
   await board.press('e', 'ses_1')
   // no Agents (OpenCode can't choose them) and no Projects (this board has none)
-  expect(asked[0]!.map(o => o.title)).toEqual(['How often: weekdays at 9:00', 'Cron: 0 9 * * 1-5', "Model: the session's model", 'Findings: default (the board setting)', 'Instructions'])
+  expect(asked[0]!.map(o => o.title)).toEqual(['How often: weekdays at 9:00', 'Cron: 0 9 * * 1-5', "Model: the session's model", 'Instructions'])
   answers.select.push('cron', 'cron', 'cron', 'cron')
   answers.prompt.push(' 0  9 * * 1-5 ', 'none', '0 9 *', '0 0 31 2 *')
   for (let i = 0; i < 4; i++) await board.press('e', 'ses_1')
@@ -2118,7 +2096,7 @@ test('T-1826: OpenCode\'s "Change scout" lists the shared scout settings in thei
   board.stop()
   // the page of a scout with that cron says when it runs
   expect(panelLines(withCron(f, '0 9 * * 1-5'), { tab: 'scouts', opened: 'deps', cursor: 0 }, NOW, 120).lines.map(lineText).join('\n')).toContain('weekdays at 9:00')
-  // on a board with projects the Projects row comes after Findings
+  // on a board with projects the Projects row comes after Model
   const projects = { ...withCron(f), view: { ...f.view, projects: { api: {}, web: {} } } } as unknown as ViewFile
   files.set('/work/proj/.symcc/view.json', viewFileText(projects))
   const board2 = startTui(ctx, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
@@ -2127,7 +2105,7 @@ test('T-1826: OpenCode\'s "Change scout" lists the shared scout settings in thei
   await board2.press('open', 'ses_1')
   answers.select.push(undefined)
   await board2.press('e', 'ses_1')
-  expect(asked.at(-1)!.map(o => o.title.split(':')[0])).toEqual(['How often', 'Cron', 'Model', 'Findings', 'Projects', 'Instructions'])
+  expect(asked.at(-1)!.map(o => o.title.split(':')[0])).toEqual(['How often', 'Cron', 'Model', 'Projects', 'Instructions'])
   expect(asked.at(-1)!.find(o => o.title.startsWith('Projects'))!.title).toBe('Projects: every project')
   board2.stop()
 })
@@ -2391,11 +2369,11 @@ test('T-585: the Settings tab\'s groups open and close like the Claude Code boar
   await board.press('open', 'ses_1')
   expect(board.state().settingsOpen).toEqual([])
   expect(lines().some(l => l.includes('Workers at once'))).toBe(false)
-  // a click on Scouts opens it and puts the cursor on its heading
-  clickRow('▸ Scouts')
-  expect(board.state().settingsOpen).toEqual(['Scouts'])
+  // a click on Board and alerts opens it and puts the cursor on its heading
+  clickRow('▸ Board and alerts')
+  expect(board.state().settingsOpen).toEqual(['Board and alerts'])
   expect(board.state().cursor).toBe(3)
-  clickRow('▾ Scouts')
+  clickRow('▾ Board and alerts')
   expect(board.state().settingsOpen).toEqual([])
   // Enter on mode opens its pick list; closing Work meanwhile cancels it: the pick is not sent
   clickRow('▸ Work')

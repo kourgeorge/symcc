@@ -4,7 +4,7 @@ import { DEFAULT_NAME, namesFor } from '../name'
 import { originOf } from './origin'
 import { fmtDuration } from './runs'
 import { offAnswer } from './on-off'
-import { isFinished, isScoutFindings, type ScoutFindings } from './board-file'
+import { isFinished } from './board-file'
 import { planScoutText } from './plan'
 import { cronNeverHappens, cronWords, parseCron } from './cron'
 import { cleanAgents } from './roles'
@@ -39,7 +39,7 @@ export function scoutToolRefusal(tool: string, name: string = DEFAULT_NAME, inpu
 /** `every_minutes` 0 means "only on demand" (never on the timer). A bad value in the file also gives 0, with
  *  `warning` saying so and `bad_every` holding the value as written. */
 /** `summary` is the optional one-line subheader shown on the scout's page (front matter `summary:`). */
-export type ScoutDef = { name: string; every_minutes: number; agents?: string; model?: string; summary?: string; findings?: ScoutFindings; prompt: string; warning?: string; bad_every?: string
+export type ScoutDef = { name: string; every_minutes: number; agents?: string; model?: string; summary?: string; prompt: string; warning?: string; bad_every?: string
   /** T-1356: front matter `cron:` (5 fields, local time) when it is valid: the scout runs at those times; with every_minutes, only when that long has passed since its last run */
   cron?: string
   /** T-1356: the `cron:` text as written, when it is not valid (the scout then runs only on demand) */
@@ -48,33 +48,6 @@ export type ScoutDef = { name: string; every_minutes: number; agents?: string; m
   bad_cron_every?: number
   /** T-1200: front matter `projects: api, web`: the board's projects this scout looks at (none named: every project) */
   projects?: string[] }
-
-/** The scout's own findings choice (front matter `findings:` auto or backlog; anything else or nothing: the board's scout_findings decides). */
-export const scoutFindingsChoice = (v: unknown): ScoutFindings | undefined => (isScoutFindings(typeof v === 'string' ? v.trim().toLowerCase() : v) ? ((v as string).trim().toLowerCase() as ScoutFindings) : undefined)
-
-/** A scout's findings choice in the Scouts list (T-912): "→ todo (auto)", "→ backlog", or "board: auto" /
- *  "board: backlog" when it has none and follows the board's scout_findings (`board`). */
-export const findingsMark = (f: ScoutFindings | undefined, board: ScoutFindings = 'auto'): string => (f === 'auto' ? '→ todo (auto)' : f === 'backlog' ? '→ backlog' : `board: ${board}`)
-
-/** What a scout's findings choice means, for the Findings line of its page (T-912). */
-export const findingsMeaning = (f: ScoutFindings | undefined, board: ScoutFindings = 'auto'): string =>
-  f === 'auto' ? 'auto: the lead decides; bugs usually go to todo' : f === 'backlog' ? 'backlog: every task from this scout waits in the backlog' : `board default: follows the board setting (now ${board})`
-
-/** The choice the findings key (f) moves a scout to (T-912): board default → auto → backlog → board default. */
-export const nextFindings = (f: ScoutFindings | undefined): ScoutFindings | 'default' => (f === undefined ? 'auto' : f === 'auto' ? 'backlog' : 'default')
-
-/** The three findings choices of a scout's edit page (T-912): the value saved ('' = none: the board setting) and its words. */
-export const FINDINGS_PICKS: readonly { value: '' | ScoutFindings; label: string }[] = [
-  { value: '', label: 'board default' },
-  { value: 'auto', label: 'auto (the lead decides)' },
-  { value: 'backlog', label: 'backlog (every task waits)' },
-]
-
-/** A scout page's Findings line (T-912): "Findings: backlog: every task from this scout waits in the backlog". */
-export const findingsLine = (f: ScoutFindings | undefined, board: ScoutFindings = 'auto'): string => `Findings: ${findingsMeaning(f, board)}`
-
-/** The Scouts list's top line (T-912): where findings go for a scout with no choice of its own. */
-export const findingsDefaultLine = (board: ScoutFindings = 'auto'): string => `scout findings by default: ${board}`
 
 /** The warning for a scout file whose every_minutes can't be used. */
 export const badEveryWarning = (value: string): string => `every_minutes "${value}" is not valid: runs only on demand until fixed`
@@ -123,10 +96,8 @@ export function parseScout(name: string, text: string, table?: Readonly<Record<s
   if (!prompt) return null
   const raw = (meta.every_minutes ?? '').trim()
   const agents = cleanAgents(meta.agents)
-  const base: Pick<ScoutDef, 'name' | 'agents' | 'model' | 'summary' | 'findings' | 'prompt' | 'projects' | 'warning'> = { name: meta.name || name, ...(agents ? { agents } : {}), model: meta.model || undefined, prompt }
+  const base: Pick<ScoutDef, 'name' | 'agents' | 'model' | 'summary' | 'prompt' | 'projects' | 'warning'> = { name: meta.name || name, ...(agents ? { agents } : {}), model: meta.model || undefined, prompt }
   if (meta.summary?.trim()) base.summary = meta.summary.trim()
-  const findings = scoutFindingsChoice(meta.findings)
-  if (findings) base.findings = findings
   const projects = scoutProjectNames(meta.projects)
   if (projects.length) base.projects = projects
   const badProjects = table ? scoutProjectsError(projects, table) : ''
@@ -151,14 +122,13 @@ export function parseScout(name: string, text: string, table?: Readonly<Record<s
  * keys the file lacks are added in this order. An undefined value keeps the file's line as it was,
  * '' removes it.
  */
-export function scoutText(old: string | null, set: { every_minutes: number; agents?: string; model?: string; summary?: string; findings?: ScoutFindings | ''; projects?: string[]; cron?: string }, body: string): string {
+export function scoutText(old: string | null, set: { every_minutes: number; agents?: string; model?: string; summary?: string; projects?: string[]; cron?: string }, body: string): string {
   const want: [string, string | undefined][] = [
     ['every_minutes', String(set.every_minutes)],
     ['cron', set.cron?.trim()],
     ['agents', set.agents === undefined ? undefined : cleanAgents(set.agents) ?? ''],
     ['model', (set.model ?? '').trim()],
     ['summary', set.summary?.replace(/\s+/g, ' ').trim()],
-    ['findings', set.findings],
     ['projects', set.projects?.join(', ')],
   ]
   const value = new Map(want.filter(([, v]) => v !== undefined))
@@ -166,7 +136,8 @@ export function scoutText(old: string | null, set: { every_minutes: number; agen
   const put = (k: string): string[] => (done.has(k) ? [] : (done.add(k), value.get(k) ? [`${k}: ${value.get(k)}`] : []))
   const lines = ((old ? splitFrontMatter(old).lines : null) ?? []).flatMap(line => {
     const key = frontMatterLine(line)?.key
-    return key !== undefined && value.has(key) ? put(key) : [line]
+    // T-1895: an old findings line (no longer a scout setting) is ignored on reading and dropped here
+    return key === 'findings' ? [] : key !== undefined && value.has(key) ? put(key) : [line]
   })
   for (const [k] of want) if (value.has(k)) lines.push(...put(k))
   return `---\n${lines.join('\n')}\n---\n\n${body.trim()}\n`
@@ -190,8 +161,7 @@ export function everyMinutesOf(text: string): number | null {
 }
 
 /** Why a scout's edit can't be saved ('' when it can). */
-export function scoutDraftError(d: { every: string; body: string; findings?: string }): string {
-  if (d.findings?.trim() && !/^(auto|backlog|default)$/i.test(d.findings.trim())) return 'Findings must be auto, backlog or default (empty = default: the board setting)'
+export function scoutDraftError(d: { every: string; body: string }): string {
   if (everyMinutesOf(d.every) === null) return 'How often must be a whole number of minutes: 0 for only on demand, or 1 or more'
   if (!d.body.trim()) return 'write what the scout looks for'
   return ''
@@ -228,7 +198,6 @@ export function leadScoutText(s: SymccScout, nowMs: number, full = false, runs: 
   parts.push(`next run: ${next}`, `last run: ${fromNow(s.last_run, nowMs) || 'never'}`)
   if (s.agents) parts.push(`agents: ${s.agents}`)
   if (s.model) parts.push(`model: ${s.model}`)
-  parts.push(`findings: ${s.findings ? `${s.findings} (own choice)` : 'default (the board setting)'}`)
   if (s.projects?.length) parts.push(`projects: ${s.projects.join(', ')}`)
   const lines = [`${s.name}: ${parts.join(' · ')}`]
   if (s.warning) lines.push(`  warning: ${s.warning}`)
@@ -401,7 +370,7 @@ export function scoutLastText(s: Pick<SymccScout, 'last_run' | 'last_report'>): 
 
 /** One row of the Scouts list, its cells already padded so the columns line up. `stateTone` is the state's color
  *  (the warning color for a scout whose every_minutes is not valid). */
-export type ScoutListRow = { icon: string; tone: string; name: string; every: string; state: string; stateTone: string; last: string; lastTone: string; findings: string; agents?: string; model: string }
+export type ScoutListRow = { icon: string; tone: string; name: string; every: string; state: string; stateTone: string; last: string; lastTone: string; agents?: string; model: string }
 
 /** The short state shown in the Scouts list for a scout whose every_minutes is not valid. */
 export const BAD_EVERY_STATE = 'bad every_minutes'
@@ -412,26 +381,24 @@ export const BAD_PROJECT_STATE = 'unknown project'
 const badState = (s: { warning?: string }): string => (s.warning?.startsWith('every_minutes ') ? BAD_EVERY_STATE : s.warning?.startsWith('cron ') ? BAD_CRON_STATE : BAD_PROJECT_STATE)
 
 /** The cells of the Scouts list at `width` columns (`indent` columns before each row): icon, name, how often, state,
- *  "last:", the findings choice (T-912, findingsMark with the board's scout_findings `board`), agents (when set) and
- *  model, two spaces between columns. When a row would not fit, agents goes first, then model, then "last:", then the
- *  findings choice, then the state, then how often; the name is never cut. A running scout shows no "last:" (it is
+ *  "last:", agents (when set) and model, two spaces between columns. When a row would not fit, agents goes first,
+ *  then model, then "last:", then the state, then how often; the name is never cut. A running scout shows no "last:" (it is
  *  making a new one). */
-export function scoutListRows(scouts: SymccScout[], nowMs: number, width: number, indent = 2, board: ScoutFindings = 'auto'): ScoutListRow[] {
+export function scoutListRows(scouts: SymccScout[], nowMs: number, width: number, indent = 2): ScoutListRow[] {
   const raw = scouts.map(s => ({
     s,
     every: everyText(s.every_minutes, s.cron) + (s.projects?.length ? `, projects ${s.projects.join(', ')}` : ''),
     state: s.warning && !s.running && !s.paused ? badState(s) : scoutStateText(s, nowMs),
     last: s.running ? { text: '', tone: 'inactive' } : scoutLastText(s),
-    findings: findingsMark(s.findings, board),
     agents: s.agents ?? '',
     model: s.model ?? '',
   }))
   const w = (f: (r: (typeof raw)[number]) => string) => Math.max(0, ...raw.map(r => f(r).length))
-  const cols = { name: w(r => r.s.name), every: w(r => r.every), state: w(r => r.state), last: w(r => r.last.text), findings: w(r => r.findings), agents: w(r => r.agents), model: w(r => r.model) }
-  const shown = { every: cols.every > 0, state: cols.state > 0, last: cols.last > 0, findings: cols.findings > 0, agents: cols.agents > 0, model: cols.model > 0 }
-  const ORDER = ['every', 'state', 'last', 'findings', 'agents', 'model'] as const
+  const cols = { name: w(r => r.s.name), every: w(r => r.every), state: w(r => r.state), last: w(r => r.last.text), agents: w(r => r.agents), model: w(r => r.model) }
+  const shown = { every: cols.every > 0, state: cols.state > 0, last: cols.last > 0, agents: cols.agents > 0, model: cols.model > 0 }
+  const ORDER = ['every', 'state', 'last', 'agents', 'model'] as const
   const total = () => indent + 2 + cols.name + ORDER.reduce((n, k) => n + (shown[k] ? 2 + cols[k] : 0), 0)
-  for (const k of ['agents', 'model', 'last', 'findings', 'state', 'every'] as const) if (total() > width) shown[k] = false
+  for (const k of ['agents', 'model', 'last', 'state', 'every'] as const) if (total() > width) shown[k] = false
   // the last shown column is not padded, so a row has no spaces at its end
   const lastCol = [...ORDER].reverse().find(k => shown[k])
   const cell = (k: (typeof ORDER)[number], text: string) => (!shown[k] ? '' : `  ${k === lastCol ? text : text.padEnd(cols[k])}`)
@@ -444,14 +411,13 @@ export function scoutListRows(scouts: SymccScout[], nowMs: number, width: number
     stateTone: r.s.warning && !r.s.running && !r.s.paused ? 'warning' : scoutTone(r.s),
     last: cell('last', r.last.text),
     lastTone: r.last.tone,
-    findings: cell('findings', r.findings),
     ...(shown.agents ? { agents: cell('agents', r.agents) } : {}),
     model: cell('model', r.model),
   }))
 }
 
 /** A Scouts list row as plain text (what the panel draws). */
-export const scoutListText = (r: ScoutListRow, indent = 2): string => `${' '.repeat(indent)}${r.icon} ${r.name}${r.every}${r.state}${r.last}${r.findings}${r.agents ?? ''}${r.model}`.trimEnd()
+export const scoutListText = (r: ScoutListRow, indent = 2): string => `${' '.repeat(indent)}${r.icon} ${r.name}${r.every}${r.state}${r.last}${r.agents ?? ''}${r.model}`.trimEnd()
 
 /** Sorted for the panel; see scoutOrder. */
 export const sortScouts = <S extends SymccScout>(scouts: S[]): S[] => [...scouts].sort(scoutOrder)

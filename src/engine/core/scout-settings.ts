@@ -5,7 +5,7 @@
 import { cronNeverHappens, parseCron } from './cron'
 
 /** A scout setting's id: the front matter part /<name>-scout <name> <id> <value> changes (prompt: the instructions). */
-export type ScoutSettingId = 'every' | 'cron' | 'model' | 'agents' | 'findings' | 'projects' | 'prompt'
+export type ScoutSettingId = 'every' | 'cron' | 'model' | 'agents' | 'projects' | 'prompt'
 
 /** One scout setting: its name on every client, and the words shown when it is empty ('' when it is never empty). */
 export type ScoutSetting = { id: ScoutSettingId; label: string; empty: string }
@@ -16,7 +16,6 @@ export const SCOUT_SETTINGS: readonly ScoutSetting[] = [
   { id: 'cron', label: 'Cron', empty: 'none' },
   { id: 'model', label: 'Model', empty: "the session's model" },
   { id: 'agents', label: 'Agents', empty: 'default (the worker agents setting)' },
-  { id: 'findings', label: 'Findings', empty: 'default (the board setting)' },
   { id: 'projects', label: 'Projects', empty: 'every project' },
   { id: 'prompt', label: 'Instructions', empty: '' },
 ]

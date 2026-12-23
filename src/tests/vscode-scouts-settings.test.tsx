@@ -42,7 +42,7 @@ function texts(tree: unknown): string[] {
   return out
 }
 const KEY_HINTS = [/\[[a-z]\]:/, /Enter open/, /Enter on a heading/, /Enter changes/, /Enter saves/, /Enter picks/, /Enter goes on/, /open\/close/, /→ \/ ←/, /↑↓/, /l t s c views/, /Esc back/, /\s\([a-z]\)(\s|$)/]
-const CHOICES = ['mode', 'notify', 'checker', 'scout_findings', 'tests_with_changes', 'open_on_start', 'enabled']
+const CHOICES = ['mode', 'notify', 'checker', 'tests_with_changes', 'open_on_start', 'enabled']
 const BOXES = ['max_parallel', 'max_minutes', 'auto_retries', 'archive_days']
 
 /** The drawn tree without the scout page's Results section (T-622 added it after these trees were saved, T-686 moved
@@ -136,9 +136,9 @@ test('T-697 the Scouts list in VS Code at width 50: one line per scout, the term
   expect(await ui.find({ type: 'Text', text: 'Click a button, or Tab to it and press Enter.' })).toBeUndefined()
   for (const re of KEY_HINTS) expect(texts(tree).filter(s => re.test(s)), `scouts list ${re}`).toEqual([])
   const room = vsRowRoom(50)
-  const rows = scoutListRows(SCOUTS as never, T0, room, 2, 'backlog')
-  // T-912: the board default on top
-  expect(await ui.find({ type: 'Text', text: 'scout findings by default: backlog' })).toBeDefined()
+  const rows = scoutListRows(SCOUTS as never, T0, room, 2)
+  // T-1895: no findings default line on top
+  expect(await ui.find({ type: 'Text', text: /findings by default/ })).toBeUndefined()
   for (const [i, s] of SCOUTS.entries()) {
     const box = await ui.find({ key: `vs-scout-${s.name}` })
     expect(box?.props?.flexDirection, s.name).toBe('row')
@@ -147,9 +147,9 @@ test('T-697 the Scouts list in VS Code at width 50: one line per scout, the term
     expect(elements(box).filter(n => n.type === 'Button'), s.name).toEqual([])
     const line = vsRowText(box)
     expect(line.length, `${s.name}: ${line}`).toBeLessThanOrEqual(room)
-    // the same parts as the terminal list's row, in its order: icon, name, how often, state, "last:", findings, model
+    // the same parts as the terminal list's row, in its order: icon, name, how often, state, "last:", model
     const r = rows[i]!
-    const parts = [r.icon, s.name, r.every.trim(), r.state.trim(), r.last.trim(), r.findings.trim(), r.model.trim()].filter(Boolean)
+    const parts = [r.icon, s.name, r.every.trim(), r.state.trim(), r.last.trim(), r.model.trim()].filter(Boolean)
     let at = 0
     for (const p of parts) {
       const found = line.indexOf(p, at)
@@ -169,18 +169,19 @@ test('T-697 the Scouts list in VS Code at width 50: one line per scout, the term
     if (r.state.trim()) expect(cells.some(([text]) => text === r.state), s.name).toBe(true)
   }
   const line = (name: string) => ui.find({ key: `vs-scout-${name}` }).then(vsRowText)
-  expect(await line('dependency-updates')).toMatch(/^◉ dependency-updates +every 30 min +running now… +board: backlog$/)
+  expect(await line('dependency-updates')).toMatch(/^◉ dependency-updates +every 30 min +running now… +haiku$/)
   const stateColor = (name: string) => ui.find({ key: `vs-scout-${name}` }).then(b => ((b!.children as Node[]).filter(n => n.type === 'Text').find(n => /running|paused|bad every|next in/.test(texts(n).join('').replace(/ /g, ' '))))?.props?.color)
   expect(await stateColor('dependency-updates')).toBe('ide')
   expect(await stateColor('docs-drift')).toBe('inactive')
   expect(await stateColor('broken')).toBe('warning')
-  expect(await line('docs-drift')).toMatch(/paused +last: nothing +board: backlog$/)
-  // a long report: its start after "last: found 5", cut with "…" so the row stays one line; T-912: the findings
-  // choice keeps its place at the end, so in a narrow row the report start goes first
+  expect(await line('docs-drift')).toMatch(/paused +last: nothing/)
+  // T-1895: no findings column ("board: …") on any row
+  for (const s of SCOUTS) expect(await line(s.name)).not.toMatch(/board:|findings/)
+  // a long report: its start after "last: found 5", cut with "…" so the row stays one line
   const long = await line('security-advisories-for-node-packages')
-  expect(long).toMatch(/next in 3h 00m +last: found 5 +board: backlog$/)
+  expect(long).toMatch(/next in 3h 00m +last: found 5/)
   expect(long.length).toBeLessThanOrEqual(room)
-  expect(scoutRowEnd(SCOUTS[1] as never, rows[1]!, 60)).toMatch(/^  last: found 5: The package left-pad.*…  board: backlog$/)
+  expect(scoutRowEnd(SCOUTS[1] as never, rows[1]!, 60)).toMatch(/^  last: found 5: The package left-pad.*…$/)
   expect(scoutRowEnd(SCOUTS[1] as never, rows[1]!, 60).length).toBeLessThanOrEqual(60)
   expect(scoutRowEnd(SCOUTS[1] as never, rows[1]!, 40).length).toBeLessThanOrEqual(40)
   expect((await ui.find({ key: 'scout-new' }))?.props.variant).toBe('secondary')
@@ -269,7 +270,7 @@ test('Settings in VS Code at width 50: groups as headings, a Select for each cho
   expect((await ui.find({ key: 'setting:notify' }))?.props.value).toBe('sound 2')
   expect(await ui.find({ key: 'setting:sound_set' })).toBeUndefined()
   expect(await ui.find({ key: 'vs-setting-sound_set' })).toBeUndefined()
-  expect((await ui.find({ key: 'setting:scout_findings' }))?.props.value).toBe('backlog')
+  expect(await ui.find({ key: 'setting:scout_findings' })).toBeUndefined()
   for (const name of BOXES) expect((await ui.find({ key: `setting:${name}` }))?.type, name).toBe('Input')
   expect((await ui.find({ key: 'setting:max_parallel' }))?.props.value).toBe('2')
   // T-460: Roles and Task types open their pages from links, not Buttons
@@ -280,8 +281,8 @@ test('Settings in VS Code at width 50: groups as headings, a Select for each cho
 
 /** A fake board.json with the fixture's settings: a save (a temp file, then mv over it) is kept, so the next read sees it. */
 function boardFile(on: On) {
-  const { tasks, mode, test_sets, scout_findings, max_parallel, notify } = SCOUTS_VIEW.value
-  const files: Record<string, string | null> = { '/board.json': JSON.stringify({ tasks, mode, test_sets, scout_findings, max_parallel, notify }), '/board.lock': null }
+  const { tasks, mode, test_sets, max_parallel, notify } = SCOUTS_VIEW.value
+  const files: Record<string, string | null> = { '/board.json': JSON.stringify({ tasks, mode, test_sets, max_parallel, notify }), '/board.lock': null }
   // a parts file (.symcc/tasks/T-n.json) is kept as soon as it is written (an exists check that fails would make the
   // board broken, T-681)
   const fileOf = (p: string) => {
@@ -313,10 +314,8 @@ test('in VS Code a pick in a Select saves the setting, and a number box saves on
   seedScouts(on, 'settings', '', e => void toasts.push(JSON.stringify(e)))
   const board = boardFile(on)
   const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
-  await ui.select({ key: 'setting:scout_findings', value: 'auto' })
-  expect(board().scout_findings, toasts.join('\n')).toBe('auto')
   await ui.select({ key: 'setting:tests_with_changes', value: 'review' })
-  expect(board().tests_with_changes).toBe('review')
+  expect(board().tests_with_changes, toasts.join('\n')).toBe('review')
   await ui.select({ key: 'setting:checker', value: 'on' })
   expect(board().checker).toBe(true)
   await ui.select({ key: 'setting:mode', value: 'review' })
@@ -512,11 +511,11 @@ test("T-460 a scout's edit page in VS Code: one Save Button and a Cancel link, n
   expect((await ui.find({ key: 'scout-every' }))?.props.label).toBe('How often')
   // T-1826: the shared scout settings, in their order, then Claude Code's own Summary
   const labels: string[] = []
-  for (const k of ['scout-every', 'scout-cron', 'scout-model', 'scout-findings', 'scout-projects', 'scout-body', 'scout-summary']) {
+  for (const k of ['scout-every', 'scout-cron', 'scout-model', 'scout-projects', 'scout-body', 'scout-summary']) {
     const el = await ui.find({ key: k })
     if (el) labels.push(String(el.props.label))
   }
-  expect(labels).toEqual(['How often', 'Cron', 'Model', 'Findings', 'Instructions', 'Summary'])
+  expect(labels).toEqual(['How often', 'Cron', 'Model', 'Instructions', 'Summary'])
   await follow(ui, 'scout-cancel', vsHref('do', 'scout-edit/cancel'))
   expect(await ui.find({ key: 'scout-save' })).toBeUndefined()
   await ui.unmount()

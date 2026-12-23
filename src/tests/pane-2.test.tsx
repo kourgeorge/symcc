@@ -351,7 +351,7 @@ test('"Edit" on a scout\'s page opens its edit mode, and "Cancel" goes back', as
   // T-1826: the shared scout settings, named and ordered as on every client, then Claude Code's own Summary;
   // no Projects on a board without projects
   const heads = (await ui.findAll({ type: 'Text', text: /^▍/ })).map(x => x.text)
-  expect(heads).toEqual(['▍How often', '▍Cron', '▍Model', '▍Findings', '▍Instructions', '▍Summary'])
+  expect(heads).toEqual(['▍How often', '▍Cron', '▍Model', '▍Instructions', '▍Summary'])
   expect(await ui.find({ key: 'scout-projects' })).toBeUndefined()
   // no summary in the file: its box is empty and says the scouts list uses the first line of the instructions
   const summary = await ui.find({ key: 'scout-summary' })
@@ -371,47 +371,17 @@ test('"Edit" on a scout\'s page opens its edit mode, and "Cancel" goes back', as
   await ui.unmount()
 })
 
-for (const board of ['auto', 'backlog'] as const)
-  test(`T-912: the Scouts list says the board default (${board}) on top and each row shows its scout's findings choice`, async ($, on) => {
-    stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { findings: 'backlog', prompt: 'Look.' }), scout('docs', { prompt: 'Docs.' }), scout('lint', { findings: 'auto', prompt: 'Lint.' })], mode: 'auto', scout_findings: board } } })
-    const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns: 100 } })
-    expect(await ui.find({ type: 'Text', text: `  scout findings by default: ${board}` })).toBeDefined()
-    expect((await ui.find({ key: 'scout:bugs' }))?.text).toContain('→ backlog')
-    expect((await ui.find({ key: 'scout:lint' }))?.text).toContain('→ todo (auto)')
-    expect((await ui.find({ key: 'scout:docs' }))?.text).toContain(`board: ${board}`)
-    await ui.unmount()
-  })
-
-{
-  const cases: [Record<string, unknown>, string, RegExp][] = [
-    [{ findings: 'auto' }, 'auto', /^Findings: auto: the lead decides; bugs usually go to todo  \(f changes it\)$/],
-    [{ findings: 'backlog' }, 'auto', /^Findings: backlog: every task from this scout waits in the backlog  \(f changes it\)$/],
-    [{}, 'auto', /^Findings: board default: follows the board setting \(now auto\)  \(f changes it\)$/],
-    [{}, 'backlog', /^Findings: board default: follows the board setting \(now backlog\)  \(f changes it\)$/],
-  ]
-  for (const [more, board, re] of cases)
-  test(`T-912: a scout's page has a Findings line (${JSON.stringify(more)}, board ${board})`, async ($, on) => {
-    stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { ...more, prompt: 'Look.' })], mode: 'auto', scout_findings: board } } })
-    on('ui.toast', () => ({ value: undefined }))
-    const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns: 120 } })
-    const line = await ui.find({ key: 'scout-findings' })
-    expect(line?.text).toMatch(re)
-    expect(line?.props.hotkey).toBe('f')
-    await ui.unmount()
-  })
-}
-
-test('T-912: the scout edit page offers the three findings choices as a pick list, and the pick is saved', async ($, on) => {
-  stateOf(on, { tab: 'scouts', scout: 'bugs', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { findings: 'backlog', prompt: 'Look.' })], mode: 'auto' } } })
+test('T-1895: the Scouts list has no findings default line or column, and a scout page has no Findings line or pick list', async ($, on) => {
+  stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('bugs', { findings: 'backlog', prompt: 'Look.' }), scout('docs', { prompt: 'Docs.' })], mode: 'auto', scout_findings: 'backlog' } } })
   on('ui.toast', () => ({ value: undefined }))
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns: 120 } })
+  expect(JSON.stringify(await ui.drawn())).not.toMatch(/findings|board: (auto|backlog)/)
+  expect(String((await ui.find({ key: 'scout:bugs' }))?.text).trimEnd()).toBe('  ◎ bugs  every 30 min  never ran')
+  await ui.press({ key: 'scout:bugs' })
+  expect(await ui.find({ key: 'scout-findings' })).toBeUndefined()
   await ui.press({ key: 'scout-edit' })
-  expect((await ui.find({ key: 'scout-findings:backlog' }))?.text).toBe('  ● backlog (every task waits)')
-  expect((await ui.find({ key: 'scout-findings:auto' }))?.text).toBe('  ○ auto (the lead decides)')
-  expect((await ui.find({ key: 'scout-findings:default' }))?.text).toBe('  ○ board default (now auto)')
-  await ui.press({ key: 'scout-findings:default' })
-  expect((await ui.find({ key: 'scout-findings:default' }))?.text).toBe('  ● board default (now auto)')
-  expect((await ui.find({ key: 'scout-findings:backlog' }))?.text).toBe('  ○ backlog (every task waits)')
+  expect(await ui.find({ key: 'scout-findings:backlog' })).toBeUndefined()
+  expect(JSON.stringify(await ui.drawn())).not.toContain('Findings')
   await ui.unmount()
 })
 
@@ -534,7 +504,7 @@ test('"c" and the Settings tab show one row per setting: label, dot leaders, val
   expect(tasksTab?.props.color).toBe('inactive')
   for (const g of SETTING_GROUPS) await ui.press({ key: `group:${g.title}` })
   const keys = (await ui.findAll({ type: 'Button' })).map(r => String(r.props.key)).filter(k => k.startsWith('setting:'))
-  expect(keys).toEqual(['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled', 'test_sets', 'test_minutes', 'tests_with_changes', 'checker', 'container', 'scout_findings', 'notify', 'open_on_start', 'archive_days'].map(n => `setting:${n}`))
+  expect(keys).toEqual(['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled', 'test_sets', 'test_minutes', 'tests_with_changes', 'checker', 'container', 'notify', 'open_on_start', 'archive_days'].map(n => `setting:${n}`))
   // T-1042: "label ... value", values in one column, no default/range on the row
   expect(SETTINGS.every(x => x.label.length > 0 && x.label !== x.name)).toBe(true)
   expect(await ui.find({ type: 'Text', text: /^1 set: always$/ })).toBeDefined()
@@ -601,12 +571,12 @@ test('Settings closed group lines fit a narrow panel (30 columns)', async ($, on
   await ui.unmount()
 })
 
-test('Settings groups its rows under 5 headings, in order; with every group open ↑↓ go heading, its rows, next heading', async ($, on) => {
+test('Settings groups its rows under 4 headings, in order; with every group open ↑↓ go heading, its rows, next heading', async ($, on) => {
   stateOf(on, { view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [], mode: 'auto', notify: 'off', notify_choices: ['off'] } } })
   fakeFiles(on, ROLE_FILES)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'tab-settings' })
-  const titles = ['Work', 'Checks before merging', 'Workers', 'Scouts', 'Board and alerts']
+  const titles = ['Work', 'Checks before merging', 'Workers', 'Board and alerts']
   expect(SETTING_GROUPS.map(g => g.title)).toEqual(titles)
   for (const t of titles) await ui.press({ key: `group:${t}` })
   const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text)
@@ -618,7 +588,6 @@ test('Settings groups its rows under 5 headings, in order; with every group open
     Work: ['Mode', 'Workers at once', 'Time per worker', 'Retries on failure', 'Symcc on'],
     'Checks before merging': ['Test sets', 'Time per test', 'Code without tests', 'Checker', 'Container'],
     Workers: ['Roles', 'Task types'],
-    Scouts: ['Scout findings'],
     'Board and alerts': ['Alert', 'Open on start', 'Archive after'],
   }
   titles.forEach((t, i) => {
@@ -637,6 +606,6 @@ test('Settings groups its rows under 5 headings, in order; with every group open
   expect(stops).toEqual(rows)
   expect(arrowTarget(stops, 'setting:enabled', 1)).toBe('group:Checks before merging')
   expect(arrowTarget(stops, 'group:Checks before merging', 1)).toBe('setting:test_sets')
-  expect(arrowTarget(stops, 'settings-kinds', 1)).toBe('group:Scouts')
+  expect(arrowTarget(stops, 'settings-kinds', 1)).toBe('group:Board and alerts')
   await ui.unmount()
 })

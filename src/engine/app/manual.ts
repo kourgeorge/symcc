@@ -58,8 +58,6 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
   /${S.N.name}-scout NAME agents A  set its agent SDK (cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; none, inherit or default clears it)
   /${S.N.name}-scout NAME model M  set its model (none clears it)
   /${S.N.name}-scout NAME prompt TEXT  change what it does
-  /${S.N.name}-scout NAME findings auto|backlog|default  where its findings go: auto (the lead decides),
-                       backlog (they wait for you), default (the scout_findings setting)
   /${S.N.name}-scout NAME projects a,b  the projects it looks at (none: every project)
   /${S.N.name}-scout NAME new TEXT make a new scout that does TEXT
   /${S.N.name}-settings mode paused|review|auto  set the board mode
@@ -112,7 +110,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        when this session ends, unless keep (also on a running one); stop stops it
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks · l live · s scouts · c settings · m switch approve merge / auto merge.
-In the settings view: Enter on a row changes it: on/off flips, mode, notify, scout_findings and
+In the settings view: Enter on a row changes it: on/off flips, mode, notify and
   tests_with_changes open a pick list (notify shows only what this machine can play), numbers and test_sets an edit box
   · Cancel (x) or Enter on an empty box leaves it · b back to the tasks.
 In the panel nothing needs Esc: Enter on an empty text box cancels it (on the search it clears the
@@ -186,9 +184,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   asks you something, say "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project's name first), or play a chime
   from sound set 1 to 7, so you can tell projects apart (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso);
   only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; picking a sound plays its chime; a choice this machine can't play
-  is refused), scout_findings (the default for scouts without their own findings choice; auto, the default:
-  the lead decides and a scout finding it adds goes to todo and runs; backlog: every task
-  added from a scout finding goes to the backlog and waits for you), tests_with_changes (a change
+  is refused), tests_with_changes (a change
   task whose commit edits code but no test file: ask, the default, merges it and tells the lead
   "T-3 changed code but no test"; review makes it wait for your review; off does nothing; docs-only
   changes are never flagged), checker (off by default; on: before a change joins the merge queue,
@@ -349,7 +345,7 @@ ${
 - The owner can pause one scout (p on its page, or /${S.N.name}-scout <name> pause): a paused scout doesn't run on its timer until the owner resumes it, but "run now" (the owner's, or your scouts run) still runs it once and it stays paused. Only the owner pauses or resumes scouts; you can't.
 - When ${S.N.name} stats (or a scout's "Results" line) shows a scout whose findings rarely merge for the tokens it uses, mention it to the owner once, as a suggestion, e.g. "secrets: 6M tokens, 1 task this week — pause it or run it weekly?". Never pause or slow a scout yourself.
 - To stop work: ${S.N.name} pause pauses one task (its worker is stopped; ${S.N.name} resume continues it later, with a fresh worker). ${S.N.name} settings mode "paused" stops every worker and scout; mode "review" or "auto" starts work again.
-- Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. Each scout can have its own findings choice (${S.N.name} scouts, findings: auto, backlog or default); it wins over the board. A scout set to "backlog" puts every task you add with origin_by that scout in the backlog, whatever you ask (the answer says "<scout>'s findings go to the backlog"); a scout set to "auto" lets you decide even when the board is on backlog. A scout with no choice (or default) follows the scout_findings setting (${S.N.name} settings), the board's default for scouts: "auto" (the default) lets you decide where a scout finding goes; "backlog" puts every task you add with origin_by scout in the backlog, whatever you ask (the answer says "scout_findings is backlog: added to the backlog"). A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). With backlog, still tell the owner what the scout found, so they can decide. ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
+- Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
 ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts: every task you add goes to the backlog (the answer says "plan mode: ... added to the backlog"), and no new worker or scout starts; workers already running keep going. When plan mode ends you are told once which tasks were added to the backlog during it: ask the owner which to move to todo; don't move them yourself.
 ` : ''}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
 - When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it).

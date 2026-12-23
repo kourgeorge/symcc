@@ -19,7 +19,6 @@ export const board: Board = {
   test_minutes: '10',
   tests_with_changes: 'ask',
   checker: 'on',
-  scout_findings: 'auto',
   notify: 'sound 2',
   open_on_start: 'on',
   archive_days: '14',
@@ -44,7 +43,6 @@ const INFO: Info[] = [
   { name: 'test_minutes', label: 'Time per test', kind: 'number', about: 'How long each test command may run before it fails: 1-120 minutes.', default: '10', range: '1-120', min: 1, max: 120 },
   { name: 'tests_with_changes', label: 'Code without tests', kind: 'untested', about: 'What happens to a change that edits code but no test file.', default: 'ask', range: 'off / ask / review', choices: choices([['off', 'off', 'not checked'], ['ask', 'ask', 'it merges, and the lead is told it had no test'], ['review', 'review', 'it waits for your review instead of merging']]) },
   { name: 'checker', label: 'Checker', kind: 'onoff', about: 'Whether a fresh checker tries to break each change before it joins the merge queue.', default: 'off', range: 'off / on', choices: ONOFF('a checker looks at each change first', 'changes go straight on') },
-  { name: 'scout_findings', label: 'Scout findings', kind: 'findings', about: 'Where the tasks made from a scout finding go, for scouts without their own choice.', default: 'auto', range: 'auto / backlog', choices: choices([['auto', 'auto', 'the lead decides; a new task goes to todo and runs'], ['backlog', 'backlog', 'a new task waits in the backlog for you']]) },
   { name: 'notify', label: 'Alert', kind: 'notify', about: 'What plays when a task is merged or a worker asks you something.', default: 'sound 2 (else voice if this computer can only speak, else off)', range: 'voice / sound 1 / sound 2 / sound 3 / sound 4 / sound 5 / sound 6 / sound 7 / off', choices: choices([['voice', 'voice', 'says what happened out loud'], ['sound 1', 'sound 1', 'a short chime, sound set 1'], ['sound 2', 'sound 2', 'a short chime, sound set 2'], ['sound 3', 'sound 3', 'a short chime, sound set 3'], ['sound 4', 'sound 4', 'a short chime, sound set 4'], ['sound 5', 'sound 5', 'a short chime, sound set 5'], ['sound 6', 'sound 6', 'a short chime, sound set 6'], ['sound 7', 'sound 7', 'a short chime, sound set 7'], ['off', 'off', 'nothing plays']]) },
   { name: 'open_on_start', label: 'Open on start', kind: 'onoff', about: 'Whether the board panel opens when a session starts.', default: 'on', range: 'on / off', choices: ONOFF('the panel opens with the session', 'the panel stays closed') },
   { name: 'archive_days', label: 'Archive after', kind: 'number', about: 'Done and dropped tasks older than this move to the archive: 0-3650 days (0 = never).', default: '14', range: '0-3650 (0 = never)', min: 0, max: 3650 },
@@ -53,7 +51,6 @@ const INFO: Info[] = [
 const GROUPS: [string, string, string[]][] = [
   ['Work', 'How work runs: the mode, how many workers, how long and how often they retry.', ['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled']],
   ['Checks before merging', 'The tests and checks a change passes before it is merged.', ['test_sets', 'test_minutes', 'tests_with_changes', 'checker']],
-  ['Scouts', 'What scouts do with what they find.', ['scout_findings']],
   ['Board and alerts', 'The board panel and how symcc tells you something happened.', ['notify', 'open_on_start', 'archive_days']],
 ]
 
@@ -176,7 +173,7 @@ export const editor: Omit<Extract<ExtensionToWebview, { type: 'editor' }>, 'type
 }
 
 export let scouts: PanelScout[] = [
-  { name: 'test-gaps', summary: 'Looks for modules with no tests and suggests the ones worth covering.', every: 'every day', running: false, paused: false, lastRunMs: Date.now() - 190 * 60_000, nextRunMs: Date.now() + 21 * 3_600_000, everyMinutes: 1440, findings: 'backlog', file: '.symcc/scouts/test-gaps.md' },
+  { name: 'test-gaps', summary: 'Looks for modules with no tests and suggests the ones worth covering.', every: 'every day', running: false, paused: false, lastRunMs: Date.now() - 190 * 60_000, nextRunMs: Date.now() + 21 * 3_600_000, everyMinutes: 1440, file: '.symcc/scouts/test-gaps.md' },
   { name: 'secrets', summary: 'Looks for keys and tokens committed by mistake.', every: 'every 2 days', running: true, paused: false, lastRunMs: Date.now() - 2900 * 60_000, everyMinutes: 2880, model: 'gpt-5.5', projects: ['billing-web'], file: '.symcc/scouts/secrets.md' },
 ]
 
@@ -184,7 +181,7 @@ export const setRoles = (r: PanelRole[]) => void (roles = r)
 export const setKinds = (k: PanelKind[]) => void (kinds = k)
 export const setProjects = (p: typeof projects) => void (projects = p)
 
-/** A scout's setting as /symcc-scout changes it: paused, every N minutes, its model, findings or projects ('' for none). */
+/** A scout's setting as /symcc-scout changes it: paused, every N minutes, its model or projects ('' for none). */
 export function setScout(name: string, field: string, value = ''): string {
   const s = scouts.find(x => x.name === name)
   if (!s) throw new Error(`No scout ${name}.`)
@@ -194,10 +191,9 @@ export function setScout(name: string, field: string, value = ''): string {
   else if (field === 'every') (next.everyMinutes = Number(value)), (next.every = every(Number(value)))
   else if (field === 'agents') value ? (next.agents = value) : delete next.agents
   else if (field === 'model') value ? (next.model = value) : delete next.model
-  else if (field === 'findings') value === 'auto' || value === 'backlog' ? (next.findings = value) : delete next.findings
   else if (field === 'projects') value ? (next.projects = value.split(',')) : delete next.projects
   scouts = scouts.map(x => (x === s ? next : x))
-  const said: Record<string, string> = { pause: 'is paused', resume: 'runs on its timer again', every: `runs ${next.every}`, agents: `uses ${value || 'the default agents'}`, model: `runs on ${value || 'the default model'}`, findings: `sends its findings to ${value || "the board's default"}`, projects: `looks at ${value ? value.split(',').join(', ') : 'every project'}` }
+  const said: Record<string, string> = { pause: 'is paused', resume: 'runs on its timer again', every: `runs ${next.every}`, agents: `uses ${value || 'the default agents'}`, model: `runs on ${value || 'the default model'}`, projects: `looks at ${value ? value.split(',').join(', ') : 'every project'}` }
   return `The scout ${name} ${said[field] ?? 'changed'}.`
 }
 
