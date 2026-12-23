@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { orgMemForProjects, addSuggestions, suggestedText, orgMemAdd, orgMemRemove, orgMemReplace, orgMemList, dropTaskIds, cleanLearned, orgMemSection, sameLesson, splitLearned, ORG_MEM_MAX_LINES, LEARNED_LINE_CHARS, LEARNED_ASK, DEBRIEF_TEXT, debriefLines, orgMemNotes, orgMemNoteHead, orgMemCount, orgMemAbout, deleteOrgMemNote, orgMemNoteKey, ORG_MEM_EMPTY, cleanTopic, orgMemSetTopic, orgMemTopics, TOPIC_MAX_CHARS, orgMemDetailsFile } from '../engine/core/org-mem'
 import { orgMemForFiles, parseOrgMemTopics, orgMemTopicsText, orgMemSetFiles, orgMemTopicsProblem } from '../engine/core/org-mem-topics'
 import { parseCommand } from '../engine/core/commands'
-import { orgMemTool, orgMemText } from '../engine/app/org-mem'
+import { orgMemTool, orgMemText, deleteOrgMem } from '../engine/app/org-mem'
 import { S } from '../engine/app/state'
 import { fakeHost, memoryFs } from './fake-host'
 import { checkerVerdict, fillPrompt, scoutPrompt, PROMPT_KINDS, BUILT_IN_PROMPTS } from '../engine/board'
@@ -596,4 +596,31 @@ test('T-1874: a topics file that is there but can\'t be read is reported and nev
   expect(await orgMemTool(host, { action: 'topic', topic: 'ui', when: ['src/hosts/vscode/'] })).toContain('now reaches only tasks')
   files.delete('/repo/.symcc/org-mem-topics.json')
   expect(await orgMemTool(host, { action: 'list' })).not.toContain("can't be read")
+})
+
+test('T-1905: an org-mem.md that is there but can\'t be read is never written over by add, replace, remove or topic; list says why', async () => {
+  const { host, files } = memHost()
+  await orgMemTool(host, { action: 'add', notes: [{ text: 'Terminal text is cut by width.', topic: 'surfaces' }, { text: 'Rebuild the webview first.', topic: 'ui' }] })
+  const F = '/repo/.symcc/org-mem.md'
+  const kept = files.get(F)!
+  const read = host.fs.read
+  host.fs.read = async p => (p === F ? Promise.reject(new Error('EACCES: permission denied')) : read(p))
+  const before = new Map(files)
+  const why = ".symcc/org-mem.md can't be read (EACCES: permission denied); fix it first"
+  expect(await orgMemTool(host, { action: 'add', notes: [{ text: 'A new lesson here.', topic: 'tests', details: 'More about it.' }] })).toContain(`Nothing changed: ${why}`)
+  expect(await orgMemTool(host, { action: 'replace', which: 1, by: 'Terminal text is cut by cells.' })).toContain(`Nothing changed: ${why}`)
+  expect(await orgMemTool(host, { action: 'remove', which: 1 })).toContain(`Nothing changed: ${why}`)
+  expect(await orgMemTool(host, { action: 'topic', which: '1,2', topic: 'misc' })).toContain(`Nothing changed: ${why}`)
+  expect(await deleteOrgMem(host, 1)).toEqual({ ok: false, text: `Nothing changed: ${why}.` })
+  expect(files).toEqual(before)
+  expect(files.get(F)).toBe(kept)
+  expect([...files.keys()].some(f => f.startsWith('/repo/.symcc/org-mem/'))).toBe(false)
+  expect(await orgMemTool(host, { action: 'list' })).toContain(".symcc/org-mem.md can't be read (EACCES: permission denied)")
+  expect(await orgMemText(host)).toBe('')
+  // the read works again: add appends after the old notes
+  host.fs.read = read
+  expect(await orgMemTool(host, { action: 'add', notes: [{ text: 'A new lesson here.', topic: 'tests' }] })).toContain('Added to')
+  expect(files.get(F)!.startsWith(kept)).toBe(true)
+  expect(files.get(F)).toContain('A new lesson here.')
+  expect(await orgMemTool(host, { action: 'remove', which: 1 })).toContain('Removed note 1')
 })

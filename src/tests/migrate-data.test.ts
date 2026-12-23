@@ -788,3 +788,34 @@ test('T-1564: a session-start check reads no archive file; archiveOld still migr
   expect(w.files.get(`${D}/archive.json`)!.includes('conflict_tries')).toBe(false)
   expect([...w.files.keys()].some(f => f.includes('/data.before-migrate-') && f.endsWith('/archive.json'))).toBe(true)
 })
+
+test('T-1905: field-guide.md is never moved over an org-mem.md that is there but can\'t be read', async () => {
+  const w = world()
+  const notes = '- 2026-12-01 [tests] a newer note\n'
+  w.files.set(`${D}/org-mem.md`, notes)
+  const read = w.host.fs.read
+  const exists = w.host.fs.exists
+  // the backup still copies the file; it can't be read when the move is checked (its mode changed, a flaky disk…)
+  let ok = 0
+  const fails = (err: string) => {
+    ok = 1
+    w.host.fs.read = async p => (p === `${D}/org-mem.md` && ok-- <= 0 ? Promise.reject(new Error(err)) : read(p))
+  }
+  fails('EACCES: permission denied')
+  // a host's exists is false on a permission error too
+  w.host.fs.exists = async p => (p === `${D}/org-mem.md` ? false : exists(p))
+  await doctor(w.host, 'fix migrate-data')
+  expect(w.files.get(`${D}/org-mem.md`)).toBe(notes)
+  expect(w.files.get(`${D}/field-guide.md`)).toBe('- 2026-11-01: an old note\n')
+  // an exists check that fails is no "missing" either
+  fails(`no file ${D}/org-mem.md`)
+  w.host.fs.exists = async p => (p === `${D}/org-mem.md` ? Promise.reject(new Error('stat failed')) : exists(p))
+  await doctor(w.host, 'fix migrate-data')
+  expect(w.files.get(`${D}/org-mem.md`)).toBe(notes)
+  expect(w.files.has(`${D}/field-guide.md`)).toBe(true)
+  // the file readable again: the next fix runs and leaves both files alone (org-mem.md is there)
+  w.host.fs.read = read
+  w.host.fs.exists = exists
+  await doctor(w.host, 'fix migrate-data')
+  expect(w.files.get(`${D}/org-mem.md`)).toBe(notes)
+})

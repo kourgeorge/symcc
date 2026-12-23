@@ -13,14 +13,27 @@ import { S, toolName } from './state'
 import { change, load, now, oneAtATime, path, removeFile, safeWrite } from './store'
 import { brief, noteForLead, tellLead } from './tell'
 
-/** Org-mem's text, or null when it is missing or can't be read. */
-async function readGuide(host: Host): Promise<string | null> {
+/** The read error's reason when it isn't plainly "no such file" (T-1905: a host's exists is false on a permission error too). */
+const readFailure = (e: unknown) => String((e as Error)?.message || e || 'read failed').slice(0, 200)
+const NOT_MISSING = /EACCES|EPERM|permission|EISDIR|EIO|EMFILE|ENFILE|EBUSY/i
+
+/** Org-mem's text (null when it is missing). T-1905: `problem` says why a file that is there can't be read (text null too). */
+async function readGuideFile(host: Host): Promise<{ text: string | null; problem?: string }> {
+  const file = path(orgMemFile(S.N.dir))
   try {
-    return await host.fs.read(path(orgMemFile(S.N.dir)))
-  } catch {
-    return null
+    return { text: await host.fs.read(file) }
+  } catch (e) {
+    // only a file that isn't there is "no notes"; any other read error (no permission…) is a problem, never an empty list
+    const there = NOT_MISSING.test(String((e as Error)?.message ?? e)) || (await Promise.resolve().then(() => host.fs.exists(file)).catch(() => true))
+    return there ? { text: null, problem: readFailure(e) } : { text: null }
   }
 }
+
+/** Org-mem's text, or null when it is missing or can't be read (prompts and pages only; writers use readGuideFile). */
+const readGuide = async (host: Host): Promise<string | null> => (await readGuideFile(host)).text
+
+/** T-1905: the answer of a change refused because org-mem can't be read. */
+const cantRead = (problem: string) => `Nothing changed: ${orgMemFile(S.N.dir)} can't be read (${problem}); fix it first.`
 
 /** T-1850: the details of the note with headline `text` ('' for none, or when its file can't be read). */
 async function readDetails(host: Host, text: string): Promise<string> {
@@ -177,14 +190,17 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
   const save = (text: string) => safeWrite(host, path(file), text, 'the organizational memory (org-mem)')
   const which = typeof a.which === 'number' || typeof a.which === 'string' ? a.which : undefined
   if (action === 'list') {
-    const guide = await readGuide(host)
+    const { text: guide, problem } = await readGuideFile(host)
     const details = new Map<string, string>()
     for (const x of orgMemNotes(guide)) details.set(x.text, await readDetails(host, x.text))
     const tf = await readTopicsFile(host)
-    return orgMemList(guide, file, { details: t => details.get(t) || undefined, topics: tf.topics, topicsProblem: tf.problem })
+    const list = orgMemList(guide, file, { details: t => details.get(t) || undefined, topics: tf.topics, topicsProblem: tf.problem })
+    return problem ? `${file} can't be read (${problem}): no notes shown; fix it before changing org-mem.\n${list}` : list
   }
   return oneAtATime(file, async (): Promise<string> => {
-    const old = await readGuide(host)
+    const { text: old, problem } = await readGuideFile(host)
+    // T-1905: a notes file that is there but can't be read is never written over (nor its details files)
+    if (problem) return cantRead(problem)
     if (action === 'add') {
       const notes = newNotes(a)
       if (!notes.length) throw new Error('add needs notes: one or more {text, topic}')
@@ -274,7 +290,9 @@ export async function moveOldOrgMem(host: Host): Promise<void> {
   const to = path(orgMemFile(S.N.dir))
   try {
     await oneAtATime(orgMemFile(S.N.dir), async () => {
-      const r = dropTaskIds(await readGuide(host))
+      const g = await readGuideFile(host)
+      if (g.problem) return
+      const r = dropTaskIds(g.text)
       if (r.changed) await safeWrite(host, to, r.text, 'the organizational memory (org-mem)')
     })
   } catch {
@@ -312,7 +330,8 @@ export async function deleteOrgMem(host: Host, n: number, expect?: string, key?:
   if (!S.root) return { ok: false, text: 'No project folder yet.' }
   const file = orgMemFile(S.N.dir)
   return oneAtATime(file, async () => {
-    const old = await readGuide(host)
+    const { text: old, problem } = await readGuideFile(host)
+    if (problem) return { ok: false, text: cantRead(problem) }
     const { text, removed } = deleteOrgMemNote(old, n, expect, key)
     if (!removed) return { ok: false, text: `No note ${n} in ${file} (it may have changed): nothing deleted.` }
     await safeWrite(host, path(file), text, 'the organizational memory (org-mem)')
