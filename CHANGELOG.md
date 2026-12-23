@@ -2,22 +2,55 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
-## Unreleased
+## 0.7.23 (2026-12-24)
+
+The board's data shape stays 4; nothing is migrated. `board.json` loses `scout_findings` and gains optional
+`driver_replies` and `from`/`at` on driver requests: an old board loads as before (the removed field is ignored and
+dropped on the next save, a request without `from`/`at` still runs), and an older symcc reading a new board takes a
+missing `scout_findings` as `auto`, which is what the lead does now.
+
+### Breaking
+- The board's `scout_findings` setting and each scout's own `findings` choice are gone (`/symcc-scout <name> findings`,
+  the Findings column, line and pick list too): the lead decides where every finding's task goes, todo or the
+  backlog, like any other task. Old `board.json` and scout files with them still load; the field is ignored (T-1895).
 
 ### Changed
 - Run now and a scout's run now work in a window that doesn't drive the board: they are sent to the driving window,
-  which runs them through its usual checks. With nothing driving, the answer says so and nothing is asked.
+  which runs them through its usual checks. With nothing driving, the answer says so and nothing is asked (T-1911).
 - A request sent to the driving window says who asked and when. One older than 10 minutes when the driver takes it
   is dropped, not run ("dropped: asked N min ago"), and the outcome now also shows once in the window that asked
-  (a toast and its lead's news), naming that window. `board.json` gets `from` and `at` on each request and a
-  `driver_replies` list; old requests without them still run.
+  (a toast and its lead's news), naming that window (T-1913).
 - In a window that doesn't drive the board, Approve, Done and Merge, a move to tests or check, a note to a running
   worker and "More time?" → Stop it are sent to the driving window, which does them ("sent to the driving window"):
   a merge no longer dies with the window that asked, and a note reaches the worker with no restart. With nothing
-  driving, the window does them itself as before.
+  driving, the window does them itself as before (T-1915).
+- Editor and Claude Code drivers pick up requests from other windows within seconds (a 2 s check of `board.json`),
+  not only on the 30 s heartbeat (T-1914).
+- Branches: a running task's row shows its stage (work, check, queue, tests) instead of "running" (T-1889); VS Code
+  draws the same branch shape as Claude Code, from one engine source (T-1899).
+- Scouts are listed in one order on every board and in the lead's list: active first, paused second, each by name
+  (T-1891).
+- Org-mem: a task whose files are a glob gets the notes of the topic folders the glob covers (T-1863).
+- VS Code/Cursor: the Now tab is called Chat, its right pane Now (T-1909); the Dependencies view moved to the Tasks
+  tab (T-1908); a strip of running agents sits above the chat box (T-1896); a running task's stage progress is on its
+  title line (T-1888); the Live tab's Now line is Today's first row (T-1897).
+- VS Code/Cursor Tasks tab: Running and Up next in one collapsible Active section (T-1898); each running task's row
+  shows how long it has run (T-1916).
+- VS Code/Cursor task page: the task's actions sit in the header at the top (T-1918); it shows the full Details rows
+  and the Branch graph like Claude Code's task page (T-1917); its stages come from engine core (T-1907).
+- VS Code/Cursor Scouts: the list has aligned columns, paused scouts dimmed (T-1892); a scout's page shows its
+  Instructions open as a section (T-1890).
+- VS Code/Cursor: the panel view builds much faster (dates formatted with one cached formatter) (T-1920).
+- Website: the menu drops "Overview" and adds "Docs" (T-1903); the main page shows seven idea tiles (T-1902); a guide
+  page on organizational memory (T-1900); two blog posts (T-1901, T-1919).
 
-### Removed
-- The `scout_findings` board setting and each scout's own `findings` choice (`/symcc-scout <name> findings`, the Findings column, line and pick list): the lead decides whether a task from a scout's finding goes to todo or the backlog, like any other task. Old `board.json` and scout files with them still load; the field is ignored.
+### Fixed
+- VS Code/Cursor Branches: the floating "waits" box is gone (T-1899).
+- Org-mem: a notes file that exists but can't be read is never written over (add, migrate) (T-1905).
+
+### Internal
+- Tests and refactors with no user change: T-1862 (release check that the website's board numbers are fresh),
+  T-1893, T-1894, T-1904, T-1906 (test fixes after the hand merges, rebuilt bundles).
 
 ## 0.7.22 (2026-12-23)
 
