@@ -1070,18 +1070,21 @@ describe('extension task timeline, stage stepper, conversation context, and acce
 
     const failedTests = sampleTask('T-40', 'failed', 'failed', {
       timeline: [{ mark: '✗', tone: 'bad', at: '10:05', said: 'tests failed', result: '2 timeouts' }],
+      track: { stations: ['work', 'queue', 'tests', 'done'], at: 2 },
     })
     const failedModel = deriveTaskStages(failedTests)
-    expect(failedModel.nodes.map(n => `${n.station}:${n.state}`)).toEqual(['work:passed', 'tests:failed', 'done:pending'])
+    expect(failedModel.nodes.map(n => `${n.station}:${n.state}`)).toEqual(['work:passed', 'queue:passed', 'tests:failed', 'done:pending'])
     expect(stageShortLabel(failedTests)).toBe('failed · tests')
 
-    const review = sampleTask('T-39', 'review', 'ready for review')
+    const review = sampleTask('T-39', 'review', 'ready for review', { track: { stations: ['work', 'queue', 'tests', 'you', 'done'], at: 3 } })
     const reviewModel = deriveTaskStages(review)
-    expect(reviewModel.nodes.map(n => `${n.station}:${n.state}`)).toEqual(['work:passed', 'tests:passed', 'you:waiting', 'done:pending'])
+    expect(reviewModel.nodes.map(n => `${n.station}:${n.state}`)).toEqual(['work:passed', 'queue:passed', 'tests:passed', 'you:waiting', 'done:pending'])
     expect(stageShortLabel(review)).toBe('review')
 
-    const investigation = sampleTask('T-50', 'backlog', 'backlog', { kind: 'investigation', needsYou: false })
-    expect(deriveTaskStages(investigation).nodes.map(n => n.station)).toEqual(['work', 'done'])
+    const investigation = sampleTask('T-50', 'backlog', 'backlog', { kind: 'investigation', needsYou: false, track: { stations: ['work', 'done'], at: 0 } })
+    expect(deriveTaskStages(investigation).nodes.map(n => `${n.station}:${n.state}`)).toEqual(['work:pending', 'done:pending'])
+    // without core's track the page draws no stages of its own
+    expect(deriveTaskStages(sampleTask('T-51', 'todo', 'todo')).nodes).toEqual([])
   })
 
   test('T-1657: the timeline says "waiting for the lead" for a lead-decided checker stop, "waiting for you" otherwise', async () => {
@@ -1090,6 +1093,34 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     const owner = sampleTask('T-9', 'waiting', 'waiting for you')
     expect(deriveTaskStages(lead).summary.startsWith('T-9 waiting for the lead')).toBe(true)
     expect(deriveTaskStages(owner).summary.startsWith('T-9 waiting for you')).toBe(true)
+  })
+
+  test('T-1907: a task page with no live lane draws the stages the view works out (core\'s list: queue, "check")', async () => {
+    await loadChat()
+    const { TaskBody } = await import('../extension/webview/board-page')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const t = (id: string, status: string, more: Record<string, unknown> = {}) => ({ id, title: id, status, created_at: iso(60), updated_at: iso(5), files: ['src/'], attempts: 1, timeline: [], ...more })
+    const tasks = [
+      t('T-1', 'failed', { note: 'tests failed: `npm test` (exit 1): 2 tests time out' }),
+      t('T-2', 'backlog'),
+      t('T-3', 'failed', { note: 'the checker found problems: no test for the new path' }),
+    ]
+    const v = panelView({ ...emptyBoard(), mode: 'review', checker: true, tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const page = (id: string) => {
+      const task = v.tasks.find(x => x.id === id)!
+      expect(v.lanes.find(l => l.id === id)).toBeUndefined()
+      const html = renderToHtml(TaskBody({ task, tasks: v.tasks, stages: v.stages, steps: {}, onSay: () => undefined, onTask: () => undefined }))
+      const steps = [...html.matchAll(/class="stage-step track-stop is-(\w+)"[^]*?<span class="stage-name">([^<]*)<\/span>/g)].map(m => `${m[2]}:${m[1]}`)
+      return { task, html, steps }
+    }
+    const label = (s: string) => v.stages!.find(x => x.id === s)!.label
+    const failed = page('T-1')
+    expect(failed.steps).toEqual(['work:passed', 'check:passed', 'queue:passed', 'tests:failed', 'you:pending', 'done:pending'])
+    expect(failed.steps.map(s => s.split(':')[0])).toEqual(failed.task.track!.stations.map(label))
+    expect(failed.html).not.toContain('>checker<')
+    expect(page('T-2').steps).toEqual(['work:pending', 'check:pending', 'queue:pending', 'tests:pending', 'you:pending', 'done:pending'])
+    expect(page('T-3').steps).toEqual(['work:passed', 'check:failed', 'queue:pending', 'tests:pending', 'you:pending', 'done:pending'])
   })
 
   test('taskConversationRefs matches exact task IDs without prefix collisions and timelineEventsOf falls back gracefully', async () => {
@@ -4910,7 +4941,7 @@ describe('T-1896: the running agents strip just above the prompt box', () => {
     const opened: string[] = []
     const scouted: string[] = []
     const { tree, html } = await draw(
-      props([lane('T-7', 0, { tokens: 12_300 }), lane('T-8', 1), lane('T-9', 0, { agent: false, at: 4, doneMs: Date.now() }), lane('T-10', 2, { agent: false, place: 2 })], [scout('gaps-bot', true), scout('idle-bot', false)], id => opened.push(id), n => scouted.push(n)),
+      props([lane('T-7', 0, { tokens: 12_300, running: 'work' }), lane('T-8', 1, { running: 'check' }), lane('T-9', 0, { agent: false, at: 4, doneMs: Date.now() }), lane('T-10', 2, { agent: false, place: 2 })], [scout('gaps-bot', true), scout('idle-bot', false)], id => opened.push(id), n => scouted.push(n)),
     )
     expect(html).toContain('aria-label="Running agents"')
     const strip = html.slice(html.indexOf('agents-strip'), html.indexOf('</ul>', html.indexOf('agents-strip')))
@@ -4931,8 +4962,26 @@ describe('T-1896: the running agents strip just above the prompt box', () => {
     expect(scouted).toEqual(['gaps-bot'])
   })
 
+  test('T-1907: the strip shows the lanes the view marks running, in core\'s stage words (queue, not "merge")', async () => {
+    const { panelView } = await import('../view')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const t = (id: string, step: string | undefined, more: Record<string, unknown> = {}) => ({
+      id, title: `Title of ${id}`, status: 'doing', created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], attempts: 1,
+      runs: [step ? { started: iso(20), ended: iso(10), agents: [{ kind: 'worker', started: iso(20), ended: iso(10) }] } : { started: iso(5) }],
+      ...(step ? { live: { checking: { step, at: iso(0), ...more } } } : {}),
+    })
+    const view = panelView({ tasks: [t('T-1', undefined), t('T-2', 'queue'), t('T-3', 'queue', { place: 2 }), t('T-4', 'testing')], mode: 'auto', max_parallel: 4, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    expect(Object.fromEntries(view.lanes.map(l => [l.id, l.running ?? null]))).toEqual({ 'T-1': 'work', 'T-2': 'queue', 'T-3': null, 'T-4': 'tests' })
+    const { html } = await draw(props(view.lanes, []))
+    const strip = html.slice(html.indexOf('agents-strip'), html.indexOf('</ul>', html.indexOf('agents-strip')))
+    expect(strip).toMatch(/data-task="T-2".*class="agent-stage">queue</s)
+    expect(strip).not.toContain('T-3')
+    expect(strip).not.toContain('>merge<')
+  })
+
   test('past 3 agents it shows 3 and "+N more"; a scout with no handler is no button', async () => {
-    const { html } = await draw(props([lane('T-1', 0), lane('T-2', 1), lane('T-3', 3, { agent: false })], [scout('a-bot', true), scout('b-bot', true)]))
+    const { html } = await draw(props([lane('T-1', 0, { running: 'work' }), lane('T-2', 1, { running: 'check' }), lane('T-3', 3, { agent: false, running: 'tests' })], [scout('a-bot', true), scout('b-bot', true)]))
     expect(html.match(/class="agent-row" data-agent=/g)?.length).toBe(3)
     expect(html).toContain('class="agent-stage">tests<')
     expect(html).toContain('+2 more')

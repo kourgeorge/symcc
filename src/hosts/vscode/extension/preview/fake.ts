@@ -1,7 +1,8 @@
 // A stand-in for the extension in a plain browser: demo data (made up, for looking at the panel) and replies that
 // act like the engine's, so every card and button can be tried. Loaded before the webview's bridge.
 import type { BoardPage, Provider, ProviderModel } from '../../contract'
-import type { ChatItem, FromWebview, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelOrgNote, PanelSettings, PanelStep, PanelTask, PanelView, PanelWorktree, SlashItem, ToWebview } from '../../protocol'
+import type { ChatItem, FromWebview, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelOrgNote, PanelSettings, PanelStage, PanelStation, PanelStep, PanelTask, PanelTrack, PanelView, PanelWorktree, SlashItem, ToWebview } from '../../protocol'
+import { LANE_STAGES, STAGE_FALLBACK, STAGE_IDS, STAGE_LABEL_SETS } from '../../../../engine/core/stages'
 import { copilotModels } from '../../copilot-models'
 import { providerModelInfos, providersFrom, type ProviderCheckStep } from '../../providers'
 import { keyWords } from '../webview/models'
@@ -78,10 +79,20 @@ function shot() {
 }
 shot()
 
-const stations4 = ['work', 'check', 'queue', 'tests', 'done'] as const
-const lane = (id: string, title: string, at: number, sinceMin: number, more: Partial<PanelLane> = {}): PanelLane => ({ id, title, kind: '', stations: [...stations4], at, skipped: [], sinceMs: m(sinceMin), tryNo: 1, tries: 3, agent: at === 0 || at === 1, ...more })
+// T-1907: the stages come from core's stage list, as view.ts sends them (stages, laneColumns, each task's track)
+const stages: PanelStage[] = LANE_STAGES.map(s => ({ id: s.id, label: s.label, names: STAGE_LABEL_SETS.slice(0, 3).map(set => set[s.id]), agent: s.agent }))
+const stations4: PanelStation[] = STAGE_IDS.filter(s => s !== 'you')
+const lane = (id: string, title: string, at: number, sinceMin: number, more: Partial<PanelLane> = {}): PanelLane => ({ id, title, kind: '', stations: [...stations4], at, skipped: [], sinceMs: m(sinceMin), tryNo: 1, tries: 3, agent: at === 0 || at === 1, ...(stations4[at] !== 'done' ? { running: stages.find(s => s.id === stations4[at])!.label } : {}), ...more })
+const laneColumns = (ls: readonly PanelLane[]): PanelStation[] => STAGE_IDS.filter(s => ls.some(l => l.doneMs === undefined && l.stations.includes(s)))
 
-const task = (id: string, title: string, status: PanelTask['status'], word: string, more: Partial<PanelTask> = {}): PanelTask => ({ id, title, status, word, kind: '', role: 'general', attempts: status === 'todo' || status === 'backlog' ? 0 : 1, needsYou: false, actions: [], sessions: [], ...more })
+/** A made-up task's track: the checker is on, review tasks pass you; a failed one failed at tests, as the demo's T-40. */
+function track(status: PanelTask['status']): PanelTrack {
+  const stations: PanelStation[] = status === 'review' ? [...STAGE_IDS] : stations4
+  const at = stations.indexOf(status === 'done' ? 'done' : status === 'review' ? 'you' : status === 'failed' ? 'tests' : STAGE_FALLBACK)
+  return { stations, at }
+}
+
+const task = (id: string, title: string, status: PanelTask['status'], word: string, more: Partial<PanelTask> = {}): PanelTask => ({ id, title, status, word, kind: '', role: 'general', attempts: status === 'todo' || status === 'backlog' ? 0 : 1, needsYou: false, actions: [], sessions: [], track: track(status), ...more })
 
 let needs: PanelNeed[] = [
   { id: 'T-44', kind: 'asks', title: 'Which date format should the invoice CSV use for issued_at?', meta: 'T-44 · CSV export for invoices · question from the worker', choices: ['ISO 8601 (2026-11-23)', 'Locale (23/11/2026)', 'Answer…'], actions: [], sinceMs: m(4) },
@@ -296,6 +307,7 @@ function view(): PanelView {
     ...v,
     needs: [],
     lanes: [],
+    laneColumns: [],
     next: [],
     tasks: v.tasks.filter(t => t.status === 'done' || t.status === 'backlog'),
     counts: { needs: 0, running: 0, next: 0, doneToday: 6, backlog: backlog.length },
@@ -320,6 +332,8 @@ function busyView(): PanelView {
     maxParallel: 3,
     needs,
     lanes,
+    stages,
+    laneColumns: laneColumns(lanes),
     next,
     tasks: [
       ...needs.filter(n => n.id.startsWith('T-')).map(n =>

@@ -25,6 +25,13 @@ export type PanelStation = 'work' | 'check' | 'queue' | 'tests' | 'you' | 'done'
  */
 export type PanelStage = { id: PanelStation; label: string; names: string[]; agent: boolean }
 
+/**
+ * T-1907: a task's stages as core works them out (its path: work → check → queue → tests → you → done, with check only
+ * when the checker is on, you only when it needs review; an investigation work → done) and `at`, the place of the
+ * stage it is at. The task page draws these when the task has no live lane; the webview keeps no stage list of its own.
+ */
+export type PanelTrack = { stations: PanelStation[]; at: number }
+
 export type PanelActionId = 'approve' | 'reject' | 'done' | 'analyze' | 'keep-note' | 'ask-more' | 'retry' | 'run-now' | 'drop' | 'pause' | 'resume' | 'show-changes' | 'to-todo' | 'merge-now'
 
 /** A button on a card or a task row; `ask` set: it needs the owner's words first (that text is its box's hint). */
@@ -80,6 +87,9 @@ export type PanelLane = {
   waiting?: PanelTrain[]
   /** an agent works on it now */
   agent: boolean
+  /** T-1907: core's word for the stage it runs at now ("work", "check", "tests", "queue"), set only while an agent works on
+   *  it, its tests run or it merges; the running-agents strip shows a row for each lane that has it */
+  running?: string
   /** the id of the agent on its try now (its steps come as step messages) */
   agentId?: string
   /** set on a lane whose task merged a moment ago */
@@ -139,6 +149,8 @@ export type PanelTask = {
   actions: PanelAction[]
   /** the agents that worked on it, newest first ("Try 5", "Try 4 checker"), for their sessions */
   sessions: PanelSession[]
+  /** T-1907: its stages and the one it is at, from core (PanelTrack) */
+  track?: PanelTrack
 }
 
 /**

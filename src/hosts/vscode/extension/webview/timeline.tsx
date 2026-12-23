@@ -64,19 +64,6 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-function isFailedAtTests(task: PanelTask): boolean {
-  const latestBad = task.timeline?.find(h => h.tone === 'bad')
-  const sample = `${latestBad?.said ?? ''} ${latestBad?.result ?? ''} ${task.note ?? ''}`.toLowerCase()
-  return /\btests?\b/.test(sample)
-}
-
-function isFailedAtChecker(task: PanelTask): boolean {
-  if (task.checker && !task.checker.ok) return true
-  const latestBad = task.timeline?.find(h => h.tone === 'bad')
-  const sample = `${latestBad?.said ?? ''}`.toLowerCase()
-  return sample.includes('checker')
-}
-
 /**
  * Derives a CLI-like railway stage model (`work → check → queue → tests → you → done`) for any task, using its live
  * lane when active/recently merged and falling back accurately to the durable Board task state otherwise. The stage
@@ -104,66 +91,23 @@ export function deriveTaskStages(task: PanelTask, lane?: PanelLane, stages?: rea
     return { nodes, currentIndex: at, currentLabel, completedCount, totalCount: nodes.length, summary }
   }
 
-  const investigation = task.kind === 'investigation'
-  const hasCheck = !investigation && (Boolean(task.checker) || Boolean(task.timeline?.some(h => h.who === 'checker')))
-  const hasYou = !investigation && (task.status === 'review' || (task.status === 'done' && Boolean(task.timeline?.some(h => h.who === 'you'))))
-  const stations: PanelStation[] = investigation
-    ? ['work', 'done']
-    : (['work', ...(hasCheck ? ['check'] : []), 'tests', ...(hasYou ? ['you'] : []), 'done'] as PanelStation[])
-
-  let currentIndex = 0
-  let nodes: StageNode[]
-
-  if (task.status === 'done') {
-    currentIndex = stations.length - 1
-    nodes = stations.map(station => ({ station, label: stageWord(station, stages), state: 'passed' }))
-  } else if (task.status === 'review') {
-    const youIdx = stations.indexOf('you')
-    currentIndex = youIdx >= 0 ? youIdx : stations.length - 1
-    nodes = stations.map((station, i) => ({
-      station,
-      label: stageWord(station, stages),
-      state: i < currentIndex ? 'passed' : i === currentIndex ? 'waiting' : 'pending',
-    }))
-  } else if (task.status === 'waiting') {
-    currentIndex = 0
-    nodes = stations.map((station, i) => ({
-      station,
-      label: stageWord(station, stages),
-      state: i === 0 ? 'waiting' : 'pending',
-    }))
-  } else if (task.status === 'failed') {
-    const testsIdx = stations.indexOf('tests')
-    const checkIdx = stations.indexOf('check')
-    currentIndex = isFailedAtTests(task) && testsIdx >= 0 ? testsIdx : isFailedAtChecker(task) && checkIdx >= 0 ? checkIdx : 0
-    nodes = stations.map((station, i) => ({
-      station,
-      label: stageWord(station, stages),
-      state: i < currentIndex ? 'passed' : i === currentIndex ? 'failed' : 'pending',
-    }))
-  } else if (task.status === 'paused') {
-    currentIndex = 0
-    nodes = stations.map((station, i) => ({
-      station,
-      label: stageWord(station, stages),
-      state: i === 0 ? 'paused' : 'pending',
-    }))
-  } else if (task.status === 'doing') {
-    currentIndex = 0
-    nodes = stations.map((station, i) => ({
-      station,
-      label: stageWord(station, stages),
-      state: i === 0 ? 'active' : 'pending',
-    }))
-  } else {
-    currentIndex = 0
-    nodes = stations.map(station => ({
-      station,
-      label: stageWord(station, stages),
-      state: task.status === 'dropped' ? 'skipped' : 'pending',
-    }))
-  }
-
+  // T-1907: no live lane: the stages and the one it is at come from core (task.track, view.ts taskTrack); no list here
+  const stations = task.track?.stations ?? []
+  const currentIndex = Math.min(Math.max(0, task.track?.at ?? 0), Math.max(0, stations.length - 1))
+  const here: StageState =
+    task.status === 'done' ? 'passed'
+    : task.status === 'review' || task.status === 'waiting' ? 'waiting'
+    : task.status === 'failed' ? 'failed'
+    : task.status === 'paused' ? 'paused'
+    : task.status === 'doing' ? 'active'
+    : task.status === 'dropped' ? 'skipped'
+    : 'pending'
+  const started = here !== 'pending' && here !== 'skipped'
+  const nodes: StageNode[] = stations.map((station, i) => ({
+    station,
+    label: stageWord(station, stages),
+    state: task.status === 'done' ? 'passed' : i === currentIndex ? here : i < currentIndex && started ? 'passed' : here === 'skipped' ? 'skipped' : 'pending',
+  }))
   const completedCount = nodes.filter(n => n.state === 'passed').length
   const currentLabel = task.status === 'done' ? 'done' : task.status === 'dropped' ? 'dropped' : nodes[currentIndex]?.label ?? task.word
   const summary =
