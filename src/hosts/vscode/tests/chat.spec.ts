@@ -4457,7 +4457,9 @@ describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a sc
   const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 
   test("the panel data has each scout's list facts and its runs, newest first", () => {
-    const [tests, deps, fresh] = view(runs).scouts
+    // T-1891: the Scouts list's order: active ones by name, then the paused one
+    const [fresh, tests, deps] = view(runs).scouts
+    expect([fresh, tests, deps].map(s => s!.name)).toEqual(['fresh', 'missing-tests', 'deps'])
     expect([tests!.last, tests!.lastTone, tests!.start]).toEqual(['last: found 2', 'warning', 'No test for parseArgs in src/cli.ts'])
     expect([deps!.last, deps!.start]).toEqual(['last: nothing', undefined])
     expect(fresh!.last).toBe('never ran')
@@ -4474,10 +4476,11 @@ describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a sc
     const rows = html.match(/<li class="scout-row"[\s\S]*?<\/li>/g) ?? []
     expect(rows.length).toBe(3)
     expect(html).not.toContain('cards-list')
-    expect(plain(rows[0]!)).toContain('missing-tests every day next in 3h last: found 2 : No test for parseArgs in src/cli.ts')
-    expect(plain(rows[1]!)).toContain('deps every hour paused last: nothing')
-    expect(plain(rows[2]!)).toContain('fresh on demand')
-    expect(plain(rows[2]!)).toContain('never ran')
+    // drawn as given: the panel view's order (T-1891)
+    expect(plain(rows[0]!)).toContain('fresh on demand')
+    expect(plain(rows[0]!)).toContain('never ran')
+    expect(plain(rows[1]!)).toContain('missing-tests every day next in 3h last: found 2 : No test for parseArgs in src/cli.ts')
+    expect(plain(rows[2]!)).toContain('deps every hour paused last: nothing')
     // no report text and no runs on the list
     expect(html).not.toContain('scout-run')
   })

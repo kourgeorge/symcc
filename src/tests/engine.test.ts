@@ -3,6 +3,8 @@
 // table here needs a row per name, and a host starting or stopping to use an engine name never makes this test fail.
 // Whether the list still matches what the hosts import is only reported, as a note, by src/tests/engine-names.mjs.
 // SOURCES lists the engine files src/engine/engine.ts re-exports from; add one only when src/engine/engine.ts gets a new file.
+// T-1894: a task that adds an `export ... from './core/new-file'` line to src/engine/engine.ts must add that file here too
+// (as T-1826 did for core/scout-settings); otherwise this test fails in that task's merge run, not by test order.
 import { expect, test } from 'claude-code/testing'
 import * as engine from '../engine/engine'
 import * as m_app_answer from '../engine/app/answer'
@@ -189,7 +191,7 @@ test('every value engine/engine.ts exports is defined and the same value as in a
   for (const name of Object.keys(E).sort()) {
     if (E[name] === undefined) { wrong.push(`${name}: undefined in engine/engine.ts`); continue }
     const from = SOURCES.filter(([, src]) => name in src)
-    if (!from.length) wrong.push(`${name}: in none of the engine files listed in SOURCES (add its file there)`)
+    if (!from.length) wrong.push(`${name}: in none of the engine files listed in SOURCES; your change made src/engine/engine.ts re-export it from a file src/tests/engine.test.ts does not list: add an import and a SOURCES row for that file there`)
     else if (!from.some(([, src]) => src[name] === E[name])) wrong.push(`${name}: engine/engine.ts differs from ${from.map(([f]) => f).join(', ')}`)
   }
   expect(wrong).toEqual([])

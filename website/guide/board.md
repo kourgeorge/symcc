@@ -148,7 +148,10 @@ The board shows every task, what it is doing now and what it did. This page cove
   row: an icon (`◉` running, `◎` waiting for its next run, `○` paused), its name, how often
   it runs, when it runs next, what its last run found (`last: found 2`, `last: nothing` or
   `never ran`) and its model. On a narrow panel the model column goes first, then the
-  `last:` one; the name is never cut. Enter opens a scout: its state, its file, its
+  `last:` one; the name is never cut. The scouts are in one order on every board (and in the
+  lead's list): active ones first, paused ones after, each group by name (A to Z, case
+  ignored); a running scout keeps its place and shows `◉`. A scout's page's `‹ ›` (`k`/`j`)
+  go through them in that order. Enter opens a scout: its state, its file, its
   instructions, its recent runs, and buttons to run it now, edit it, or pause or resume it.
   Back (`b`) goes back to the Scouts list, and the Scouts list's Back to the Tasks list.
 - The Settings view (`c`, or `/symcc-settings`) has one row per setting: a plain label

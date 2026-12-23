@@ -169,7 +169,8 @@ applies at once. `/symcc-scout <name>` runs a scout now.
 
 Or just ask the lead. It has a `scouts` tool that can:
 
-- **list** the scouts: how often each runs ("every 2 days" or "on demand"), whether it is paused
+- **list** the scouts, in the board's order (active ones first, then paused ones, each by name):
+  how often each runs ("every 2 days" or "on demand"), whether it is paused
   or running, its next and last run, and the first lines of its last report;
 - **show** one in full: its instructions, its whole last report and its last few runs;
 - **add or change** one: a name of lowercase letters, digits and dashes, `every_minutes` (0 for
