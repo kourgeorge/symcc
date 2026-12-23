@@ -165,6 +165,24 @@ if ((page.match(/<details class="card">/g) ?? []).length < 4) bad('home page: fe
 if ((page.match(/<details class="faq">/g) ?? []).length < 3) bad('home page: fewer than 3 FAQ questions')
 if ((page.match(/<ol class="steps">[\s\S]*?<\/ol>/)?.[0].match(/<li>/g) ?? []).length < 4) bad('home page: the how-it-works strip has fewer than 4 steps')
 
+// (T-1902) the hero shows the seven ideas behind symcc (not the task workflow), in order, and its bottom line
+{
+  const want = [
+    ['Parallel', "Many tasks at once, none in each other's way"],
+    ['Checked', "Every change is attacked before it's merged"],
+    ['Safe', 'Your tests guard main; one change at a time'],
+    ['Proactive', "Scouts look for problems while you're away"],
+    ['Improving', 'Mistakes turn into rules and notes'],
+    ['Yours', 'The lead is always free to talk; you decide only what only you can'],
+    ['Anywhere', 'Claude Code, Codex, VS Code, Cursor, OpenCode, Copilot, a browser'],
+  ]
+  const pipe = /<div class="pipe"[\s\S]*?<\/div>\s*<p class="sendback">[^<]*<\/p>/.exec(page)?.[0] ?? ''
+  const got = [...pipe.matchAll(/<div class="stage"><div class="ring"><svg viewBox="0 0 24 24"[^>]*>[\s\S]*?<\/svg><\/div><div class="st"><b>([^<]*)<\/b><small>([^<]*)<\/small><\/div><\/div>/g)].map(m => [m[1], m[2]])
+  if (JSON.stringify(got) !== JSON.stringify(want)) bad(`home page hero: the idea tiles are ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`)
+  if (!pipe.includes('<p class="sendback">one board · many agents · you stay in charge</p>')) bad('home page hero: no "one board · many agents · you stay in charge" line under the tiles')
+  if (/class="stage fail"|aria-label="The pipeline/.test(pipe)) bad('home page hero: still the pipeline (a fail tile or "The pipeline" label)')
+}
+
 // install commands, nav links, words
 has('claude plugin install symcc --marketplace kourgeorge/symcc', 'Claude Code install command')
 has('git clone https://github.com/kourgeorge/symcc &amp;&amp; sh symcc/scripts/install-opencode.sh', 'OpenCode install command (clone)')

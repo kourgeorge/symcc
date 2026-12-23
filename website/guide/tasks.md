@@ -1261,7 +1261,7 @@ skills: [code-review]
   and, after a checker send-back, the checker's first finding; a try that ended asking you reads "asked the owner"), **Git commands the owner allowed**
   (only after you allowed a git request: each command word for word), **Last failure in full** (the
   failing tests or the checker's report), **Tests**, **Rules**, **Notes from earlier agents**
-  (org-mem) and **When you're done**. A section with nothing to say is left out. An
+  ([org-mem](org-mem.md)) and **When you're done**. A section with nothing to say is left out. An
   investigation and a checker get the sections that fit them.
 - To add a task fact to a prompt later, add one entry to the section registry
   (`src/engine/core/prompt-sections.ts`: a name, the prompt kinds, a heading and a function from the

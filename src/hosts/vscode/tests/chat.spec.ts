@@ -4714,3 +4714,71 @@ describe('T-1885: every task id in the panel has the one id look (.task-ref), it
     expect(css).toMatch(/--task-id: var\(--vscode-charts-orange/)
   })
 })
+
+describe('T-1896: the running agents strip just above the prompt box', () => {
+  const lane = (id: string, at: number, x: Partial<PanelLane> = {}): PanelLane => ({ id, title: `Title of ${id}`, kind: 'feature', stations: ['work', 'check', 'queue', 'tests', 'done'], at, skipped: [], sinceMs: Date.now() - 90_000, tryNo: 1, tries: 3, agent: true, ...x })
+  const scout = (name: string, running: boolean) => ({ name, every: 'daily', running, paused: false, lastRunMs: Date.now() - 30_000 })
+  const props = (lanes: PanelLane[], scouts: ReturnType<typeof scout>[], onTask: (id: string) => void = () => undefined, onScout?: (name: string) => void) => ({
+    chat: [] as ChatItem[],
+    news: [] as PanelNews[],
+    lanes,
+    lead: [] as PanelStep[],
+    busy: false,
+    ready: true,
+    settings: { mode: 'agent' as const },
+    models: [] as ModelInfo[],
+    slash: [] as SlashItem[],
+    agents: { list: [], current: 'cursor' },
+    onSay: () => undefined,
+    onTask,
+    scouts,
+    ...(onScout ? { onScout } : {}),
+  })
+  const draw = async (p: ReturnType<typeof props>) => {
+    const { LeadChat } = await loadChat()
+    const tree = (LeadChat as unknown as (p: unknown) => Renderable)(p)
+    return { tree, html: renderToHtml(tree) }
+  }
+
+  test('a worker, a checker and a running scout each get a row with their id or name and stage, above the prompt', async () => {
+    const opened: string[] = []
+    const scouted: string[] = []
+    const { tree, html } = await draw(
+      props([lane('T-7', 0, { tokens: 12_300 }), lane('T-8', 1), lane('T-9', 0, { agent: false, at: 4, doneMs: Date.now() }), lane('T-10', 2, { agent: false, place: 2 })], [scout('gaps-bot', true), scout('idle-bot', false)], id => opened.push(id), n => scouted.push(n)),
+    )
+    expect(html).toContain('aria-label="Running agents"')
+    const strip = html.slice(html.indexOf('agents-strip'), html.indexOf('</ul>', html.indexOf('agents-strip')))
+    expect(strip).toMatch(/data-agent="worker" data-task="T-7".*class="task-ref">T-7<.*Title of T-7.*class="agent-stage">work<.*1m 3\d?s.*⌀ 12\.3k/s)
+    expect(strip).toMatch(/data-agent="checker" data-task="T-8".*class="task-ref">T-8<.*class="agent-stage">check</s)
+    expect(strip).toMatch(/data-agent="scout" data-scout="gaps-bot".*gaps-bot/s)
+    // merged, queued-waiting and idle agents aren't running
+    for (const not of ['T-9', 'T-10', 'idle-bot', 'agents-more']) expect(strip).not.toContain(not)
+    // between the stream and the composer: before the prompt's input
+    expect(html.indexOf('agents-strip')).toBeGreaterThan(html.indexOf('class="stream"'))
+    expect(html.indexOf('<textarea')).toBeGreaterThan(html.indexOf('agents-strip'))
+    // a task row opens its task, a scout row its scout
+    const row = findVNode(tree, v => v.type === 'button' && v.props.className === 'agent-btn' && String(v.props.title).startsWith('T-8'))!
+    ;(row.props.onClick as () => void)()
+    const scoutRow = findVNode(tree, v => v.type === 'button' && v.props.className === 'agent-btn' && String(v.props.title).includes('gaps-bot'))!
+    ;(scoutRow.props.onClick as () => void)()
+    expect(opened).toEqual(['T-8'])
+    expect(scouted).toEqual(['gaps-bot'])
+  })
+
+  test('past 3 agents it shows 3 and "+N more"; a scout with no handler is no button', async () => {
+    const { html } = await draw(props([lane('T-1', 0), lane('T-2', 1), lane('T-3', 3, { agent: false })], [scout('a-bot', true), scout('b-bot', true)]))
+    expect(html.match(/class="agent-row" data-agent=/g)?.length).toBe(3)
+    expect(html).toContain('class="agent-stage">tests<')
+    expect(html).toContain('+2 more')
+    expect(html).not.toContain('a-bot')
+    const one = await draw(props([], [scout('a-bot', true)]))
+    expect(one.html).toContain('<span class="agent-btn">')
+    expect(findVNode(one.tree, v => v.type === 'button' && v.props.className === 'agent-btn')).toBeUndefined()
+  })
+
+  test('nothing running: no strip at all', async () => {
+    const { html } = await draw(props([lane('T-4', 4, { agent: false, doneMs: Date.now() })], [scout('a-bot', false)]))
+    expect(html).not.toContain('agents-strip')
+    expect(html).not.toContain('agent-row')
+  })
+})
