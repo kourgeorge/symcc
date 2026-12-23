@@ -3,6 +3,7 @@
 // The asking session does its normal checks, then writes a DriverRequest on the board (sendToDriver) and answers at
 // once; the driver (`symcc serve` or the driving window) takes each request off the board on its next pump (takeDriverRequests), runs it as a
 // local call would, and tells the lead the outcome through the usual lead news.
+// T-1915: approve, merge, a move to tests or check, a note and "Stop it" too (anotherDrives); with nothing driving a window does them itself.
 // T-1913: each request says who asked (`from`) and when (`at`); one older than REQUEST_STALE_MS is dropped, not run, and
 // the outcome is also written on the board for the asking window (driver_replies), which shows it once.
 import { type Board, type BoardTask, type DriverRequest, type Lead, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf, withTimeline, patchTask, handedBack, endedBy, stopEnd, changeRestartWhy, changeRestartLine, STEER_TEXT, WRAP_UP_TEXT } from '../board'
@@ -48,6 +49,18 @@ async function liveLead(host: Host): Promise<Lead | null> {
   return l && Date.now() - l.heartbeat < LEAD_STALE_MS ? l : null
 }
 
+/**
+ * T-1915: whether this session hands driver work (a merge, a move to tests or check, a note or "Stop it" for a running
+ * worker) to the driver: a follow-only session always does; any other window only while another session drives. With
+ * nothing driving, a window does the work itself as before.
+ */
+export async function anotherDrives(host: Host): Promise<boolean> {
+  if (S.followOnly) return true
+  if (S.driving) return false
+  const l = await liveLead(host)
+  return !!l && l.session !== S.me
+}
+
 /** T-1911: the driving window in words: its name when lead.json has one; the MCP server's unnamed driver is `symcc serve`. */
 const driverWords = (l: Lead) => (l.name ? `the driving window "${l.name}" (session ${l.session.slice(0, 8)})` : S.followOnly ? 'symcc serve' : `the driving window (session ${l.session.slice(0, 8)})`)
 
@@ -82,7 +95,7 @@ async function runSend(host: Host, r: DriverRequest): Promise<string> {
   const t = find(await load(host), r.id)
   const agents = t?.status === 'doing' && !handedBack(t) && t.live?.phase !== 'checker' ? [...workers].filter(([, w]) => w.task === r.id).map(([a]) => a) : []
   const text = r.text === 'wrap-up' ? WRAP_UP_TEXT : STEER_TEXT(r.note ?? '')
-  let why = agents.length ? '' : 'symcc serve has no running worker for it'
+  let why = agents.length ? '' : 'the driver has no running worker for it'
   if (agents.length) {
     try {
       for (const a of agents) await host.agents.send(a, text)

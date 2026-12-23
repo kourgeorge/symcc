@@ -12,7 +12,7 @@ import { type Host } from '../host'
 import { load, change, now } from './store'
 import { tellLead } from './tell'
 import { pump } from './workers'
-import { sendToDriver } from './driver-requests'
+import { sendToDriver, anotherDrives } from './driver-requests'
 import { OVER, endCheck, everyMs, markChecking, offAsked, ranOverText, ranOverTry, stopAsked, withLimit } from './limits'
 import { endInvestigation, holdForFiles, landIfMerged, outcomes, settle, waitIfBranchGone } from './finish'
 
@@ -57,8 +57,9 @@ export async function mergeWaiting(host: Host, id: string): Promise<string> {
  * (it was "waiting" only for the owner's files). The same checked merge as for a finished worker.
  */
 export async function mergeFinished(host: Host, b: Board, t: SymccTask, kind: 'approve' | 'merge', force = false): Promise<string> {
-  // T-1720: a follow-only session (the MCP server) never merges: `symcc serve` does, from the request (it may outlive this process, which a client closes)
-  if (S.followOnly) return sendToDriver(host, { action: kind, id: t.id })
+  // T-1720, T-1915: a session that doesn't drive never merges while another one does: the driver does, from the request
+  // (a merge here would die with this window); with nothing driving, a window merges itself
+  if (await anotherDrives(host)) return sendToDriver(host, { action: kind, id: t.id })
   const stays = kind === 'approve' ? 'stays in review' : 'keeps waiting'
   if (approving.has(t.id)) return `${t.id} is already being merged`
   if (!(await taskGitReady(host, b, t))) return `${t.id} ${stays}: ${projectGone(t) || gitNote(gitStateOfTask(t)) || projectNotes() || gitNote(S.gitState)}`

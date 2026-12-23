@@ -14,7 +14,7 @@ import { tellLead } from './tell'
 import { PARTS_DIR } from '../core/board-parts'
 import { sayNeedsYou } from './voice'
 import { answerTail, optionsVia, popupTied, formTail } from './questions'
-import { sendToDriver } from './driver-requests'
+import { sendToDriver, anotherDrives } from './driver-requests'
 
 export const LIVE = new Set(['pending', 'running', 'waiting'])
 
@@ -262,10 +262,11 @@ export async function answerOvertime(host: Host, id: string, answer: string): Pr
   const pick = parseOvertimeAnswer(answer)
   if (!pick) throw new Error(`Nothing changed: ${t.id} asks for more time; answer one of ${OVERTIME_OPTIONS.join(', ')} (or "+N min").`)
   if ('stop' in pick) {
-    // T-1729: in a follow-only session (the MCP server) the worker runs in `symcc serve`: wrap_up is written and serve tells it
-    if (S.followOnly) {
+    // T-1729, T-1915: in a session that doesn't drive (the MCP server, or a window while another one drives) the worker
+    // runs in the driver: wrap_up is written and the driver tells it
+    if (![...workers.values()].some(w => w.task === t.id) && (await anotherDrives(host))) {
       const sent = await sendToDriver(host, { action: 'send', id: t.id, text: 'wrap-up' }, x => wrapUpPatch(x, t.id))
-      return sent.includes('was not sent') ? sent : `${t.id}: "time is up" sent to symcc serve for its worker (write down what it has and hand back); it is stopped in ${WRAP_UP_GRACE_MS / 60_000} min at the latest, and the task fails with its work kept.`
+      return sent.includes('was not sent') ? sent : `${t.id}: "time is up" sent to ${S.followOnly ? 'symcc serve' : 'the driving window'} for its worker (write down what it has and hand back); it is stopped in ${WRAP_UP_GRACE_MS / 60_000} min at the latest, and the task fails with its work kept.`
     }
     await wrapUp(host, t.id, 'the owner said stop')
     return `${t.id}: its worker was told to write down what it has and hand back; it is stopped in ${WRAP_UP_GRACE_MS / 60_000} min at the latest, and the task fails with its work kept.`
