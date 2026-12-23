@@ -13,7 +13,7 @@
 // up under them. The current station blinks with a CSS animation inside the Svg, and stays steady when VS Code asks for
 // reduced motion. T-715: under a lane hang its waiting trains, one line each, indented by their level.
 import type { RenderChildren } from 'claude-code'
-import { laneLines, liveLegend, liveIdle, liveIdleFacts, LIVE_AGENT_MARK, LIVE_IDLE, LIVE_RUN_MARK, type LiveLane, type LiveStation, type LiveLayout, laneRight, liveNowSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows, liveInner, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, segText, liveTodayRows, TODAY_RANGES, liveBranchBlocks, STATUS_MARK, textWidth, nextMode, S, ORG_MEM_MAX_LINES, type OrgMemNote } from '../../../engine/engine'
+import { laneLines, liveLegend, liveIdle, liveIdleFacts, LIVE_AGENT_MARK, LIVE_IDLE, LIVE_RUN_MARK, type LiveLane, type LiveLayout, laneRight, liveNowSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows, liveInner, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, segText, liveTodayRows, TODAY_RANGES, liveBranchBlocks, LANE_STAGE_LABEL, STATUS_MARK, textWidth, nextMode, S, ORG_MEM_MAX_LINES, type OrgMemNote } from '../../../engine/engine'
 import { panelValues, type $ } from '../panel'
 import type { PaneParts } from './parts'
 import { live, ORG_MEM_ALL_KEY, branchKey, needKey, laneKey, liveTick, openOrgMemPage, trainKey } from './live'
@@ -63,14 +63,14 @@ export function trackSvg(lane: Pick<LiveLane, 'at'> & Partial<Pick<LiveLane, 'do
   return { source: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${parts.join('')}</svg>`, width, height }
 }
 
-/** T-1003: the station names in full words as one Svg (drawn once above all lanes, so every train lines up under it). */
-export const FULL_LABELS: Record<LiveStation, string> = { work: 'work', check: 'check', queue: 'queue', tests: 'tests', you: 'you', done: 'done' }
+/** T-1003: the station names in full words (T-1889: core's LANE_STAGE_LABEL) as one Svg (drawn once above all lanes, so every
+ *  train lines up under it). */
 export function stationsSvg(l: LiveLayout): { source: string; width: number; height: number } {
   const step = (l.gap + 1) * COL_PX
   const x0 = 5 + 2
   const width = x0 * 2 + step * (l.stations.length - 1) + COL_PX * 4
   const height = 14
-  const text = l.stations.map((s, col) => `<text x="${x0 + col * step}" y="${height - 3}" text-anchor="${col ? (col === l.stations.length - 1 ? 'end' : 'middle') : 'start'}" font-family="sans-serif" font-size="11" fill="${INK.label}">${FULL_LABELS[s]}</text>`)
+  const text = l.stations.map((s, col) => `<text x="${x0 + col * step}" y="${height - 3}" text-anchor="${col ? (col === l.stations.length - 1 ? 'end' : 'middle') : 'start'}" font-family="sans-serif" font-size="11" fill="${INK.label}">${LANE_STAGE_LABEL[s]}</text>`)
   return { source: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${text.join('')}</svg>`, width, height }
 }
 
@@ -175,7 +175,7 @@ export function livePageVs($: $, pane: PaneParts, notes: readonly OrgMemNote[]) 
   // the shared columns, in full words, 4 columns (40px) between stations so the words never run into each other
   const stations = liveColumns(lanes, v.checker === true)
   const base = liveLayout(lanes, stations, liveInner(width))
-  const layout = { ...base, gap: 4, labels: stations.map(s => FULL_LABELS[s]) }
+  const layout = { ...base, gap: 4, labels: stations.map(s => LANE_STAGE_LABEL[s]) }
   const trains = liveTrains(v, nowMs, lanes)
   // a lane is two lines: line 1 mark, id, title; line 2 (indented 2) the track and the time at the right. The track and
   // the header are drawn smaller (one scale for both) when the panel is too narrow for them.
