@@ -4,6 +4,26 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.22 (2026-12-23)
+
+The board's data shape stays 4; nothing is migrated. No change since 0.7.21 touches the fields of `board.json`.
+
+### Changed
+- VS Code/Cursor Tasks tab: a task opens on a page of its own, like Claude Code's task page.
+- VS Code/Cursor: every task id (T-12) has one bold accent style, in every view and tab.
+- VS Code/Cursor: the header "Lead session" chip is gone; the chip under the chat box still opens the lead's session.
+- The heartbeat of a session that only follows reads `lead.json` without the board lock.
+
+### Fixed
+- VS Code/Cursor Tasks tab: a group you opened (Backlog, Done…) stays open when the board updates.
+- Org-mem: a `.symcc/org-mem-topics.json` with a bad entry or a read error is reported, not dropped and written over;
+  two topic names that clean to the same topic are reported, not merged.
+
+### Internal
+- Tests and refactors with no user change: the serve-web LAN-address check is skipped when the machine can't reach
+  its own LAN address; new tests for refused moves and changes of done or branchless tasks and for a git diff or log
+  that fails during check-and-merge; secret hiding and the topics file split out of `core/org-mem.ts`.
+
 ## 0.7.21 (2026-12-22)
 
 The board's data shape stays 4; nothing is migrated. The container image a merge test ran in is kept in
