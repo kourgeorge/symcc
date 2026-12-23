@@ -4,6 +4,7 @@
 // (src/engine/app/, src/engine/core/, src/engine/board.ts, src/engine/name.ts, src/engine/host.ts, src/engine/process/, src/engine/board-view.ts,
 // src/types/), each from the file the hosts import it from, one line per file, files and names sorted
 // (T-798: src/engine/board-view.ts re-exports its parts, board-view-band.ts and the others, so their names come from it).
+// A line re-exporting values from a file not yet used here also needs that file in SOURCES in src/tests/engine.test.ts (T-1894).
 // Brought up to date in T-1556. The Claude Code host (src/hosts/claude/, hooks/register.tsx; T-1559), the Node host
 // (src/hosts/node/), the Copilot CLI host (src/hosts/copilot/; T-1557), the OpenCode host (src/hosts/opencode/ but board-view.ts
 // and its parts, opencode/; T-1558) and the VS Code/Cursor host outside its extension/ (T-1560) import the engine only
@@ -84,6 +85,7 @@ export { SCOUT_PAUSE_LABEL, SCOUT_SETTINGS, scoutCronError, scoutCronOf, type Sc
 export { SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL } from './core/scouts'
 export { searchParts } from './core/search-parts'
 export { choiceNote, pickBoxParts, settingAbout, wrapWords } from './core/setting-notes'
+export { LANE_STAGE_LABEL, LANE_STAGES, STAGE_AGENT_MARK, STAGE_FALLBACK, STAGE_IDS, STAGE_LABEL_SETS, type StageId, stageOfPhase } from './core/stages'
 export { BILLED_FOOTNOTE, countingText, durOr, failedShown, type FailReason, type LeadCall, pctText, rangeSpan, rangeText, scoutResultsText, type SpreadRow, type Stage, type StatsData, type StatsGroup, type StatsRange, type StatsScout, type StatsTop, tokOr, unlinkedText } from './core/stats'
 export { failedCountsNote, statsDataOf, unreadText } from './core/stats-text'
 export { checkerReportOf, type ReportPick, resolveReport, runLines, type SectionLine, type TaskSection, taskSections } from './core/task-sections'

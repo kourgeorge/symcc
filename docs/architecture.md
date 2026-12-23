@@ -279,6 +279,8 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/core/setting-notes`**: `choiceNote`, `pickBoxParts`, `settingAbout`, `wrapWords`
 
+**`src/engine/core/stages`**: `LANE_STAGE_LABEL`, `LANE_STAGES`, `STAGE_AGENT_MARK`, `STAGE_FALLBACK`, `STAGE_IDS`, `STAGE_LABEL_SETS`, `type StageId`, `stageOfPhase`
+
 **`src/engine/core/stats`**: `BILLED_FOOTNOTE`, `countingText`, `durOr`, `failedShown`, `type FailReason`, `type LeadCall`, `pctText`, `rangeSpan`, `rangeText`, `scoutResultsText`, `type SpreadRow`, `type Stage`, `type StatsData`, `type StatsGroup`, `type StatsRange`, `type StatsScout`, `type StatsTop`, `tokOr`, `unlinkedText`
 
 **`src/engine/core/stats-text`**: `failedCountsNote`, `statsDataOf`, `unreadText`
