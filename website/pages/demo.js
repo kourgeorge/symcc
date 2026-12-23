@@ -148,8 +148,8 @@
     return [one, two]
   }
 
-  // a running task's step on its branch row, by lane station (work, check, queue, tests, merge)
-  const BRANCH_STEP = ['▶ running', '⌕ checker', '⧗ queue', '⊛ test', '⇢ merge']
+  // a running task's stage on its branch row, by lane station: the same words as the lane stepper (core/stages.ts STAGE_LABEL)
+  const BRANCH_STEP = ['▶ work', '⌕ check', '⧗ queue', '⊛ tests', '⇢ done']
 
   function branchLines(s) {
     const main = 'main   '
