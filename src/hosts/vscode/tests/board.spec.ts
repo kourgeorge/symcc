@@ -68,7 +68,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
     expect(from).toBeGreaterThan(-1)
     expect(body.slice(from, to)).toContain(what)
   }
-  inPart('progress', '<TaskStageStepper task={task} lane={lane} />')
+  inPart('progress', '<TaskStageStepper task={task} lane={lane} stages={stages} />')
   inPart('work', '<Markdown text={task.done} onTask={onTask} />')
   inPart('work', '<Linked text={task.note} onTask={onTask} />')
   inPart('reports', '<ReportFiles reports={task.reports} onTask={onTask} />')

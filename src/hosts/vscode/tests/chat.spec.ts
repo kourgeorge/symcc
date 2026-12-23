@@ -14,7 +14,7 @@ import { TURN_START, addStep, turnSteps } from '../steps'
 import { panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
-import { S, emptyBoard, load, runTool } from '../../../engine/engine'
+import { LANE_STAGES, S, STAGE_LABEL_SETS, emptyBoard, load, runTool } from '../../../engine/engine'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -307,7 +307,7 @@ type PageExports = {
   TaskBody: (props: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedItem: (props: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedBody: (props: { need: PanelNeed; task?: PanelTask; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
-  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; selected?: boolean; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: PanelView['stages']; columns?: readonly PanelStation[]; selected?: boolean; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   matchesTaskFilter: (t: PanelTask, filter: string) => boolean
 }
 
@@ -4421,32 +4421,84 @@ describe("T-1789: a running lane's second line and its queue place", () => {
     expect(renderToHtml(await draw(lane({ at: 2, place: 2, agent: false })))).toContain('<span class="row-end">#2</span>')
     expect(renderToHtml(await draw(lane({ at: 2, agent: false })))).toMatch(/<span class="row-end">[^#<]+<\/span>/)
   })
+})
 
-  test("T-1888: a running lane's stage progress is on its title line, its names on one row", async () => {
-    const task = { id: 'T-5', title: 'Fix it', status: 'doing', word: 'working', kind: 'bug', role: 'general', attempts: 2, needsYou: false, sessions: [], actions: [{ id: 'pause', label: 'Pause' }, { id: 'drop', label: 'Drop' }] } as unknown as PanelTask
-    const html = renderToHtml((await loadViews()).pages.LaneRow({ lane: lane({ meta: META, at: 1 }), task, onSay: () => undefined, onTask: () => undefined }))
-    // the title row: from the lane's .row-line to its row button's end holds the bold id, the title and the stepper
+describe("T-1888: a running lane's stage track sits on its title row, under one header of core's stage names", () => {
+  const nowMs = Date.now()
+  const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+  const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
+  const coreView = () =>
+    panelView({ tasks: [t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] }), t('T-2', 'Busy two', 'doing', { attempts: 1, runs: [{ started: iso(3) }] })], mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  const task = (status = 'doing') => ({ id: 'T-5', title: 'Fix it', status, word: 'working', kind: 'bug', role: 'general', attempts: 2, needsYou: false, sessions: [], actions: [{ id: 'pause', label: 'Pause' }, { id: 'drop', label: 'Drop' }] }) as unknown as PanelTask
+  const lane = (x: Partial<PanelLane> = {}): PanelLane => ({ id: 'T-5', title: 'Fix it', kind: 'bug', stations: ['work', 'check', 'queue', 'tests', 'done'], at: 1, skipped: [], sinceMs: nowMs - 60_000, tryNo: 2, tries: 3, agent: true, meta: [{ text: 'try 2/3', tone: 'dim' }], ...x })
+  const draw = async (l: PanelLane, status = 'doing') => {
+    const v = coreView()
+    return renderToHtml((await loadViews()).pages.LaneRow({ lane: l, task: task(status), stages: v.stages, columns: ['work', 'check', 'queue', 'tests', 'you', 'done'], onSay: () => undefined, onTask: () => undefined }))
+  }
+  const stops = (html: string) => [...html.matchAll(/class="track-stop is-([a-z]+)"/g)].map(m => m[1])
+
+  test("the panel view carries core's one stage list, and the lanes' columns", () => {
+    const v = coreView()
+    expect(v.stages!.map(s => s.id)).toEqual(LANE_STAGES.map(s => s.id))
+    expect(v.stages!.map(s => s.names)).toEqual(LANE_STAGES.map(s => STAGE_LABEL_SETS.slice(0, 3).map(set => set[s.id])))
+    expect(v.stages!.find(s => s.id === 'check')).toMatchObject({ label: 'check', names: ['check✧', 'chk✧', 'c✧'], agent: true })
+    expect(v.laneColumns).toEqual(['work', 'check', 'queue', 'tests', 'done'])
+  })
+
+  test('the Now tab: one header row with the names, each running lane its own block with its track on its title row', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const v = coreView()
+    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    expect(html.match(/class="lane-head"/g)?.length).toBe(1)
+    const head = html.slice(html.indexOf('class="lane-head"'), html.indexOf('class="lane-head-end"'))
+    // one row: spans only, the w0 names are core's, in the columns' order
+    expect(head).not.toMatch(/<(li|ol|ul|div|p|br)\b/)
+    expect([...head.matchAll(/<span class="stage-name w0">([^<]+)<\/span>/g)].map(m => m[1])).toEqual(['work✧', 'check✧', 'queue', 'tests', 'done'])
+    expect(head).toContain('<span class="stage-name w2">w✧</span>')
+    expect(html).not.toContain('checker</span>')
+    // the header sits above the lanes; two running lanes are two lane blocks, each with the divider
+    const lanes = [...html.matchAll(/<li class="lane lane-divided[^"]*">/g)]
+    expect(lanes.length).toBe(2)
+    expect(lanes[0]!.index!).toBeGreaterThan(html.indexOf('class="lane-head"'))
+    for (const id of ['T-1', 'T-2']) {
+      const start = html.indexOf(`<span class="task-ref">${id}</span>`)
+      const row = html.slice(html.lastIndexOf('<div class="row-line">', start), html.indexOf('</button>', start))
+      expect(row).toContain('class="title"')
+      expect(row.indexOf('class="lane-track"')).toBeGreaterThan(row.indexOf('class="title"'))
+      expect(row).not.toContain('stage-step')
+    }
+  })
+
+  test('done, current and next stages carry their own classes; the pills, the meta line and the actions', async () => {
+    const html = await draw(lane())
     const start = html.indexOf('<div class="row-line">')
-    const titleRow = html.slice(start, html.indexOf('</button>', start))
-    expect(titleRow).toContain('<span class="task-ref">T-5</span>')
-    expect(titleRow).toContain('class="title"')
-    expect(titleRow).toContain('class="stage-stepper compact"')
-    expect(titleRow.indexOf('class="title"')).toBeLessThan(titleRow.indexOf('stage-stepper'))
-    // nothing of the stepper is left under the title; the meta line and the pause/stop actions stay
-    expect(html).not.toContain('lane-stepper')
-    expect(html.slice(html.indexOf('</button>', start))).not.toContain('stage-stepper')
-    expect(html.indexOf('stage-stepper')).toBeLessThan(html.indexOf('lane-meta'))
+    const row = html.slice(start, html.indexOf('</button>', start))
+    expect(row).toContain('<span class="task-ref">T-5</span>')
+    // one cell per header column: work done, check now, "you" not on this lane's path, the rest to come
+    expect(stops(row)).toEqual(['passed', 'active', 'pending', 'pending', 'blank', 'pending'])
+    expect(row).toMatch(/class="track-stop is-active" title="check: active" aria-label="check: active" aria-current="step"/)
+    expect(row).toContain('class="track-line is-done"')
+    expect(row).toContain('class="track-line is-todo"')
+    expect(row).not.toContain('stage-name')
+    expect(html.slice(html.indexOf('</button>', start))).not.toContain('track-stop')
+    expect(html.indexOf('lane-meta')).toBeGreaterThan(html.indexOf('lane-track'))
     expect(html).toContain('aria-label="Pause T-5"')
     expect(html).toContain('aria-label="Stop and drop T-5"')
-    // one row: the stepper is inline spans, no list item or block per stage, and its names are the Live tab's
-    const stepper = titleRow.slice(titleRow.indexOf('<span class="stage-stepper compact"'))
-    expect(stepper).not.toMatch(/<(li|ol|ul|div|p|br)\b/)
-    const names = [...stepper.matchAll(/<span class="stage-name w0">([^<]+)<\/span>/g)].map(m => m[1])
-    expect(names).toEqual(['work✧', 'check✧', 'queue', 'tests', 'done'])
-    expect(stepper).toContain('<span class="stage-name w2">w✧</span>')
-    expect(stepper).toMatch(/class="stage-step is-passed"[^]*class="stage-step is-active" aria-current="step"/)
+  })
+
+  test('a lane waiting for you marks the stage it waits in as waiting', async () => {
+    expect(stops(await draw(lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false })))).toEqual(['passed', 'passed', 'passed', 'passed', 'waiting', 'pending'])
+    expect(stops(await draw(lane({ at: 0 }), 'waiting'))).toEqual(['waiting', 'pending', 'pending', 'pending', 'blank', 'pending'])
+  })
+
+  test('the colours are theme colours, the pulse stops for reduced motion, the lanes have a divider', async () => {
     const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
-    expect(css).toMatch(/\.stage-stepper\.compact \{[^}]*flex-wrap: nowrap;[^}]*white-space: nowrap;/)
+    for (const v of ['--vscode-testing-iconPassed', '--vscode-progressBar-background', '--vscode-editorWarning-foreground', '--vscode-disabledForeground']) expect(css).toContain(v)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.track-stop\.is-active \.track-dot \{\s*animation:/)
+    expect(css).toMatch(/\.lanes-running > \.lane-divided \{[^}]*border-bottom: 1px solid var\(--vscode-panel-border/)
+    expect(css).toMatch(/\.lane-head \{[^}]*white-space: nowrap;/)
+    expect(css).toMatch(/@container lanes \(max-width: [0-9]+px\) \{[^@]*\.lane-head \.stage-name\.w2 \{\s*display: inline;/)
   })
 })
 

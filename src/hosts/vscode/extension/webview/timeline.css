@@ -101,150 +101,240 @@
   animation: chatFlash 1.4s ease-out;
 }
 
-/* Horizontal CLI-inspired stage progress stepper */
+/* T-1888: stage progress as a dot track, as Claude Code's Live tab draws it. Done stages: a filled green dot and a thick
+   green line to the next; the current one: a larger blue ring that pulses; the ones to come: small hollow grey dots on
+   a thin grey line; a task waiting for you: an orange ring at the stage it waits in. Theme colours only. */
+.track-stop {
+  --track-todo: var(--vscode-disabledForeground, var(--vscode-descriptionForeground, var(--dim)));
+  --track-done: var(--vscode-testing-iconPassed, var(--good));
+  --track-now: var(--vscode-progressBar-background, var(--vscode-focusBorder, var(--run)));
+  --track-wait: var(--vscode-editorWarning-foreground, var(--vscode-notificationsWarningIcon-foreground, var(--warn)));
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: var(--stage-cell, 44px);
+  min-width: 0;
+}
+.track-line {
+  flex: 1;
+  min-width: 2px;
+  height: 1px;
+  background: var(--track-todo);
+}
+.track-line.is-done {
+  height: 2px;
+  background: var(--track-done);
+}
+.track-line.is-none {
+  visibility: hidden;
+}
+.track-dot,
+.track-gap {
+  flex: none;
+  width: 6px;
+  height: 6px;
+}
+.track-dot {
+  border-radius: 50%;
+  border: 1px solid var(--track-todo);
+  background: transparent;
+}
+/* a stage this lane doesn't have: the line runs through its column */
+.track-gap {
+  height: 1px;
+  background: var(--track-todo);
+}
+.track-line.is-done + .track-gap {
+  height: 2px;
+  background: var(--track-done);
+}
+.track-stop.is-passed .track-dot {
+  width: 7px;
+  height: 7px;
+  border-color: var(--track-done);
+  background: var(--track-done);
+}
+.track-stop.is-active .track-dot,
+.track-stop.is-waiting .track-dot,
+.track-stop.is-paused .track-dot,
+.track-stop.is-failed .track-dot {
+  width: 11px;
+  height: 11px;
+  border-width: 2px;
+  border-color: var(--track-now);
+}
+.track-stop.is-waiting .track-dot,
+.track-stop.is-paused .track-dot {
+  border-color: var(--track-wait);
+}
+.track-stop.is-failed .track-dot {
+  border-color: var(--vscode-testing-iconFailed, var(--bad));
+}
+.track-stop.is-skipped .track-dot {
+  border-style: dashed;
+  opacity: 0.7;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .track-stop.is-active .track-dot {
+    animation: trackPulse 1.8s ease-in-out infinite;
+  }
+}
+@keyframes trackPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--track-now) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--track-now) 0%, transparent);
+  }
+}
+
+/* The task page's stepper: the same track, each stage's word under its dot, all on one row. */
 .stage-stepper {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 0;
+  flex-wrap: nowrap;
   list-style: none;
   margin: 0;
   padding: 0;
   font-size: 11px;
+  overflow-x: auto;
 }
-.stage-step {
-  display: inline-flex;
-  align-items: center;
+.stage-stepper > .stage-step {
+  --stage-cell: 64px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
   color: var(--dim);
 }
-.stage-step + .stage-step::before {
-  content: '';
-  display: inline-block;
-  width: 10px;
-  height: 1px;
-  background: var(--vscode-contrastBorder, var(--line));
-  margin: 0 2px;
-}
-.stage-step.is-passed + .stage-step.is-passed::before,
-.stage-step.is-passed + .stage-step.is-active::before,
-.stage-step.is-passed + .stage-step.is-waiting::before,
-.stage-step.is-passed + .stage-step.is-failed::before {
-  background: var(--good);
-}
-.stage-pill {
-  display: inline-flex;
+.stage-step > .track-row {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--vscode-contrastBorder, var(--line));
-  background: transparent;
-  line-height: 1.25;
+  height: 14px;
 }
-.stage-pill .codicon {
-  font-size: 11px;
-}
-.stage-step.is-passed .stage-pill {
-  color: var(--fg);
-  border-color: var(--vscode-contrastBorder, var(--line));
-}
-.stage-step.is-passed .stage-pill .codicon {
-  color: var(--good);
-}
-.stage-step.is-active .stage-pill {
-  color: var(--fg);
-  font-weight: 600;
-  border-color: var(--vscode-contrastActiveBorder, var(--run));
-  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
-}
-.stage-step.is-active .stage-pill .codicon {
-  color: var(--run);
-}
-.stage-step.is-waiting .stage-pill {
-  color: var(--fg);
-  font-weight: 600;
-  border-color: var(--vscode-contrastActiveBorder, var(--ask));
-  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
-}
-.stage-step.is-waiting .stage-pill .codicon {
-  color: var(--ask);
-}
-.stage-step.is-failed .stage-pill {
-  color: var(--bad);
-  font-weight: 600;
-  border-color: var(--vscode-contrastActiveBorder, var(--bad));
-}
-.stage-step.is-failed .stage-pill .codicon {
-  color: var(--bad);
-}
-.stage-step.is-paused .stage-pill {
-  color: var(--fg);
-  border-color: var(--vscode-contrastActiveBorder, var(--warn));
-}
-.stage-step.is-paused .stage-pill .codicon {
-  color: var(--warn);
-}
-.stage-step.is-skipped .stage-pill {
-  text-decoration: line-through;
-  opacity: 0.7;
-}
-
-.stage-stepper.compact {
-  font-size: 10px;
-}
-.stage-stepper.compact .stage-step + .stage-step::before {
-  width: 6px;
-  margin: 0 1px;
-}
-.stage-stepper.compact .stage-pill {
-  padding: 1px 4px;
-  gap: 3px;
-}
-.stage-stepper.compact .stage-pill .codicon {
-  font-size: 10px;
-}
-
-/* T-1888: a Now lane's stepper sits on its title line, right of "T-n title", as the Live tab's track; the title is cut
-   to make room. The lane's width picks the names (work✧ → wrk✧ → w✧); only when even those don't fit does the stepper
-   drop to its own line under the title. Its names always stay on one line. */
-.lane > .row-line {
-  container: lane / inline-size;
-}
-.stage-stepper.compact {
-  flex: none;
-  flex-wrap: nowrap;
+.stage-step > .stage-name {
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
-.stage-stepper.compact .stage-name.w1,
-.stage-stepper.compact .stage-name.w2 {
+.stage-step.is-passed > .stage-name {
+  color: var(--fg);
+}
+.stage-step.is-active > .stage-name,
+.stage-step.is-waiting > .stage-name,
+.stage-step.is-failed > .stage-name {
+  color: var(--fg);
+  font-weight: 600;
+}
+.stage-step.is-skipped > .stage-name {
+  text-decoration: line-through;
+}
+
+/* T-1888: the Now lanes. One header row names each column (core's names), centred over the lanes' dots; each running
+   lane's track sits on its title row between the title (cut with …) and the stage time and Pause/Stop, all at fixed
+   widths so the dots line up with the header. The pane's width picks the names (work✧ → wrk✧ → w✧); only when even
+   those don't fit does the track drop to its own line under the title, still under its names. */
+.lanes-board {
+  container: lanes / inline-size;
+}
+.lane-head,
+.lanes-running {
+  --stage-cell: 44px;
+  --lane-end: 76px;
+  --lane-actions: 54px;
+}
+.lane-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 2px 0 0 16px;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--vscode-descriptionForeground, var(--dim));
+  white-space: nowrap;
+}
+.lane-head-fill {
+  flex: 1;
+  min-width: 0;
+}
+.lane-head-track {
+  display: flex;
+  flex: none;
+}
+.lane-head-cell {
+  flex: none;
+  width: var(--stage-cell);
+  overflow: hidden;
+  text-align: center;
+}
+.lane-head-end {
+  flex: none;
+  width: calc(var(--lane-end) + 4px + var(--lane-actions));
+}
+.lane-head .stage-name.w1,
+.lane-head .stage-name.w2 {
   display: none;
 }
-@container lane (max-width: 600px) {
-  .stage-stepper.compact .stage-name.w0 {
+.lane-track {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 14px;
+}
+.lanes-running .row-end {
+  width: var(--lane-end);
+  max-width: none;
+  text-align: right;
+}
+.lanes-running .row-actions {
+  width: var(--lane-actions);
+  justify-content: flex-end;
+}
+.lanes-running .row-line > .row {
+  padding-right: 4px;
+}
+/* each running lane is its own block: a thin divider and a little room between lanes; its sub-rows stay tight */
+.lanes-running > .lane-divided {
+  padding: 3px 0 4px;
+  border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, var(--line)));
+}
+.lanes-running > .lane-divided:last-child {
+  border-bottom-color: transparent;
+}
+@container lanes (max-width: 600px) {
+  .lane-head,
+  .lanes-running {
+    --stage-cell: 34px;
+  }
+  .lane-head .stage-name.w0 {
     display: none;
   }
-  .stage-stepper.compact .stage-name.w1 {
+  .lane-head .stage-name.w1 {
     display: inline;
   }
 }
-@container lane (max-width: 460px) {
-  .stage-stepper.compact .stage-name.w1 {
+@container lanes (max-width: 460px) {
+  .lane-head,
+  .lanes-running {
+    --stage-cell: 22px;
+  }
+  .lane-head .stage-name.w1 {
     display: none;
   }
-  .stage-stepper.compact .stage-name.w2 {
+  .lane-head .stage-name.w2 {
     display: inline;
   }
 }
-@container lane (max-width: 340px) {
-  .lane > .row-line > .row {
+@container lanes (max-width: 330px) {
+  .lanes-running .row-line > .row {
     flex-wrap: wrap;
-    padding-bottom: 2px;
+    row-gap: 0;
   }
-  .lane > .row-line > .row > .stage-stepper.compact {
+  .lanes-running .row-line > .row > .lane-track {
     order: 1;
     flex-basis: 100%;
-    padding-left: 20px;
+    justify-content: flex-end;
+    padding-right: calc(6px + var(--lane-end));
   }
 }
 

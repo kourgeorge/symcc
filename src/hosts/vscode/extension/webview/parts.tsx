@@ -3,7 +3,7 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { PanelIdle, PanelLane, PanelSize, PanelStation } from '../../protocol'
+import type { PanelIdle, PanelLane, PanelSize, PanelStage, PanelStation } from '../../protocol'
 import { tell } from './bridge'
 
 /** The G clef outline from Bravura, SIL Open Font License 1.1: a filled shape, its box from 0,0 and 100 units tall. */
@@ -103,20 +103,22 @@ export function IdleNote({ idle, onTask, compact = false }: { idle: PanelIdle; o
   )
 }
 
-/** The word under each station's note. */
-export const STATION_WORD: Record<PanelStation, string> = { work: 'work', check: 'checker', queue: 'queue', tests: 'tests', you: 'you', done: 'done' }
+/** A stage's word, from core's stage list in the panel view (view.stages); a stage's id is its word when the list is absent. */
+export function stageWord(id: PanelStation, stages?: readonly PanelStage[]): string {
+  return stages?.find(s => s.id === id)?.label ?? id
+}
 
-/** A task's stages in one line ("work › checker › queue › tests › done"): passed ones checked, the current one bold. */
-export function Stages({ lane }: { lane: PanelLane }) {
+/** A task's stages in one line ("work › check › queue › tests › done"): passed ones checked, the current one bold. */
+export function Stages({ lane, stages }: { lane: PanelLane; stages?: readonly PanelStage[] }) {
   const done = lane.doneMs !== undefined
   const at = done ? lane.stations.length - 1 : lane.at
   return (
-    <ol className="stages" aria-label={`${lane.id} is at ${STATION_WORD[lane.stations[at]!]}, stage ${at + 1} of ${lane.stations.length}`}>
+    <ol className="stages" aria-label={`${lane.id} is at ${stageWord(lane.stations[at]!, stages)}, stage ${at + 1} of ${lane.stations.length}`}>
       {lane.stations.map((s, i) => (
         <li key={s} className={i < at || done ? 'passed' : i === at ? 'here' : lane.skipped.includes(s) ? 'skipped' : ''}>
           {(i < at || done) && <Icon name="check" />}
           {i === at && !done && <Icon name={s === 'you' ? 'bell-dot' : 'loading'} />}
-          {STATION_WORD[s]}
+          {stageWord(s, stages)}
         </li>
       ))}
     </ol>

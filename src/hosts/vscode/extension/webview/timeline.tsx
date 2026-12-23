@@ -2,9 +2,9 @@
 // Reuses only the existing VS Code workbench primitives, codicons, and --vscode-* theme tokens while keeping the Board
 // as the durable source of truth.
 import { useState } from 'react'
-import type { ChatItem, PanelLane, PanelNews, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView } from '../../protocol'
+import type { ChatItem, PanelLane, PanelNews, PanelStage, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView } from '../../protocol'
 import { tell } from './bridge'
-import { Icon, Linked, Markdown, STATION_WORD, Size, ago, clock, duration, tokensWord, useNow } from './parts'
+import { Icon, Linked, Markdown, Size, ago, clock, duration, stageWord, tokensWord, useNow } from './parts'
 import { latestStep, openSession, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { Badge, Collapsible } from './ui'
 import './timeline.css'
@@ -46,16 +46,6 @@ export const TASK_STATUS_ICON: Record<PanelTask['status'], string> = {
   dropped: 'circle-slash',
 }
 
-const STAGE_ICON: Record<StageState, string> = {
-  passed: 'check',
-  active: 'loading',
-  waiting: 'bell-dot',
-  failed: 'error',
-  paused: 'debug-pause',
-  pending: 'circle-large-outline',
-  skipped: 'circle-slash',
-}
-
 const TIMELINE_ICON: Record<PanelTimeline['tone'], string> = {
   good: 'check',
   bad: 'close',
@@ -88,10 +78,11 @@ function isFailedAtChecker(task: PanelTask): boolean {
 }
 
 /**
- * Derives a CLI-like railway stage model (`work → checker → queue → tests → you → done`) for any task, using its live
- * lane when active/recently merged and falling back accurately to the durable Board task state otherwise.
+ * Derives a CLI-like railway stage model (`work → check → queue → tests → you → done`) for any task, using its live
+ * lane when active/recently merged and falling back accurately to the durable Board task state otherwise. The stage
+ * words come from core's stage list in the panel view (`stages`, view.stages).
  */
-export function deriveTaskStages(task: PanelTask, lane?: PanelLane): TaskStageModel {
+export function deriveTaskStages(task: PanelTask, lane?: PanelLane, stages?: readonly PanelStage[]): TaskStageModel {
   if (lane && lane.stations.length > 0) {
     const done = lane.doneMs !== undefined
     const at = Math.min(Math.max(0, done ? lane.stations.length - 1 : lane.at), lane.stations.length - 1)
@@ -100,9 +91,10 @@ export function deriveTaskStages(task: PanelTask, lane?: PanelLane): TaskStageMo
       let state: StageState
       if (skipped && !done && i !== at) state = 'skipped'
       else if (done || i < at) state = skipped ? 'skipped' : 'passed'
-      else if (i === at) state = station === 'you' ? 'waiting' : 'active'
+      // T-1888: a running task that waits for the owner waits at the stage it is in
+      else if (i === at) state = station === 'you' || task.status === 'waiting' ? 'waiting' : task.status === 'paused' ? 'paused' : 'active'
       else state = 'pending'
-      return { station, label: STATION_WORD[station], state }
+      return { station, label: stageWord(station, stages), state }
     })
     const completedCount = nodes.filter(n => n.state === 'passed').length
     const currentLabel = done ? 'done' : nodes[at]!.label
@@ -124,20 +116,20 @@ export function deriveTaskStages(task: PanelTask, lane?: PanelLane): TaskStageMo
 
   if (task.status === 'done') {
     currentIndex = stations.length - 1
-    nodes = stations.map(station => ({ station, label: STATION_WORD[station], state: 'passed' }))
+    nodes = stations.map(station => ({ station, label: stageWord(station, stages), state: 'passed' }))
   } else if (task.status === 'review') {
     const youIdx = stations.indexOf('you')
     currentIndex = youIdx >= 0 ? youIdx : stations.length - 1
     nodes = stations.map((station, i) => ({
       station,
-      label: STATION_WORD[station],
+      label: stageWord(station, stages),
       state: i < currentIndex ? 'passed' : i === currentIndex ? 'waiting' : 'pending',
     }))
   } else if (task.status === 'waiting') {
     currentIndex = 0
     nodes = stations.map((station, i) => ({
       station,
-      label: STATION_WORD[station],
+      label: stageWord(station, stages),
       state: i === 0 ? 'waiting' : 'pending',
     }))
   } else if (task.status === 'failed') {
@@ -146,28 +138,28 @@ export function deriveTaskStages(task: PanelTask, lane?: PanelLane): TaskStageMo
     currentIndex = isFailedAtTests(task) && testsIdx >= 0 ? testsIdx : isFailedAtChecker(task) && checkIdx >= 0 ? checkIdx : 0
     nodes = stations.map((station, i) => ({
       station,
-      label: STATION_WORD[station],
+      label: stageWord(station, stages),
       state: i < currentIndex ? 'passed' : i === currentIndex ? 'failed' : 'pending',
     }))
   } else if (task.status === 'paused') {
     currentIndex = 0
     nodes = stations.map((station, i) => ({
       station,
-      label: STATION_WORD[station],
+      label: stageWord(station, stages),
       state: i === 0 ? 'paused' : 'pending',
     }))
   } else if (task.status === 'doing') {
     currentIndex = 0
     nodes = stations.map((station, i) => ({
       station,
-      label: STATION_WORD[station],
+      label: stageWord(station, stages),
       state: i === 0 ? 'active' : 'pending',
     }))
   } else {
     currentIndex = 0
     nodes = stations.map(station => ({
       station,
-      label: STATION_WORD[station],
+      label: stageWord(station, stages),
       state: task.status === 'dropped' ? 'skipped' : 'pending',
     }))
   }
@@ -189,8 +181,8 @@ export function deriveTaskStages(task: PanelTask, lane?: PanelLane): TaskStageMo
 }
 
 /** Compact stage/status label used on the chat progress strip chips. */
-export function stageShortLabel(task: PanelTask, lane?: PanelLane): string {
-  const model = deriveTaskStages(task, lane)
+export function stageShortLabel(task: PanelTask, lane?: PanelLane, stages?: readonly PanelStage[]): string {
+  const model = deriveTaskStages(task, lane, stages)
   if (lane?.doneMs !== undefined || task.status === 'done') return 'merged'
   if (task.status === 'failed') return `failed · ${model.currentLabel}`
   if (task.status === 'review') return 'review'
@@ -273,48 +265,72 @@ export function timelineEventsOf(task: PanelTask, news: readonly PanelNews[] = [
   ]
 }
 
-/**
- * T-1888: a Now lane's stage names, as the Live tab's (core/live.ts LABELS): full, short and one letter, ✧ where an
- * agent works. The lane's width picks one with container queries (timeline.css), so the names never wrap.
- */
-const LANE_STAGE_WORDS: Record<PanelStation, string>[] = [
-  { work: 'work✧', check: 'check✧', queue: 'queue', tests: 'tests', you: 'you', done: 'done' },
-  { work: 'wrk✧', check: 'chk✧', queue: 'que', tests: 'tst', you: 'you', done: 'done' },
-  { work: 'w✧', check: 'c✧', queue: 'q', tests: 't', you: 'y', done: 'd' },
-]
+const isCurrentState = (state: StageState) => state !== 'passed' && state !== 'pending' && state !== 'skipped'
 
-/** Horizontal CLI-inspired stage progress stepper (`work › checker › queue › tests › done`), accessible in all themes. */
-export function TaskStageStepper({ task, lane, compact = false }: { task: PanelTask; lane?: PanelLane; compact?: boolean }) {
-  const model = deriveTaskStages(task, lane)
-  const isCurrent = (i: number, state: StageState) => i === model.currentIndex && state !== 'passed' && state !== 'pending' && state !== 'skipped'
-  // T-1888: the compact one sits inside a Now lane's row button, on its title line, so it is made of spans only
-  if (compact)
-    return (
-      <span className="stage-stepper compact" role="list" aria-label={model.summary}>
-        {model.nodes.map((node, i) => (
-          <span key={node.station} role="listitem" className={`stage-step is-${node.state}`} aria-current={isCurrent(i, node.state) ? 'step' : undefined}>
-            <span className="stage-pill" title={node.label}>
-              <Icon name={STAGE_ICON[node.state]} />
-              {LANE_STAGE_WORDS.map((words, n) => (
-                <span key={n} className={`stage-name w${n}`}>
-                  {words[node.station]}
-                </span>
-              ))}
-            </span>
+/** T-1888: one stop on a track: the line in from the stage before, the dot, the line out to the next; spans only, as it can sit in a button. */
+function TrackStop({ state, lineIn, lineOut }: { state?: StageState; lineIn?: 'done' | 'todo'; lineOut?: 'done' | 'todo' }) {
+  return (
+    <>
+      <span className={`track-line${lineIn ? ` is-${lineIn}` : ' is-none'}`} />
+      {state ? <span className="track-dot" /> : <span className="track-gap" />}
+      <span className={`track-line${lineOut ? ` is-${lineOut}` : ' is-none'}`} />
+    </>
+  )
+}
+
+/**
+ * T-1888: a running lane's stage progress on its Now title row, as Claude Code's Live tab draws it: small dots on a line,
+ * one cell per header column (`columns`, core's liveColumns in view.laneColumns), so each dot sits under its name in the
+ * lanes' header; a column the lane doesn't have is a gap the line runs through. Done stages are green, the current one a
+ * blue ring (orange when it waits for you), the ones to come grey. Spans only: it sits inside the lane's row button.
+ */
+export function LaneTrack({ task, lane, stages, columns }: { task: PanelTask; lane: PanelLane; stages?: readonly PanelStage[]; columns?: readonly PanelStation[] }) {
+  const model = deriveTaskStages(task, lane, stages)
+  const cols = columns?.length ? columns : model.nodes.map(n => n.station)
+  const byStation = new Map(model.nodes.map(n => [n.station, n]))
+  const first = cols.findIndex(c => byStation.has(c))
+  let last = -1
+  cols.forEach((c, i) => byStation.has(c) && (last = i))
+  let passed = false
+  return (
+    <span className="lane-track" role="list" aria-label={model.summary}>
+      {cols.map((station, i) => {
+        const node = byStation.get(station)
+        const lineIn = i <= first || i > last ? undefined : passed ? 'done' : 'todo'
+        if (node) passed = node.state === 'passed' || node.state === 'skipped'
+        const lineOut = i < first || i >= last ? undefined : passed ? 'done' : 'todo'
+        if (!node) return <span key={station} className="track-stop is-blank" aria-hidden="true"><TrackStop lineIn={lineIn} lineOut={lineOut} /></span>
+        return (
+          <span key={station} role="listitem" className={`track-stop is-${node.state}`} title={`${node.label}: ${node.state}`} aria-label={`${node.label}: ${node.state}`} aria-current={node === model.nodes[model.currentIndex] && isCurrentState(node.state) ? 'step' : undefined}>
+            <TrackStop state={node.state} lineIn={lineIn} lineOut={lineOut} />
           </span>
-        ))}
-      </span>
-    )
+        )
+      })}
+    </span>
+  )
+}
+
+/**
+ * The task page's stage progress: the same dot track as a Now lane's, each stage's word (from core, view.stages) under
+ * its dot on one row (`work — check — queue — tests — done`), accessible in all themes.
+ */
+export function TaskStageStepper({ task, lane, stages }: { task: PanelTask; lane?: PanelLane; stages?: readonly PanelStage[] }) {
+  const model = deriveTaskStages(task, lane, stages)
+  const n = model.nodes.length
   return (
     <ol className="stage-stepper" aria-label={model.summary}>
-      {model.nodes.map((node, i) => (
-        <li key={node.station} className={`stage-step is-${node.state}`} aria-current={isCurrent(i, node.state) ? 'step' : undefined}>
-          <span className="stage-pill">
-            <Icon name={STAGE_ICON[node.state]} />
+      {model.nodes.map((node, i) => {
+        const prev = model.nodes[i - 1]
+        const passed = (s?: StageState) => s === 'passed' || s === 'skipped'
+        return (
+          <li key={node.station} className={`stage-step track-stop is-${node.state}`} aria-current={i === model.currentIndex && isCurrentState(node.state) ? 'step' : undefined}>
+            <span className="track-row">
+              <TrackStop state={node.state} {...(i > 0 ? { lineIn: passed(prev?.state) ? 'done' : 'todo' } : {})} {...(i < n - 1 ? { lineOut: passed(node.state) ? 'done' : 'todo' } : {})} />
+            </span>
             <span className="stage-name">{node.label}</span>
-          </span>
-        </li>
-      ))}
+          </li>
+        )
+      })}
     </ol>
   )
 }
@@ -402,7 +418,7 @@ export function TaskStatusStrip({
         {active.map(t => {
           const lane = view.lanes.find(l => l.id === t.id)
           const selected = selectedTaskId === t.id
-          const stage = stageShortLabel(t, lane)
+          const stage = stageShortLabel(t, lane, view.stages)
           const tone = t.status === 'failed' ? 'bad' : t.needsYou ? 'ask' : t.status === 'done' || lane?.doneMs !== undefined ? 'good' : 'run'
           return (
             <li key={t.id}>
@@ -461,7 +477,7 @@ export function TaskTimelinePanel({
   if (!ordered.length) return null
   const task = (selectedTaskId ? view.tasks.find(t => t.id === selectedTaskId) : undefined) ?? ordered[0]!
   const lane = view.lanes.find(l => l.id === task.id)
-  const model = deriveTaskStages(task, lane)
+  const model = deriveTaskStages(task, lane, view.stages)
   const liveStep = lane?.agentId ? latestStep(steps[lane.agentId]) : undefined
   const runningSession = task.sessions.find(s => s.running) ?? task.sessions[0]
   const openTaskSession = () => {
@@ -470,7 +486,7 @@ export function TaskTimelinePanel({
     else openSession(task, runningSession)
   }
   const refs = taskConversationRefs(task.id, chat)
-  const stageBadge = stageShortLabel(task, lane)
+  const stageBadge = stageShortLabel(task, lane, view.stages)
   const userOpen = timelineOpen !== undefined ? timelineOpen : localOpen
   const isOpen = userOpen ?? (!stacked || Boolean(selectedTaskId))
 
@@ -544,7 +560,7 @@ export function TaskTimelinePanel({
           </div>
         </div>
 
-        <TaskStageStepper task={task} lane={lane} />
+        <TaskStageStepper task={task} lane={lane} stages={view.stages} />
 
         <p className="facts">
           <span>role {task.role}</span>

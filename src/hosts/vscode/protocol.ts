@@ -19,6 +19,12 @@ export type PanelReportResult = 'done' | 'partial' | 'blocked'
 /** A task's stations, as the Live tab draws them (src/engine/core/live.ts LiveStation). */
 export type PanelStation = 'work' | 'check' | 'queue' | 'tests' | 'you' | 'done'
 
+/**
+ * T-1888: one stage from core's single stage list (src/engine/core/stages.ts LANE_STAGES): its word, and the names over
+ * the Now lanes' tracks widest first ("work✧", "wrk✧", "w✧"; ✧ where an agent works). The webview keeps no copy.
+ */
+export type PanelStage = { id: PanelStation; label: string; names: string[]; agent: boolean }
+
 export type PanelActionId = 'approve' | 'reject' | 'done' | 'analyze' | 'keep-note' | 'ask-more' | 'retry' | 'run-now' | 'drop' | 'pause' | 'resume' | 'show-changes' | 'to-todo' | 'merge-now'
 
 /** A button on a card or a task row; `ask` set: it needs the owner's words first (that text is its box's hint). */
@@ -375,6 +381,10 @@ export type PanelView = {
   maxParallel: number
   needs: PanelNeed[]
   lanes: PanelLane[]
+  /** T-1888: every stage in order, from core; the stage words and the names over the lanes come only from here */
+  stages?: PanelStage[]
+  /** T-1888: the stages the running lanes' header shows, in order (core's liveColumns), one column each */
+  laneColumns?: PanelStation[]
   next: PanelTask[]
   tasks: PanelTask[]
   doneToday?: PanelTask[]

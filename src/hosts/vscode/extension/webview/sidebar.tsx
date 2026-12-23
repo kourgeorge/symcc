@@ -8,7 +8,7 @@ import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, UpdateButton, u
 import { LANE_ICON } from './now-lanes'
 import { NEED_ICON } from './now-needs'
 import { tell } from './bridge'
-import { Icon, IdleNote, Linked, STATION_WORD, TaskId, ago, useNow } from './parts'
+import { Icon, IdleNote, Linked, TaskId, ago, stageWord, useNow } from './parts'
 import { Badge, Collapsible } from './ui'
 import './sidebar.css'
 
@@ -122,13 +122,13 @@ export function Running({ view }: { view: PanelView }) {
             const station = l.stations[l.at]!
             return (
               <li key={l.id} className="lane">
-                <button type="button" className="row" title={`${l.id} ${l.title} · ${STATION_WORD[station]}`} onClick={() => go('board', l.id)}>
+                <button type="button" className="row" title={`${l.id} ${l.title} · ${stageWord(station, view.stages)}`} onClick={() => go('board', l.id)}>
                   <Icon name={l.agent ? 'loading' : (LANE_ICON[station] ?? 'circle-large-outline')} />
                   <TaskId id={l.id} />
                   <span className="title">
                     <Linked text={l.title} />
                   </span>
-                  <span className="row-end">{STATION_WORD[station]}</span>
+                  <span className="row-end">{stageWord(station, view.stages)}</span>
                 </button>
               </li>
             )
