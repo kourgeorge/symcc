@@ -15,8 +15,10 @@ import { setBoardMode } from '../engine/app/board-mode'
 import { runNowTool } from '../engine/app/task-tools'
 import { pump } from '../engine/app/workers'
 import { takeReplies } from '../engine/app/lead'
-import { S, scoutState, scoutRuns, timers, leadQueue, approving, workers, queuedWorkers } from '../engine/app/state'
-import { load } from '../engine/app/store'
+import { S, scoutState, scoutRuns, timers, leadQueue, approving, workers, queuedWorkers, beats } from '../engine/app/state'
+import { load, change } from '../engine/app/store'
+import { startBoardWatch } from '../engine/app/session-start'
+import { type Board } from '../engine/board'
 import { fakeHost } from './fake-host'
 
 const ROOT = '/repo'
@@ -701,4 +703,87 @@ test('T-1915: "Stop it" in a window that follows writes wrap_up and the driving 
   expect(w.sent).toEqual([{ to: 'ag1', text: WRAP_UP_TEXT }])
   expect(requests(w.files)).toBeUndefined()
   workers.delete('ag1')
+})
+
+// T-1914: the driving window looks at board.json every few seconds, so a request another process wrote starts then,
+// not at the next 30 s lead heartbeat; its own writes start no extra pump.
+/** A clock whose repeating timers fire only when the test lets `ms` pass; board.json gets a new mtime on every write. */
+const watchClock = (w: ReturnType<typeof world>) => {
+  const every: { ms: number; f: () => void; on: boolean }[] = []
+  w.host.clock.every = (ms, f) => {
+    const t = { ms, f, on: true }
+    every.push(t)
+    return { cancel: () => void (t.on = false) }
+  }
+  let mtime = 1
+  const write = w.host.fs.write
+  w.host.fs.write = async (p, text) => {
+    if (p === BOARD) mtime++
+    return write(p, text)
+  }
+  w.host.fs.stat = async p => {
+    if (!w.files.has(p)) throw new Error(`no file ${p}`)
+    return { kind: 'file', size: w.files.get(p)!.length, mtimeMs: p === BOARD ? mtime : 0, isLink: false }
+  }
+  /** Lets `ms` pass: each timer due in that time fires as often as it would have. */
+  const pass = async (ms: number) => {
+    for (const t of every.filter(x => x.on && x.ms <= ms)) {
+      for (let i = 0; i < Math.floor(ms / t.ms); i++) {
+        t.f()
+        for (let j = 0; j < 10; j++) await sleep(2)
+      }
+    }
+  }
+  const byOther = (text: string) => {
+    mtime++
+    w.files.set(BOARD, text)
+  }
+  return { pass, byOther }
+}
+const spawned = async (w: ReturnType<typeof world>) => {
+  for (let i = 0; i < 100 && !w.spawns.length; i++) {
+    await turnNow(w.host)
+    await sleep(5)
+  }
+  return w.spawns.length
+}
+
+test('T-1914: a run request another process writes is taken by the driving window within 3 s, without the 30 s heartbeat', async () => {
+  const w = world()
+  gitFake(w)
+  w.files.set(BOARD, JSON.stringify(addTask({ ...emptyBoard(), mode: 'auto' }, { origin: { why: 'a test' }, title: 'One', files: ['src/'], merge_into: 'main' }, new Date().toISOString())[0]))
+  asDriver(w)
+  S.startupDone = true
+  const c = watchClock(w)
+  startBoardWatch(w.host)
+  await c.pass(3000)
+  expect(w.spawns.length).toBe(0)
+  const b = JSON.parse(w.files.get(BOARD)!)
+  c.byOther(JSON.stringify({ ...b, driver_requests: [{ action: 'run', id: 'T-1' }] }))
+  await withStarts(w.host, c.pass(3000))
+  expect(await spawned(w)).toBe(1)
+  expect(taskOf(w.files, 'T-1').status).toBe('doing')
+  expect(requests(w.files)).toBeUndefined()
+  for (const t of [...beats]) t.cancel()
+})
+
+test("T-1914: the driving window's own board write starts no pump from the board watch", async () => {
+  const w = world()
+  gitFake(w)
+  w.files.set(BOARD, JSON.stringify(addTask({ ...emptyBoard(), mode: 'auto' }, { origin: { why: 'a test' }, title: 'One', files: ['src/'], merge_into: 'main' }, new Date().toISOString())[0]))
+  asDriver(w)
+  S.startupDone = true
+  const c = watchClock(w)
+  startBoardWatch(w.host)
+  await c.pass(3000)
+  // the task is todo in auto mode, so any pump would start it
+  await change(w.host, (x: Board) => ({ ...x, tasks: x.tasks.map(t => ({ ...t, title: 'renamed' })) }))
+  await withStarts(w.host, c.pass(3000))
+  for (let i = 0; i < 20; i++) await sleep(5)
+  expect(w.spawns.length).toBe(0)
+  expect(taskOf(w.files, 'T-1').status).toBe('todo')
+  // a pump does start it: the watch would have shown one
+  await withStarts(w.host, pump(w.host))
+  expect(await spawned(w)).toBe(1)
+  for (const t of [...beats]) t.cancel()
 })
