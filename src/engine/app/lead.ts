@@ -252,12 +252,22 @@ export async function driveHere(host: Host): Promise<string> {
  * and status line (T-429). A missing or unreadable (or broken) file does nothing: the heartbeat goes on.
  */
 async function followBoard(host: Host) {
+  // T-1922: a reply this window's own publish already started taking is shown before the heartbeat goes on
+  if (replyTake) await replyTake.catch(() => undefined)
   const m = await boardMtime(host).catch(() => null)
   if (m === null || m === S.boardMtime) return
   S.boardMtime = m
   const b = await load(host).catch(() => null)
   if (b) await publish(host, b).catch(() => undefined)
-  if (b?.driver_replies?.some(r => r.to === S.me)) await takeReplies(host).catch(() => undefined)
+  if (b?.driver_replies?.some(r => r.to === S.me)) await deliverReplies(host).catch(() => undefined)
+}
+
+let replyTake: Promise<string[]> | null = null
+
+/** takeReplies, once at a time: a call while one runs shares it (T-1922). */
+function deliverReplies(host: Host): Promise<string[]> {
+  if (!replyTake) replyTake = takeReplies(host).finally(() => void (replyTake = null))
+  return replyTake
 }
 
 /**
@@ -546,6 +556,8 @@ export function publish(host: Host, b: Board) {
 async function publishView(host: Host, b: Board) {
   // the board drawn here is the one last loaded or saved, so its mtime now counts as seen (T-431)
   S.boardMtime = S.readMtime
+  // T-1922: a driver's reply to this window, seen in a board this window loaded itself (its heartbeat now sees no change)
+  if (b.driver_replies?.some(r => r.to === S.me)) void deliverReplies(host).catch(() => undefined)
   const working = [...workers.values()].map(w => ({ task: w.task, since: w.since }))
   // Which branch the owner is on is looked at here, once per publish, not on every render.
   // (new tasks merge into it; a task that merges elsewhere shows "→ branch" in the list)
