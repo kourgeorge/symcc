@@ -103,12 +103,10 @@ function ScoutPage({ s, now, busy, onRun, onBack, onTask }: { s: PanelScout; now
         </p>
       )}
       {s.prompt && (
-        <details className="fold-box">
-          <summary>
-            <Icon name="chevron-right" /> Instructions
-          </summary>
+        <>
+          <h4 className="scout-runs-head">Instructions</h4>
           <Markdown text={s.prompt} onTask={onTask} />
-        </details>
+        </>
       )}
       <h4 className="scout-runs-head">Runs</h4>
       {s.runs?.length ? (
