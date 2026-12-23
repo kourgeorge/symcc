@@ -19,6 +19,17 @@ import { addQuestion } from '../../../engine/core/questions'
 import { liveTodayRows, TODAY_RANGES } from '../../../engine/engine'
 import { todayAt } from '../../../tests/day-clock'
 
+test('T-1891: the panel view lists the scouts active first, paused second, each by name, so the webview draws them as given', () => {
+  const scouts = [
+    { name: 'b', every_minutes: 60, last_run: null, running: false },
+    { name: 'a', every_minutes: 60, last_run: null, running: false, paused: true },
+    { name: 'c', every_minutes: 60, last_run: null, running: false, next_run: new Date(Date.now() + 5 * 60_000).toISOString() },
+    { name: 'd', every_minutes: 60, last_run: null, running: true, paused: true },
+  ]
+  const v = panelView({ ...emptyBoard(), scouts } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() })
+  expect(v.scouts.map(s => s.name)).toEqual(['b', 'c', 'a', 'd'])
+})
+
 test("T-1756: an open task on the Board tab has a titled, separated part for each kind of content, Claude Code's task page order, and keeps all of it", async () => {
   // the webview pulls in lit web components that need a browser, so this reads the page's source and its styles
   const webview = join(dirname(fileURLToPath(import.meta.url)), '..', 'extension', 'webview')

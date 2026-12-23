@@ -14,6 +14,7 @@
 // T-912 added "scout findings by default: ..." on top of the Scouts list, a findings column to its rows, the Findings
 // line (f) under the scout pages' header (no "findings →" in their state any more) and "f findings" to their key hints.
 // T-1219 added the ▍Projects box (and its hint) to the edit page and a "Projects: ..." line under the scout pages' Findings line.
+// T-1891 ordered the Scouts list active first, paused second, each by name (so the scout pages' "n of 5" moved too).
 export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
   "terminal scouts list": {
     "type": "Box",
@@ -122,41 +123,27 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true,"autoFocus":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["dependency-updates"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["security-advisories-for-node-packages"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"text"},"children":[""]},
-          {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:broken","label":"broken: waiting","plain":true},
+        "props": {"key":"scout:broken","label":"broken: waiting","plain":true,"autoFocus":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["broken"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["dependency-updates"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"ide"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
@@ -172,6 +159,20 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["security-advisories-for-node-packages"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"text"},"children":[""]},
+          {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -335,41 +336,27 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true,"autoFocus":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["security-advisories-for-node-packages"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"text"},"children":[""]},
-          {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:broken","label":"broken: waiting","plain":true},
+        "props": {"key":"scout:broken","label":"broken: waiting","plain":true,"autoFocus":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["broken"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"ide"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
@@ -385,6 +372,20 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["security-advisories-for-node-packages"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"text"},"children":[""]},
+          {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -560,41 +561,27 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true,"autoFocus":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["security-advisories-for-node-packages"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"text"},"children":[""]},
-          {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:broken","label":"broken: waiting","plain":true},
+        "props": {"key":"scout:broken","label":"broken: waiting","plain":true,"autoFocus":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["broken"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"ide"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
@@ -610,6 +597,20 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["security-advisories-for-node-packages"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"text"},"children":[""]},
+          {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -792,41 +793,27 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true,"autoFocus":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["dependency-updates"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["security-advisories-for-node-packages"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"text"},"children":[""]},
-          {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:broken","label":"broken: waiting","plain":true},
+        "props": {"key":"scout:broken","label":"broken: waiting","plain":true,"autoFocus":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["broken"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["dependency-updates"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"ide"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
@@ -842,6 +829,20 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["security-advisories-for-node-packages"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"text"},"children":[""]},
+          {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -1012,41 +1013,27 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true,"autoFocus":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["security-advisories-for-node-packages"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"text"},"children":[""]},
-          {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:broken","label":"broken: waiting","plain":true},
+        "props": {"key":"scout:broken","label":"broken: waiting","plain":true,"autoFocus":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["broken"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"ide"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
@@ -1062,6 +1049,20 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["security-advisories-for-node-packages"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"text"},"children":[""]},
+          {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -1244,41 +1245,27 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true,"autoFocus":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["security-advisories-for-node-packages"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"text"},"children":[""]},
-          {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]}
-        ]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"scout:broken","label":"broken: waiting","plain":true},
+        "props": {"key":"scout:broken","label":"broken: waiting","plain":true,"autoFocus":true},
         "press": {"plugin":"symcc"},
         "children": [
           {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["broken"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:dependency-updates","label":"dependency-updates: running now…","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"ide"},"children":["  ◉ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"ide"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
@@ -1294,6 +1281,20 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]}
+        ]
+      },
+      {
+        "type": "Button",
+        "props": {"key":"scout:security-advisories-for-node-packages","label":"security-advisories-for-node-packages: next in 3h 00m","plain":true},
+        "press": {"plugin":"symcc"},
+        "children": [
+          {"type":"Text","props":{"color":"text"},"children":["  ◎ "]},
+          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["security-advisories-for-node-packages"]},
+          {"type":"Text","props":{"color":"inactive"},"children":[""]},
+          {"type":"Text","props":{"color":"text"},"children":[""]},
+          {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -1389,7 +1390,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 1 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 2 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -1604,7 +1605,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 1 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 2 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -1825,7 +1826,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 1 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 2 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -2050,7 +2051,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 2 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 4 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -2264,7 +2265,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 2 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 4 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -2479,7 +2480,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 2 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 4 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -3377,7 +3378,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 4 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 3 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -3590,7 +3591,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 4 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 3 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -3804,7 +3805,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 4 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 3 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -4023,7 +4024,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 3 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 1 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -4230,7 +4231,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 3 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 1 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
@@ -4441,7 +4442,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "press": {"plugin":"symcc"},
                 "children": [{"type":"Text","props":{"color":"inactive"},"children":["‹"]}]
               },
-              {"type":"Text","props":{"color":"inactive"},"children":[" 3 of 5 "]},
+              {"type":"Text","props":{"color":"inactive"},"children":[" 1 of 5 "]},
               {
                 "type": "Button",
                 "props": {"key":"next","label":"Next","plain":true},
