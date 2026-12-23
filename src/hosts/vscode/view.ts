@@ -313,6 +313,9 @@ function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undef
   // T-1789: the Live tab's second line ("try 4/4 · ⏱ 41m · ⌀ 7.3M (7.6×median) · …  bug"), drawn by core's laneLines;
   // T-1792: a merged lane's too, without its "merged 3m ago" (noTime: the client draws the time as it passes)
   const meta = panelSegs(laneLines(l, liveLayout([l], l.stations, META_WIDTH), { nowMs, frame: 0, steady: true, ...(l.done ? { noTime: true } : {}) })[1])
+  // T-1907: the running-agents strip's word for it: core's label of the stage it runs at (an agent on it, tests, merging)
+  const runs = !l.done && l.station !== 'you' && l.station !== 'done' && (l.agent || l.station === 'tests' || (l.station === 'queue' && !l.place))
+  const running = runs ? LANE_STAGES.find(s => s.id === l.station)?.label : undefined
   // T-1792: the tasks waiting on it, as the Live tab hangs them under its lane (same depth limit, "+N more waiting")
   const waiting = l.done ? [] : trainRows(trains, META_WIDTH).map(r => ({ ...(r.id ? { id: r.id } : {}), depth: r.depth, segs: panelSegs(r.segs) }))
   return {
@@ -330,6 +333,7 @@ function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undef
     ...(meta.length ? { meta } : {}),
     ...(waiting.length ? { waiting } : {}),
     agent: l.agent,
+    ...(running ? { running } : {}),
     ...(now ? { agentId: now.agent } : {}),
     ...(l.done ? { doneMs: l.done.atMs } : {}),
     ...(l.done && l.size ? { size: laneSize(l.size) } : {}),

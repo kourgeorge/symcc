@@ -4941,7 +4941,7 @@ describe('T-1896: the running agents strip just above the prompt box', () => {
     const opened: string[] = []
     const scouted: string[] = []
     const { tree, html } = await draw(
-      props([lane('T-7', 0, { tokens: 12_300 }), lane('T-8', 1), lane('T-9', 0, { agent: false, at: 4, doneMs: Date.now() }), lane('T-10', 2, { agent: false, place: 2 })], [scout('gaps-bot', true), scout('idle-bot', false)], id => opened.push(id), n => scouted.push(n)),
+      props([lane('T-7', 0, { tokens: 12_300, running: 'work' }), lane('T-8', 1, { running: 'check' }), lane('T-9', 0, { agent: false, at: 4, doneMs: Date.now() }), lane('T-10', 2, { agent: false, place: 2 })], [scout('gaps-bot', true), scout('idle-bot', false)], id => opened.push(id), n => scouted.push(n)),
     )
     expect(html).toContain('aria-label="Running agents"')
     const strip = html.slice(html.indexOf('agents-strip'), html.indexOf('</ul>', html.indexOf('agents-strip')))
@@ -4962,8 +4962,26 @@ describe('T-1896: the running agents strip just above the prompt box', () => {
     expect(scouted).toEqual(['gaps-bot'])
   })
 
+  test('T-1907: the strip shows the lanes the view marks running, in core\'s stage words (queue, not "merge")', async () => {
+    const { panelView } = await import('../view')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const t = (id: string, step: string | undefined, more: Record<string, unknown> = {}) => ({
+      id, title: `Title of ${id}`, status: 'doing', created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], attempts: 1,
+      runs: [step ? { started: iso(20), ended: iso(10), agents: [{ kind: 'worker', started: iso(20), ended: iso(10) }] } : { started: iso(5) }],
+      ...(step ? { live: { checking: { step, at: iso(0), ...more } } } : {}),
+    })
+    const view = panelView({ tasks: [t('T-1', undefined), t('T-2', 'queue'), t('T-3', 'queue', { place: 2 }), t('T-4', 'testing')], mode: 'auto', max_parallel: 4, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    expect(Object.fromEntries(view.lanes.map(l => [l.id, l.running ?? null]))).toEqual({ 'T-1': 'work', 'T-2': 'queue', 'T-3': null, 'T-4': 'tests' })
+    const { html } = await draw(props(view.lanes, []))
+    const strip = html.slice(html.indexOf('agents-strip'), html.indexOf('</ul>', html.indexOf('agents-strip')))
+    expect(strip).toMatch(/data-task="T-2".*class="agent-stage">queue</s)
+    expect(strip).not.toContain('T-3')
+    expect(strip).not.toContain('>merge<')
+  })
+
   test('past 3 agents it shows 3 and "+N more"; a scout with no handler is no button', async () => {
-    const { html } = await draw(props([lane('T-1', 0), lane('T-2', 1), lane('T-3', 3, { agent: false })], [scout('a-bot', true), scout('b-bot', true)]))
+    const { html } = await draw(props([lane('T-1', 0, { running: 'work' }), lane('T-2', 1, { running: 'check' }), lane('T-3', 3, { agent: false, running: 'tests' })], [scout('a-bot', true), scout('b-bot', true)]))
     expect(html.match(/class="agent-row" data-agent=/g)?.length).toBe(3)
     expect(html).toContain('class="agent-stage">tests<')
     expect(html).toContain('+2 more')

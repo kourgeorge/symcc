@@ -1,7 +1,7 @@
 // T-1896: the agents running right now, in a compact strip just above the prompt box (as OpenCode has it): a row per
 // worker or checker (its task, short title and stage) and per running scout, each with its time and tokens.
 import { useState } from 'react'
-import type { PanelLane, PanelScout, PanelStation } from '../../protocol'
+import type { PanelLane, PanelScout } from '../../protocol'
 import { Icon, TaskId, duration, tokensWord, useNow } from './parts'
 
 /** The rows shown before "+N more". */
@@ -11,16 +11,12 @@ export type StripAgent =
   | { kind: 'worker' | 'checker'; id: string; title: string; stage: string; sinceMs?: number; tokens?: number }
   | { kind: 'scout'; name: string; sinceMs?: number }
 
-const STAGE: Partial<Record<PanelStation, string>> = { work: 'work', check: 'check', tests: 'tests', queue: 'merge' }
-
-/** Who runs now: each lane an agent works on (or whose tests run or that merges now), then each running scout. */
+/** Who runs now: each lane core marks running (an agent on it, its tests or its merge), in core's stage word, then each running scout. */
 export function runningAgents(lanes: readonly PanelLane[], scouts: readonly PanelScout[] = []): StripAgent[] {
   const tasks = lanes.flatMap((l): StripAgent[] => {
-    const at = l.stations[l.at]
-    if (l.doneMs !== undefined || !at) return []
-    const stage = STAGE[at]
-    if (!stage || !(l.agent || at === 'tests' || (at === 'queue' && l.place === undefined))) return []
-    return [{ kind: at === 'check' ? 'checker' : 'worker', id: l.id, title: l.title, stage, ...(l.sinceMs !== undefined ? { sinceMs: l.sinceMs } : {}), ...(l.tokens ? { tokens: l.tokens } : {}) }]
+    const stage = l.running
+    if (l.doneMs !== undefined || !stage) return []
+    return [{ kind: l.stations[l.at] === 'check' ? 'checker' : 'worker', id: l.id, title: l.title, stage, ...(l.sinceMs !== undefined ? { sinceMs: l.sinceMs } : {}), ...(l.tokens ? { tokens: l.tokens } : {}) }]
   })
   const running = scouts.filter(s => s.running).map((s): StripAgent => ({ kind: 'scout', name: s.name, ...(s.lastRunMs !== undefined ? { sinceMs: s.lastRunMs } : {}) }))
   return [...tasks, ...running]

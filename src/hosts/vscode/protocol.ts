@@ -87,6 +87,9 @@ export type PanelLane = {
   waiting?: PanelTrain[]
   /** an agent works on it now */
   agent: boolean
+  /** T-1907: core's word for the stage it runs at now ("work", "check", "tests", "queue"), set only while an agent works on
+   *  it, its tests run or it merges; the running-agents strip shows a row for each lane that has it */
+  running?: string
   /** the id of the agent on its try now (its steps come as step messages) */
   agentId?: string
   /** set on a lane whose task merged a moment ago */
