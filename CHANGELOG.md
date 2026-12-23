@@ -4,6 +4,10 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Changed
+- Run now and a scout's run now work in a window that doesn't drive the board: they are sent to the driving window,
+  which runs them through its usual checks. With nothing driving, the answer says so and nothing is asked.
+
 ## 0.7.22 (2026-12-23)
 
 The board's data shape stays 4; nothing is migrated. No change since 0.7.21 touches the fields of `board.json`.

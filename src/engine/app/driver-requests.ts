@@ -1,8 +1,9 @@
-// T-1720: work only the driving session runs (a merge, run now, a scout run) asked by a follow-only session (the MCP server).
-// The follow-only session does its normal checks, then writes a DriverRequest on the board (sendToDriver) and answers at
-// once; the driver (`symcc serve`) takes each request off the board on its next pump (takeDriverRequests), runs it as a
+// T-1720: work only the driving session runs (a merge, run now, a scout run) asked by a follow-only session (the MCP server);
+// T-1911: run now and a scout run are asked the same way by any window that doesn't drive.
+// The asking session does its normal checks, then writes a DriverRequest on the board (sendToDriver) and answers at
+// once; the driver (`symcc serve` or the driving window) takes each request off the board on its next pump (takeDriverRequests), runs it as a
 // local call would, and tells the lead the outcome through the usual lead news.
-import { type Board, type BoardTask, type DriverRequest, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf, withTimeline, patchTask, handedBack, endedBy, stopEnd, changeRestartWhy, changeRestartLine, STEER_TEXT, WRAP_UP_TEXT } from '../board'
+import { type Board, type BoardTask, type DriverRequest, type Lead, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf, withTimeline, patchTask, handedBack, endedBy, stopEnd, changeRestartWhy, changeRestartLine, STEER_TEXT, WRAP_UP_TEXT } from '../board'
 import { type Host } from '../host'
 import { S, workers, queuedWorkers, finishing, approving, scoutRuns, onHere } from './state'
 import { haltWorkers, haltScouts, backToTodo, stopWorker, unclaimIfQueued } from './board-mode'
@@ -22,25 +23,32 @@ const label = (r: DriverRequest) => (r.action === 'scout' ? `scout ${r.id}: run`
 // one request per action and id, except notes: each note is sent
 const sameRequest = (r: DriverRequest, req: DriverRequest) => r.action === req.action && r.id === req.id && (req.action !== 'send' || (req.text !== 'note' && r.text === req.text))
 
-/** Whether a session drives this board now (a fresh heartbeat in lead.json: `symcc serve`, or an editor window). */
-async function driverRuns(host: Host): Promise<boolean> {
-  return Date.now() - (parseLead(await readLeadText(host))?.heartbeat ?? 0) < LEAD_STALE_MS
+/** The session that drives this board now (a fresh heartbeat in lead.json: `symcc serve`, or an editor window), or null. */
+async function liveLead(host: Host): Promise<Lead | null> {
+  const l = parseLead(await readLeadText(host))
+  return l && Date.now() - l.heartbeat < LEAD_STALE_MS ? l : null
 }
 
+/** T-1911: the driving window in words: its name when lead.json has one; the MCP server's unnamed driver is `symcc serve`. */
+const driverWords = (l: Lead) => (l.name ? `the driving window "${l.name}" (session ${l.session.slice(0, 8)})` : S.followOnly ? 'symcc serve' : `the driving window (session ${l.session.slice(0, 8)})`)
+
 /**
- * A follow-only session (S.followOnly) hands `req` to the driver: written on the board under the normal lock (one
- * request per action and id), answered at once. With no driver running, nothing is written and the answer says so.
- * `also` is the board change that goes with it, written in the same change (T-1729); when it returns null nothing is
- * written (the task is no longer as it was).
+ * A session that doesn't drive (T-1911: any window, not only the follow-only MCP server) hands `req` to the driver:
+ * written on the board under the normal lock (one request per action and id), answered at once. With no driver
+ * running, nothing is written and the answer says so. `also` is the board change that goes with it, written in the
+ * same change (T-1729); when it returns null nothing is written (the task is no longer as it was).
  */
 export async function sendToDriver(host: Host, req: DriverRequest, also?: (x: Board) => Board | null): Promise<string> {
-  if (!(await driverRuns(host))) return `${label(req)} was not sent: no \`symcc serve\` is running here, so nothing runs; start it with \`symcc serve\` and ask again.`
+  const lead = await liveLead(host)
+  if (!lead) return S.followOnly
+    ? `${label(req)} was not sent: nothing drives this board (no \`symcc serve\` is running here), so nothing runs; start it with \`symcc serve\` and ask again.`
+    : `${label(req)} was not sent: nothing drives this board (no window drives it now), so nothing was asked; run /${S.N.name}-drive here and ask again.`
   const sent = await change(host, x0 => {
     const x = also ? also(x0) : x0
     if (!x) return [x0, false] as [Board, boolean]
     return [{ ...x, driver_requests: [...(x.driver_requests ?? []).filter(r => !sameRequest(r, req)), req] }, true] as [Board, boolean]
   })
-  return sent ? `${label(req)} sent to symcc serve; see news` : `${label(req)} was not sent: ${req.id} changed meanwhile; nothing was written`
+  return sent ? `${label(req)} sent to ${driverWords(lead)}; see news` : `${label(req)} was not sent: ${req.id} changed meanwhile; nothing was written`
 }
 
 /**

@@ -112,20 +112,20 @@ export async function rejectTool($: Host, id: string, a: In): Promise<string> {
 /**
  * T-954: Run now (the lead's run tool, the task pages' Run now, /<name>-task T-5 run [anyway]): the to-do task `id`'s worker starts at once, past max_parallel and a paused board.
  * A task that waits on unfinished tasks only starts with `anyway` (the owner's "Start anyway"); else the reply is the
- * question and nothing changes. Only in the window that drives the board, and never in plan mode.
+ * question and nothing changes. Never in plan mode; a window that doesn't drive the board sends it to the one that does (T-1911).
  */
 export async function runNowTool($: Host, id: string, anyway: boolean): Promise<string> {
   const t = await taskOrThrow($, id)
   if (!canRunNow(t)) return runNowRefusal(t)
   if (mergingNow(t.id, t)) return MERGING_TEXT(t.id)
   if (checkingNow(t.id, t)) return `${CHECKING_TEXT(t.id)}; run it now again when that ends`
-  if (!S.driving && !S.followOnly) return `${t.id} didn't start: another window drives this board${S.driver?.name ? `: "${S.driver.name}"` : ''}, so run it now from there`
   // plan mode: nothing starts, not even a run now (T-964); the task is left as it is (a backlog one stays there)
   if (inPlan(S.plan)) return runNowPlanText(t.id)
   const b = await load($)
   const waits = runNowWaits(b, t)
   if (waits.length && !anyway) return `${runNowQuestion(t.id, waits)} Nothing started. To start it without waiting: ${S.N.name} run with anyway: true (the owner: /${S.N.name}-task ${t.id} run anyway).`
-  if (S.followOnly) return sendToDriver($, { action: 'run', id: t.id, ...(anyway ? { anyway: true } : {}) }) // T-1720: a follow-only session never starts work; `symcc serve` runs it
+  // T-1720, T-1911: a session that doesn't drive never starts work; the driving one runs it, through these same checks
+  if (!S.driving) return sendToDriver($, { action: 'run', id: t.id, ...(anyway ? { anyway: true } : {}) })
   if (workspaceNow() && !isProjectName(t.project ?? '') && workflowOf(t).end === 'merge') return `${noProjectText({ ...b, tasks: [t] })}; nothing started`
   if (projectGone(t)) return `${t.id} didn't start: ${projectGone(t)}`
   if (S.gitState === 'no-git' || (!plainTask(t) && !(await taskGitReady($, b, t)))) return `${t.id} didn't start: git isn't set up ${t.project ? `in ${t.project}` : 'here'} yet`
