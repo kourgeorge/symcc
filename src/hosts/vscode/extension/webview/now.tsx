@@ -129,6 +129,8 @@ export function Now({
           onSay={onSay}
           onTask={onTask}
           onOpenSession={onOpenSession}
+          scouts={view.scouts}
+          {...(onScouts ? { onScout: () => onScouts() } : {})}
         />
       </section>
       {!stacked && <div

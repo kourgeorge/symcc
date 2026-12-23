@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ChatItem, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
+import type { ChatItem, LeadSettings, ModelInfo, PanelBranchCell, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
 import { createWebviewStateStore, normalizeWebviewState } from '../extension/webview/state'
 // input-history.ts has no React, so its tests import it directly, without the React mocks loadChat sets up
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
@@ -2690,8 +2690,9 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
   test('T-1778: Branches is drawn as a graph: main a line of commit dots, task rows hang off it by tees and a last corner; a row click opens its task', async () => {
     await loadChat()
     const { BranchesView } = await import('../extension/webview/now-branches')
-    const row = (id: string, kind: 'branch' | 'new', text: string) => ({ id, kind, segs: [{ text: id, tone: 'id' }, { text, tone: 'text' }] })
-    const blocks = [{ name: 'main', commits: 7, right: '7ec3026 · 3 h ago', rows: [row('T-1774', 'branch', ' ⊛ tests · +1 commit · 0 behind'), row('T-1775', 'branch', ' ⧗ queue · +1 commit · 0 behind'), row('T-1777', 'new', ' ▶ work · +0 commits · 0 behind'), { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }] as PanelView['branches']
+    const row = (id: string, kind: 'branch' | 'new', text: string, cells: PanelBranchCell[]) => ({ id, kind, cells, segs: [{ text: id, tone: 'id' }, { text, tone: 'text' }] })
+    const N = 'none' as const
+    const blocks = [{ name: 'main', commits: 7, right: '7ec3026 · 3 h ago', drops: [6], rows: [row('T-1774', 'branch', ' ⊛ tests · +1 commit · 0 behind', [N, N, N, N, N, N, 'tee']), row('T-1775', 'branch', ' ⧗ queue · +1 commit · 0 behind', [N, N, N, N, N, N, 'tee']), row('T-1777', 'new', ' ▶ work · +0 commits · 0 behind', [N, N, N, N, N, N, 'corner']), { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }] as PanelView['branches']
     const opened: string[] = []
     const tree = BranchesView({ blocks, onTask: id => opened.push(id) })
     const html = renderToHtml(tree)
@@ -2720,6 +2721,61 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
       return html.match(/class="branch-commit"/g)?.length ?? 0
     }
     expect([dots(3), dots(1), dots(7)]).toEqual([3, 1, 7])
+  })
+
+  test('T-1899: Branches draws core\'s graph: a branch hangs from the commit it started from, with the lines of the rows under it passing down', async () => {
+    await loadChat()
+    const { BranchesView } = await import('../extension/webview/now-branches')
+    const nowMs = Date.now()
+    const iso = (ms: number) => new Date(nowMs - ms).toISOString()
+    const sha = (n: number) => String(n).repeat(40)
+    const doing = (id: string) => ({ id, title: id, status: 'doing', branch: `symcc/${id}`, created_at: iso(3_600_000), updated_at: iso(60_000), files: ['src/'], attempts: 1, runs: [{ started: iso(600_000) }], timeline: [] })
+    const commits = Array.from({ length: 9 }, (_, i) => ({ sha: sha(i + 1), at: nowMs - (2 + i * 10) * 60_000 }))
+    const facts = { 'T-1894': { ahead: 2, behind: 0, base: sha(1) }, 'T-1892': { ahead: 1, behind: 3, base: sha(2) }, 'T-1896': { ahead: 0, behind: 3, base: sha(2) }, 'T-1889': { ahead: 5, behind: 5, base: sha(6) } }
+    const board = { ...emptyBoard(), tasks: ['T-1894', 'T-1892', 'T-1896', 'T-1889'].map(doing), branches: { into: 'main', commits, tasks: facts, at: nowMs } }
+    const v = panelView(board as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const html = renderToHtml(BranchesView({ blocks: v.branches, onTask: () => undefined }))
+    const li = (id: string) => {
+      const at = html.lastIndexOf('<li', html.indexOf(`>${id}<`))
+      return html.slice(at, html.indexOf('</li>', at))
+    }
+    const slots = (part: string) => [...part.matchAll(/class="branch-at( is-(\w+))?"/g)].map(m => m[2] ?? '')
+    // T-1889 forks at main's 2nd dot, the others at its 6th and 7th
+    expect(['T-1894', 'T-1892', 'T-1896', 'T-1889'].map(id => [li(id).match(/data-joint="(\w+)"/)?.[1], li(id).match(/data-fork="(\d+)"/)?.[1]])).toEqual([['corner', '6'], ['tee', '5'], ['corner', '5'], ['corner', '1']])
+    // the rows above T-1889 carry its line down (and T-1892's / T-1896's past T-1894); T-1889's runs on to its dot
+    expect(slots(li('T-1894'))).toEqual(['none', 'pass', 'none', 'none', 'none', 'pass', 'corner'])
+    expect(slots(li('T-1892'))).toEqual(['none', 'pass', 'none', 'none', 'none', 'tee', 'line'])
+    expect(slots(li('T-1889'))).toEqual(['none', 'corner', 'line', 'line', 'line', 'line', 'line'])
+    // main's dots the lines go down from
+    const main = html.slice(html.indexOf('class="branch-main"'), html.indexOf('</li>', html.indexOf('class="branch-main"')))
+    expect(slots(main)).toEqual(['', 'drop', '', '', '', 'drop', 'drop'])
+    expect(main.match(/class="branch-commit"/g)?.length).toBe(7)
+  })
+
+  test('T-1899: a task waiting on a running one is drawn inside that lane, with no floating tooltip over the Branches under it', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
+    const busy = t('T-1', 'Busy one', 'doing', { branch: 'symcc/T-1', attempts: 1, runs: [{ started: iso(5) }] })
+    const branches = { into: 'main', commits: [{ sha: 'a'.repeat(40), at: nowMs - 600_000 }], tasks: { 'T-1': { ahead: 1, behind: 0, base: 'a'.repeat(40) } }, at: nowMs }
+    const v = panelView({ ...emptyBoard(), tasks: [busy, t('T-2', 'VS Code Tasks tab: Running lanes', 'todo', { after: ['T-1'] })], branches, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    expect(v.branches?.length).toBe(1)
+    const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined })
+    const html = renderToHtml(tree)
+    const train = findVNode(tree, x => x.type === 'button' && String(x.props.className ?? '').includes('train'))!
+    // the row's words are its own text, never a hover tooltip that floats over the rows below
+    expect(train.props.title).toBeUndefined()
+    expect(train.props['aria-label']).toContain('T-2 VS Code Tasks tab')
+    const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+    const branchesAt = html.indexOf('<section heading="Branches"')
+    expect(branchesAt).toBeGreaterThan(-1)
+    const lane = running.slice(running.indexOf('<li class="lane'))
+    expect(lane.indexOf('class="rows lane-waiting"')).toBeGreaterThan(-1)
+    expect(lane.slice(0, lane.indexOf('class="rows lane-waiting"'))).toContain('Busy one')
+    expect(html.slice(branchesAt).replace(/<[^>]+>/g, '')).not.toContain('waits')
+    expect(html.slice(branchesAt)).not.toContain('title="└─◇')
   })
 
   test('T-1793: the Now pane ends with one dim line saying what ⌀ and ⌕ mean', async () => {
@@ -2820,7 +2876,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(text).toContain('└─◇ T-3 Second waiter  waits')
     expect(running.indexOf('First waiter')).toBeGreaterThan(running.indexOf('Busy one'))
     expect(running).not.toContain('>Up next<')
-    ;(findVNode(tree, x => x.type === 'button' && String(x.props.title ?? '').includes('T-3 Second waiter'))!.props.onClick as () => void)()
+    ;(findVNode(tree, x => x.type === 'button' && String(x.props['aria-label'] ?? '').includes('T-3 Second waiter'))!.props.onClick as () => void)()
     expect(opened).toEqual(['T-3'])
     // four in a chain on T-1: three deep, then "+1 more waiting"; Up next counts none of them
     const chain = [busy, t('T-2', 'Wait A', 'todo', { after: ['T-1'] }), t('T-3', 'Wait B', 'todo', { after: ['T-2'] }), t('T-4', 'Wait C', 'todo', { after: ['T-3'] }), t('T-5', 'Wait D', 'todo', { after: ['T-4'] })]
@@ -4687,5 +4743,73 @@ describe('T-1885: every task id in the panel has the one id look (.task-ref), it
     expect(rule).toContain('color: var(--task-id)')
     expect(rule).toContain('font-weight: 700')
     expect(css).toMatch(/--task-id: var\(--vscode-charts-orange/)
+  })
+})
+
+describe('T-1896: the running agents strip just above the prompt box', () => {
+  const lane = (id: string, at: number, x: Partial<PanelLane> = {}): PanelLane => ({ id, title: `Title of ${id}`, kind: 'feature', stations: ['work', 'check', 'queue', 'tests', 'done'], at, skipped: [], sinceMs: Date.now() - 90_000, tryNo: 1, tries: 3, agent: true, ...x })
+  const scout = (name: string, running: boolean) => ({ name, every: 'daily', running, paused: false, lastRunMs: Date.now() - 30_000 })
+  const props = (lanes: PanelLane[], scouts: ReturnType<typeof scout>[], onTask: (id: string) => void = () => undefined, onScout?: (name: string) => void) => ({
+    chat: [] as ChatItem[],
+    news: [] as PanelNews[],
+    lanes,
+    lead: [] as PanelStep[],
+    busy: false,
+    ready: true,
+    settings: { mode: 'agent' as const },
+    models: [] as ModelInfo[],
+    slash: [] as SlashItem[],
+    agents: { list: [], current: 'cursor' },
+    onSay: () => undefined,
+    onTask,
+    scouts,
+    ...(onScout ? { onScout } : {}),
+  })
+  const draw = async (p: ReturnType<typeof props>) => {
+    const { LeadChat } = await loadChat()
+    const tree = (LeadChat as unknown as (p: unknown) => Renderable)(p)
+    return { tree, html: renderToHtml(tree) }
+  }
+
+  test('a worker, a checker and a running scout each get a row with their id or name and stage, above the prompt', async () => {
+    const opened: string[] = []
+    const scouted: string[] = []
+    const { tree, html } = await draw(
+      props([lane('T-7', 0, { tokens: 12_300 }), lane('T-8', 1), lane('T-9', 0, { agent: false, at: 4, doneMs: Date.now() }), lane('T-10', 2, { agent: false, place: 2 })], [scout('gaps-bot', true), scout('idle-bot', false)], id => opened.push(id), n => scouted.push(n)),
+    )
+    expect(html).toContain('aria-label="Running agents"')
+    const strip = html.slice(html.indexOf('agents-strip'), html.indexOf('</ul>', html.indexOf('agents-strip')))
+    expect(strip).toMatch(/data-agent="worker" data-task="T-7".*class="task-ref">T-7<.*Title of T-7.*class="agent-stage">work<.*1m 3\d?s.*⌀ 12\.3k/s)
+    expect(strip).toMatch(/data-agent="checker" data-task="T-8".*class="task-ref">T-8<.*class="agent-stage">check</s)
+    expect(strip).toMatch(/data-agent="scout" data-scout="gaps-bot".*gaps-bot/s)
+    // merged, queued-waiting and idle agents aren't running
+    for (const not of ['T-9', 'T-10', 'idle-bot', 'agents-more']) expect(strip).not.toContain(not)
+    // between the stream and the composer: before the prompt's input
+    expect(html.indexOf('agents-strip')).toBeGreaterThan(html.indexOf('class="stream"'))
+    expect(html.indexOf('<textarea')).toBeGreaterThan(html.indexOf('agents-strip'))
+    // a task row opens its task, a scout row its scout
+    const row = findVNode(tree, v => v.type === 'button' && v.props.className === 'agent-btn' && String(v.props.title).startsWith('T-8'))!
+    ;(row.props.onClick as () => void)()
+    const scoutRow = findVNode(tree, v => v.type === 'button' && v.props.className === 'agent-btn' && String(v.props.title).includes('gaps-bot'))!
+    ;(scoutRow.props.onClick as () => void)()
+    expect(opened).toEqual(['T-8'])
+    expect(scouted).toEqual(['gaps-bot'])
+  })
+
+  test('past 3 agents it shows 3 and "+N more"; a scout with no handler is no button', async () => {
+    const { html } = await draw(props([lane('T-1', 0), lane('T-2', 1), lane('T-3', 3, { agent: false })], [scout('a-bot', true), scout('b-bot', true)]))
+    expect(html.match(/class="agent-row" data-agent=/g)?.length).toBe(3)
+    expect(html).toContain('class="agent-stage">tests<')
+    expect(html).toContain('+2 more')
+    expect(html).not.toContain('a-bot')
+    const one = await draw(props([], [scout('a-bot', true)]))
+    expect(one.html).toContain('<span class="agent-btn">')
+    expect(findVNode(one.tree, v => v.type === 'button' && v.props.className === 'agent-btn')).toBeUndefined()
+  })
+
+  test('nothing running: no strip at all', async () => {
+    const { html } = await draw(props([lane('T-4', 4, { agent: false, doneMs: Date.now() })], [scout('a-bot', false)]))
+    expect(html).not.toContain('agents-strip')
+    expect(html).not.toContain('agent-row')
   })
 })

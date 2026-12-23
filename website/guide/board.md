@@ -168,7 +168,7 @@ The board shows every task, what it is doing now and what it did. This page cove
     is refused), `tests_with_changes`, `checker`, `container` (a container image: agents and merge tests run in
     containers of it, see [Run agents in containers](running-on-its-own.md#run-agents-in-containers); `off` by default)
   - **Workers**: the **Roles** and **Task types** rows (org-mem is on the Live tab, see
-    [Organizational memory](troubleshooting.md#organizational-memory-org-mem))
+    [Organizational memory](org-mem.md))
   - **Scouts**: `scout_findings`
   - **Board and alerts**: `notify`, `open_on_start`, `archive_days`
 
@@ -720,7 +720,7 @@ words as bold headings with the same spacing):
     and safety first), so you can pick.
   - a brand-new board: `No tasks yet. Tell the lead what you want built.`
 - At the bottom, just above the key hints of the Live tab, the **Organizational memory** section (see
-  [Organizational memory](troubleshooting.md#organizational-memory-org-mem)):
+  [Organizational memory](org-mem.md)):
 
   ```
   ─── ❯ ORGANIZATIONAL MEMORY   57 / 60 ────────────────────────

@@ -234,7 +234,7 @@ vscode-collapsible.view > [slot='decorations'] {
 .today-ranges > span {
   white-space: nowrap;
 }
-/* The Branches graph: main as a line of commit dots, each task row hanging off its end by a tee or a corner. Three
+/* The Branches graph: main as a line of commit dots, each task row hanging from the commit it started from. Three
    columns shared by every row (subgrid): main's name (kept whole, up to 40% of the panel), its line (shrinks first in
    a narrow panel), the rows' text (gets what is left after the name and a 16px line). --branch-name is the name's
    length in ch, set by the markup. */
@@ -270,27 +270,81 @@ vscode-collapsible.view > [slot='decorations'] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.branch-line {
+/* T-1899: the graph's column is a track of slots, one per commit of main, the newest at the right edge (a narrow panel
+   clips the oldest, on main and every row alike). Main's slots hold its dots; a row's slots are core's cells: a line
+   passing down (pass), the row's fork with a row under it (tee) or without (corner), its line on to its dot (line). */
+.branch-track {
   grid-column: 2;
-  position: relative;
+  align-self: stretch;
   display: flex;
   justify-content: flex-end;
-  align-items: center;
-  gap: 12px;
-  height: var(--branch-dot);
+  min-width: 0;
   overflow: hidden;
 }
-.branch-line::before {
-  content: '';
+.branch-at {
+  --branch-step: 20px;
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--branch-step);
+}
+.branch-at::before,
+.branch-at::after {
   position: absolute;
+  box-sizing: border-box;
+}
+.branch-main .branch-at::before {
+  content: '';
   left: 0;
-  right: calc(var(--branch-dot) / 2);
+  right: 0;
   top: calc(50% - 0.5px);
   border-top: 1px solid var(--branch);
+}
+.branch-main .branch-at:first-child::before {
+  left: 50%;
+}
+.branch-main .branch-at:last-child::before {
+  right: 50%;
+}
+.branch-at.is-drop::after,
+.branch-at.is-pass::before,
+.branch-at.is-tee::before {
+  content: '';
+  left: calc(50% - 0.5px);
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--branch);
+}
+.branch-at.is-drop::after {
+  top: 50%;
+}
+.branch-at.is-tee::after,
+.branch-at.is-line::before {
+  content: '';
+  left: 50%;
+  right: 0;
+  top: calc(50% - 0.5px);
+  border-top: 1px solid var(--branch);
+}
+.branch-at.is-line::before {
+  left: 0;
+}
+.branch-at.is-corner::before {
+  content: '';
+  left: calc(50% - 0.5px);
+  right: 0;
+  top: 0;
+  bottom: calc(50% - 0.5px);
+  border-left: 1px solid var(--branch);
+  border-bottom: 1px solid var(--branch);
+  border-bottom-left-radius: 6px;
 }
 .branch-commit {
   flex: none;
   position: relative;
+  z-index: 1;
   width: var(--branch-dot);
   height: var(--branch-dot);
   border-radius: 50%;
@@ -317,34 +371,11 @@ vscode-collapsible.view > [slot='decorations'] {
   min-width: 0;
   padding-right: 12px;
 }
-.branch-joint {
+.branch-tail {
   flex: none;
-  position: relative;
-  align-self: stretch;
-  width: 10px;
-  margin-left: calc(var(--branch-dot) / -2);
-}
-.branch-joint::before {
-  content: '';
-  position: absolute;
-  left: -0.5px;
-  top: calc(var(--row) / -2);
-  bottom: 0;
-  border-left: 1px solid var(--branch);
-}
-.branch-joint.is-tee::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(50% - 0.5px);
+  align-self: center;
+  width: 6px;
   border-top: 1px solid var(--branch);
-}
-.branch-joint.is-corner::before {
-  right: 0;
-  bottom: calc(50% - 0.5px);
-  border-bottom: 1px solid var(--branch);
-  border-bottom-left-radius: 6px;
 }
 .branch-dot {
   flex: none;

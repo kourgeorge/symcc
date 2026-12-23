@@ -83,7 +83,7 @@ Each part is there for a reason. Knowing it makes the rest of the documentation 
   decides which ones to keep, so the shared file stays short (60 lines at most), free of repeats,
   and free of notes that only matter for one task. Each note is a short headline in every prompt;
   longer details sit in a file the agent opens when the headline matters, and a topic can be
-  limited to the tasks whose files match its patterns.
+  limited to the tasks whose files match its patterns. See [Organizational memory](org-mem.md).
 - **Investigations wait for you.** An investigation is a question, and the answer is for you. Even
   in `auto` mode it ends only when you read it and pick Done, Analyze by leader, Keep as a note in repo or Ask more.
 

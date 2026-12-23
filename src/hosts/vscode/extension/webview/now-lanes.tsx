@@ -159,7 +159,7 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
           {lane.waiting.map((w, i) => (
             <li key={w.id ?? `more-${i}`} style={{ '--train-depth': w.depth } as CSSProperties}>
               {w.id ? (
-                <button type="button" className="row train" onClick={() => onTask(w.id!)} title={segsText(w.segs)}>
+                <button type="button" className="row train" onClick={() => onTask(w.id!)} aria-label={segsText(w.segs)}>
                   <span>
                     <Segs segs={w.segs} />
                   </span>
