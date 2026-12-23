@@ -18,7 +18,10 @@ export function when(iso: string, offsetMin?: number): string {
   const ms = Date.parse(iso || '')
   if (!Number.isFinite(ms)) return '?'
   const off = offsetMin ?? localOffset(ms)
-  return whenFormat().format(new Date(ms + off * 60_000))
+  const shifted = ms + off * 60_000
+  // Out of Date's range (or a NaN offset): format() would throw, so show "?" rather than break the page draw.
+  if (Number.isNaN(new Date(shifted).getTime())) return '?'
+  return whenFormat().format(shifted)
 }
 
 // T-1920: one formatter for every `when` call; toLocaleString built a new one each time (most of a VS Code panel draw).

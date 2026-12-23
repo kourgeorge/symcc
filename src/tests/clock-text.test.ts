@@ -32,12 +32,18 @@ const oldWhen = (iso: string, off: number) =>
   new Date(Date.parse(iso) + off * 60_000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
 
 test('when gives the same text as the old toLocaleString way, for several times and offsets', () => {
-  const isos = ['2026-11-11T09:30:00.000Z', '2026-01-01T00:00:00Z', '2026-12-31T23:59:59.999Z', '2026-06-15T12:05:00+03:00']
+  const first = '2026-11-11T09:30:00.000Z'
+  const isos = [first, '2026-01-01T00:00:00Z', '2026-12-31T23:59:59.999Z', '2026-06-15T12:05:00+03:00']
   for (const iso of isos) for (const off of [0, 120, -300, 330, 840, -720]) expect(when(iso, off)).toBe(oldWhen(iso, off))
-  expect(when(isos[0])).toBe(oldWhen(isos[0], localOffset(Date.parse(isos[0]))))
+  expect(when(first)).toBe(oldWhen(first, localOffset(Date.parse(first))))
   expect(when('', 60)).toBe('?')
   expect(when('bad value', 60)).toBe('?')
-  expect(when(isos[1], 0)).toBe(oldWhen(isos[1], 0))
+})
+
+test('when gives "?" instead of throwing for a time shifted out of range or a NaN offset', () => {
+  expect(when('+275760-09-13T00:00:00Z', 60)).toBe('?')
+  expect(when('2026-01-01', NaN)).toBe('?')
+  expect(when('2026-01-01T00:00:00Z', 0)).toBe(oldWhen('2026-01-01T00:00:00Z', 0))
 })
 
 test('2000 when calls take well under 50 ms', () => {
