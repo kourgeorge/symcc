@@ -17,7 +17,7 @@ import { stopWorker, stopTask, unclaimIfQueued } from './board-mode'
 import { answerOvertime, sameTryTime } from './cleanup'
 import { haltChecker } from './checker'
 import { moveStage } from './move'
-import { sendToDriver } from './driver-requests'
+import { sendToDriver, anotherDrives } from './driver-requests'
 import { boardAnswered } from './questions'
 import { clean } from '../core/text'
 import { asksAllow } from '../core/questions'
@@ -286,14 +286,15 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
     const lines = [...leadLines(changeLines(t, p, false, answer), t.id), ...leadLines([['note', noteSteeredLine(note!)] as TimelineAdd], t.id)]
     return patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, now(), ...lines) }, now(), S.N.dir)
   }
-  // T-1729: in a follow-only session (the MCP server) the worker runs in `symcc serve`: the note is saved and serve sends it
-  if (S.followOnly && steerable && noteOnly) {
+  // T-1729, T-1915: in a session that doesn't drive (the MCP server, or a window while another one drives) the worker
+  // runs in the driver: the note is saved and the driver sends it (a worker of this window's own is sent to below)
+  const runningAgents = steerable ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : []
+  if (steerable && noteOnly && !runningAgents.length && (await anotherDrives($))) {
     return sendToDriver($, { action: 'send', id: t.id, text: 'note', note: note! }, x => {
       const cur = find(x, t.id)
       return cur?.status === 'doing' && cur.attempts === t.attempts ? steerPatch(x) : null
     })
   }
-  const runningAgents = steerable ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : []
   if (runningAgents.length && noteOnly) {
     try {
       for (const agentId of runningAgents) await $.agents.send(agentId, STEER_TEXT(note!))
