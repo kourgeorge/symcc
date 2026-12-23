@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { PanelAction, PanelChecker, PanelLane, PanelNews, PanelTask, PanelView } from '../../protocol'
+import type { PanelAction, PanelChecker, PanelDoneDay, PanelLane, PanelNews, PanelTask, PanelView } from '../../protocol'
+import { TASK_TAB_GROUPS, type TaskTabGroup } from '../../../../engine/core/task-tab'
 import type { Focus, Say, Steps } from './App'
 import { ask, tell, webBoard } from './bridge'
 import { WorkerReport } from './chat'
@@ -15,15 +16,7 @@ const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what
 
 /* ---------- Board: every task, grouped ---------- */
 
-const GROUPS: { key: string; title: string; has: (t: PanelTask) => boolean; open: boolean }[] = [
-  { key: 'needs', title: 'Needs you', has: t => t.needsYou, open: true },
-  { key: 'running', title: 'Running', has: t => !t.needsYou && t.status === 'doing', open: true },
-  { key: 'next', title: 'Up next', has: t => !t.needsYou && t.status === 'todo', open: true },
-  { key: 'paused', title: 'Paused and waiting', has: t => !t.needsYou && (t.status === 'paused' || t.status === 'waiting' || t.status === 'review'), open: true },
-  { key: 'backlog', title: 'Backlog', has: t => t.status === 'backlog', open: false },
-  { key: 'done', title: 'Done', has: t => t.status === 'done', open: false },
-  { key: 'dropped', title: 'Dropped', has: t => !t.needsYou && (t.status === 'dropped' || t.status === 'failed'), open: false },
-]
+type Shown = { g: TaskTabGroup; xs: PanelTask[]; days: { day: PanelDoneDay; xs: PanelTask[] }[]; subs: Shown[]; count: number }
 
 export const matchesTaskFilter = (t: PanelTask, filter: string): boolean => {
   const f = filter.trim().toLowerCase()
@@ -59,14 +52,18 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
   // the row Back focuses wins over the task opened from elsewhere; only the latter forces its group open
   const rowFocus = back ?? focus
   const forcing = back ? null : focus
-  const shown = GROUPS.map(g => {
+  const pick = (g: TaskTabGroup): Shown => {
+    const subs = (g.subs ?? []).map(pick).filter(s => s.count)
+    if (g.subs) return { g, xs: [], days: [], subs, count: subs.reduce((n, s) => n + s.count, 0) }
     const xs = (g.key === 'done' ? (view.doneToday ?? tasks.filter(t => t.status === 'done')) : tasks.filter(g.has)).filter(t => !f || matchesTaskFilter(t, f))
     // older days' done tasks sit inside the Done group, newest day first (view.doneDays comes in that order)
     const days = g.key === 'done' ? (view.doneDays ?? []).map(day => ({ day, xs: day.tasks.filter(t => !f || matchesTaskFilter(t, f)) })).filter(d => d.xs.length) : []
-    return { g, xs, days, count: xs.length + days.reduce((n, d) => n + d.xs.length, 0) }
-  }).filter(s => s.count)
+    return { g, xs, days, subs, count: xs.length + days.reduce((n, d) => n + d.xs.length, 0) }
+  }
+  const shown = TASK_TAB_GROUPS.map(pick).filter(s => s.count)
+  const tasksOf = (s: Shown): PanelTask[] => [...s.xs, ...s.days.flatMap(d => d.xs), ...s.subs.flatMap(tasksOf)]
   // the list's order under the filter, closed groups too: what [ and ] step through
-  const order = shown.flatMap(s => [...s.xs, ...s.days.flatMap(d => d.xs)]).map(t => t.id)
+  const order = shown.flatMap(tasksOf).map(t => t.id)
   const openPage = (id: string) => {
     if (!page) listTop.current = list.current?.scrollTop
     setBack(null)
@@ -76,13 +73,22 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
     const all = [...view.tasks, ...(view.doneToday ?? []), ...(view.doneDays ?? []).flatMap(d => d.tasks)]
     const task = all.find(t => t.id === page)
     const goBack = () => {
-      const s = shown.find(s => s.xs.some(t => t.id === page) || s.days.some(d => d.xs.some(t => t.id === page)))
-      const day = s?.days.find(d => d.xs.some(t => t.id === page))
-      // the row must be seen to take focus: open its group (and day) if they are closed; every other group stays as it was
-      if (s && !f)
+      const has = (s: Shown) => tasksOf(s).some(t => t.id === page)
+      // the groups the row sits in, outermost first (a section, then its subsection)
+      const path: Shown[] = []
+      for (let at = shown; ; ) {
+        const s = at.find(has)
+        if (!s) break
+        path.push(s)
+        at = s.subs
+      }
+      const inner = path[path.length - 1]
+      const day = inner?.days.find(d => d.xs.some(t => t.id === page))
+      // the row must be seen to take focus: open its groups (and day) if they are closed; every other group stays as it was
+      if (path.length && !f)
         setOpened(o => {
           const n = { ...o }
-          if (!(o[s.g.key] ?? s.g.open)) n[s.g.key] = true
+          for (const s of path) if (!(o[s.g.key] ?? s.g.open)) n[s.g.key] = true
           if (day && !o[`done-${day.day.day}`]) n[`done-${day.day.day}`] = true
           return n
         })
@@ -93,6 +99,36 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
     const onLink = (id: string) => (all.some(t => t.id === id) ? openPage(id) : onTask(id))
     return <TaskPage id={page} task={task} order={order} tasks={view.tasks} lane={view.lanes.find(l => l.id === page)} news={view.news} steps={steps} onSay={onSay} onTask={onLink} onOpen={openPage} onBack={goBack} onOpenSession={onOpenSession} />
   }
+  const row = (t: PanelTask) => <TaskRow key={t.id} task={t} focus={rowFocus} onOpen={openPage} />
+  const group = (s: Shown): ReactNode => {
+    const { g, xs, days, subs, count } = s
+    const hasFocus = !!forcing && tasksOf(s).some(t => t.id === forcing.id)
+    const forced = !!f || hasFocus
+    const open = forced || (opened[g.key] ?? g.open)
+    return (
+      <Collapsible key={hasFocus ? `${g.key}-focus-${forcing?.seq ?? 0}` : `${g.key}-${forced}`} heading={g.title} open={open} onVscCollapsibleToggle={toggled(g.key, forced)} className={`view is-${g.key}`}>
+        <Badge slot="decorations" variant={g.key === 'needs' ? 'activity-bar-counter' : 'counter'}>
+          {count}
+        </Badge>
+        {!!xs.length && <ul className="rows">{xs.map(row)}</ul>}
+        {subs.map(group)}
+        {days.map(({ day, xs: dayXs }) => {
+          const dayFocus = dayXs.some(t => t.id === forcing?.id)
+          const dayKey = `done-${day.day}`
+          const dayForced = !!f || dayFocus
+          const dayOpen = dayForced || (opened[dayKey] ?? false)
+          return (
+            <Collapsible key={dayFocus ? `${dayKey}-focus-${forcing?.seq ?? 0}` : `${dayKey}-${dayForced}`} heading={day.label} open={dayOpen} onVscCollapsibleToggle={toggled(dayKey, dayForced)} className="view is-done-day">
+              <Badge slot="decorations" variant="counter">
+                {dayXs.length}
+              </Badge>
+              <ul className="rows">{dayXs.map(row)}</ul>
+            </Collapsible>
+          )
+        })}
+      </Collapsible>
+    )
+  }
   return (
     <div className="page board" ref={list}>
       <div className="toolbar">
@@ -102,34 +138,7 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
         <span className="dim">{f ? `${tasks.length} of ${view.tasks.length}` : tasks.length === 1 ? '1 task' : `${tasks.length} tasks`}</span>
       </div>
       {!tasks.length && <p className="empty">{f ? `No task matches “${filter}”.` : ALL_CLEAR.join(' ')}</p>}
-      {shown.map(({ g, xs, days, count }) => {
-        const hasFocus = xs.some(t => t.id === forcing?.id) || days.some(d => d.xs.some(t => t.id === forcing?.id))
-        const forced = !!f || hasFocus
-        const open = forced || (opened[g.key] ?? g.open)
-        const row = (t: PanelTask) => <TaskRow key={t.id} task={t} focus={rowFocus} onOpen={openPage} />
-        return (
-          <Collapsible key={hasFocus ? `${g.key}-focus-${forcing?.seq ?? 0}` : `${g.key}-${forced}`} heading={g.title} open={open} onVscCollapsibleToggle={toggled(g.key, forced)} className={`view is-${g.key}`}>
-            <Badge slot="decorations" variant={g.key === 'needs' ? 'activity-bar-counter' : 'counter'}>
-              {count}
-            </Badge>
-            {!!xs.length && <ul className="rows">{xs.map(row)}</ul>}
-            {days.map(({ day, xs: dayXs }) => {
-              const dayFocus = dayXs.some(t => t.id === forcing?.id)
-              const dayKey = `done-${day.day}`
-              const dayForced = !!f || dayFocus
-              const dayOpen = dayForced || (opened[dayKey] ?? false)
-              return (
-                <Collapsible key={dayFocus ? `${dayKey}-focus-${forcing?.seq ?? 0}` : `${dayKey}-${dayForced}`} heading={day.label} open={dayOpen} onVscCollapsibleToggle={toggled(dayKey, dayForced)} className="view is-done-day">
-                  <Badge slot="decorations" variant="counter">
-                    {dayXs.length}
-                  </Badge>
-                  <ul className="rows">{dayXs.map(row)}</ul>
-                </Collapsible>
-              )
-            })}
-          </Collapsible>
-        )
-      })}
+      {shown.map(group)}
     </div>
   )
 }
