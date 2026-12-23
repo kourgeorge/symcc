@@ -402,7 +402,21 @@ export async function migrateData(host: Host, reuseBackup?: string, nameIt = fal
   // 4. field-guide.md → org-mem.md
   const from = path(`${S.N.dir}/field-guide.md`)
   const to = path(orgMemFile(S.N.dir))
-  if ((await host.fs.exists(from).catch(() => false)) && !(await host.fs.exists(to).catch(() => false))) {
+  // T-1905: only when org-mem.md really isn't there; a failed check or a file there but unreadable is never moved over
+  const toMissing = async () => {
+    try {
+      await host.fs.read(to)
+      return false
+    } catch (e) {
+      // the error's code, or the start of its message (never the path in it), says the file is there
+      const code = (e as { code?: unknown })?.code
+      if (typeof code === 'string' && code) {
+        if (code !== 'ENOENT' && code !== 'ENOTDIR') return false
+      } else if (/^(?:\w*Error:\s*)?(?:EACCES|EPERM|EISDIR|EIO|EMFILE|ENFILE|EBUSY)\b|^(?:\w*Error:\s*)?permission denied/i.test(String((e as Error)?.message ?? e))) return false
+      return !(await Promise.resolve().then(() => host.fs.exists(to)).catch(() => true))
+    }
+  }
+  if ((await host.fs.exists(from).catch(() => false)) && (await toMissing())) {
     await host.run(['mv', '-f', from, to])
     done.push('field-guide.md moved to org-mem.md')
   }
