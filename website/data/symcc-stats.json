@@ -1,254 +1,254 @@
 {
   "from": "2026-11-09",
-  "to": "2026-12-15",
-  "days": 37,
+  "to": "2026-12-23",
+  "days": 45,
   "tasks": {
-    "done": 1491,
-    "dropped": 93,
-    "answered": 79,
-    "errands": 6,
-    "total": 1707
+    "done": 1677,
+    "dropped": 96,
+    "answered": 90,
+    "errands": 7,
+    "total": 1918
   },
   "tries": {
-    "total": 3236,
-    "firstTry": 835,
-    "changeTasksWithData": 1484,
-    "firstTryRate": 56.3
+    "total": 3592,
+    "firstTry": 945,
+    "changeTasksWithData": 1670,
+    "firstTryRate": 56.6
   },
   "endedHow": [
     {
       "key": "merged-on-its-own",
       "label": "merged on its own",
-      "n": 1396
+      "n": 1570
     },
     {
       "key": "approved-by-you",
       "label": "approved by you",
-      "n": 68
+      "n": 70
     },
     {
       "key": "merged-outside-the-board",
       "label": "merged outside the board",
-      "n": 18
+      "n": 25
     },
     {
       "key": "answered-investigation-",
       "label": "answered (investigation)",
-      "n": 79
+      "n": 90
     },
     {
       "key": "errand-done",
       "label": "errand done",
-      "n": 6
+      "n": 7
     },
     {
       "key": "not-clear-from-timeline",
       "label": "not clear from timeline",
-      "n": 9
+      "n": 12
     }
   ],
   "failedTries": [
     {
       "key": "checker",
       "label": "sent back by checker",
-      "n": 709
+      "n": 743
     },
     {
       "key": "tests",
       "label": "tests failed",
-      "n": 202
+      "n": 245
     },
     {
       "key": "changed",
       "label": "restarted by a change",
-      "n": 161
+      "n": 165
     },
     {
       "key": "clash",
       "label": "clash with main",
-      "n": 107
+      "n": 117
     },
     {
       "key": "timeout",
       "label": "ran out of time",
-      "n": 27
+      "n": 40
     },
     {
       "key": "scope",
       "label": "files out of scope",
-      "n": 17
+      "n": 19
     },
     {
       "key": "stopped",
       "label": "stopped",
-      "n": 13
+      "n": 17
     },
     {
       "key": "nochange",
       "label": "no change",
-      "n": 12
+      "n": 13
     },
     {
       "key": "other",
       "label": "other",
-      "n": 65
+      "n": 88
     }
   ],
-  "workMs": 1334502853,
+  "workMs": 1615868704,
   "tokens": {
     "workers": {
-      "all": 3943456556,
-      "billed": 854850992
+      "all": 4653559818,
+      "billed": 1309752868
     },
     "lead": {
-      "all": 4316928690,
-      "billed": 735271379
+      "all": 1887294942,
+      "billed": 458010553
     },
     "scouts": {
-      "all": 1062792413,
-      "billed": 209903743
+      "all": 1237426207,
+      "billed": 322524755
     },
     "total": {
-      "all": 9323177659,
-      "billed": 1800026113
+      "all": 7778280967,
+      "billed": 2090288176
     }
   },
   "perDone": {
-    "medianMs": 393897,
-    "avgMs": 818576,
-    "medianTokens": 997119,
-    "avgTokens": 2927350,
-    "medianBilled": 255489,
-    "avgBilled": 640863
+    "medianMs": 416372,
+    "avgMs": 891001,
+    "medianTokens": 1142818,
+    "avgTokens": 3007511,
+    "medianBilled": 306702,
+    "avgBilled": 864239
   },
   "stages": [
     {
       "stage": "free",
       "label": "waiting to start",
-      "avgMs": 1200744
+      "avgMs": 1229156
     },
     {
       "stage": "blocked",
       "label": "waiting on tasks",
-      "avgMs": 2285048
+      "avgMs": 2436060
     },
     {
       "stage": "backlog",
       "label": "in the backlog",
-      "avgMs": 8379258
+      "avgMs": 7222235
     },
     {
       "stage": "work",
       "label": "work",
-      "avgMs": 867505
+      "avgMs": 965588
     },
     {
       "stage": "prep",
       "label": "prep",
-      "avgMs": 18652
+      "avgMs": 16829
     },
     {
       "stage": "check",
       "label": "check",
-      "avgMs": 299199
+      "avgMs": 291940
     },
     {
       "stage": "queue",
       "label": "merge queue",
-      "avgMs": 442280
+      "avgMs": 509404
     },
     {
       "stage": "tests",
       "label": "tests",
-      "avgMs": 553070
+      "avgMs": 684138
     },
     {
       "stage": "merge",
       "label": "merge",
-      "avgMs": 2448
+      "avgMs": 2159
     },
     {
       "stage": "owner",
       "label": "waiting for you",
-      "avgMs": 266044
+      "avgMs": 253944
     }
   ],
   "roles": [
     {
       "role": "general",
-      "n": 1135
+      "n": 1273
     },
     {
       "role": "docs",
-      "n": 169
+      "n": 182
     },
     {
       "role": "refactor",
-      "n": 125
+      "n": 139
     },
     {
       "role": "researcher",
-      "n": 96
+      "n": 108
     },
     {
       "role": "tester",
-      "n": 74
+      "n": 95
     },
     {
       "role": "security",
-      "n": 68
+      "n": 70
     },
     {
       "role": "writer",
-      "n": 40
+      "n": 51
     }
   ],
   "origins": [
     {
       "key": "owner",
       "label": "the owner",
-      "n": 905
+      "n": 1022
     },
     {
       "key": "scout",
       "label": "scouts",
-      "n": 517
+      "n": 603
     },
     {
       "key": "worker",
       "label": "workers",
-      "n": 148
+      "n": 149
     },
     {
       "key": "lead",
       "label": "the lead",
-      "n": 137
+      "n": 144
     }
   ],
   "scouts": [
     {
       "name": "gaps-bot",
-      "found": 146,
-      "merged": 142,
+      "found": 177,
+      "merged": 171,
       "dropped": 3,
-      "open": 1,
-      "tokens": 359901170
+      "open": 3,
+      "tokens": 417337808
     },
     {
       "name": "test-gaps",
-      "found": 93,
-      "merged": 91,
+      "found": 112,
+      "merged": 110,
       "dropped": 2,
       "open": 0,
-      "tokens": 207082820
+      "tokens": 249744194
     },
     {
       "name": "simplify",
-      "found": 65,
-      "merged": 64,
+      "found": 74,
+      "merged": 71,
       "dropped": 1,
-      "open": 0,
-      "tokens": 76275035
+      "open": 2,
+      "tokens": 83269079
     },
     {
       "name": "board-review",
@@ -276,43 +276,43 @@
     },
     {
       "name": "big-files",
-      "found": 26,
-      "merged": 26,
+      "found": 30,
+      "merged": 30,
       "dropped": 0,
       "open": 0,
-      "tokens": 23247077
-    },
-    {
-      "name": "docs-check",
-      "found": 20,
-      "merged": 20,
-      "dropped": 0,
-      "open": 0,
-      "tokens": 42344275
-    },
-    {
-      "name": "speed",
-      "found": 16,
-      "merged": 16,
-      "dropped": 0,
-      "open": 0,
-      "tokens": 110190865
+      "tokens": 25711679
     },
     {
       "name": "blog",
-      "found": 15,
-      "merged": 9,
+      "found": 24,
+      "merged": 15,
       "dropped": 1,
-      "open": 5,
-      "tokens": 9237912
+      "open": 8,
+      "tokens": 13628331
+    },
+    {
+      "name": "docs-check",
+      "found": 24,
+      "merged": 24,
+      "dropped": 0,
+      "open": 0,
+      "tokens": 48156182
+    },
+    {
+      "name": "speed",
+      "found": 22,
+      "merged": 22,
+      "dropped": 0,
+      "open": 0,
+      "tokens": 131294840
     },
     {
       "name": "org-reflection",
-      "found": 7,
-      "merged": 7,
+      "found": 11,
+      "merged": 11,
       "dropped": 0,
       "open": 0,
-      "tokens": 44211267
+      "tokens": 57600104
     },
     {
       "name": "board-parity",
@@ -328,7 +328,7 @@
       "merged": 4,
       "dropped": 0,
       "open": 0,
-      "tokens": 13085520
+      "tokens": 14838595
     },
     {
       "name": "org-mem-review",
@@ -336,7 +336,7 @@
       "merged": 2,
       "dropped": 0,
       "open": 0,
-      "tokens": 30053069
+      "tokens": 34333943
     },
     {
       "name": "backlog-review",
@@ -344,7 +344,7 @@
       "merged": 0,
       "dropped": 0,
       "open": 0,
-      "tokens": 21207358
+      "tokens": 29608082
     },
     {
       "name": "version-reminder",
@@ -352,7 +352,7 @@
       "merged": 0,
       "dropped": 0,
       "open": 0,
-      "tokens": 7067827
+      "tokens": 13015152
     }
   ],
   "perDay": [
@@ -494,7 +494,39 @@
     },
     {
       "day": "2026-12-15",
-      "done": 6
+      "done": 20
+    },
+    {
+      "day": "2026-12-16",
+      "done": 25
+    },
+    {
+      "day": "2026-12-17",
+      "done": 35
+    },
+    {
+      "day": "2026-12-18",
+      "done": 19
+    },
+    {
+      "day": "2026-12-19",
+      "done": 24
+    },
+    {
+      "day": "2026-12-20",
+      "done": 16
+    },
+    {
+      "day": "2026-12-21",
+      "done": 5
+    },
+    {
+      "day": "2026-12-22",
+      "done": 11
+    },
+    {
+      "day": "2026-12-23",
+      "done": 37
     }
   ]
 }

@@ -11,6 +11,10 @@ When a set of user-facing changes is ready to release, bump the version in both 
   is dropped, not run ("dropped: asked N min ago"), and the outcome now also shows once in the window that asked
   (a toast and its lead's news), naming that window. `board.json` gets `from` and `at` on each request and a
   `driver_replies` list; old requests without them still run.
+- In a window that doesn't drive the board, Approve, Done and Merge, a move to tests or check, a note to a running
+  worker and "More time?" → Stop it are sent to the driving window, which does them ("sent to the driving window"):
+  a merge no longer dies with the window that asked, and a note reaches the worker with no restart. With nothing
+  driving, the window does them itself as before.
 
 ### Removed
 - The `scout_findings` board setting and each scout's own `findings` choice (`/symcc-scout <name> findings`, the Findings column, line and pick list): the lead decides whether a task from a scout's finding goes to todo or the backlog, like any other task. Old `board.json` and scout files with them still load; the field is ignored.

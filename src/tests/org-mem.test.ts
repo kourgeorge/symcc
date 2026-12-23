@@ -423,6 +423,10 @@ test('T-1850: a note whose topic has file patterns reaches only tasks whose file
   expect(texts(orgMemForFiles(g, topics, ['src/hosts/vscode/extension/webview/scouts.css']))).toEqual(['vscode only', 'css only', 'for everyone'])
   // a task's folder that holds a topic's folder gets its notes too
   expect(texts(orgMemForFiles(g, topics, ['src/hosts/']))).toEqual(['vscode only', 'for everyone'])
+  // T-1863: a glob whose fixed folder holds a topic's folder gets its notes; one elsewhere does not
+  expect(texts(orgMemForFiles(g, topics, ['src/**/*.ts']))).toEqual(['vscode only', 'for everyone'])
+  expect(texts(orgMemForFiles(g, topics, ['src/hosts/vscode/ext/**/*.ts']))).toEqual(['vscode only', 'for everyone'])
+  expect(texts(orgMemForFiles(g, topics, ['docs/**/*.md']))).toEqual(['for everyone'])
   // no files (a scout, a task with none): every note, as written
   expect(orgMemForFiles(g, topics, undefined)).toBe(g)
   expect(orgMemForFiles(g, topics, [])).toBe(g)

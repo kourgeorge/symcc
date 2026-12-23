@@ -56,7 +56,15 @@ export const orgMemTopicsText = (topics: OrgMemTopicFiles): string =>
   `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map(k => [k, topics[k]!])), null, 2)}\n`
 
 /** T-1850: whether pattern `p` (a topic's) and a task's file or folder `f` meet: `f` matches `p`, or `f` is a folder or glob that holds what `p` names. */
-const filesMeet = (p: string, f: string) => matchesWhen(p, f) || matchesWhen(f, p)
+const filesMeet = (p: string, f: string) => matchesWhen(p, f) || matchesWhen(f, p) || globFolderMeets(p, f)
+
+/** T-1863: a glob `f`'s fixed folder (before its first `*`, `?` or `[`) holds plain path `p`, or folder `p` holds it. */
+function globFolderMeets(p: string, f: string): boolean {
+  const g = f.search(/[*?[]/)
+  if (g < 0 || /[*?[]/.test(p)) return false
+  const fold = f.slice(0, f.lastIndexOf('/', g) + 1)
+  return p.startsWith(fold) || (p.endsWith('/') && fold.startsWith(p))
+}
 
 /**
  * T-1850: org-mem `guide` with only the notes an agent whose task has files `files` gets: a note whose topic has file

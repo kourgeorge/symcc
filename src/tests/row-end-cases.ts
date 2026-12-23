@@ -1,5 +1,5 @@
 // T-615: one board with a task in each state a row's end text speaks of, and the end text every view gives it (both
-// bands and the lead's text board; see rowEndText). Used by src/tests/pane.test.tsx (Claude Code's band), src/tests/board.test.ts
+// bands and the lead's text board; see rowEndText). Used by src/tests/pane-4.test.tsx (Claude Code's band), src/tests/board.test.ts
 // (the lead's text board) and src/hosts/opencode/tests/opencode-tui.spec.ts (OpenCode's band). Not a test file itself.
 import { addTask, emptyBoard, patchTask, type Board, type BoardTask } from '../engine/board'
 
