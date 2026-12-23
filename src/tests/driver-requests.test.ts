@@ -736,6 +736,52 @@ test('T-1915: "Stop it" in a window that follows writes wrap_up and the driving 
   workers.delete('ag1')
 })
 
+// T-1923: a task that changes between the follower's load and its write gets nothing written: no request, no board change.
+/** Changes T-1 on the board (as another process would) right before sendToDriver's write: its session-name read comes just before change(). */
+const changeMeanwhile = (w: ReturnType<typeof world>, patch: Record<string, unknown>) => {
+  w.host.session.name = async () => {
+    const b = parseBoard(w.files.get(BOARD)!)
+    w.files.set(BOARD, JSON.stringify({ ...b, tasks: b.tasks.map(t => (t.id === 'T-1' ? { ...t, ...patch } : t)) }))
+    return undefined
+  }
+}
+
+test('T-1923: a note in a window that follows, for a task restarted meanwhile (try 1 → 2), writes no request and no note', async () => {
+  const w = world()
+  doingBoard(w)
+  asWindowFollower(w)
+  changeMeanwhile(w, { attempts: 2 })
+  expect(await changeTool(w.host, 'T-1', { add_details: 'use the new helper' })).toBe('T-1: note for its running worker was not sent: T-1 changed meanwhile; nothing was written')
+  expect(requests(w.files)).toBeUndefined()
+  const t = taskOf(w.files, 'T-1')
+  expect(t.attempts).toBe(2)
+  expect(t.details).not.toContain('use the new helper')
+  expect(w.sent).toEqual([])
+})
+
+test('T-1923: a note in a window that follows, for a task that stopped running meanwhile, writes no request and no note', async () => {
+  const w = world()
+  doingBoard(w)
+  asWindowFollower(w)
+  changeMeanwhile(w, { status: 'todo' })
+  expect(await changeTool(w.host, 'T-1', { add_details: 'use the new helper' })).toBe('T-1: note for its running worker was not sent: T-1 changed meanwhile; nothing was written')
+  expect(requests(w.files)).toBeUndefined()
+  expect(taskOf(w.files, 'T-1').details).not.toContain('use the new helper')
+})
+
+test('T-1923: "Stop it" in a window that follows, for a task that left doing meanwhile, writes no wrap_up and no request', async () => {
+  const w = world()
+  doingBoard(w, { time_ask: new Date().toISOString() })
+  asWindowFollower(w)
+  changeMeanwhile(w, { status: 'todo' })
+  expect(await changeTool(w.host, 'T-1', { answer: 'Stop it' })).toBe('T-1: "time is up" for its running worker was not sent: T-1 changed meanwhile; nothing was written')
+  expect(requests(w.files)).toBeUndefined()
+  const t = taskOf(w.files, 'T-1')
+  expect(t.status).toBe('todo')
+  expect(t.live?.wrap_up).toBeUndefined()
+  expect(w.sent).toEqual([])
+})
+
 // T-1914: the driving window looks at board.json every few seconds, so a request another process wrote starts then,
 // not at the next 30 s lead heartbeat; its own writes start no extra pump.
 /** A clock whose repeating timers fire only when the test lets `ms` pass; board.json gets a new mtime on every write. */
