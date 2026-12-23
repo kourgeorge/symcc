@@ -1,6 +1,6 @@
-// The board panel, drawn like the workbench around it: VS Code's panel tabs (Now, Tasks, Worktrees, Scouts, Memory)
+// The board panel, drawn like the workbench around it: VS Code's panel tabs (Chat, Tasks, Worktrees, Scouts, Memory)
 // with the project, its counts, the mode switch and two title-bar buttons (Settings, How symcc works) at their right,
-// and the page under them. Now is the lead's chat in the main area and the work beside it as folding views, the way
+// and the page under them. Chat is the lead's chat in the main area and the Now pane beside it as folding views, the way
 // VS Code stacks views in a side bar: what needs the owner (each decided in place when opened), what runs, what's next.
 // Settings and the Guide open in place of the tab's page, with no tab shown as selected.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -116,7 +116,7 @@ export function NoticeLine({ notice }: { notice: Notice | null }) {
 }
 
 const PAGES: { page: TabPage; word: string }[] = [
-  { page: 'now', word: 'Now' },
+  { page: 'now', word: 'Chat' },
   { page: 'board', word: 'Tasks' },
   { page: 'trees', word: 'Worktrees' },
   { page: 'scouts', word: 'Scouts' },
@@ -149,7 +149,7 @@ export function App() {
   const [timelineOpen, setTimelineOpenState] = useState<boolean | null>(() => getTimelineOpen())
   const [activeSession, setActiveSession] = useState<SessionRequest | null>(null)
   const [loadedSession, setLoadedSession] = useState<LoadedSession | null>(null)
-  // T-1793: Today's chosen range, kept here (not in the Now page, drawn only while shown) so it stays across tabs until a reload
+  // T-1793: Today's chosen range, kept here (not in the Chat page, drawn only while shown) so it stays across tabs until a reload
   const [todayRange, setTodayRange] = useState<PanelTodayRange>('today')
   const focusSeq = useRef(0)
   const sessionSeq = useRef(0)

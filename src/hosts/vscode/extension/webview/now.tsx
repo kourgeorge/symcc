@@ -13,7 +13,7 @@ import { NeedItem } from './now-needs'
 import { LaneHeader, LaneRow, UpNextList } from './now-lanes'
 import './now.css'
 
-/* ---------- Now: the chat, and the work beside it ---------- */
+/* ---------- Chat: the lead's chat, and the Now pane beside it ---------- */
 
 const STACKED = '(max-width: 720px)'
 const MIN_CHAT_WIDTH = 320
@@ -134,7 +134,7 @@ export function Now({
       {!stacked && <div
         className="now-divider"
         role="separator"
-        aria-label="Resize work pane"
+        aria-label="Resize Now pane"
         aria-orientation="vertical"
         aria-valuemin={MIN_WORK_WIDTH}
         aria-valuemax={maxWorkWidth}
@@ -176,7 +176,8 @@ export function Now({
           }
         }}
       />}
-      <aside className="now-views" aria-label="The work" ref={viewsRef}>
+      <aside className="now-views" aria-label="Now" ref={viewsRef}>
+        <h2 className="now-title">Now</h2>
         <WorkViews view={view} steps={steps} focus={focus} selectedTask={selectedTask} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
       </aside>
     </div>

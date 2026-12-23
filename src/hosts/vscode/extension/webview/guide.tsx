@@ -288,7 +288,7 @@ function Flow({ view, onPage }: { view: PanelView; onPage: (page: BoardPage) => 
           <b>Your branch.</b> A change that passes merges into <code>{branch}</code>, and the worker's folder goes.
         </li>
         <li>
-          <b>Needs you.</b> A worker's question, a change waiting for your approval and a failure all wait under Needs you, on the Now page and in the sidebar. Your answer sends the work on.
+          <b>Needs you.</b> A worker's question, a change waiting for your approval and a failure all wait under Needs you, in the Chat tab's Now pane and in the sidebar. Your answer sends the work on.
         </li>
       </ol>
       <p className="guide-links">
@@ -791,7 +791,7 @@ function Words({ view }: { view: PanelView }) {
     ['Worker', 'An agent that does one task in its own worktree and stops when it hands back.'],
     ['Checker', 'An agent that did not write the change and tries to break it before the tests. Off unless you turn it on.'],
     ['Scout', 'An agent that looks over the project on a timer and reports what it finds. It never changes files; the lead turns findings into tasks.'],
-    ['Needs you', 'What waits for you: questions, changes to review, failures. It comes first on the Now page and in the sidebar.'],
+    ['Needs you', 'What waits for you: questions, changes to review, failures. It comes first in the Chat tab\'s Now pane and in the sidebar.'],
     ['Approve merge, auto merge', modes],
     [
       'Worktree',

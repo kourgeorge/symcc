@@ -491,7 +491,7 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
 .head-project .codicon {
   font-size: 14px;
 }
-/* T-1790: the Now tab's "Now: agents 1/3 busy · ⌕ scout 4m" line above the work views; the scout part opens Scouts */
+/* T-1790: the Now pane's "Now: agents 1/3 busy · ⌕ scout 4m" line above the work views; the scout part opens Scouts */
 /* T-1793: the Now pane's last line, what ⌀ and ⌕ mean */
 .now-legend {
   margin: 0;

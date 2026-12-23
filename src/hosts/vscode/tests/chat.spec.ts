@@ -299,7 +299,7 @@ function loadChat(): Promise<ChatExports> {
   return loadedChat
 }
 
-/** What the tests use of the Now page (now.tsx) and the Board page (board-page.tsx). */
+/** What the tests use of the Chat page (now.tsx) and the Board page (board-page.tsx). */
 type PageExports = {
   Now: (props: Parameters<typeof import('../extension/webview/now').Now>[0]) => Renderable
   Board:(props: { view: PanelView; steps: Record<string, PanelStep[]>; focus: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
@@ -621,6 +621,15 @@ describe('Now work pane resizing', () => {
       const rootRef = tree.props.ref as { current: unknown }
       rootRef.current = { getBoundingClientRect: () => ({ width: rootWidth, right: rootWidth }) }
       const aside = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-views') as VNode
+      // T-1909: the right pane is called Now: its label, its title at the top and its resize handle
+      expect(aside.props['aria-label']).toBe('Now')
+      const title = (aside.props.children as Renderable[])[0] as VNode
+      expect(title.type).toBe('h2')
+      expect(title.props.className).toBe('now-title')
+      expect(title.props.children).toBe('Now')
+      expect(divider.props['aria-label']).toBe('Resize Now pane')
+      const lead = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-chat') as VNode
+      expect(lead.props['aria-label']).toBe('The lead')
       ;(aside.props.ref as { current: unknown }).current = { getBoundingClientRect: () => ({ width: 310 }) }
       for (const effect of deferredEffects) effect()
       deferredEffects = null
@@ -3852,8 +3861,10 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       tabs()({ detail: { selectedIndex: headers().indexOf('Tasks') } })
       expect(tabHeaders(renderToHtml(render()))).toContain('Tasks:true')
       expect(heading()).toBeUndefined()
-      tabs()({ detail: { selectedIndex: headers().indexOf('Now') } })
-      expect(tabHeaders(renderToHtml(render()))).toContain('Now:true')
+      // T-1909: the tab with the lead's chat is called Chat, not Now (its right pane is Now)
+      expect(headers()).toEqual(['Chat', 'Tasks', 'Worktrees', 'Scouts', 'Memory'])
+      tabs()({ detail: { selectedIndex: headers().indexOf('Chat') } })
+      expect(tabHeaders(renderToHtml(render()))).toContain('Chat:true')
       expect(heading()).toBe('Last 7 days')
     } finally {
       done()
@@ -4021,14 +4032,14 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       try {
         const id = where === 'the Up next row' ? 'T-5' : 'T-2'
         const before = renderToHtml(render())
-        expect(tabHeaders(before)).toContain('Now:true')
+        expect(tabHeaders(before)).toContain('Chat:true')
         expect(tabHeaders(before).some(h => h.startsWith('Board:'))).toBe(false)
         const chip = findVNode(render(), pick as (v: VNode) => boolean)
         expect(chip).toBeTruthy()
         ;(chip!.props.onClick as (e?: unknown) => void)({ stopPropagation() {}, preventDefault() {} })
         const after = renderToHtml(render())
         expect(tabHeaders(after)).toContain('Tasks:true')
-        expect(tabHeaders(after)).toContain('Now:false')
+        expect(tabHeaders(after)).toContain('Chat:false')
         // T-1882: the task's own page takes the list's place
         expect(after).not.toMatch(/<li [^>]*class="task /)
         expect([...after.matchAll(/class="page board task-page" data-task="(T-\d+)"/g)].map(m => m[1])).toEqual([id])
@@ -4619,7 +4630,7 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(v.laneColumns).toEqual(['work', 'check', 'queue', 'tests', 'done'])
   })
 
-  test('the Now tab: one header row with the names, each running lane its own block with its track on its title row', async () => {
+  test('the Now pane: one header row with the names, each running lane its own block with its track on its title row', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
     const v = coreView()
