@@ -5,7 +5,6 @@ import type { Focus, Lead, Say, Steps } from './App'
 import { LeadChat } from './chat'
 import { IdleNote, Icon } from './parts'
 import { latestStep, type SessionRequest } from './session'
-import { DependenciesPanel } from './deps'
 import { TaskStatusStrip } from './timeline'
 import { Badge, Collapsible } from './ui'
 import { TodayView } from './now-today'
@@ -190,9 +189,9 @@ export const NOW_LEGEND = '⌀ = tokens · ⌕ = checker'
 
 /**
  * The work as folding views, like Claude Code's Live tab: what needs the owner (each opens to be decided in place,
- * `focus` among them opened and scrolled to), what runs with what its agent does now and, under it, what's next (or,
- * with nothing running, why), the branches, and the Today figures; then the task dependency graph and what just merged.
- * Paused and backlog tasks are on the board.
+ * `focus` among them opened and scrolled to), what runs with what its agent does now and, under it, what just merged
+ * and what's next (or, with nothing running, why), the branches, and the Today figures. Paused and backlog tasks, and
+ * the task dependency graph (T-1908), are on the Tasks tab.
  * A click on a task opens it on the board (`onTask`). `stacked` (the views above the chat on a narrow page) folds the
  * views but Needs you to their headers and counts.
  */
@@ -275,7 +274,6 @@ export function WorkViews({
       </Collapsible>
       <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
       <TodayView today={view.today} now={view.now} onScouts={onScouts} stacked={stacked} {...(todayRange ? { range: todayRange } : {})} {...(onTodayRange ? { onRange: onTodayRange } : {})} />
-      <DependenciesPanel tasks={view.tasks} selectedTaskId={selectedTask} onSelectTask={onTask} onOpenBoard={onTask} stacked={stacked} />
       {/* T-1793: what the marks mean, as the Live tab's last line (no ✧ here: Cursor draws no agent mark) */}
       <p className="dim now-legend">{NOW_LEGEND}</p>
     </div>
