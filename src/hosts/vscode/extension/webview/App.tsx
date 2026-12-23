@@ -14,7 +14,7 @@ import { LOGO_PLAY_MS, logoClicks } from './logo'
 import { SettingsPage } from './settings'
 import { Confirm, reloadWords, updateWords } from './settings-controls'
 import { Icon, Mark, Size } from './parts'
-import { SessionViewer, leadSessionRequest, type SessionRequest } from './session'
+import { SessionViewer, type SessionRequest } from './session'
 import { Badge, Button, TabHeader, TabPanel, Tabs, Textfield, focusMe, valueOf } from './ui'
 import { Worktrees, type WorktreeList } from './worktrees'
 import { Now } from './now'
@@ -241,10 +241,6 @@ export function App() {
   )
 
   const openSettings = useCallback((s?: string) => go('settings', s ? { section: s } : {}), [go])
-  const toggleLeadSession = useCallback(() => {
-    if (activeAgentRef.current === LEAD_AGENT) closeSessionView()
-    else openSessionView(leadSessionRequest(busy))
-  }, [busy, closeSessionView, openSessionView])
   const needs = view?.counts.needs ?? 0
   const at = Math.max(0, PAGES.findIndex(p => p.page === tab))
   const aside = ASIDE.find(a => a.page === page)
@@ -322,7 +318,7 @@ export function App() {
             </TabHeader>
           ))}
           <div slot="addons" className="tab-addons">
-            <Header view={view} editor={editor} page={page} sessionOpen={activeSession?.agent === LEAD_AGENT} onOpenLeadSession={toggleLeadSession} onToggle={p => go(p === page ? tab : p)} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
+            <Header view={view} editor={editor} page={page} onToggle={p => go(p === page ? tab : p)} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
           </div>
           {PAGES.map(p => (
             <TabPanel key={p.page} panel className="page-panel">
@@ -391,8 +387,6 @@ function Header({
   view,
   editor,
   page,
-  sessionOpen,
-  onOpenLeadSession,
   onToggle,
   onSay,
   update,
@@ -402,8 +396,6 @@ function Header({
   view: PanelView
   editor: EditorInfo | null
   page: Page
-  sessionOpen: boolean
-  onOpenLeadSession: () => void
   onToggle: (p: Exclude<Page, TabPage>) => void
   onSay: Say
   update: SymccUpdate | null
@@ -449,10 +441,6 @@ function Header({
       </span>
       <ModeMenu view={view} onSay={onSay} />
       <span className="head-actions">
-        <button type="button" className={`chip head-session${sessionOpen ? ' is-active' : ''}`} data-action="header-lead-session" title="Open the lead's session" aria-label="Lead session" aria-pressed={sessionOpen} onClick={onOpenLeadSession}>
-          <Icon name="comment-discussion" />
-          <span>Lead session</span>
-        </button>
         <UpdateButton update={update} editor={editor} running={c.running} asking={updateAsking} onAsking={onUpdateAsking} />
         {ASIDE.map(a => (
           <button key={a.page} type="button" className="icon-btn" title={a.word} aria-label={a.word} aria-pressed={page === a.page} onClick={() => onToggle(a.page)}>

@@ -9,7 +9,7 @@ import { timelineEntry, withTimeline } from './timeline'
 import { createdLine, makeOrigin, type OriginInput } from './origin'
 import { endRun, keepAgentIds } from './runs'
 import { clean, shownPath } from './text'
-import { hideSecrets } from './org-mem'
+import { hideSecrets } from './secrets'
 
 /** The most a task's details may hold (add and change refuse longer text; addTask and patchTask cut only as a last safety). */
 export const DETAILS_MAX = 8000

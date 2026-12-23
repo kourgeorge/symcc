@@ -3,7 +3,8 @@ import type { SymccTask } from '../types'
 import { checkAndMerge, alreadyMerged } from '../engine/app/review'
 import { changedFiles, changesText, ownerEdits } from '../engine/app/changes'
 import { isTaskCommit, createdWithLine } from '../engine/core/commits'
-import { hideSecrets, looksSecret, orgMemDetailsFile } from '../engine/core/org-mem'
+import { orgMemDetailsFile } from '../engine/core/org-mem'
+import { hideSecrets, looksSecret } from '../engine/core/secrets'
 import { orgMemText } from '../engine/app/org-mem'
 import { notProseText, isCheckerAsk } from '../engine/core/checker'
 import { makeAsk, asksAllow } from '../engine/core/questions'
@@ -2640,6 +2641,23 @@ test('retry refuses a done task', async () => {
   await saveBoard(w.$, b)
   expect(await runTool(w.$, 'retry', { task: 'T-1' })).toBe('T-1 is already done')
   expect(find(await load(w.$), 'T-1')!.status).toBe('done')
+})
+
+test('T-1886: drop refuses a done task and leaves it done', async () => {
+  const w = world()
+  const [b] = boardWith('auto', [], { status: 'done', merged: H1 })
+  await saveBoard(w.$, b)
+  const before = find(await load(w.$), 'T-1')!
+  const err = await runTool(w.$, 'drop', { task: 'T-1', reason: 'x' }).then(() => null, (e: Error) => e.message)
+  expect(err).toBe('T-1 is already done')
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('done')
+  expect(t.merged).toBe(H1)
+  expect(t.note).toBe(before.note)
+  expect((t.timeline ?? []).length).toBe((before.timeline ?? []).length)
+  expect(t.runs).toEqual(before.runs)
+  expect(w.calls.some(c => c.includes('worktree remove'))).toBe(false)
+  expect(await runTool(w.$, 'retry', { task: 'T-1' })).toBe('T-1 is already done')
 })
 
 test('ask refuses a done or dropped task and leaves it as it is', async () => {

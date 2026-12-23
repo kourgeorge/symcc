@@ -11,7 +11,7 @@
 // section's newest notes and topic counts: orgMemNewest, orgMemTopicCounts, drawn by core/live.ts's liveOrgMem) and may delete one there (deleteOrgMemNote).
 import type { KeyHint } from './panel'
 import { ellipsis, plural } from './text'
-import { matchesWhen } from './test-sets'
+import { hideSecrets, looksSecret } from './secrets'
 
 /** The file's name inside symcc's data folder (e.g. .symcc/org-mem.md). */
 export const ORG_MEM_FILE_NAME = 'org-mem.md'
@@ -45,78 +45,11 @@ export const orgMemDetailsFile = (dir: string, text: string) => `${orgMemDetails
 export const cleanDetails = (raw: unknown): string =>
   typeof raw === 'string' ? hideSecrets(raw.replace(/\r\n?/g, '\n').split('\n').map(l => l.trimEnd()).join('\n').replace(/^\n+|\n+$/g, '')) : ''
 
-/** T-1850: the topics' file patterns, for data folder `dir` (".symcc/org-mem-topics.json": {"ui · surfaces": ["src/hosts/vscode/"]}). */
-export const orgMemTopicsFile = (dir: string) => `${dir}/org-mem-topics.json`
-
 /** T-1850: each topic's file patterns (see orgMemForFiles): a topic left out (or with none) reaches every agent. */
 export type OrgMemTopicFiles = Record<string, string[]>
 
-/** T-1850: the topics file's text read: only good topic names (cleanTopic) with a list of non-empty patterns; anything else is left out ({} for a missing or broken file). */
-export function parseOrgMemTopics(text: string | null | undefined): OrgMemTopicFiles {
-  let raw: unknown
-  try {
-    raw = JSON.parse(String(text ?? ''))
-  } catch {
-    return {}
-  }
-  const out: OrgMemTopicFiles = {}
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    const t = cleanTopic(k)
-    const when = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).map(x => x.trim()) : []
-    if (t && when.length) out[t] = when
-  }
-  return out
-}
-
-/**
- * T-1856: why the topics file's text can't be read ("Unexpected token…", "it is not a JSON object"); undefined when it can, or when the file is missing or blank.
- * T-1874: also each entry parseOrgMemTopics would drop (`"ui": expected a list of patterns`, a bad topic name); an empty list is fine.
- * T-1879: also a name that cleans to the same topic as an earlier one (`"UI": same topic as "ui"`).
- */
-export function orgMemTopicsProblem(text: string | null | undefined): string | undefined {
-  if (text == null || !String(text).trim()) return undefined
-  let raw: unknown
-  try {
-    raw = JSON.parse(String(text))
-  } catch (e) {
-    return e instanceof Error && e.message ? e.message : 'not valid JSON'
-  }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return 'it is not a JSON object'
-  const bad: string[] = []
-  const firstRaw = new Map<string, string>()
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    const t = cleanTopic(k)
-    if (!t) bad.push(`${JSON.stringify(k)}: not a good topic name`)
-    else if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) bad.push(`${JSON.stringify(k)}: expected a list of patterns`)
-    // T-1879: two names that clean to one topic would lose an entry on the next write
-    if (t && firstRaw.has(t)) bad.push(`${JSON.stringify(k)}: same topic as ${JSON.stringify(firstRaw.get(t))}`)
-    else if (t) firstRaw.set(t, k)
-  }
-  return bad.length ? bad.join('; ') : undefined
-}
-
 /** T-1856: the line orgmem list adds when the topics file can't be read. */
 export const TOPICS_UNREADABLE = "org-mem-topics.json can't be read: its file patterns are ignored."
-
-/** T-1850: the topics file's text for `topics` (sorted by topic, so a save is stable). */
-export const orgMemTopicsText = (topics: OrgMemTopicFiles): string =>
-  `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map(k => [k, topics[k]!])), null, 2)}\n`
-
-/** T-1850: whether pattern `p` (a topic's) and a task's file or folder `f` meet: `f` matches `p`, or `f` is a folder or glob that holds what `p` names. */
-const filesMeet = (p: string, f: string) => matchesWhen(p, f) || matchesWhen(f, p)
-
-/**
- * T-1850: org-mem `guide` with only the notes an agent whose task has files `files` gets: a note whose topic has file
- * patterns (`topics`) only when one of `files` meets one of them (filesMeet); every other note. No files (a scout, a
- * task with no files): `guide` whole.
- */
-export function orgMemForFiles(guide: string | null | undefined, topics: OrgMemTopicFiles, files: readonly string[] | undefined): string | null | undefined {
-  const fs = (files ?? []).map(f => f.trim()).filter(Boolean)
-  if (!fs.length || !Object.keys(topics).length) return guide
-  const ok = new Set(orgMemNotes(guide).filter(x => !topics[x.topic]?.length || topics[x.topic]!.some(p => fs.some(f => filesMeet(p, f)))).map(x => x.n))
-  return orgMemLines(guide).filter((_, i) => ok.has(i + 1)).join('\n')
-}
 
 /** T-1849: the longest a suggestion is shown in the lead's board update (longer ones are cut there, and it says so). */
 export const SUGGESTION_SHOW_CHARS = 400
@@ -199,53 +132,6 @@ export function splitLearned(answer: string): { body: string; lines: string[] } 
   const after = all.slice(i).join('\n').trim()
   const body = after ? (before ? `${before}\n\n${after}` : after) : before
   return { body, lines }
-}
-
-/**
- * Text that looks like a secret: a key=value with a secret-ish name, a known token prefix, or a private key (long random tokens: see longToken).
- * T-1584: the key=value's secret word may be one part of a longer name joined by "_", "." or "-", with parts in front
- * (DB_PASSWORD=, CURSOR_API_KEY=, AWS_SECRET_ACCESS_KEY=, my.db.password:) or after it (SECRET_KEY_BASE=, TOKEN_FILE=;
- * token_count: 5 is hidden too), so the secret word only needs no letter or digit right before it. $1 is the secret word,
- * the parts after it and the "=" or ":"; the parts in front stay outside the match. The secret word must be a whole part,
- * so input_tokens: 100, max_tokens=4096 and "1.2M tokens" stay.
- */
-const SECRET = [
-  /(?<![A-Za-z0-9])((?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)(?:[_.-][A-Za-z0-9]+)*\b\s*[:=]\s*)\S+/i,
-  /\b(?:sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})/,
-  /-----BEGIN [A-Z ]*KEY-----/,
-]
-
-/** A file or folder name made of short words: "word-word-word", maybe with an ".ext" (e.g. research-a-short-notice.md). */
-const NAME_LIKE = /^[A-Za-z0-9]{1,24}(?:[-_.][A-Za-z0-9]{1,24})+$/
-
-/**
- * Whether word `w` looks like a long random token (a key or password): 32 or more characters of letters and digits
- * mixed, with no path or name separators. A path (has "/") or a hyphenated name (NAME_LIKE) is not one.
- */
-function longToken(w: string): boolean {
-  const s = w.replace(/^[`'"([{<]+|[`'")\]}>.,;:!?]+$/g, '')
-  if (s.length < 32 || s.includes('/') || NAME_LIKE.test(s)) return false
-  return /^[A-Za-z0-9+=_-]+$/.test(s) && /[A-Za-z]/.test(s) && /\d/.test(s)
-}
-
-/** Whether `s` looks like it holds a secret (see SECRET and longToken). */
-export const looksSecret = (s: string): boolean => SECRET.some(r => r.test(s)) || s.split(/\s+/).some(longToken)
-
-/**
- * `s` with every secret-looking part (see looksSecret) put as "[hidden]": a key=value's value, a known token, a long random word,
- * and the user and password of an address (postgres://app:pass@db -> postgres://[hidden]@db; the last "@" before a "/" or space ends them).
- * With `longTokens: false` long random words (longToken) stay, for text that rightly holds 40-character commit ids (commit messages).
- */
-export function hideSecrets(s: string, o: { longTokens?: boolean } = {}): string {
-  let out = s.replace(/-----BEGIN [A-Z ]*KEY-----[\s\S]*/g, '[hidden]')
-  out = out.replace(/(:\/\/)[^\s/]+@/g, '$1[hidden]@')
-  out = out.replace(new RegExp(SECRET[0]!.source, 'gi'), '$1[hidden]')
-  out = out.replace(new RegExp(SECRET[1]!.source, 'g'), '[hidden]')
-  if (o.longTokens === false) return out
-  return out
-    .split(/(\s+)/)
-    .map(w => (longToken(w) ? '[hidden]' : w))
-    .join('')
 }
 
 /** Lines that are file contents or a diff, not a lesson: a code fence, a diff header or hunk. */
@@ -570,25 +456,6 @@ export function orgMemList(guide: string | null | undefined, file: string, o: { 
     ...notes.map(x => `#${x.n} ${x.date ? `${x.date} ` : ''}[${x.topic}] ${x.text}${details(x)}`),
     `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map(x => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic]!.join(', ')})` : ''}`).join(', ')}${patterns}${broken}`,
   ].join('\n')
-}
-
-/** T-1850: `topics` with topic `topic`'s file patterns set to `when` (blank ones dropped; none: the topic reaches everyone again). */
-export function orgMemSetFiles(topics: OrgMemTopicFiles, topic: string, when: readonly string[]): OrgMemTopicFiles {
-  const w = when.map(x => String(x ?? '').trim()).filter(Boolean)
-  const { [topic]: _, ...rest } = topics
-  return w.length ? { ...rest, [topic]: [...new Set(w)] } : rest
-}
-
-/**
- * T-1851: `topics` after topic `from` is renamed or merged into `to`: from's file patterns move to `to` when `to` has
- * none (a rename), or are dropped when `to` has its own (a merge; `dropped` names them); from's entry goes either way.
- */
-export function orgMemMoveFiles(topics: OrgMemTopicFiles, from: string, to: string): { topics: OrgMemTopicFiles; moved?: string[]; dropped?: string[] } {
-  const old = topics[from]
-  if (!old || from === to) return { topics }
-  const { [from]: _, ...rest } = topics
-  if (rest[to]) return { topics: rest, dropped: old }
-  return { topics: { ...rest, [to]: old }, moved: old }
 }
 
 /**

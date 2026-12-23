@@ -10,9 +10,6 @@
   color: var(--fg);
   background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
 }
-.head-session {
-  margin-right: 4px;
-}
 .timeline-session-link {
   font-size: 11px;
   white-space: nowrap;
