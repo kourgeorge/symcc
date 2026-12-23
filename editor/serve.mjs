@@ -55675,7 +55675,7 @@ function leadScoutText(s, nowMs, full = false, runs = []) {
 }
 function leadScoutsText(scouts, nowMs, scoutsDir) {
   if (!scouts.length) return `no scouts yet (add one with action "add"; they live in ${scoutsDir}/)`;
-  return [...scouts].sort((a, b) => a.name.localeCompare(b.name)).map((s) => leadScoutText(s, nowMs)).join("\n");
+  return sortScouts(scouts).map((s) => leadScoutText(s, nowMs)).join("\n");
 }
 var SCOUT_REPORT_CHARS = 2e3;
 function parseScoutMemory(text3) {
@@ -55732,6 +55732,10 @@ function scoutStateText(s, nowMs) {
   const at3 = Date.parse(s.next_run ?? "");
   if (!Number.isFinite(at3)) return "";
   return at3 <= nowMs ? "due now" : `next in ${fmtDuration(at3 - nowMs)}`;
+}
+function scoutOrder(a, b) {
+  if (!!a.paused !== !!b.paused) return a.paused ? 1 : -1;
+  return a.name.localeCompare(b.name, void 0, { sensitivity: "base" }) || a.name.localeCompare(b.name);
 }
 function scoutWhyNot(s, o, name = DEFAULT_NAME) {
   if (o.newerData) return `this board's data is newer than this symcc (shape ${o.newerData}); no scout runs. Update symcc (claude plugin update symcc@symcc) and reload.`;
@@ -55796,6 +55800,7 @@ function scoutListRows(scouts, nowMs, width, indent = 2, board = "auto") {
     model: cell2("model", r.model)
   }));
 }
+var sortScouts = (scouts) => [...scouts].sort(scoutOrder);
 var scoutFile = (scout, name = DEFAULT_NAME) => `${namesFor(name).scouts}/${scout}.md`;
 var SCOUT_FILE_NAME = /^(?!\.\.?$)[A-Za-z0-9._-]{1,64}$/;
 var SCOUT_FILE_NAME_RULE = "use only letters, digits, ., - and _";
@@ -58191,9 +58196,45 @@ var ms = (iso) => {
   return Number.isFinite(n) ? n : void 0;
 };
 
+// ../../engine/core/stages.ts
+var LANE_STAGES = [
+  { id: "work", label: "work", short: ["wrk", "w"], agent: true },
+  { id: "check", label: "check", short: ["chk", "c"], agent: true },
+  { id: "queue", label: "queue", short: ["que", "q"], agent: false },
+  { id: "tests", label: "tests", short: ["tst", "t"], agent: false },
+  { id: "you", label: "you", short: ["you", "y"], agent: false },
+  { id: "done", label: "done", short: ["done", "d"], agent: false }
+];
+var STAGE_IDS = LANE_STAGES.map((s) => s.id);
+var STAGE_AGENT_MARK = "\u2727";
+var LANE_STAGE_LABEL = Object.fromEntries(LANE_STAGES.map((s) => [s.id, s.label]));
+var STAGE_FALLBACK = "work";
+var labelSet = (form2, marked) => Object.fromEntries(LANE_STAGES.map((s) => [s.id, form2(s) + (marked && s.agent ? STAGE_AGENT_MARK : "")]));
+var STAGE_LABEL_SETS = [
+  labelSet((s) => s.label, true),
+  labelSet((s) => s.short[0], true),
+  labelSet((s) => s.short[1], true),
+  labelSet((s) => s.short[1], false)
+];
+function stageOfPhase(stage, checker) {
+  switch (stage) {
+    case "worker":
+      return "work";
+    case "prep":
+    case "checker":
+      return checker ? "check" : "work";
+    case "queue":
+      return "queue";
+    case "test":
+      return "tests";
+    case "merge":
+      return "done";
+  }
+}
+
 // ../../engine/core/live.ts
-var LIVE_STATIONS = ["work", "check", "queue", "tests", "you", "done"];
-var LIVE_AGENT_MARK = "\u2727";
+var LIVE_STATIONS = STAGE_IDS;
+var LIVE_AGENT_MARK = STAGE_AGENT_MARK;
 var LIVE_LEGEND = `${LIVE_AGENT_MARK} = an agent works here (needs an agent slot) \xB7 ${TOKEN_SIGN} = tokens`;
 function liveLegend(width) {
   return wrapLine(LIVE_LEGEND, Math.max(1, Math.floor(width)));
@@ -58283,22 +58324,6 @@ function liveColumns(lanes, checker) {
 }
 var LIVE_FINISHED_MS = 10 * 6e4;
 var LIVE_FINISHED_MAX = 3;
-function stationOf(stage, checker) {
-  switch (stage) {
-    case "worker":
-      return "work";
-    case "prep":
-      return checker ? "check" : "work";
-    case "checker":
-      return checker ? "check" : "work";
-    case "queue":
-      return "queue";
-    case "test":
-      return "tests";
-    case "merge":
-      return "done";
-  }
-}
 function usageOf(t, nowMs) {
   const activeMs = sumRuns(t.runs, nowMs).ms;
   const agents = agentsOnTask(t);
@@ -58343,7 +58368,7 @@ function liveLanes(view, nowMs) {
     let stage = taskPhase(t, nowMs).stage ?? "worker";
     if (stage === "worker" && handedBack(t)) stage = "prep";
     const investigation = workflowOf(t).end !== "merge";
-    let station = waiting2 ? "you" : investigation ? stage === "worker" ? "work" : "done" : t.status !== "doing" && stations.includes("you") ? "done" : stationOf(stage, checker);
+    let station = waiting2 ? "you" : investigation ? stage === "worker" ? "work" : "done" : t.status !== "doing" && stations.includes("you") ? "done" : stageOfPhase(stage, checker);
     const skipped = checker && !investigation && checkSkipped(t, stage, waiting2);
     if (skipped && station === "check") station = "queue";
     const run2 = t.runs?.[t.runs.length - 1];
@@ -58511,12 +58536,7 @@ function liveNeeds(view, nowMs, inner) {
   });
   return [...qs, ...ts];
 }
-var LABELS = [
-  { work: "work\u2727", check: "check\u2727", queue: "queue", tests: "tests", you: "you", done: "done" },
-  { work: "wrk\u2727", check: "chk\u2727", queue: "que", tests: "tst", you: "you", done: "done" },
-  { work: "w\u2727", check: "c\u2727", queue: "q", tests: "t", you: "y", done: "d" },
-  { work: "w", check: "c", queue: "q", tests: "t", you: "y", done: "d" }
-];
+var LABELS = STAGE_LABEL_SETS;
 var MAX_GAP = 8;
 var MIN_GAP = 2;
 var TITLE_W = 12;
@@ -59013,13 +59033,14 @@ function liveTodayLines(v, nowMs, width, offsetMin = localOffset(nowMs), range =
   const past = pastLines(pastDays(v.tasks, nowMs, 1, offsetMin, v.today_team?.past?.yesterday), pastDays(v.tasks, nowMs, 7, offsetMin, v.today_team?.past?.week), width);
   return [...first, ...todayMoreLines(more, width), ...past.length ? [[]] : [], ...past];
 }
-var TODAY_ROW = { results: "Results", tokens: "Tokens", time: "Agent time", cost: "Cost", perTask: "Per task", hours: "Hours", yesterday: "Yesterday", week: "7 days" };
-function liveTodayRows(v, nowMs, offsetMin = localOffset(nowMs), range = "today") {
+var TODAY_ROW = { now: "Now", results: "Results", tokens: "Tokens", time: "Agent time", cost: "Cost", perTask: "Per task", hours: "Hours", yesterday: "Yesterday", week: "7 days" };
+function liveTodayRows(v, nowMs, offsetMin = localOffset(nowMs), range = "today", now2) {
   const more = todayMore(v.tasks, v.today_team, nowMs, offsetMin, range, v.archived);
   const d = liveToday(v.tasks, nowMs, offsetMin, range, v.archived);
   const tokens = Math.max(more.who.reduce((s, x) => s + x.tokens, 0), d.tokens, ...more.hours);
   const dot2 = { text: " \xB7 ", tone: "dim" };
   const rows = [
+    ...now2 ? [{ key: "now", label: TODAY_ROW.now, segs: [...now2] }] : [],
     { key: "results", label: TODAY_ROW.results, segs: [{ text: `\u2713 ${d.merged} merged`, tone: "passed" }, dot2, { text: `\u21BA ${d.sentBack} sent back`, tone: "warning" }, dot2, { text: `\u2717 ${d.failed} failed`, tone: "failed" }] }
   ];
   const sh = shares(more.who);
@@ -59678,6 +59699,19 @@ var BRANCH_COMMITS = 7;
 var BRANCH_ROWS_MAX = 8;
 var BRANCH_NEW_MAX = 3;
 var BRANCH_BEHIND_WARN = 5;
+function branchLayout(cols, k) {
+  return cols.map((col, i) => {
+    const lines = cols.slice(i + 1);
+    const tee = lines.includes(col);
+    const cells = Array.from({ length: k }, (_, c) => c < col ? lines.includes(c) ? "pass" : "none" : c === col ? tee ? "tee" : "corner" : "line");
+    return { col, lines, tee, cells };
+  });
+}
+var BRANCH_CELL_TEXT = { none: " ", pass: "\u2502", tee: "\u251C", corner: "\u2570", line: "\u2500" };
+function branchGraphText(cells, step) {
+  const gap = (c) => (c === "none" || c === "pass" ? " " : "\u2500").repeat(step - 1);
+  return cells.map((c, i) => BRANCH_CELL_TEXT[c] + (i < cells.length - 1 ? gap(c) : "")).join("") + "\u2500";
+}
 function agoText(ms3) {
   const m = Math.floor(Math.max(0, ms3) / 6e4);
   if (m < 1) return "just now";
@@ -59685,21 +59719,21 @@ function agoText(ms3) {
   const h = Math.floor(m / 60);
   return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} d ago`;
 }
-var BRANCH_STATE_WORD = { doing: "running", review: "in review", waiting: "waiting", failed: "failed", paused: "paused" };
+var BRANCH_STATE_WORD = { doing: LANE_STAGE_LABEL[STAGE_FALLBACK], review: "in review", waiting: "waiting", failed: "failed", paused: "paused" };
 var BRANCH_STATE_TONE = { doing: "bar", review: "warning", waiting: "warning", failed: "failed", paused: "paused" };
-function branchState(t, nowMs) {
+function branchState(t, nowMs, station) {
   const shown = shownStatus(t, nowMs);
-  const step = stageStep(taskPhase(t, nowMs).stage);
-  const word2 = shown === "doing" && step ? STEP_WORD[step] : BRANCH_STATE_WORD[shown] ?? shown;
+  const word2 = shown === "doing" && station ? LANE_STAGE_LABEL[station] : BRANCH_STATE_WORD[shown] ?? shown;
   return { mark: rowMark(t, nowMs), word: word2, tone: BRANCH_STATE_TONE[shown] ?? "dim" };
 }
 function branchItems(view, facts, nowMs, project) {
   const open = [];
+  const stationOf = new Map(liveLanes(view, nowMs).map((l) => [l.id, l.station]));
   const mine = (id) => project === void 0 || (view.tasks.find((t) => t.id === id)?.project ?? "") === project;
   for (const t of view.tasks) {
     if (t.status === "done" || !mine(t.id)) continue;
     const fig = facts.tasks[t.id];
-    if (BRANCH_STATUSES.includes(t.status) && t.branch && fig) open.push({ id: t.id, kind: "branch", fig, state: branchState(t, nowMs) });
+    if (BRANCH_STATUSES.includes(t.status) && t.branch && fig) open.push({ id: t.id, kind: "branch", fig, state: branchState(t, nowMs, stationOf.get(t.id)) });
   }
   const merged = liveFinishedLanes(view, nowMs).filter((l) => mine(l.id)).map((l) => {
     const sha = view.tasks.find((t) => t.id === l.id)?.merged;
@@ -59772,7 +59806,6 @@ function branchBlock(view, facts, nowMs, width, project) {
   const { k, step, indent } = pick2 ?? { k: Math.min(2, n), step: 2, indent: 1 + nameW + 1 };
   const shown = facts.commits.slice(0, k).reverse();
   const trackW = 1 + (k - 1) * step;
-  const markAt = trackW + 1;
   const colOf = (sha2, none) => {
     const i = sha2 ? shown.findIndex((c) => c.sha === sha2 || sha2.length >= 7 && c.sha.startsWith(sha2)) : -1;
     return i >= 0 ? i : none;
@@ -59792,23 +59825,24 @@ function branchBlock(view, facts, nowMs, width, project) {
     track.push({ text: "\u25CF", tone: "bar" });
   });
   const main2 = fitSegs([{ text: ` ${padWidth(name, indent - 1)}`, tone: "title" }, ...track, ...right ? [{ text: right, tone: "dim" }] : []], w);
-  const rows = placed.map(({ x, col }, i) => {
-    const below = placed.slice(i + 1).map((p) => p.col);
-    const tee = below.includes(col);
-    const cells = Array.from({ length: markAt }, () => " ");
-    for (const c of below) cells[c * step] = "\u2502";
-    cells[col * step] = tee ? "\u251C" : "\u2570";
-    for (let c = col * step + 1; c < markAt; c++) cells[c] = "\u2500";
-    const graph = cells.join("");
+  const layout = branchLayout(
+    placed.map((p) => p.col),
+    k
+  );
+  const rows = placed.map(({ x }, i) => {
+    const { col, lines: below, tee, cells } = layout[i];
+    const graph = branchGraphText(cells, step);
     const mark = { text: x.kind === "merged" ? "\u25C0" : "\u25CB", tone: x.kind === "merged" ? "dim" : "future" };
     const lead = [{ text: " ".repeat(indent), tone: "text" }, { text: graph, tone: "dim" }, mark];
     const leadW = textWidth(segText(lead));
     const labels = branchLabels(x, nowMs);
     const label3 = labels.find((l) => leadW + textWidth(segText(l)) <= w) ?? fitSegs(labels[labels.length - 1], Math.max(0, w - leadW));
-    return { id: x.id, kind: x.kind, col, lines: below, tee, segs: fitSegs([...lead, ...label3], w), label: label3 };
+    return { id: x.id, kind: x.kind, col, lines: below, tee, cells, segs: fitSegs([...lead, ...label3], w), label: label3 };
   });
-  if (hidden) rows.push({ kind: "more", col: 0, lines: [], tee: false, segs: [{ text: fitText(`${" ".repeat(indent)}+${hidden} more`, w), tone: "dim" }], label: [{ text: `+${hidden} more`, tone: "dim" }] });
-  return { head, main: main2, name, commits: shown, step, indent, right: right.trim(), rows };
+  if (hidden) rows.push({ kind: "more", col: 0, lines: [], tee: false, cells: [], segs: [{ text: fitText(`${" ".repeat(indent)}+${hidden} more`, w), tone: "dim" }], label: [{ text: `+${hidden} more`, tone: "dim" }] });
+  const first = layout[0];
+  const drops = first ? first.cells.flatMap((c, i) => c === "none" || c === "line" ? [] : [i]) : [];
+  return { head, main: main2, name, commits: shown, step, indent, right: right.trim(), drops, rows };
 }
 
 // ../../engine/core/test-sets-page.ts
@@ -62670,13 +62704,23 @@ function orgMemMoveFiles(topics, from, to) {
 }
 
 // ../../engine/app/org-mem.ts
-async function readGuide(host) {
+var readFailure = (e) => String(e?.message || e || "read failed").slice(0, 200);
+var notMissing = (e) => {
+  const code = e?.code;
+  if (typeof code === "string" && code) return code !== "ENOENT" && code !== "ENOTDIR";
+  return /^(?:\w*Error:\s*)?(?:EACCES|EPERM|EISDIR|EIO|EMFILE|ENFILE|EBUSY)\b|^(?:\w*Error:\s*)?permission denied/i.test(String(e?.message ?? e));
+};
+async function readGuideFile(host) {
+  const file = path(orgMemFile(S.N.dir));
   try {
-    return await host.fs.read(path(orgMemFile(S.N.dir)));
-  } catch {
-    return null;
+    return { text: await host.fs.read(file) };
+  } catch (e) {
+    const there = notMissing(e) || await Promise.resolve().then(() => host.fs.exists(file)).catch(() => true);
+    return there ? { text: null, problem: readFailure(e) } : { text: null };
   }
 }
+var readGuide = async (host) => (await readGuideFile(host)).text;
+var cantRead = (problem) => `Nothing changed: ${orgMemFile(S.N.dir)} can't be read (${problem}); fix it first.`;
 async function readDetails(host, text3) {
   try {
     return String(await host.fs.read(path(orgMemDetailsFile(S.N.dir, text3)))).replace(/\s+$/, "");
@@ -62789,14 +62833,17 @@ async function orgMemTool(host, a) {
   const save = (text3) => safeWrite(host, path(file), text3, "the organizational memory (org-mem)");
   const which = typeof a.which === "number" || typeof a.which === "string" ? a.which : void 0;
   if (action === "list") {
-    const guide = await readGuide(host);
+    const { text: guide, problem } = await readGuideFile(host);
     const details = /* @__PURE__ */ new Map();
     for (const x of orgMemNotes(guide)) details.set(x.text, await readDetails(host, x.text));
     const tf = await readTopicsFile(host);
-    return orgMemList(guide, file, { details: (t) => details.get(t) || void 0, topics: tf.topics, topicsProblem: tf.problem });
+    const list2 = orgMemList(guide, file, { details: (t) => details.get(t) || void 0, topics: tf.topics, topicsProblem: tf.problem });
+    return problem ? `${file} can't be read (${problem}): no notes shown; fix it before changing org-mem.
+${list2}` : list2;
   }
   return oneAtATime(file, async () => {
-    const old = await readGuide(host);
+    const { text: old, problem } = await readGuideFile(host);
+    if (problem) return cantRead(problem);
     if (action === "add") {
       const notes = newNotes(a);
       if (!notes.length) throw new Error("add needs notes: one or more {text, topic}");
@@ -62821,8 +62868,8 @@ async function orgMemTool(host, a) {
       const when2 = whenOf2(a.when);
       const said = [];
       if (when2 || from) {
-        const problem = (await readTopicsFile(host)).problem;
-        if (problem) return `Topics not changed: ${orgMemTopicsFile(S.N.dir)} can't be read (${problem}); fix or delete it first.`;
+        const problem2 = (await readTopicsFile(host)).problem;
+        if (problem2) return `Topics not changed: ${orgMemTopicsFile(S.N.dir)} can't be read (${problem2}); fix or delete it first.`;
       }
       if (when2) {
         if (!t) return `Topics not changed: ${BAD_TOPIC}.`;
@@ -62874,7 +62921,9 @@ async function moveOldOrgMem(host) {
   const to = path(orgMemFile(S.N.dir));
   try {
     await oneAtATime(orgMemFile(S.N.dir), async () => {
-      const r = dropTaskIds(await readGuide(host));
+      const g = await readGuideFile(host);
+      if (g.problem) return;
+      const r = dropTaskIds(g.text);
       if (r.changed) await safeWrite(host, to, r.text, "the organizational memory (org-mem)");
     });
   } catch {
@@ -62897,7 +62946,8 @@ async function deleteOrgMem(host, n, expect, key) {
   if (!S.root) return { ok: false, text: "No project folder yet." };
   const file = orgMemFile(S.N.dir);
   return oneAtATime(file, async () => {
-    const old = await readGuide(host);
+    const { text: old, problem } = await readGuideFile(host);
+    if (problem) return { ok: false, text: cantRead(problem) };
     const { text: text3, removed } = deleteOrgMemNote(old, n, expect, key);
     if (!removed) return { ok: false, text: `No note ${n} in ${file} (it may have changed): nothing deleted.` };
     await safeWrite(host, path(file), text3, "the organizational memory (org-mem)");
@@ -67408,7 +67458,19 @@ async function migrateData(host, reuseBackup, nameIt = false) {
   if (stripped) done.push("scouts.json: last_run and last_report left out (read from the runs files), usage days older than a year cut");
   const from = path(`${S.N.dir}/field-guide.md`);
   const to = path(orgMemFile(S.N.dir));
-  if (await host.fs.exists(from).catch(() => false) && !await host.fs.exists(to).catch(() => false)) {
+  const toMissing = async () => {
+    try {
+      await host.fs.read(to);
+      return false;
+    } catch (e) {
+      const code = e?.code;
+      if (typeof code === "string" && code) {
+        if (code !== "ENOENT" && code !== "ENOTDIR") return false;
+      } else if (/^(?:\w*Error:\s*)?(?:EACCES|EPERM|EISDIR|EIO|EMFILE|ENFILE|EBUSY)\b|^(?:\w*Error:\s*)?permission denied/i.test(String(e?.message ?? e))) return false;
+      return !await Promise.resolve().then(() => host.fs.exists(to)).catch(() => true);
+    }
+  };
+  if (await host.fs.exists(from).catch(() => false) && await toMissing()) {
     await host.run(["mv", "-f", from, to]);
     done.push("field-guide.md moved to org-mem.md");
   }
@@ -74127,6 +74189,7 @@ function panelLane(l, t, nowMs, trains = []) {
     ...reportResult ? { reportResult } : {}
   };
 }
+var PANEL_STAGES = LANE_STAGES.map((s) => ({ id: s.id, label: s.label, names: STAGE_LABEL_SETS.slice(0, 3).map((set) => set[s.id]), agent: s.agent }));
 function panelOrgMem(notes, file) {
   return {
     file,
@@ -74171,12 +74234,13 @@ function panelBranches(view, nowMs) {
     name: b.name,
     commits: b.commits.length,
     right: b.right,
-    rows: b.rows.map((r) => ({ ...r.id ? { id: r.id } : {}, kind: r.kind, segs: panelSegs(r.label) }))
+    drops: b.drops,
+    rows: b.rows.map((r) => ({ ...r.id ? { id: r.id } : {}, kind: r.kind, ...r.cells.length ? { cells: r.cells } : {}, segs: panelSegs(r.label) }))
   }));
 }
-function panelToday(view, nowMs) {
+function panelToday(view, nowMs, now2) {
   const offset = localOffset(nowMs);
-  return TODAY_RANGES.map((r) => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map((x) => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...x.chart ? { chart: x.chart } : {}, ...x.bar ? { bar: x.bar } : {} })) }));
+  return TODAY_RANGES.map((r) => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range, now2).map((x) => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...x.chart ? { chart: x.chart } : {}, ...x.bar ? { bar: x.bar } : {} })) }));
 }
 function followsOf(v, name, nowMs) {
   if (!showsDriveButton(v, v.driving ?? true)) return void 0;
@@ -74202,7 +74266,7 @@ function panelView(v, o) {
   const trains = liveTrains(view, nowMs, runningLanes);
   const lanes = [...runningLanes.map((l) => panelLane(l, byId2.get(l.id), nowMs, trains.lanes[l.id])), ...liveFinishedLanes(view, nowMs).map((l) => panelLane(l, byId2.get(l.id), nowMs))];
   const branches = panelBranches({ ...view, ...v.branches ? { branches: v.branches } : {} }, nowMs);
-  const today = panelToday({ tasks, ...v.today_team ? { today_team: v.today_team } : {}, ...v.archived ? { archived: v.archived } : {} }, nowMs);
+  const today = panelToday({ tasks, ...v.today_team ? { today_team: v.today_team } : {}, ...v.archived ? { archived: v.archived } : {} }, nowMs, liveNowSegs({ ...view, scouts: v.scouts ?? [] }, runningLanes, nowMs).slice(1));
   const sections = panelSections(tasks, nowMs, localOffset(nowMs));
   const done = [...sections.doneToday, ...sections.doneDays.flatMap((day) => day.tasks)];
   const doneIds = new Set(done.map((t) => t.id));
@@ -74215,7 +74279,7 @@ function panelView(v, o) {
   const next = tasks.filter((t) => t.status === "todo").sort(byRunOrder);
   const deps = depIndex(tasks, open, v.archived_done ?? []);
   const doneDays = sections.doneDays.map((day) => ({ day: day.day, label: day.label, tasks: day.tasks.map((t) => panelTask(t, nowMs, o.checkers, deps)) }));
-  const rawScouts = v.scouts ?? [];
+  const rawScouts = sortScouts(v.scouts ?? []);
   const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0, scoutFindingsOf(v));
   const allRuns = o.scoutRuns ?? v.scout_runs ?? {};
   const scouts = rawScouts.map(
@@ -74262,6 +74326,8 @@ function panelView(v, o) {
     maxParallel: v.max_parallel ?? 0,
     needs,
     lanes,
+    stages: PANEL_STAGES,
+    laneColumns: liveColumns(runningLanes, v.checker === true),
     next: next.map((t) => panelTask(t, nowMs, o.checkers, deps)),
     tasks: open.map((t) => panelTask(t, nowMs, o.checkers, deps)),
     doneToday: sections.doneToday.map((t) => panelTask(t, nowMs, o.checkers, deps)),

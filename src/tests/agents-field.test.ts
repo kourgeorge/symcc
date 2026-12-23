@@ -5,7 +5,7 @@ import { fakeHost, memoryFs } from './fake-host'
 import { entry, pause } from './fakes'
 import type { HostAgentStart } from '../engine/host'
 import { claudeRunner } from '../engine/process/claude-runner'
-import { withStarts } from './starts'
+import { turnNow, withStarts } from './starts'
 import {
   cleanAgents,
   parseRole,
@@ -349,8 +349,17 @@ test('HostAgentStart: workers, checkers, and scouts pass agents when set and omi
     expect(scoutState.get('with-sdk')?.agents).toBe('copilot')
     expect('agents' in (scoutState.get('default-sdk') ?? {})).toBe(false)
 
+    // runScoutNow doesn't wait for the start (it only queues it, after reading org-mem for the prompt): play turns until each agent starts
+    const started = async (name: string) => {
+      for (let i = 0; i < 500 && !w.spawns.some(s => s.name.endsWith(name)); i++) {
+        await turnNow(w.host)
+        await pause(1)
+      }
+    }
     await withStarts(w.host, runScoutNow(w.host, 'with-sdk'))
+    await started('with-sdk')
     await withStarts(w.host, runScoutNow(w.host, 'default-sdk'))
+    await started('default-sdk')
     const a1 = w.spawns.find(s => s.name.endsWith('with-sdk'))!
     const a2 = w.spawns.find(s => s.name.endsWith('default-sdk'))!
     expect(a1.kind).toBe('scout')
