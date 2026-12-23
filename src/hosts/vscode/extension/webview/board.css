@@ -92,6 +92,28 @@
 .task-page-state.is-failed .codicon {
   color: var(--bad);
 }
+/* T-1918: the task's buttons in the page header, core's groups set apart by a wider gap; they wrap on a narrow pane */
+.task-page-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+}
+.task-page-actions .action-groups {
+  gap: 6px 18px;
+}
+.task-page-actions .action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.task-page-actions .task-ask {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
 .task-page .task-body {
   padding: 8px 0 0;
   max-width: none;

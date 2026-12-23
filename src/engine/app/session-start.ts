@@ -14,7 +14,8 @@ import { loadKinds } from './kinds'
 import { scheduleScouts, seedExampleScouts } from './scouts'
 import { S, onHere, loadVersion, timers, beats } from './state'
 import { startLagTimer } from './slow-log'
-import { path, load, saveMigrated, startWait } from './store'
+import { path, load, saveMigrated, startWait, boardMtime } from './store'
+import { everyMs } from './limits'
 import { projectRoot, sessionFolder, isWorkerFolder } from './project-root'
 import { openPane } from './open'
 import { pump } from './workers'
@@ -178,13 +179,58 @@ async function startSteps(host: Host, o: { cleanTmp: boolean; unreadable: 'skip'
   return b
 }
 
-/** The watchdog and the lead heartbeat start (again). */
+/** T-1914: how often the driver looks whether another process changed board.json (as `symcc serve` does, T-1715). */
+export const BOARD_WATCH_MS = 2000
+
+let boardWatch: { cancel(): void } | null = null
+let watchSeen: number | null = null
+let watchBusy = false
+
+/**
+ * T-1914: the driver's 2 s look at board.json. Only when its mtime changed since the last look is the file read, and
+ * only when it holds driver_requests does the driver pump, so a request from another window starts within seconds,
+ * not at the next 30 s heartbeat. The driver's own writes carry no requests (it only takes them off), so they pump
+ * nothing; the file is read as text, so the session's own load and publish state are untouched.
+ */
+export async function boardWatchTick(host: Host): Promise<void> {
+  if (watchBusy || !S.driving || S.followOnly || S.guardOnly || !S.startupDone) return
+  watchBusy = true
+  try {
+    const m = await boardMtime(host)
+    if (m === null || m === watchSeen) return
+    watchSeen = m
+    const text = await host.fs.read(path(S.N.boardFile)).catch(() => '')
+    const reqs = (() => {
+      try {
+        return (JSON.parse(text) as { driver_requests?: unknown }).driver_requests
+      } catch {
+        return undefined
+      }
+    })()
+    if (Array.isArray(reqs) && reqs.length) await pump(host)
+  } catch {
+    // a failed look waits for the next one
+  } finally {
+    watchBusy = false
+  }
+}
+
+/** The watchdog, the lead heartbeat and the board watch start (again). */
 function startTimers(host: Host) {
   S.watchdog?.cancel()
   S.watchdog = host.clock.every(2 * 60_000, () => watchdogTick(host))
   S.beat?.cancel()
   S.beat = host.clock.every(LEAD_BEAT_MS, () => leadBeat(host))
+  startBoardWatch(host)
   startLagTimer(host)
+}
+
+/** T-1914: starts (again) the driver's board watch; sessionEnd cancels it with the other beats. */
+export function startBoardWatch(host: Host) {
+  boardWatch?.cancel()
+  watchSeen = null
+  watchBusy = false
+  boardWatch = everyMs(host, BOARD_WATCH_MS, () => void boardWatchTick(host))
 }
 
 /**

@@ -34,8 +34,13 @@ export type PanelTrack = { stations: PanelStation[]; at: number }
 
 export type PanelActionId = 'approve' | 'reject' | 'done' | 'analyze' | 'keep-note' | 'ask-more' | 'retry' | 'run-now' | 'drop' | 'pause' | 'resume' | 'show-changes' | 'to-todo' | 'merge-now'
 
-/** A button on a card or a task row; `ask` set: it needs the owner's words first (that text is its box's hint). */
-export type PanelAction = { id: PanelActionId; label: string; primary?: boolean; ask?: string }
+/** A button on a card or a task row; `ask` set: it needs the owner's words first (that text is its box's hint).
+ *  `group` (T-1918): its group in the task page header's button line, core's (taskActions: main, task, danger, page). */
+export type PanelAction = { id: PanelActionId; label: string; primary?: boolean; ask?: string; group?: 'main' | 'task' | 'danger' | 'page' }
+
+/** T-1918: what a task asks the owner (core's taskAsks): the question, and its answer buttons in core's order (answerChoices:
+ *  Allow / Don't allow / Answer…, the worker's options and Answer…, or +30 min / +60 min / Stop it…); [] only a text box. */
+export type PanelAsks = { text: string; choices: string[] }
 
 export type PanelFile = { file: string; added: number; removed: number }
 
@@ -163,6 +168,8 @@ export type PanelTask = {
   reports?: { try: number; file: string }[]
   needsYou: boolean
   actions: PanelAction[]
+  /** T-1918: what it asks the owner now (core's taskAsks), answered from its page's header; absent: it asks nothing */
+  asks?: PanelAsks
   /** the agents that worked on it, newest first ("Try 5", "Try 4 checker"), for their sessions */
   sessions: PanelSession[]
   /** T-1907: its stages and the one it is at, from core (PanelTrack) */
