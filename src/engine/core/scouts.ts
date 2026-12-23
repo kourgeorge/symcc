@@ -248,10 +248,10 @@ export function leadScoutText(s: SymccScout, nowMs: number, full = false, runs: 
   return lines.join('\n')
 }
 
-/** The lead's scouts list: every scout (see leadScoutText), by name. */
+/** The lead's scouts list: every scout (see leadScoutText), in the boards' order (sortScouts). */
 export function leadScoutsText(scouts: SymccScout[], nowMs: number, scoutsDir: string): string {
   if (!scouts.length) return `no scouts yet (add one with action "add"; they live in ${scoutsDir}/)`
-  return [...scouts].sort((a, b) => a.name.localeCompare(b.name)).map(s => leadScoutText(s, nowMs)).join('\n')
+  return sortScouts(scouts).map(s => leadScoutText(s, nowMs)).join('\n')
 }
 
 // ---------------- scouts in the board panel ----------------
@@ -347,18 +347,11 @@ export function scoutRow(s: SymccScout, nowMs: number): { name: string; every: s
   return { name: s.name, every: everyText(s.every_minutes, s.cron), ...(s.agents ? { agents: s.agents } : {}), model: s.model ?? '', state: scoutStateText(s, nowMs), ran: scoutRanText(s, nowMs) }
 }
 
-/** The order of scouts in the panel: running ones first, then the soonest next run (none planned last), paused
- *  ones after those, then by name. */
-export function scoutOrder(a: Pick<SymccScout, 'name' | 'running' | 'next_run' | 'paused'>, b: Pick<SymccScout, 'name' | 'running' | 'next_run' | 'paused'>): number {
-  if (a.running !== b.running) return a.running ? -1 : 1
+/** The one order of scouts on every board and in the lead's list: active (not paused) ones first, paused ones
+ *  second, each group by name (case-insensitive). Running or the next run don't move a scout. */
+export function scoutOrder(a: Pick<SymccScout, 'name' | 'paused'>, b: Pick<SymccScout, 'name' | 'paused'>): number {
   if (!!a.paused !== !!b.paused) return a.paused ? 1 : -1
-  const at = (s: { next_run?: string }) => {
-    const t = Date.parse(s.next_run ?? '')
-    return Number.isFinite(t) ? t : Infinity
-  }
-  const d = at(a) - at(b)
-  if (d) return d
-  return a.name.localeCompare(b.name)
+  return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.name.localeCompare(b.name)
 }
 
 /** Why scout `s` can't start a run now ('' when it can): one clear message for each thing that stops it. It may run
