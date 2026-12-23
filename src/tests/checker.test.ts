@@ -1781,6 +1781,24 @@ test('T-1084: stage ignores host fields (tool, tool_use_id) but still refuses ad
   expect(find(await load(w.$), 'T-1')!.status).toBe('done')
 })
 
+test('T-1880: changing a done task is refused and leaves it done, with no new worker or checker', async () => {
+  const w = world()
+  inRepo(w)
+  await saveBoard(w.$, boardWith(true, { status: 'done' }))
+  const before = find(await load(w.$), 'T-1')!
+  for (const a of [{ title: 'x' }, { add_details: 'y' }, { stage: 'work' }])
+    await expect(runTool(w.$, 'change', { task: 'T-1', ...a })).rejects.toThrow('T-1 is done; add a new task instead')
+  await turn()
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('done')
+  expect(t.title).toBe(before.title)
+  expect(t.details).toBe(before.details)
+  expect(t.timeline.length).toBe(before.timeline.length)
+  expect(w.spawns.length).toBe(0)
+  expect(workers.size).toBe(0)
+  expect(checkerRuns.size).toBe(0)
+})
+
 test('T-1072: stage check on a failed task starts a checker on the kept branch, with no new worker try', async () => {
   const w = world()
   inRepo(w)
