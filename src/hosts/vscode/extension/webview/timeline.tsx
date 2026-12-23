@@ -329,8 +329,15 @@ export function TaskTimelineList({ task, news = [], defaultChronological = false
                 {h.label && <span className="tag">{h.label}</span>}
               </div>
               <p className="vtimeline-text">
-                <span className={h.tone === 'bad' && !h.result ? 'bad' : undefined}>{onTask ? <Linked text={h.said} onTask={onTask} /> : h.said}</span>
-                {h.result && <span className="vtimeline-result"> → {onTask ? <Linked text={h.result} onTask={onTask} /> : h.result}</span>}
+                <span className={h.tone === 'bad' && !h.result ? 'bad' : undefined}>
+                  <Linked text={h.said} onTask={onTask} />
+                </span>
+                {h.result && (
+                  <span className="vtimeline-result">
+                    {' → '}
+                    <Linked text={h.result} onTask={onTask} />
+                  </span>
+                )}
               </p>
             </div>
           </li>
@@ -380,7 +387,7 @@ export function TaskStatusStrip({
                 title={`${t.id} ${t.title} — ${stage}. Click to open it on the Tasks tab`}
               >
                 <Icon name={lane?.doneMs !== undefined ? 'git-merge' : TASK_STATUS_ICON[t.status]} />
-                <span className="id">{t.id}</span>
+                <span className="task-ref">{t.id}</span>
                 <span className="task-chip-stage">{stage}</span>
               </button>
             </li>
@@ -467,7 +474,7 @@ export function TaskTimelinePanel({
                 title={`${t.id} ${t.title} (${t.word})`}
               >
                 <Icon name={TASK_STATUS_ICON[t.status]} />
-                <span className="id">{t.id}</span>
+                <span className="task-ref">{t.id}</span>
               </button>
             ))}
           </div>
@@ -476,13 +483,17 @@ export function TaskTimelinePanel({
         <div className="timeline-head">
           <div className={`timeline-title-row is-${task.status}${task.needsYou ? ' needs' : ''}`}>
             <Icon name={lane?.doneMs !== undefined ? 'git-merge' : TASK_STATUS_ICON[task.status]} />
-            <span className="id">{task.id}</span>
-            <strong className="timeline-title">{task.title}</strong>
+            <span className="task-ref">{task.id}</span>
+            <strong className="timeline-title">
+              <Linked text={task.title} onTask={onOpenBoard} />
+            </strong>
           </div>
           <div className="timeline-subhead">
             <span className={`timeline-status is-${task.status}${task.needsYou ? ' needs' : ''}`}>{task.word}</span>
             <span className="dim">·</span>
-            <span className="dim">{model.summary.replace(`${task.id} `, '')}</span>
+            <span className="dim">
+              <Linked text={model.summary.replace(`${task.id} `, '')} />
+            </span>
             <span className="gap" />
             {runningSession && (
               <button
@@ -526,7 +537,7 @@ export function TaskTimelinePanel({
           <div className="timeline-live" role="status" aria-label="Current worker activity">
             <Icon name={stepIcon(liveStep)} />
             <span className="timeline-live-text" title={stepWords(liveStep)}>
-              {stepWords(liveStep)}
+              <Linked text={stepWords(liveStep)} onTask={onOpenBoard} />
             </span>
             {runningSession && (
               <button type="button" className="link" onClick={openTaskSession}>
@@ -552,7 +563,9 @@ export function TaskTimelinePanel({
         {task.checker && (
           <div className={`timeline-checker${task.checker.ok ? ' is-good' : ' is-bad'}`}>
             <Icon name={task.checker.ok ? 'pass' : 'warning'} />
-            <span className="timeline-checker-title">{task.checker.title}</span>
+            <span className="timeline-checker-title">
+              <Linked text={task.checker.title} onTask={onOpenBoard} />
+            </span>
             <button type="button" className="link" onClick={() => tell({ type: 'open-file', path: task.checker!.file })}>
               Report
             </button>
@@ -577,7 +590,9 @@ export function TaskTimelinePanel({
                       <b>{ref.whoLabel}</b>
                       <time>{clock(ref.atMs)}</time>
                     </span>
-                    <span className="timeline-ref-excerpt">{ref.excerpt}</span>
+                    <span className="timeline-ref-excerpt">
+                      <Linked text={ref.excerpt} />
+                    </span>
                   </button>
                 </li>
               ))}

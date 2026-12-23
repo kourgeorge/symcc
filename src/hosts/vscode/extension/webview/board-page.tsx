@@ -140,8 +140,8 @@ export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, 
       <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(o => !o)}>
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />
         <Icon name={STATUS_ICON[task.status]} />
-        <span className="id">{task.id}</span>
-        <span className="title">{task.title}</span>
+        <span className="task-ref">{task.id}</span>
+        <span className="title"><Linked text={task.title} /></span>
         {task.kind && <span className="tag">{task.kind}</span>}
         <span className="row-end">{task.word}</span>
       </button>
@@ -304,7 +304,7 @@ function CheckerReport({ checker, onTask }: { checker: PanelChecker; onTask: (id
     <details className="fold-box">
       <summary>
         <Icon name="chevron-right" />
-        <Icon name={checker.ok ? 'pass' : 'warning'} /> {checker.title}
+        <Icon name={checker.ok ? 'pass' : 'warning'} /> <Linked text={checker.title} onTask={onTask} />
       </summary>
       {checker.text === null ? <p className="empty">Could not read the checker report file.</p> : <Markdown text={checker.text} onTask={onTask} />}
       <p className="dim">

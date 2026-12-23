@@ -3,7 +3,7 @@ import type { PanelAction, PanelNeed, PanelTask } from '../../protocol'
 import type { Focus, Say } from './App'
 import { ask } from './bridge'
 import { WorkerReport } from './chat'
-import { Icon, Linked, ago, useNow } from './parts'
+import { Icon, Linked, TaskId, ago, useNow } from './parts'
 import { openSession, taskSessionRequest, type SessionRequest } from './session'
 import { Button, Textarea, Textfield, focusMe, valueOf } from './ui'
 
@@ -25,9 +25,11 @@ export function NeedItem({ need, task, first = false, focus, onSay, onTask, onOp
       <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(o => !o)} title={need.title}>
         <Icon name={open ? 'chevron-down' : 'chevron-right'} />
         <Icon name={NEED_ICON[need.kind]} />
-        <span className="title">{need.title}</span>
+        <span className="title">
+          <Linked text={need.title} />
+        </span>
         <span className="row-end">
-          {need.id}
+          {/^T-\d+$/.test(need.id) ? <TaskId id={need.id} /> : need.id}
           {need.sinceMs !== undefined && ` · ${ago(need.sinceMs, now)}`}
         </span>
       </button>
@@ -73,13 +75,13 @@ export function NeedBody({ need, task: of, onSay, onTask, onOpenSession }: { nee
     <div className="need-body" aria-busy={!!sending}>
       <p className="meta">
         {isTask ? (
-          <button type="button" className="task-ref" onClick={() => onTask(need.id)}>
-            {need.id}
-          </button>
+          <TaskId id={need.id} onTask={onTask} />
         ) : (
           <span className="id">{need.id}</span>
         )}
-        <span>{need.meta.replace(`${need.id} · `, '')}</span>
+        <span>
+          <Linked text={need.meta.replace(`${need.id} · `, '')} onTask={onTask} />
+        </span>
         <WorkerReport result={need.reportResult} {...(of ? { task: of } : {})} />
         {of?.sessions[0] && (
           <button

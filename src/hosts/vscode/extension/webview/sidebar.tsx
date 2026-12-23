@@ -8,7 +8,7 @@ import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, UpdateButton, u
 import { LANE_ICON } from './now-lanes'
 import { NEED_ICON } from './now-needs'
 import { tell } from './bridge'
-import { Icon, IdleNote, STATION_WORD, ago, useNow } from './parts'
+import { Icon, IdleNote, Linked, STATION_WORD, TaskId, ago, useNow } from './parts'
 import { Badge, Collapsible } from './ui'
 import './sidebar.css'
 
@@ -84,8 +84,10 @@ export function Needs({ view }: { view: PanelView }) {
               <li key={n.id} className={`need is-${n.kind}`}>
                 <button type="button" className="row" title={`${n.title} · ${about}`} onClick={() => go('now', n.id)}>
                   <Icon name={NEED_ICON[n.kind]} />
-                  <span className="id">{n.id}</span>
-                  <span className="title">{n.title}</span>
+                  {/^T-\d+$/.test(n.id) ? <TaskId id={n.id} /> : <span className="id">{n.id}</span>}
+                  <span className="title">
+                    <Linked text={n.title} />
+                  </span>
                   <span className="sr">
                     , {about}
                   </span>
@@ -122,8 +124,10 @@ export function Running({ view }: { view: PanelView }) {
               <li key={l.id} className="lane">
                 <button type="button" className="row" title={`${l.id} ${l.title} · ${STATION_WORD[station]}`} onClick={() => go('board', l.id)}>
                   <Icon name={l.agent ? 'loading' : (LANE_ICON[station] ?? 'circle-large-outline')} />
-                  <span className="id">{l.id}</span>
-                  <span className="title">{l.title}</span>
+                  <TaskId id={l.id} />
+                  <span className="title">
+                    <Linked text={l.title} />
+                  </span>
                   <span className="row-end">{STATION_WORD[station]}</span>
                 </button>
               </li>

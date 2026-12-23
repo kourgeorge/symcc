@@ -473,7 +473,7 @@
   font-weight: 600;
 }
 .md-file code,
-.task-ref code {
+.md .task-ref code {
   color: inherit;
 }
 

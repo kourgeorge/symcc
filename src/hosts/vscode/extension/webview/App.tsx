@@ -13,7 +13,7 @@ import { GuidePage } from './guide'
 import { LOGO_PLAY_MS, logoClicks } from './logo'
 import { SettingsPage } from './settings'
 import { Confirm, reloadWords, updateWords } from './settings-controls'
-import { Icon, Mark, Size } from './parts'
+import { Icon, Linked, Mark, Size } from './parts'
 import { SessionViewer, type SessionRequest } from './session'
 import { Badge, Button, TabHeader, TabPanel, Tabs, Textfield, focusMe, valueOf } from './ui'
 import { Worktrees, type WorktreeList } from './worktrees'
@@ -108,7 +108,7 @@ export function NoticeLine({ notice }: { notice: Notice | null }) {
       {notice && (
         <p className={`toast${notice.bad ? ' bad' : ''}`}>
           <Icon name={notice.bad ? 'error' : 'info'} />
-          <span>{notice.text}</span>
+          <span><Linked text={notice.text} /></span>
         </p>
       )}
     </div>

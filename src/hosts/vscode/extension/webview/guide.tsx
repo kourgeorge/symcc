@@ -6,7 +6,7 @@ import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { BoardPage, PanelSetting, PanelView } from '../../protocol'
 import type { EditorInfo, Say } from './App'
 import { tell } from './bridge'
-import { Icon } from './parts'
+import { Icon, TaskId } from './parts'
 import { Collapsible } from './ui'
 import './guide.css'
 
@@ -586,7 +586,7 @@ function Branches({ branch, task }: { branch: string; task: string }) {
             merged after the checks
           </text>
           <text x={228} y={side + 22} textAnchor="middle" className="dia-mono dia-dim">
-            symcc/&lt;board&gt;/{task}
+            symcc/&lt;board&gt;/<tspan className="task-ref">{task}</tspan>
           </text>
           <text x={228} y={side - 12} textAnchor="middle" className="dia-dim dia-small">
             the worker's commits
@@ -644,7 +644,7 @@ function Places({ view }: { view: PanelView }) {
       </ul>
       <Branches branch={branch} task={task} />
       <p>
-        Each worker works on its own branch, <code>symcc/&lt;board&gt;/{task}</code>, where <code>&lt;board&gt;</code> is the name symcc gave this board. The branch starts from <code>{branch}</code> and holds the worker's commits. Once the checks pass it merges back, and the branch and the folder go. Your branch moves only this way.
+        Each worker works on its own branch, <code>symcc/&lt;board&gt;/<TaskId id={task} /></code>, where <code>&lt;board&gt;</code> is the name symcc gave this board. The branch starts from <code>{branch}</code> and holds the worker's commits. Once the checks pass it merges back, and the branch and the folder go. Your branch moves only this way.
       </p>
     </div>
   )

@@ -160,7 +160,7 @@ function RunRow({ r, now, onTask }: { r: PanelScoutRun; now: number; onTask: (id
           <Icon name="go-to-file" /> Report
         </button>
       )}
-      {r.why && <span className="dim scout-run-why">{r.why}</span>}
+      {r.why && <span className="dim scout-run-why"><Linked text={r.why} onTask={onTask} /></span>}
     </li>
   )
 }

@@ -3,6 +3,9 @@
 ## Unreleased
 
 - **Now tab**: the header "Lead session" chip is gone; the chip under the chat box still opens the lead's session.
+- **Task ids**: every task id (T-12) in every view and tab now looks the same: bold orange, like Claude Code's board.
+  This covers lanes, trains, Needs you, Tasks rows, Branches, Today, timelines, chat, the side bar and branch names.
+  Ids stay clickable where they were, and a merged lane's id keeps the look while its title is dim.
 
 ## 0.7.21
 

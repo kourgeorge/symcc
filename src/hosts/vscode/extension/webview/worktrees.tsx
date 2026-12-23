@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PanelLane, PanelStep, PanelTask, PanelView, PanelWorktree, WorktreeAction } from '../../protocol'
 import { ask, tell } from './bridge'
-import { Icon, STATION_WORD, Stages, ago, duration, useNow } from './parts'
+import { Icon, Linked, STATION_WORD, Stages, ago, duration, useNow } from './parts'
 import { latestStep, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { Badge, Button, Collapsible, Textfield, valueOf } from './ui'
 import './worktrees.css'
@@ -145,14 +145,14 @@ function TreeRow({ row, step, now, onSay, onTask, onOpenSession }: { row: Row; s
         <button ref={head} type="button" className="tree-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
           <Icon name={open ? 'chevron-down' : 'chevron-right'} />
           <span className="tree-name">
-            {w.task ? <span className="id">{w.task}</span> : <Icon name={w.kind === 'main' ? 'home' : 'repo-forked'} />}
-            <span className="title">{title}</span>
+            {w.task ? <span className="task-ref">{w.task}</span> : <Icon name={w.kind === 'main' ? 'home' : 'repo-forked'} />}
+            <span className="title"><Linked text={title} /></span>
           </span>
           <span className={`state ${tone}`}>{state}</span>
           <span className="tree-facts">
             <span className="tree-branch" title={w.base ? `${w.branch || w.head} is compared with ${w.base}` : undefined}>
               <Icon name="git-branch" />
-              <span>{w.branch || `detached at ${w.head}`}</span>
+              <span><Linked text={w.branch || `detached at ${w.head}`} /></span>
               {w.base && (
                 <>
                   <Icon name="arrow-right" />
@@ -198,7 +198,7 @@ function TreeRow({ row, step, now, onSay, onTask, onOpenSession }: { row: Row; s
       {step && group === 'work' && (
         <p className="tree-step" title={stepWords(step)}>
           <Icon name={step.kind === 'tool' && step.status === 'running' ? 'loading' : stepIcon(step)} />
-          <span>{stepWords(step)}</span>
+          <span><Linked text={stepWords(step)} /></span>
         </p>
       )}
       {open && (
@@ -217,7 +217,7 @@ function TreeRow({ row, step, now, onSay, onTask, onOpenSession }: { row: Row; s
             </dd>
             <dt>Branch</dt>
             <dd>
-              <code>{w.branch || '(detached)'}</code> <span className="dim">at</span> <code>{w.head}</code>
+              <code><Linked text={w.branch || '(detached)'} /></code> <span className="dim">at</span> <code>{w.head}</code>
               {w.locked && <span className="tag">locked</span>}
             </dd>
             {w.base && (
@@ -262,7 +262,7 @@ function TreeRow({ row, step, now, onSay, onTask, onOpenSession }: { row: Row; s
             {w.error && (
               <>
                 <dt>Problem</dt>
-                <dd className="bad">{w.error}</dd>
+                <dd className="bad"><Linked text={w.error} /></dd>
               </>
             )}
           </dl>
@@ -275,7 +275,7 @@ function TreeRow({ row, step, now, onSay, onTask, onOpenSession }: { row: Row; s
                 {w.commits.map(c => (
                   <li key={c.sha}>
                     <code>{c.sha}</code>
-                    <span className="title">{c.subject}</span>
+                    <span className="title"><Linked text={c.subject} /></span>
                     <time>{ago(c.atMs, now) === 'now' ? 'just now' : `${ago(c.atMs, now)} ago`}</time>
                   </li>
                 ))}

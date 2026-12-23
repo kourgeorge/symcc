@@ -28,6 +28,7 @@
   --bad: var(--vscode-errorForeground, #f85149);
   --warn: var(--vscode-editorWarning-foreground, #cca700);
   --ask: var(--vscode-charts-blue, #3794ff);
+  --task-id: var(--vscode-charts-orange, #d18616);
   --review: var(--vscode-charts-purple, #b180d7);
   --add: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
   --del: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
@@ -192,7 +193,6 @@ kbd {
   gap: 4px;
 }
 .link:hover,
-.task-ref:hover,
 .md-file:hover {
   color: var(--link-hover);
   text-decoration: underline;
@@ -209,6 +209,30 @@ kbd {
 }
 .id {
   color: var(--dim);
+}
+/* T-1885: every task id (T-12), wherever it shows, in this one look: bold in one accent, like Claude Code's board.
+   It wins over a row's dim or selected text, so a merged lane's id still reads as an id. */
+.task-ref,
+.task-ref code,
+.row .task-ref,
+.dim .task-ref {
+  color: var(--task-id);
+  font-weight: 700;
+}
+span.task-ref {
+  display: inline;
+  cursor: inherit;
+}
+tspan.task-ref {
+  font-size: inherit;
+  fill: var(--task-id);
+  font-weight: 700;
+}
+button.task-ref:hover,
+button.task-ref:focus-visible {
+  color: var(--task-id);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .tag {
   font-size: 11px;

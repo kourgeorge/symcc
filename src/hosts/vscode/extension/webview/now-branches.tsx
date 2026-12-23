@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { PanelBranchRow, PanelBranches } from '../../protocol'
 import { Segs, segsText } from './now-segs'
+import { Linked } from './parts'
 import { Badge, Collapsible } from './ui'
 
 /** The joint a task row hangs from main by: a tee (├) for every row but the last, a corner (╰) for the last. */
@@ -41,7 +42,7 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
                   <span key={i} className="branch-commit" />
                 ))}
               </span>
-              {b.right && <span className="branch-right row-end">{b.right}</span>}
+              {b.right && <span className="branch-right row-end"><Linked text={b.right} /></span>}
             </li>
             {b.rows.map((r, ri) =>
               r.id ? (

@@ -61,7 +61,7 @@ export function Memory({ mem, onSay, onTask }: { mem: PanelOrgMem; onSay: Say; o
                     <Icon name={isOpen ? 'chevron-down' : 'chevron-right'} />
                     <b className="mem-head">{x.head}</b>
                     <span className="tag">{x.topic}</span>
-                    {!isOpen && <span className="mem-cut dim">{x.text}</span>}
+                    {!isOpen && <span className="mem-cut dim"><Linked text={x.text} /></span>}
                     {!isOpen && x.details && <span className="mem-has dim">details</span>}
                   </button>
                   <button type="button" className="icon-btn" title={`Delete note ${x.head}`} aria-label={`Delete note ${x.head}`} disabled={deleting !== null} onClick={() => forget(x.n)}>

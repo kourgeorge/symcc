@@ -1184,7 +1184,7 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(panelHtml).toContain('and 3 older on the board')
     expect(panelHtml).toContain('Checker (try 1)')
     expect(panelHtml).toContain('aria-label="Conversation references for T-45"')
-    expect(panelHtml).toContain('T-45 is on try 2 adding exponential backoff.')
+    expect(panelHtml).toContain('<span class="task-ref">T-45</span> is on try 2 adding exponential backoff.')
     expect(panelHtml).toContain('Open on Tasks')
     expect(panelHtml).not.toContain('Open on Board')
 
@@ -3286,7 +3286,7 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
       const memHtml = renderToHtml(memTree)
       expect(memHtml).toContain('Run one file')
       expect(memHtml).toContain('2 / 60')
-      expect(memHtml).toContain('<span class="mem-cut dim">See T-13 first.</span>')
+      expect(memHtml).toContain('<span class="mem-cut dim">See <span class="task-ref">T-13</span> first.</span>')
       expect(memHtml).not.toContain('mem-text')
       expect(rowOf(memTree, 'Run one file').props['aria-expanded']).toBe(false)
       expect(taskRefs(memTree).length).toBe(0)
@@ -3906,7 +3906,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
         expect(tabHeaders(after)).toContain('Tasks:true')
         expect(tabHeaders(after)).toContain('Now:false')
         expect([...after.matchAll(/<li [^>]*class="task [^"]*"/g)].length).toBeGreaterThan(1)
-        const open = [...after.matchAll(/<li [^>]*class="task [^"]* open focused"><button [^>]*aria-expanded="true">(?:(?!<\/button>).)*?<span class="id">(T-\d+)<\/span>(?:(?!<\/button>).)*<\/button><div class="task-body">/gs)].map(m => m[1])
+        const open = [...after.matchAll(/<li [^>]*class="task [^"]* open focused"><button [^>]*aria-expanded="true">(?:(?!<\/button>).)*?<span class="task-ref">(T-\d+)<\/span>(?:(?!<\/button>).)*<\/button><div class="task-body">/gs)].map(m => m[1])
         expect(open).toEqual([id])
       } finally {
         done()
@@ -4030,7 +4030,7 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
       }
       if (at && n.props.slot === 'decorations') at.badge = renderToHtml(n.props.children as Renderable)
       if (at && n.type === 'li' && /\btask\b/.test(cls)) {
-        at.rows.push(String(renderToHtml(n).match(/<span class="id">([^<]+)<\/span>/)?.[1]))
+        at.rows.push(String(renderToHtml(n).match(/<span class="task-ref">([^<]+)<\/span>/)?.[1]))
         return
       }
       walk(n.props.children as Renderable, into, at)
@@ -4359,5 +4359,92 @@ describe('T-1845: an investigation\'s report files on the board', () => {
     } finally {
       askReply = () => undefined
     }
+  })
+})
+
+describe('T-1885: every task id in the panel has the one id look (.task-ref), its title never does', () => {
+  /** The ids drawn in the id look: an element whose class is task-ref and whose own text is the id. */
+  const styledIds = (html: string) => [...html.matchAll(/<(?:span|button)[^>]*class="task-ref"[^>]*>(T-\d+)<\/(?:span|button)>/g)].map(m => m[1])
+  /** Each T-n in the text, outside the tags. */
+  const allIds = (html: string) => [...html.replace(/<[^>]+>/g, ' ').matchAll(/\bT-\d+\b/g)].map(m => m[0])
+  const titleStyled = (html: string, title: string) => new RegExp(`class="task-ref"[^>]*>[^<]*${title}`).test(html)
+  const mkTask = (id: string, title: string, status: PanelTask['status']): PanelTask => ({ id, title, status, word: status, kind: 'bug', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
+
+  test('Now lanes and their waiting trains, a chat T-5, a Tasks row, a Branches row and a Today row', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const { BranchesView } = await import('../extension/webview/now-branches')
+    const { TodayView } = await import('../extension/webview/now-today')
+    const { Markdown, Linked } = await import('../extension/webview/parts')
+    const { pages } = await loadViews()
+
+    // Now: the running lane "T-1" and its waiting train "└─◇ T-2"
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
+    const v = panelView({ tasks: [t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] }), t('T-2', 'First waiter', 'todo', { after: ['T-1'] })], mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const now = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const running = now.slice(now.indexOf('<section heading="Running"'), now.indexOf('</section>', now.indexOf('<section heading="Running"')))
+    expect(running.replace(/<[^>]+>/g, '')).toContain('└─◇ T-2 First waiter')
+    expect(styledIds(running).sort()).toEqual(['T-1', 'T-2'])
+    for (const title of ['Busy one', 'First waiter']) expect(titleStyled(running, title)).toBe(false)
+
+    // chat: "T-5" in a message is a link in the id look, as a link and as plain text
+    const md = Markdown({ text: 'see T-5', onTask: () => undefined }) as unknown as VNode
+    const a = ((md.props.children as VNode).props.components as { a: (p: { href?: string; children?: unknown }) => VNode }).a({ href: '#task:T-5', children: 'T-5' })
+    expect(styledIds(renderToHtml(a))).toEqual(['T-5'])
+    const chat = renderToHtml(Linked({ text: 'Merged T-5 after review.', onTask: () => undefined }) as unknown as Renderable)
+    expect(styledIds(chat)).toEqual(['T-5'])
+    expect(chat).toContain('</button> after review.')
+
+    // Tasks tab: a row's id in the look, its title and type label not
+    const board = { ...v, tasks: [mkTask('T-9', 'Fix login', 'todo')], needs: [], lanes: [], next: [], doneToday: [], doneDays: [] } as unknown as PanelView
+    hookSlots = ['']
+    hookIndex = 0
+    let rows: string
+    try {
+      rows = renderToHtml(pages.Board({ view: board, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
+    } finally {
+      hookSlots = null
+    }
+    const at = rows.search(/<li [^>]*class="task /)
+    const row = rows.slice(at, rows.indexOf('</li>', at))
+    expect(styledIds(row)).toEqual(['T-9'])
+    expect(titleStyled(row, 'Fix login')).toBe(false)
+    expect(titleStyled(row, 'bug')).toBe(false)
+
+    // Branches: the task row's id, and a commit line or branch name naming a T-n
+    const branches = renderToHtml(
+      BranchesView({
+        blocks: [{ name: 'main', commits: 3, right: 'abc1234 · T-6 merged · 1 h ago', rows: [{ id: 'T-7', kind: 'branch', segs: [{ text: 'T-7', tone: 'id' }, { text: ' ● running · symcc/demo/T-7 · Tidy imports', tone: 'text' }] }] }] as PanelView['branches'],
+        onTask: () => undefined,
+      }),
+    )
+    expect(styledIds(branches).sort()).toEqual(allIds(branches).sort())
+    expect(styledIds(branches).sort()).toEqual(['T-6', 'T-7', 'T-7'])
+    expect(titleStyled(branches, 'Tidy imports')).toBe(false)
+
+    // Today: a row naming a task
+    hookSlots = []
+    hookIndex = 0
+    let today: string
+    try {
+      today = renderToHtml(TodayView({ today: [{ range: 'today', label: 'today', name: 'Today', rows: [{ key: 'top', label: 'Biggest', segs: [{ text: 'T-8 Big change', tone: 'text' }] }] }] as PanelView['today'] }))
+    } finally {
+      hookSlots = null
+    }
+    expect(styledIds(today)).toEqual(['T-8'])
+    expect(titleStyled(today, 'Big change')).toBe(false)
+
+    // every id drawn on Now is in the look: none left in plain text
+    expect(styledIds(running).sort()).toEqual(allIds(running).sort())
+  })
+
+  test('one CSS rule gives .task-ref its bold accent; a dim row does not take it away', async () => {
+    const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8')
+    const rule = /\.task-ref,\s*\.task-ref code,\s*\.row \.task-ref,\s*\.dim \.task-ref \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(rule).toContain('color: var(--task-id)')
+    expect(rule).toContain('font-weight: 700')
+    expect(css).toMatch(/--task-id: var\(--vscode-charts-orange/)
   })
 })

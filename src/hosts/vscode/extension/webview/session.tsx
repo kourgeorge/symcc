@@ -569,11 +569,11 @@ export function SessionViewer({ session, steps, source, loading, error, chat, on
               <button type="button" className="task-ref" onClick={() => onTask(session.taskId!)}>
                 {session.taskId}
               </button>
-              <span className="session-heading">{session.taskTitle || session.title}</span>
+              <span className="session-heading"><Linked text={session.taskTitle || session.title} /></span>
               {session.label && <span className="tag">{session.label}</span>}
             </>
           ) : (
-            <span className="session-heading">{session.title}</span>
+            <span className="session-heading"><Linked text={session.title} /></span>
           )}
           {session.running && <span className="session-pill is-run">live</span>}
         </div>

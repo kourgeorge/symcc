@@ -78,11 +78,11 @@ export function Size({ size }: { size: PanelSize }) {
 
 /** Why nothing runs, in the board's words; when all is done, what to do next and the first backlog items (`compact`: the line only). */
 export function IdleNote({ idle, onTask, compact = false }: { idle: PanelIdle; onTask: (id: string) => void; compact?: boolean }) {
-  if (idle.kind !== 'done') return <p className="empty">{idle.text}</p>
+  if (idle.kind !== 'done') return <p className="empty"><Linked text={idle.text} onTask={onTask} /></p>
   return (
     <div className="idle">
       <p className="empty">
-        <Icon name="pass" /> {idle.text}
+        <Icon name="pass" /> <Linked text={idle.text} onTask={onTask} />
       </p>
       {!compact && idle.hint && <p className="empty">{idle.hint}</p>}
       {!compact && idle.next.length > 0 && (
@@ -91,8 +91,8 @@ export function IdleNote({ idle, onTask, compact = false }: { idle: PanelIdle; o
             <li key={t.id}>
               <button type="button" className="row" onClick={() => onTask(t.id)}>
                 <Icon name="circle-large-outline" />
-                <span className="id">{t.id}</span>
-                <span className="title">{t.title}</span>
+                <span className="task-ref">{t.id}</span>
+                <span className="title"><Linked text={t.title} /></span>
               </button>
             </li>
           ))}
@@ -123,17 +123,32 @@ export function Stages({ lane }: { lane: PanelLane }) {
   )
 }
 
-/** Text with each task id (T-12) as a link to it. */
+/** A task id in a piece of text: "T-12", also inside a branch name like symcc/board/T-12. */
+const TASK_ID = /\b(T-\d+)\b/
+
+/**
+ * T-1885: a task id (T-12) in the one look every id has (.task-ref in styles.css: bold, in one accent), a button that
+ * opens the task when `onTask` is given, else a span (for one inside a row that is a button already).
+ */
+export function TaskId({ id, onTask, children }: { id: string; onTask?: (id: string) => void; children?: ReactNode }) {
+  return onTask ? (
+    <button type="button" className="task-ref" onClick={() => onTask(id)}>
+      {children ?? id}
+    </button>
+  ) : (
+    <span className="task-ref">{children ?? id}</span>
+  )
+}
+
+/** Text with each task id (T-12) in the id look, a link to it when `onTask` is given. */
 export function Linked({ text, onTask }: { text: string; onTask?: (id: string) => void }) {
-  if (!onTask) return <>{text}</>
-  const parts = text.split(/\b(T-\d+)\b/)
+  if (!TASK_ID.test(text)) return <>{text}</>
+  const parts = text.split(TASK_ID)
   return (
     <>
       {parts.map((p, i) =>
         i % 2 ? (
-          <button key={i} type="button" className="task-ref" onClick={() => onTask(p)}>
-            {p}
-          </button>
+          <TaskId key={i} id={p} onTask={onTask} />
         ) : (
           p
         ),
@@ -143,8 +158,6 @@ export function Linked({ text, onTask }: { text: string; onTask?: (id: string) =
 }
 
 type MdNode = { type: string; value?: string; url?: string; children?: MdNode[]; tagName?: string; properties?: { className?: unknown } }
-
-const TASK_ID = /\b(T-\d+)\b/
 
 /** A remark step: each task id in the text (never in code or a link) becomes a link to the task. */
 const taskLinks = () => (tree: MdNode) => {
@@ -215,7 +228,7 @@ export const Markdown = memo(function Markdown({ text, onTask }: { text: string;
             {children}
           </button>
         ) : (
-          <span className="id">{children}</span>
+          <span className="task-ref">{children}</span>
         )
       }
       const file = /^[a-z][\w+.-]*:/i.test(href) ? null : pathOf(decodeURI(href))
@@ -234,11 +247,16 @@ export const Markdown = memo(function Markdown({ text, onTask }: { text: string;
     code: ({ children }) => {
       if (typeof children === 'string') {
         const taskId = /^T-\d+$/.exec(children.trim())?.[0]
-        if (taskId && onTask) {
-          return (
+        if (taskId) {
+          // a button itself (not TaskId's), so the renderer hands back the element
+          return onTask ? (
             <button type="button" className="task-ref" onClick={() => onTask(taskId)}>
               <code>{children}</code>
             </button>
+          ) : (
+            <span className="task-ref">
+              <code>{children}</code>
+            </span>
           )
         }
         const file = pathOf(children)

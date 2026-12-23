@@ -3,7 +3,7 @@ import type { PanelAction, PanelActionId, PanelLane, PanelStep, PanelTask, Panel
 import type { Say } from './App'
 import { ask } from './bridge'
 import { Segs, segsText } from './now-segs'
-import { Icon, STATION_WORD, Size, ago, duration, tokensWord, useNow } from './parts'
+import { Icon, Linked, STATION_WORD, Size, TaskId, ago, duration, tokensWord, useNow } from './parts'
 import { stepIcon, stepWords } from './session'
 import { TaskStageStepper } from './timeline'
 import { Button, Textfield, focusMe, valueOf } from './ui'
@@ -31,8 +31,8 @@ export function UpNextList({ view, selectedTask, onTask }: { view: PanelView; se
           <li key={t.id}>
             <button type="button" className={`row${selectedTask === t.id ? ' selected' : ''}`} onClick={() => onTask(t.id)} title={t.stuck ? `${t.id} ${t.title} (${t.stuck})` : `${t.id} ${t.title}`}>
               <Icon name="circle-large-outline" />
-              <span className="id">{t.id}</span>
-              <span className="title">{t.title}</span>
+              <span className="task-ref">{t.id}</span>
+              <span className="title"><Linked text={t.title} /></span>
               {t.stuck && <span className="row-end stuck" style={{ color: 'var(--warn)' }}>({t.stuck})</span>}
             </button>
           </li>
@@ -83,8 +83,8 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
       <div className="row-line">
         <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${facts ? ` · ${facts}` : ''}`}>
           <Icon name={done ? 'check' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
-          <span className="id">{lane.id}</span>
-          <span className="title">{lane.title}</span>
+          <span className="task-ref">{lane.id}</span>
+          <span className="title"><Linked text={lane.title} /></span>
           {what && <span className="row-end">{what}</span>}
         </button>
         {(pause || drop) && (
@@ -117,13 +117,13 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
       {step && !done && (
         <p className="row-sub" title={stepWords(step)}>
           <Icon name={stepIcon(step)} />
-          <span>{stepWords(step)}</span>
+          <span><Linked text={stepWords(step)} /></span>
         </p>
       )}
       {confirm && drop && (
         <div className="row-confirm">
           <p>
-            Stop {lane.id} and drop it? Its worker stops now and the task leaves the board.
+            Stop <TaskId id={lane.id} /> and drop it? Its worker stops now and the task leaves the board.
           </p>
           <Textfield aria-label={drop.ask ?? 'Why (optional)'} placeholder={drop.ask ?? 'Why (optional)'} value={why} ref={focusMe} onInput={e => setWhy(valueOf(e))} onKeyDown={e => (e.key === 'Enter' ? act(drop, why.trim()) : e.key === 'Escape' && setConfirm(false))} />
           <div className="actions">

@@ -434,11 +434,11 @@ export function NewsLine({ n, lane }: { n: PanelNews; lane?: PanelLane }) {
       <button type="button" className="task-ref" onClick={() => onTask(n.task)}>
         {n.task}
       </button>
-      <span className="news-title">{n.title}</span>
+      <span className="news-title"><Linked text={n.title} onTask={onTask} /></span>
       <span className="news-word">{k.word}</span>
       {n.why && n.tone === 'bad' && (
         <span className="news-more" title={n.why}>
-          {n.why}
+          <Linked text={n.why} onTask={onTask} />
         </span>
       )}
       {lane && (

@@ -2,7 +2,7 @@
 // Pure layout and cycle/stuck analysis live alongside the components so tests can exercise both directly.
 import { useState } from 'react'
 import type { PanelDepStatus, PanelTask } from '../../protocol'
-import { Icon } from './parts'
+import { Icon, Linked } from './parts'
 import { Badge, Collapsible } from './ui'
 import './deps.css'
 
@@ -666,10 +666,10 @@ export function DependenciesPanel({
                     <>
                       <span className="dep-node-top">
                         <Icon name={depStatusIcon(n.status)} />
-                        <span className="id">{n.id}</span>
+                        <span className="task-ref">{n.id}</span>
                         <span className={`dep-cue is-${n.cue}`}>{n.cueLabel}</span>
                       </span>
-                      <span className="dep-node-title">{n.title}</span>
+                      <span className="dep-node-title"><Linked text={n.title} /></span>
                     </>
                   )
                   if (n.external) {
@@ -719,10 +719,10 @@ export function DependenciesPanel({
             {selectedNode && (
               <div className="dep-footer">
                 <span className="dep-footer-info" title={selectedNode.cueDetail ?? selectedNode.title}>
-                  <span className="id">{selectedNode.id}</span>
+                  <span className="task-ref">{selectedNode.id}</span>
                   <span className="dim">
                     {selectedNode.cueDetail
-                      ? selectedNode.cueDetail
+                      ? <Linked text={selectedNode.cueDetail} />
                       : [
                           selectedNode.after.length ? `waits on ${selectedNode.after.length}` : '',
                           selectedNode.blocks.length ? `blocks ${selectedNode.blocks.length}` : '',
@@ -769,7 +769,7 @@ export function TaskDepChips({ task, tasks, onTask }: { task: PanelTask; tasks?:
               const content = (
                 <>
                   <Icon name={depStatusIcon(status)} />
-                  <span className="id">{depId}</span>
+                  <span className="task-ref">{depId}</span>
                   {(stuck || status === 'done') && <span className="dep-chip-state">{status === 'done' && !live && byId ? 'archived' : status}</span>}
                 </>
               )
@@ -800,7 +800,7 @@ export function TaskDepChips({ task, tasks, onTask }: { task: PanelTask; tasks?:
               return (
                 <button key={blockedId} type="button" className={`dep-chip is-status-${status}`} title={tip} data-dep-kind="blocks" data-dep-id={blockedId} onClick={() => onTask(blockedId)}>
                   <Icon name={depStatusIcon(status)} />
-                  <span className="id">{blockedId}</span>
+                  <span className="task-ref">{blockedId}</span>
                 </button>
               )
             })}
