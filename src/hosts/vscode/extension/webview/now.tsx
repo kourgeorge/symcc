@@ -11,7 +11,7 @@ import { Badge, Collapsible } from './ui'
 import { TodayView } from './now-today'
 import { BranchesView } from './now-branches'
 import { NeedItem } from './now-needs'
-import { LaneRow, UpNextList } from './now-lanes'
+import { LaneHeader, LaneRow, UpNextList } from './now-lanes'
 import './now.css'
 
 /* ---------- Now: the chat, and the work beside it ---------- */
@@ -251,11 +251,14 @@ export function WorkViews({
           </Badge>
         )}
         {running.length ? (
-          <ul className="rows">
-            {running.map(l => (
-              <LaneRow key={l.id} lane={l} step={l.agentId ? latestStep(steps[l.agentId]) : undefined} task={view.tasks.find(t => t.id === l.id)} selected={selectedTask === l.id} onSay={onSay} onTask={onTask} />
-            ))}
-          </ul>
+          <div className="lanes-board">
+            <LaneHeader stages={view.stages} columns={view.laneColumns} />
+            <ul className="rows lanes-running">
+              {running.map(l => (
+                <LaneRow key={l.id} lane={l} step={l.agentId ? latestStep(steps[l.agentId]) : undefined} task={view.tasks.find(t => t.id === l.id)} stages={view.stages} columns={view.laneColumns} selected={selectedTask === l.id} onSay={onSay} onTask={onTask} />
+              ))}
+            </ul>
+          </div>
         ) : (
           <IdleNote idle={view.idle} onTask={onTask} />
         )}

@@ -1,11 +1,11 @@
 import { useState, type CSSProperties } from 'react'
-import type { PanelAction, PanelActionId, PanelLane, PanelStep, PanelTask, PanelView } from '../../protocol'
+import type { PanelAction, PanelActionId, PanelLane, PanelStage, PanelStation, PanelStep, PanelTask, PanelView } from '../../protocol'
 import type { Say } from './App'
 import { ask } from './bridge'
 import { Segs, segsText } from './now-segs'
-import { Icon, Linked, STATION_WORD, Size, TaskId, ago, duration, tokensWord, useNow } from './parts'
+import { Icon, Linked, Size, TaskId, ago, duration, stageWord, tokensWord, useNow } from './parts'
 import { stepIcon, stepWords } from './session'
-import { TaskStageStepper } from './timeline'
+import { LaneTrack } from './timeline'
 import { Button, Textfield, focusMe, valueOf } from './ui'
 
 /** T-1770: at most this many Next up tasks under the running ones; the rest are "+N more". */
@@ -56,10 +56,41 @@ export function UpNextList({ view, selectedTask, onTask }: { view: PanelView; se
 export const LANE_ICON: Partial<Record<string, string>> = { queue: 'clock', tests: 'beaker', you: 'bell-dot' }
 
 /**
+ * T-1888: the one header row over the running lanes, as Claude Code's Live tab: each column's stage name (core's names
+ * in view.stages, widest first: "work✧", "wrk✧", "w✧") centred over its dot in every lane's track. The pane's width picks
+ * the form with container queries (timeline.css), so the names never wrap.
+ */
+export function LaneHeader({ stages, columns }: { stages?: readonly PanelStage[]; columns?: readonly PanelStation[] }) {
+  if (!columns?.length) return null
+  return (
+    <div className="lane-head" aria-hidden="true">
+      <span className="lane-head-fill" />
+      <span className="lane-head-track">
+        {columns.map(c => {
+          const names = stages?.find(s => s.id === c)?.names ?? [c]
+          return (
+            <span key={c} className="lane-head-cell" title={stageWord(c, stages)}>
+              {names.map((name, n) => (
+                <span key={n} className={`stage-name w${n}`}>
+                  {name}
+                </span>
+              ))}
+            </span>
+          )
+        })}
+      </span>
+      <span className="lane-head-end" />
+    </div>
+  )
+}
+
+/**
  * A running or just merged task as one row: where it is and for how long, and under it what its agent does now. A
  * running one always shows the board's own Pause and Drop (the engine stops its worker either way); Drop asks first.
+ * T-1888: a running one draws its stage track on that title row (the title is cut to make room), lined up with the
+ * header's `columns`; each running lane is its own block with a divider under it.
  */
-export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: { lane: PanelLane; step?: PanelStep; task?: PanelTask; selected?: boolean; onSay: Say; onTask: (id: string) => void }) {
+export function LaneRow({ lane, step, task, stages, columns, selected = false, onSay, onTask }: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: readonly PanelStage[]; columns?: readonly PanelStation[]; selected?: boolean; onSay: Say; onTask: (id: string) => void }) {
   const now = useNow(1000)
   const [confirm, setConfirm] = useState(false)
   const [why, setWhy] = useState('')
@@ -68,7 +99,7 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
   const done = lane.doneMs !== undefined
   // T-1792: a merged lane says when, as the Live tab's: "merged 3m ago" ("merged just now" in its first minute)
   const mergedAgo = done ? (ago(lane.doneMs, now) === 'now' ? 'merged just now' : `merged ${ago(lane.doneMs, now)} ago`) : ''
-  const what = done ? '' : station === 'you' ? 'waits for you' : station === 'queue' && lane.place ? `#${lane.place}` : `${STATION_WORD[station!]}${lane.sinceMs !== undefined ? ` ${duration(now - lane.sinceMs)}` : ''}`
+  const what = done ? '' : station === 'you' ? 'waits for you' : station === 'queue' && lane.place ? `#${lane.place}` : `${stageWord(station!, stages)}${lane.sinceMs !== undefined ? ` ${duration(now - lane.sinceMs)}` : ''}`
   const facts = [lane.tries > 1 ? `try ${lane.tryNo} of ${lane.tries}` : '', lane.tokens ? `${tokensWord(lane.tokens)} tokens` : ''].filter(Boolean).join(' · ')
   const pause = done ? undefined : task?.actions.find(a => a.id === 'pause')
   const drop = done ? undefined : task?.actions.find(a => a.id === 'drop')
@@ -79,15 +110,16 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
       .finally(() => setSending(null))
   }
   return (
-    <li className={`lane${done ? ' merged' : ''}${selected ? ' selected' : ''}`}>
+    <li className={`lane${done ? ' merged' : ' lane-divided'}${selected ? ' selected' : ''}`}>
       <div className="row-line">
         <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${facts ? ` · ${facts}` : ''}`}>
           <Icon name={done ? 'check' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
           <span className="task-ref">{lane.id}</span>
           <span className="title"><Linked text={lane.title} /></span>
-          {what && <span className="row-end">{what}</span>}
+          {!done && task && <LaneTrack task={task} lane={lane} stages={stages} columns={columns} />}
+          {(what || !done) && <span className="row-end">{what}</span>}
         </button>
-        {(pause || drop) && (
+        {(pause || drop || !done) && (
           <span className="row-actions">
             {pause && (
               <button type="button" className="icon-btn" title={`Pause ${lane.id}: its worker stops, and Resume starts it again`} aria-label={`Pause ${lane.id}`} disabled={!!sending} onClick={() => act(pause)}>
@@ -108,11 +140,6 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
             <Segs segs={lane.meta} />
           </span>
         </p>
-      )}
-      {!done && task && (
-        <div className="lane-stepper">
-          <TaskStageStepper task={task} lane={lane} compact />
-        </div>
       )}
       {step && !done && (
         <p className="row-sub" title={stepWords(step)}>

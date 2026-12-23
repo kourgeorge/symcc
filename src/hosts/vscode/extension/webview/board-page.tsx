@@ -97,7 +97,7 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
     }
     // a task link on the page opens that task's page here, keeping the filter; one not on the board goes the usual way
     const onLink = (id: string) => (all.some(t => t.id === id) ? openPage(id) : onTask(id))
-    return <TaskPage id={page} task={task} order={order} tasks={view.tasks} lane={view.lanes.find(l => l.id === page)} news={view.news} steps={steps} onSay={onSay} onTask={onLink} onOpen={openPage} onBack={goBack} onOpenSession={onOpenSession} />
+    return <TaskPage id={page} task={task} order={order} tasks={view.tasks} lane={view.lanes.find(l => l.id === page)} stages={view.stages} news={view.news} steps={steps} onSay={onSay} onTask={onLink} onOpen={openPage} onBack={goBack} onOpenSession={onOpenSession} />
   }
   const row = (t: PanelTask) => <TaskRow key={t.id} task={t} focus={rowFocus} onOpen={openPage} />
   const group = (s: Shown): ReactNode => {
@@ -215,7 +215,7 @@ const typing = (target: EventTarget | null): boolean => {
  * title and status, and the task's sections. Keys: [ and ] step, b or Escape go back. It reads the task from each new
  * board view, so it updates in place; a task gone from the board (archived) says so.
  */
-export function TaskPage({ id, task, order, tasks, lane, news, steps, onSay, onTask, onOpen, onBack, onOpenSession }: { id: string; task: PanelTask | undefined; order: readonly string[]; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpen: (id: string) => void; onBack: () => void; onOpenSession?: (req: SessionRequest) => void }) {
+export function TaskPage({ id, task, order, tasks, lane, stages, news, steps, onSay, onTask, onOpen, onBack, onOpenSession }: { id: string; task: PanelTask | undefined; order: readonly string[]; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpen: (id: string) => void; onBack: () => void; onOpenSession?: (req: SessionRequest) => void }) {
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => afterDrawn(root.current, el => el.contains(document.activeElement) || el.focus({ preventScroll: true })), [id])
   const at = order.indexOf(id)
@@ -257,7 +257,7 @@ export function TaskPage({ id, task, order, tasks, lane, news, steps, onSay, onT
             <Icon name={STATUS_ICON[task.status]} /> <b className="word">{task.word}</b>
             {task.kind && <span className="tag">{task.kind}</span>}
           </p>
-          <TaskBody key={task.id} task={task} tasks={tasks} lane={lane} news={news} steps={steps} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
+          <TaskBody key={task.id} task={task} tasks={tasks} lane={lane} stages={stages} news={news} steps={steps} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
         </>
       ) : (
         <p className="empty task-gone">
@@ -272,7 +272,7 @@ export function TaskPage({ id, task, order, tasks, lane, news, steps, onSay, onT
 }
 
 /** A task's sections, in the Claude Code task page's order, with its actions. */
-export function TaskBody({ task, tasks, lane, news, steps, onSay, onTask, onOpenSession }: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
+export function TaskBody({ task, tasks, lane, stages, news, steps, onSay, onTask, onOpenSession }: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const [box, setBox] = useState<PanelAction | null>(null)
   const [text, setText] = useState('')
   const [sending, setSending] = useState<string | null>(null)
@@ -285,7 +285,7 @@ export function TaskBody({ task, tasks, lane, news, steps, onSay, onTask, onOpen
   return (
     <div className="task-body">
       <DetailSection task={task} part="progress" title="Progress">
-        <TaskStageStepper task={task} lane={lane} />
+        <TaskStageStepper task={task} lane={lane} stages={stages} />
       </DetailSection>
       {(task.done || task.note) && (
         <DetailSection task={task} part="work" title={workTitle(task)}>
