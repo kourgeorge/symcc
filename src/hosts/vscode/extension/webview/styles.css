@@ -552,9 +552,6 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   .head-actions {
     margin-left: 0;
   }
-  .head-session > span:not(.codicon) {
-    display: none;
-  }
   .head-logo,
   .head .dropdown,
   .head-update,

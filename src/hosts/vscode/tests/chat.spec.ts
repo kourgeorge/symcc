@@ -3549,7 +3549,6 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     expect(builtCss).toContain('.session-view')
     expect(builtCss).toContain('.session-turn')
     expect(builtJs).toContain('data-session-agent')
-    expect(builtJs).toContain('header-lead-session')
     expect(builtJs).toContain('session-raw-toggle')
   })
 })
@@ -3797,7 +3796,6 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       expect(renderToHtml(button()!)).toContain('Update')
       // right next to Settings: the button just before it
       expect(html.indexOf('title="Settings"')).toBeGreaterThan(html.indexOf('head-update"'))
-      expect(html.indexOf('head-update"')).toBeGreaterThan(html.indexOf('head-session'))
       // one worker runs (the view's counts): the Settings Update's question first, then the same message
       tellCalls.length = 0
       ;(button()!.props.onClick as () => void)()
@@ -3811,6 +3809,23 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       // updated: the extension says none, and the button goes
       toWebview!({ type: 'symcc-update', update: null })
       expect(button()).toBeUndefined()
+    } finally {
+      done()
+    }
+  })
+
+  test('T-1883: the header has no Lead session chip; the chip under the chat box opens the lead session', async () => {
+    const { render, done } = await app()
+    try {
+      const head = findVNode(render(), v => v.type === 'div' && v.props.className === 'head')!
+      expect(head).toBeDefined()
+      expect(findVNode(head, v => v.props['data-action'] === 'header-lead-session')).toBeUndefined()
+      expect(renderToHtml(head)).not.toContain('Lead session')
+      const chip = findVNode(render(), v => v.type === 'button' && v.props['data-action'] === 'lead-session')!
+      expect(chip).toBeDefined()
+      expect(renderToHtml(render())).not.toContain('data-session-agent="lead"')
+      ;(chip.props.onClick as () => void)()
+      expect(renderToHtml(render())).toContain('data-session-agent="lead"')
     } finally {
       done()
     }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Now tab**: the header "Lead session" chip is gone; the chip under the chat box still opens the lead's session.
+
 ## 0.7.21
 
 - Carries symcc 0.7.21 (see symcc's CHANGELOG); no extension changes.
