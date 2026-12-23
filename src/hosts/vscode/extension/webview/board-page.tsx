@@ -7,7 +7,7 @@ import { Icon, Linked, Markdown, Size } from './parts'
 import { TaskSession, type SessionRequest } from './session'
 import { TaskDepChips } from './deps'
 import { TaskStageStepper, TaskTimelineList } from './timeline'
-import { Badge, Button, Collapsible, Textarea, Textfield, focusMe, valueOf } from './ui'
+import { Badge, Button, Collapsible, type CollapsibleToggleEvent, Textarea, Textfield, focusMe, valueOf } from './ui'
 import './board.css'
 
 /** The words of the board's empty list (src/engine/core/panel.ts ALL_CLEAR). */
@@ -33,6 +33,13 @@ export const matchesTaskFilter = (t: PanelTask, filter: string): boolean => {
 
 export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const [filter, setFilter] = useState('')
+  // what the owner opened or closed (a group's key, or "done-<day>"), kept over new board views; unset keeps the default
+  const [opened, setOpened] = useState<Record<string, boolean>>({})
+  const toggled = (key: string, forced: boolean) => (e: CollapsibleToggleEvent) => {
+    if (forced) return
+    const next = Boolean(e.detail?.open)
+    setOpened(o => (o[key] === next ? o : { ...o, [key]: next }))
+  }
   useEffect(() => {
     if (focus) setFilter('')
   }, [focus])
@@ -54,19 +61,22 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
         const count = xs.length + days.reduce((n, d) => n + d.xs.length, 0)
         if (!count) return null
         const hasFocus = xs.some(t => t.id === focus?.id) || days.some(d => d.xs.some(t => t.id === focus?.id))
-        const open = g.open || !!f || hasFocus
+        const forced = !!f || hasFocus
+        const open = forced || (opened[g.key] ?? g.open)
         const row = (t: PanelTask) => <TaskRow key={t.id} task={t} tasks={view.tasks} lane={view.lanes.find(l => l.id === t.id)} news={view.news} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
         return (
-          <Collapsible key={hasFocus ? `${g.key}-focus-${focus?.seq ?? 0}` : `${g.key}-${open}`} heading={g.title} open={open} className={`view is-${g.key}`}>
+          <Collapsible key={hasFocus ? `${g.key}-focus-${focus?.seq ?? 0}` : `${g.key}-${forced}`} heading={g.title} open={open} onVscCollapsibleToggle={toggled(g.key, forced)} className={`view is-${g.key}`}>
             <Badge slot="decorations" variant={g.key === 'needs' ? 'activity-bar-counter' : 'counter'}>
               {count}
             </Badge>
             {!!xs.length && <ul className="rows">{xs.map(row)}</ul>}
             {days.map(({ day, xs: dayXs }) => {
               const dayFocus = dayXs.some(t => t.id === focus?.id)
-              const dayOpen = !!f || dayFocus
+              const dayKey = `done-${day.day}`
+              const dayForced = !!f || dayFocus
+              const dayOpen = dayForced || (opened[dayKey] ?? false)
               return (
-                <Collapsible key={dayFocus ? `done-${day.day}-focus-${focus?.seq ?? 0}` : `done-${day.day}-${dayOpen}`} heading={day.label} open={dayOpen} className="view is-done-day">
+                <Collapsible key={dayFocus ? `${dayKey}-focus-${focus?.seq ?? 0}` : `${dayKey}-${dayForced}`} heading={day.label} open={dayOpen} onVscCollapsibleToggle={toggled(dayKey, dayForced)} className="view is-done-day">
                   <Badge slot="decorations" variant="counter">
                     {dayXs.length}
                   </Badge>
