@@ -2,7 +2,7 @@
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
-import { scoutListRows, sortScouts, scoutFindingsOf, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, isNothing, VIEW_RUNS_KEPT } from '../../engine/engine'
+import { scoutListRows, sortScouts, scoutFindingsOf, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT } from '../../engine/engine'
 import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard } from '../../engine/engine'
 import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelNow, PanelView } from './protocol'
 
@@ -11,18 +11,12 @@ const ms = (iso: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined
 }
 
-/** The first line of a report that says something (a heading or "1." taken off, bold and code marks too), as
- *  Claude Code's Scouts list shows it after "last:" (src/hosts/claude/ui/vscode-scouts.tsx reportStart); '' when none. */
-export function reportStart(report: string | undefined): string {
-  const line = String(report ?? '').split('\n').map(l => l.trim()).find(l => l && !/^#{1,6}\s/.test(l)) ?? ''
-  const num = line.match(/^(\*\*|__)?\d{1,2}[.):]\s+/)
-  let t = num ? line.slice(num[0].length) : line
-  if (num?.[1] && t.endsWith(num[1])) t = t.slice(0, -num[1].length)
-  return t
-    .replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '$1')
-    .replace(/__(\S(?:.*?\S)?)__/g, '$1')
-    .replace(/\*(\S(?:.*?\S)?)\*/g, '$1')
-    .replace(/`([^`]+)`/g, '$1')
+/** T-1892: the Scouts list's findings badge from core's "last:" cell (scoutListRows): "2 findings" when the last run
+ *  found some ("found something" when its report numbers none), '' when it found nothing, never ran or runs now. */
+const foundBadge = (last: string, tone: string): string => {
+  if (tone !== 'warning') return ''
+  const n = /found (\d+)$/.exec(last)?.[1]
+  return n ? `${n} finding${n === '1' ? '' : 's'}` : last.replace(/^last: /, '')
 }
 
 /**
@@ -451,8 +445,9 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     (s: SymccScout, i: number): PanelScout => {
       const r = rows[i]!
       const last = r.last.trim()
-      const start = last && !s.running && !isNothing(s.last_report) ? reportStart(s.last_report) : ''
       const state = r.state.trim()
+      const found = foundBadge(last, r.lastTone)
+      const row = { mark: r.icon, every: r.every.trim(), state, ...(found ? { found } : {}) }
       const runs = panelRuns(Array.isArray(allRuns[s.name]) ? allRuns[s.name] : undefined, nowMs)
       const problem = s.running ? '' : scoutLastRunProblem([...(allRuns[s.name] ?? [])].reverse().map(x => x.run))
       return {
@@ -472,7 +467,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
       ...(s.projects?.length ? { projects: [...s.projects] } : {}),
       file: scoutFile(s.name, o.name ?? DEFAULT_NAME),
       ...(last ? { last, lastTone: r.lastTone } : {}),
-      ...(start ? { start } : {}),
+      row,
       ...(r.stateTone === 'warning' && state ? { bad: state } : {}),
       ...(s.prompt?.trim() ? { prompt: s.prompt.trim() } : {}),
       ...(runs.length ? { runs } : {}),

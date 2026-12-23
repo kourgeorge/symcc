@@ -82,51 +82,75 @@
   flex: none;
   font-size: 11px;
 }
-/* T-1803: the Scouts list, one line per scout as Claude Code's (name, how often, state, "last:" and the start of its
-   last report, cut with "…"); on a narrow pane the "last:" part goes to a second line */
+/* T-1892: the Scouts list as Claude Code's, a grid whose columns line up across rows: mark, name, how often, next run
+   (or running, paused), a findings count when the last run found some, the run button; paused rows dimmed. On a
+   narrow pane (and a phone) each row folds to two lines, still aligned: mark, name, state; then how often, count */
 .scout-rows {
   padding: 0 20px;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto max-content max-content max-content 1fr auto;
+  column-gap: 14px;
+  overflow-x: auto;
 }
 .scout-row {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 8px;
   min-height: var(--row);
   white-space: nowrap;
   border-bottom: 1px solid var(--line);
 }
-.scout-row .codicon-loading {
+.scout-name {
+  font-weight: 600;
+  white-space: nowrap;
+  justify-self: start;
+}
+.scout-every {
+  color: var(--dim);
+}
+.scout-row.running .scout-mark,
+.scout-row.running .scout-state {
   color: var(--run);
 }
-.scout-name {
-  flex: none;
-  font-weight: 600;
+.scout-row.paused,
+.scout-row.paused .scout-name,
+.scout-row.paused .scout-state {
+  color: var(--dim);
 }
-.scout-every,
-.scout-state {
-  flex: none;
-}
-.scout-last {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.scout-badge {
+  color: var(--warn);
+  font-size: 11px;
 }
 .scout-row .icon-btn {
-  flex: none;
-  margin-left: auto;
+  justify-self: end;
 }
-@media (max-width: 420px) {
+@media (max-width: 520px) {
+  .scout-rows {
+    grid-template-columns: auto max-content 1fr auto;
+  }
   .scout-row {
-    flex-wrap: wrap;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
     padding: 2px 0;
   }
-  .scout-last {
-    order: 9;
-    flex-basis: 100%;
-    padding-left: 24px;
+  .scout-mark {
+    grid-area: 1 / 1;
+  }
+  .scout-name {
+    grid-area: 1 / 2;
+  }
+  .scout-state {
+    grid-area: 1 / 3;
+  }
+  .scout-every {
+    grid-area: 2 / 2;
+  }
+  .scout-found {
+    grid-area: 2 / 3;
+  }
+  .scout-row .icon-btn {
+    grid-area: 1 / 4 / 3 / 5;
   }
 }
 .tone-warning {
@@ -208,16 +232,6 @@
   }
   .item-head {
     flex-wrap: wrap;
-  }
-  .scout-row {
-    flex-wrap: wrap;
-  }
-  .scout-last {
-    order: 9;
-    flex-basis: 100%;
-    padding-left: 24px;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
   .mem-row {
     min-height: 40px;
