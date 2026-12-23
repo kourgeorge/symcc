@@ -240,7 +240,8 @@
 .lane-head,
 .lanes-running {
   --stage-cell: 44px;
-  --lane-end: 76px;
+  /* the stage time's column: wide enough for the longest word in the 12px font, "check 59m 59s" (~88px) */
+  --lane-end: 100px;
   --lane-actions: 54px;
 }
 .lane-head {
@@ -325,7 +326,7 @@
     display: inline;
   }
 }
-@container lanes (max-width: 330px) {
+@container lanes (max-width: 380px) {
   .lanes-running .row-line > .row {
     flex-wrap: wrap;
     row-gap: 0;
