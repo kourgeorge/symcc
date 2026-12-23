@@ -7,6 +7,10 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ### Changed
 - Run now and a scout's run now work in a window that doesn't drive the board: they are sent to the driving window,
   which runs them through its usual checks. With nothing driving, the answer says so and nothing is asked.
+- A request sent to the driving window says who asked and when. One older than 10 minutes when the driver takes it
+  is dropped, not run ("dropped: asked N min ago"), and the outcome now also shows once in the window that asked
+  (a toast and its lead's news), naming that window. `board.json` gets `from` and `at` on each request and a
+  `driver_replies` list; old requests without them still run.
 
 ### Removed
 - The `scout_findings` board setting and each scout's own `findings` choice (`/symcc-scout <name> findings`, the Findings column, line and pick list): the lead decides whether a task from a scout's finding goes to todo or the backlog, like any other task. Old `board.json` and scout files with them still load; the field is ignored.

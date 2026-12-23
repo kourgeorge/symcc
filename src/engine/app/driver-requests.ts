@@ -3,6 +3,8 @@
 // The asking session does its normal checks, then writes a DriverRequest on the board (sendToDriver) and answers at
 // once; the driver (`symcc serve` or the driving window) takes each request off the board on its next pump (takeDriverRequests), runs it as a
 // local call would, and tells the lead the outcome through the usual lead news.
+// T-1913: each request says who asked (`from`) and when (`at`); one older than REQUEST_STALE_MS is dropped, not run, and
+// the outcome is also written on the board for the asking window (driver_replies), which shows it once.
 import { type Board, type BoardTask, type DriverRequest, type Lead, find, isFinished, parseLead, LEAD_STALE_MS, modeOf, workerIdOf, withTimeline, patchTask, handedBack, endedBy, stopEnd, changeRestartWhy, changeRestartLine, STEER_TEXT, WRAP_UP_TEXT } from '../board'
 import { type Host } from '../host'
 import { S, workers, queuedWorkers, finishing, approving, scoutRuns, onHere } from './state'
@@ -23,6 +25,23 @@ const label = (r: DriverRequest) => (r.action === 'scout' ? `scout ${r.id}: run`
 // one request per action and id, except notes: each note is sent
 const sameRequest = (r: DriverRequest, req: DriverRequest) => r.action === req.action && r.id === req.id && (req.action !== 'send' || (req.text !== 'note' && r.text === req.text))
 
+/** T-1913: the app name a follow-only session (the MCP server) asks with. */
+const MCP_APP = 'MCP server'
+/** T-1913: a request older than this when the driver takes it is dropped, not run (its driver may have died long ago). */
+export const REQUEST_STALE_MS = 10 * 60_000
+/** T-1913: a reply no window took within this time is left out when the board gets the next one. */
+const REPLY_KEEP_MS = 60 * 60_000
+/** T-1913: the clock requests are stamped and aged with (tests pin it). */
+export const requestClock = { now: (): number => Date.now() }
+
+/** T-1913: who asked `r`, in words; a request from before T-1913 (no `from`) was asked through the MCP server. */
+export function askerWords(r: DriverRequest): string {
+  const f = r.from
+  if (!f) return 'through the MCP server'
+  if (f.app === MCP_APP) return 'through the MCP server'
+  return `by ${f.app}${f.name ? ` "${f.name}"` : ''} (session ${f.session.slice(0, 8)})`
+}
+
 /** The session that drives this board now (a fresh heartbeat in lead.json: `symcc serve`, or an editor window), or null. */
 async function liveLead(host: Host): Promise<Lead | null> {
   const l = parseLead(await readLeadText(host))
@@ -38,7 +57,9 @@ const driverWords = (l: Lead) => (l.name ? `the driving window "${l.name}" (sess
  * running, nothing is written and the answer says so. `also` is the board change that goes with it, written in the
  * same change (T-1729); when it returns null nothing is written (the task is no longer as it was).
  */
-export async function sendToDriver(host: Host, req: DriverRequest, also?: (x: Board) => Board | null): Promise<string> {
+export async function sendToDriver(host: Host, req0: DriverRequest, also?: (x: Board) => Board | null): Promise<string> {
+  const name = S.followOnly ? undefined : await host.session.name?.().catch(() => undefined)
+  const req: DriverRequest = { ...req0, from: { session: S.me, app: S.followOnly ? MCP_APP : S.W.app, ...(name ? { name } : {}) }, at: requestClock.now() }
   const lead = await liveLead(host)
   if (!lead) return S.followOnly
     ? `${label(req)} was not sent: nothing drives this board (no \`symcc serve\` is running here), so nothing runs; start it with \`symcc serve\` and ask again.`
@@ -114,15 +135,31 @@ export async function takeDriverRequests(host: Host): Promise<void> {
     return [rest as Board, driver_requests] as [Board, DriverRequest[]]
   })
   for (const r of mine) {
-    void runRequest(host, r)
+    const age = r.at === undefined ? 0 : requestClock.now() - r.at
+    const run = age > REQUEST_STALE_MS ? Promise.resolve(`dropped: asked ${Math.round(age / 60_000)} min ago`) : runRequest(host, r)
+    void run
       .catch((err: Error) => `failed: ${err.message}`)
       .then(async out => {
+        const line = `${label(r)} (asked ${askerWords(r)}): ${out}`
+        await replyTo(host, r, line)
         const t = r.action === 'scout' ? undefined : find(await load(host), r.id)
         if (t && isFinished(t) && t.status === 'done') return
-        tellLead(host, `${label(r)} (asked through the MCP server): ${out}`)
+        tellLead(host, line)
       })
       .catch(() => undefined)
   }
+}
+
+/**
+ * T-1913: the outcome goes on the board for the window that asked (a follower redraws on a board change and shows it
+ * once, see takeReplies in lead.ts). Not for a request from before T-1913, one this window asked itself, or the MCP
+ * server's (it reads lead-news.jsonl). Replies no window took for an hour are left out.
+ */
+async function replyTo(host: Host, r: DriverRequest, text: string): Promise<void> {
+  const to = r.from?.session
+  if (!to || to === S.me || r.from?.app === MCP_APP) return
+  const at = requestClock.now()
+  await change(host, (x: Board) => ({ ...x, driver_replies: [...(x.driver_replies ?? []).filter(y => at - y.at < REPLY_KEEP_MS), { to, text, at }] }))
 }
 
 /** What a task's check or merge stops for, when the board says so (a follow-only session wrote it); '' when it goes on. */
