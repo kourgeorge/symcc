@@ -84,7 +84,6 @@ function ScoutPage({ s, now, busy, onRun, onBack, onTask }: { s: PanelScout; now
         <span>{lastRunText(s, now)}</span>
         {s.model && <span>model {s.model}</span>}
         {s.agents && <span>agents {s.agents}</span>}
-        {s.findings && <span>findings: {s.findings}</span>}
         {s.projects?.length ? <span>projects {s.projects.join(', ')}</span> : null}
         {s.file && (
           <button type="button" className="link" onClick={() => tell({ type: 'open-file', path: s.file! })}>

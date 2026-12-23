@@ -44,7 +44,7 @@ test('T-876: the manual names plain /symcc-enable as the one on switch, never /s
 test('T-876: the manual names every /symcc-scout NAME field word', () => {
   const text = manual('commands')
   for (const field of SCOUT_EDIT_FIELDS) expect(text).toContain(`/symcc-scout NAME ${field} `)
-  expect(text).toContain('/symcc-scout NAME findings auto|backlog|default')
+  expect(text).not.toContain('/symcc-scout NAME findings')
 })
 
 test('T-876: the lead guide says the [all] button opens all org-mem notes, not an m key', () => {

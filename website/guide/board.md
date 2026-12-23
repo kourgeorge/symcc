@@ -169,7 +169,6 @@ The board shows every task, what it is doing now and what it did. This page cove
     containers of it, see [Run agents in containers](running-on-its-own.md#run-agents-in-containers); `off` by default)
   - **Workers**: the **Roles** and **Task types** rows (org-mem is on the Live tab, see
     [Organizational memory](org-mem.md))
-  - **Scouts**: `scout_findings`
   - **Board and alerts**: `notify`, `open_on_start`, `archive_days`
 
   Each heading is a group you open and close with Enter (→/← do not, since the panel's
@@ -180,7 +179,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   groups only. The panel remembers which groups are open until the session ends. The lead's
   `settings` tool and `/symcc-settings` text always list every setting under the same
   headings. Enter on a row changes it: `open_on_start`,
-  `checker` and `enabled` flip on/off; `mode`, `notify`, `scout_findings` and `tests_with_changes` open a pick list (paused / approve merge
+  `checker` and `enabled` flip on/off; `mode`, `notify` and `tests_with_changes` open a pick list (paused / approve merge
   / auto merge; only the notify choices this computer can play; off / ask / review); numbers open an edit box. **Test sets** is not an edit box: it
   opens its own page (see below). Every box starts with one dim sentence on what the
   setting does (a number's range is in it), then an empty line; in a pick list each choice has a short dim note

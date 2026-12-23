@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- **Tasks tab**: the Dependencies graph moved here from the Now tab. It folds at the end of the task list, shows
+- **Chat tab**: the Now tab is now called Chat, after the lead's chat it holds. The work pane beside the chat (Needs
+  you, Running, Branches, Today…) is called Now and has a small "Now" title at its top.
+- **Tasks tab**: the Dependencies graph moved here from the Chat tab's Now pane. It folds at the end of the task list, shows
   every task whatever the search, and a click on a task in it opens that task's page in the Tasks tab. The web board
   moves the same way.
 

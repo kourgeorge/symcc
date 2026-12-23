@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Removed
+- The `scout_findings` board setting and each scout's own `findings` choice (`/symcc-scout <name> findings`, the Findings column, line and pick list): the lead decides whether a task from a scout's finding goes to todo or the backlog, like any other task. Old `board.json` and scout files with them still load; the field is ignored.
+
 ## 0.7.22 (2026-12-23)
 
 The board's data shape stays 4; nothing is migrated. No change since 0.7.21 touches the fields of `board.json`.

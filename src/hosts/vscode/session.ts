@@ -175,7 +175,7 @@ type ScoutSetMessage = Extract<FromWebview, { type: 'scout-set' }>
 export type OwnerAnswer = { ok: boolean; text: string }
 
 const DEF_ACTIONS: readonly DefMessage['action'][] = ['add', 'save', 'on', 'off', 'reset', 'remove']
-const SCOUT_FIELDS: readonly ScoutSetMessage['field'][] = ['pause', 'resume', 'every', 'cron', 'agents', 'model', 'findings', 'projects']
+const SCOUT_FIELDS: readonly ScoutSetMessage['field'][] = ['pause', 'resume', 'every', 'cron', 'agents', 'model', 'projects']
 
 /**
  * A role's or task type's fields from the Settings page as the lead's roles and kinds tools take them
@@ -210,7 +210,6 @@ function scoutHolds(st: SymccScout | undefined, field: ScoutSetMessage['field'],
     return (st.agents ?? '') === want
   }
   if (field === 'model') return (st.model ?? '') === (value.toLowerCase() === 'none' ? '' : value)
-  if (field === 'findings') return /^(auto|backlog|default|)$/i.test(value) && (st.findings ?? 'default') === (value.toLowerCase() || 'default')
   return (st.projects ?? []).join(' ') === scoutProjectNames(value).filter(n => n.toLowerCase() !== 'none').join(' ')
 }
 
@@ -588,7 +587,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       if (!SCOUT_FIELDS.includes(field)) return { ok: false, text: `a scout's ${String(field)} can't be set: set ${SCOUT_FIELDS.join(', ')}` }
       if (!SCOUT_FILE_NAME.test(name)) return { ok: false, text: scoutFileNameError(name) }
       const v = String(value ?? '').trim()
-      const none = field === 'agents' || field === 'model' || field === 'projects' || field === 'cron' ? 'none' : field === 'findings' ? 'default' : ''
+      const none = field === 'agents' || field === 'model' || field === 'projects' || field === 'cron' ? 'none' : ''
       const args = field === 'pause' || field === 'resume' ? `${name} ${field}` : `${name} ${field} ${v || none}`.trim()
       const asked = parseCommand(`${S.N.name}-scout`, args, S.N.name)
       if (asked?.kind === 'bad') return { ok: false, text: asked.message }

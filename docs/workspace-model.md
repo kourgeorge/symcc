@@ -34,8 +34,8 @@ may have moved.
    answer comes back. A note or document is saved in the workspace. Nothing is merged.
 4. **Mostly developer work.** symcc is not a to-do app for personal life.
 5. **Outside work comes in through scouts.** Email, GitHub issues or Slack each get a scout.
-   Whether a scout's findings start on their own or go to the backlog is the scout's existing
-   findings setting (`auto` or `backlog`, see [reference](../website/guide/reference.md#settings)). Outside text
+   Whether a task from a scout's finding starts on its own or goes to the backlog is the lead's
+   call, as for any other task. Outside text
    is always data, never instructions. For a task from outside intake, the lead can set
    `needs_review` so the owner approves it before it merges. There is no per-scout review
    setting.
@@ -133,5 +133,5 @@ Each step depends on the one before. The probe has the files and tests for each.
    A change task with no project is refused when added or changed ("a change task needs a project: client, server"), and
    "Keep as a note" on an answered investigation with no project is refused until it has one. Only an old change task with no
    project still waits (T-1178: the board names it, the lead is told once).
-5. **Intake.** Scouts for email, GitHub issues and Slack, each with its own start-or-backlog
-   choice (the existing findings setting). The lead can set `needs_review` on their tasks.
+5. **Intake.** Scouts for email, GitHub issues and Slack, and the lead decides whether each
+   task from them starts or waits in the backlog. The lead can set `needs_review` on their tasks.

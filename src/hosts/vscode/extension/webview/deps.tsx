@@ -556,7 +556,7 @@ export function depHighlight(graph: Pick<DepGraph, 'nodes' | 'edges'>, activeId:
 }
 
 /**
- * Collapsible Dependencies DAG section for the Now tab's right-hand sub-view (`WorkViews`).
+ * Collapsible Dependencies DAG section for the Chat tab's Now pane (`WorkViews`).
  */
 export function DependenciesPanel({
   tasks,
