@@ -2,7 +2,7 @@
 // shows where agents struggle: a guard refusing a tool call, a "needs files" stop, a worker's question to the owner,
 // a checker's verdict and a merge-queue outcome. Pure: the app side (app/evidence.ts) appends them to its file after the
 // decision, in the background. Nothing in them is a full command, file contents or anything secret-looking.
-import { hideSecrets } from './org-mem'
+import { hideSecrets } from './secrets'
 import { ellipsis } from './text'
 
 /** Who made the refused call. */

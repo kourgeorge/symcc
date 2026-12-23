@@ -3,7 +3,7 @@ import type { SymccRun, SymccTask } from '../../types'
 import { DEFAULT_NAME, cleanName } from '../name'
 import { createdWith, pullRequestSignLine } from '../../prompts/created-with'
 import { type ChangeSize, isSha } from './board-file'
-import { hideSecrets } from './org-mem'
+import { hideSecrets } from './secrets'
 import { originOf } from './origin'
 import { ellipsis } from './text'
 
