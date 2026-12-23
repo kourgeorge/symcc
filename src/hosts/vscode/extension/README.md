@@ -5,7 +5,7 @@ the tasks in parallel, each in its own git worktree. symcc runs your tests and m
 
 This extension shows symcc's board and the lead's chat in your editor. The agents are Cursor's or GitHub Copilot's.
 
-![The Now page: what needs you, the lead's chat, and what is running](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/now.png)
+![The Chat page: the lead's chat, and beside it the Now pane with what needs you and what is running](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/now.png)
 
 ## What you need
 

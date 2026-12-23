@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Chat tab**: the Now tab is now called Chat, after the lead's chat it holds. The work pane beside the chat (Needs
+  you, Running, Branches, Today…) is called Now and has a small "Now" title at its top.
 - **Now tab**: a running task's stage progress sits on its title line as small dots and lines, like Claude Code's
   Live tab, with one row of stage names (work✧ check✧ queue tests done, from symcc's own list) above the lanes. Done
   stages are green, the current one a pulsing blue ring, one waiting for you orange. Names shorten in a narrow pane.

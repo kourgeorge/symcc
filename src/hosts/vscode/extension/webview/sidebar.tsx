@@ -1,6 +1,6 @@
 // The sidebar in the activity bar: a launcher and an inbox for the board panel, which is the board's one full home.
 // The head says which board this is and switches its mode; under it what needs the owner and what runs, a row each,
-// and the panel's pages to go to. Every row opens the panel: a need at the Now page, where it is decided, a running
+// and the panel's pages to go to. Every row opens the panel: a need at the Chat page's Now pane, where it is decided, a running
 // task on the Tasks tab.
 import { useState } from 'react'
 import type { BoardPage, PanelView, SymccUpdate } from '../../protocol'
@@ -66,7 +66,7 @@ function Head({ view, onSay, update, editor, asking, onAsking }: { view: PanelVi
   )
 }
 
-/** What needs the owner, a row each (newest first, as the board has them); a row opens it on the Now page. */
+/** What needs the owner, a row each (newest first, as the board has them); a row opens it in the Chat page's Now pane. */
 export function Needs({ view }: { view: PanelView }) {
   const now = useNow(30_000)
   return (

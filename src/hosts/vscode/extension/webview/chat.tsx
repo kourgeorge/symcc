@@ -1,4 +1,4 @@
-// The lead chat on the Now page: the stream (the lead's conversation and the board's news as one timeline) and the box
+// The lead chat on the Chat page: the stream (the lead's conversation and the board's news as one timeline) and the box
 // to write to the lead, on assistant-ui's building blocks: its runtime over the chat the extension keeps, its thread
 // viewport, composer, slash popover and picture attachments. It reads like VS Code's own chat: the owner's messages
 // with a "You" avatar header in a distinctly tinted, focus-accented request bubble, the lead's answers on the open

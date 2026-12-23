@@ -41,7 +41,7 @@ test('styles.css keeps only the shared parts; each section sits in its page file
   expect(shared).toContain('---------- banners, notifications and welcome screens ----------')
   expect(shared).toContain('---------- dropdowns and menus, in the editor\'s menu colours ----------')
   const sections: Record<string, string> = {
-    'now.css': '---------- Now: the chat in the main area',
+    'now.css': '---------- Chat: the chat in the main area',
     'chat.css': '---------- the composer, like Cursor\'s ----------',
     'board.css': '---------- Board ----------',
     'timeline.css': '---------- Chat task progress strip, stage stepper, and vertical timeline ----------',
@@ -69,6 +69,10 @@ test('the Now views are spaced apart and their headers take the theme’s sectio
   const between = rule('.now-views vscode-collapsible.view + vscode-collapsible.view')
   expect(between).toContain('margin-top: 6px;')
   expect(rule('vscode-collapsible.view + vscode-collapsible.view')).toContain('border-top: 1px solid')
+  // T-1909: the pane’s "Now" title is drawn like a side bar’s view title
+  const title = rule('.now-title')
+  expect(title).toContain('text-transform: uppercase;')
+  expect(title).toContain('font-size: 11px;')
   const views = rule('.now-views')
   expect(views).toContain('--row: 24px;')
   expect(views).toContain('var(--vscode-sideBarSectionHeader-background')
