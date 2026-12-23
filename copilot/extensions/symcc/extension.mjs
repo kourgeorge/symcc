@@ -876,8 +876,13 @@ function when(iso, offsetMin) {
   if (!Number.isFinite(ms))
     return "?";
   const off = offsetMin ?? localOffset(ms);
-  return new Date(ms + off * 60000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  const shifted = ms + off * 60000;
+  if (Number.isNaN(new Date(shifted).getTime()))
+    return "?";
+  return whenFormat().format(shifted);
 }
+var whenFmt;
+var whenFormat = () => whenFmt ??= new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 function startedText(ms) {
   const d = new Date(ms);
   return `${MONTHS[d.getMonth()]} ${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`;
@@ -2017,8 +2022,15 @@ function cleanDriverRequests(v) {
       return [];
     if (r.action === "send" && !(r.text === "wrap-up" || r.text === "note" && typeof r.note === "string" && r.note.trim()))
       return [];
-    return [{ action: r.action, id: r.id, ...r.anyway === true ? { anyway: true } : {}, ...r.stage === "tests" || r.stage === "check" ? { stage: r.stage } : {}, ...r.action === "send" ? { text: r.text, ...r.text === "note" ? { note: r.note } : {} } : {} }];
+    const from = isObj(r.from) && typeof r.from.session === "string" && r.from.session && typeof r.from.app === "string" && r.from.app ? { session: r.from.session, app: r.from.app, ...typeof r.from.name === "string" && r.from.name ? { name: r.from.name } : {} } : undefined;
+    return [{ action: r.action, id: r.id, ...r.anyway === true ? { anyway: true } : {}, ...r.stage === "tests" || r.stage === "check" ? { stage: r.stage } : {}, ...r.action === "send" ? { text: r.text, ...r.text === "note" ? { note: r.note } : {} } : {}, ...from ? { from } : {}, ...isNum(r.at) && r.at > 0 ? { at: r.at } : {} }];
   });
+  return out.length ? out : undefined;
+}
+function cleanDriverReplies(v) {
+  if (!Array.isArray(v))
+    return;
+  const out = v.flatMap((r) => isObj(r) && typeof r.to === "string" && r.to && typeof r.text === "string" && r.text && isNum(r.at) ? [{ to: r.to, text: r.text, at: r.at }] : []);
   return out.length ? out : undefined;
 }
 var SOUND_SETS = [1, 2, 3, 4, 5, 6, 7];
@@ -2037,9 +2049,6 @@ function soundSetFor(root) {
     h = Math.imul(h ^ name.charCodeAt(i), 16777619) >>> 0;
   return DEFAULT_SOUND_SETS[h % DEFAULT_SOUND_SETS.length];
 }
-var SCOUT_FINDINGS_CHOICES = ["auto", "backlog"];
-var isScoutFindings = (x) => SCOUT_FINDINGS_CHOICES.includes(x);
-var scoutFindingsOf = (b) => isScoutFindings(b?.scout_findings) ? b.scout_findings : "auto";
 var TESTS_WITH_CHANGES_CHOICES = ["off", "ask", "review"];
 var isTestsWithChanges = (x) => TESTS_WITH_CHANGES_CHOICES.includes(x);
 var testsWithChangesOf = (b) => isTestsWithChanges(b?.tests_with_changes) ? b.tests_with_changes : "ask";
@@ -2171,7 +2180,6 @@ var SETTING_OK = {
   notify: (v) => isNotify(v),
   enabled: (v) => typeof v === "boolean",
   archive_days: (v) => isNum(v) && v >= 0,
-  scout_findings: (v) => isScoutFindings(v),
   tests_with_changes: (v) => isTestsWithChanges(v),
   checker: (v) => typeof v === "boolean",
   container: (v) => typeof v === "string",
@@ -2383,6 +2391,11 @@ function readBoardValue(file) {
     board.driver_requests = requests;
   else if ("driver_requests" in raw)
     fixed2.push("driver_requests");
+  const replies = cleanDriverReplies(raw.driver_replies);
+  if (replies)
+    board.driver_replies = replies;
+  else if ("driver_replies" in raw)
+    fixed2.push("driver_replies");
   let skipped = 0;
   const seen = new Set;
   for (const t of raw.tasks ?? []) {
@@ -4702,8 +4715,6 @@ function settingAbout(name) {
       return "Whether the board panel opens when a session starts.";
     case "notify":
       return "What plays when a task is merged or a worker asks you something.";
-    case "scout_findings":
-      return "Where the tasks made from a scout finding go, for scouts without their own choice.";
     case "tests_with_changes":
       return "What happens to a change that edits code but no test file.";
     case "checker":
@@ -4719,7 +4730,6 @@ function settingAbout(name) {
 var NOTES = {
   mode: { paused: "nothing starts; running work stops", review: "finished work waits for you to approve", auto: "finished work that passes merges on its own" },
   notify: { voice: "says what happened out loud", "sound 1": "a short chime, sound set 1", "sound 2": "a short chime, sound set 2", "sound 3": "a short chime, sound set 3", "sound 4": "a short chime, sound set 4", "sound 5": "a short chime, sound set 5", "sound 6": "a short chime, sound set 6", "sound 7": "a short chime, sound set 7", off: "nothing plays" },
-  scout_findings: { auto: "the lead decides; a new task goes to todo and runs", backlog: "a new task waits in the backlog for you" },
   tests_with_changes: { off: "not checked", ask: "it merges, and the lead is told it had no test", review: "it waits for your review instead of merging" },
   checker: { on: "a checker looks at each change first", off: "changes go straight on" },
   open_on_start: { on: "the panel opens with the session", off: "the panel stays closed" },
@@ -4816,7 +4826,7 @@ function spokenLine(items) {
 }
 
 // src/engine/core/settings.ts
-var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "container", "mode", "enabled"];
+var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "tests_with_changes", "checker", "container", "mode", "enabled"];
 var containerValue = (v) => ["off", "none"].includes(v.trim().toLowerCase()) ? "" : v.trim();
 var containerRefusal = (v) => typeof v === "string" && !/\s/.test(v.trim()) && !v.trim().startsWith("-") ? "" : `container must be a container image name, or "off" (got ${JSON.stringify(v)})`;
 var MAX_TEST_COMMANDS = 5;
@@ -4829,7 +4839,6 @@ var SETTINGS = [
   { name: "archive_days", label: "Archive after", kind: "number", min: 0, max: 3650, default: String(DEFAULT_ARCHIVE_DAYS), range: "0-3650 (0 = never)" },
   { name: "open_on_start", label: "Open on start", kind: "onoff", default: "on", range: "on / off" },
   { name: "notify", label: "Alert", kind: "notify", default: "sound 2 (else voice if this computer can only speak, else off)", range: "voice / sound 1 / sound 2 / sound 3 / sound 4 / sound 5 / sound 6 / sound 7 / off" },
-  { name: "scout_findings", label: "Scout findings", kind: "findings", default: "auto", range: "auto / backlog" },
   { name: "tests_with_changes", label: "Code without tests", kind: "untested", default: "ask", range: "off / ask / review" },
   { name: "checker", label: "Checker", kind: "onoff", default: "off", range: "off / on" },
   { name: "container", label: "Container", kind: "text", default: "off", range: "a container image name, or off" },
@@ -4841,7 +4850,6 @@ var SETTING_GROUPS = [
   { title: "Work", items: ["mode", "max_parallel", "max_minutes", "auto_retries", "enabled"] },
   { title: "Checks before merging", items: ["test_sets", "test_minutes", "tests_with_changes", "checker", "container"] },
   { title: "Workers", items: ["roles", "kinds"] },
-  { title: "Scouts", items: ["scout_findings"] },
   { title: "Board and alerts", items: ["notify", "open_on_start", "archive_days"] }
 ];
 var isSettingPage = (x) => SETTING_PAGES.includes(x);
@@ -4889,8 +4897,6 @@ function settingValue(b, name) {
       return symccOn(b) ? "on" : "off";
     case "mode":
       return modeOf(b);
-    case "scout_findings":
-      return scoutFindingsOf(b);
     case "tests_with_changes":
       return testsWithChangesOf(b);
     case "checker":
@@ -4950,8 +4956,6 @@ function applySettings(b, a) {
   const n = readNotify(a.notify);
   if (n)
     y.notify = n, add("notify", n === "voice" ? "merged tasks and questions are said out loud" : n === "off" ? "nothing plays when a task is merged or a question waits" : `a chime from sound set ${n.slice(6)} plays when a task is merged or a question waits`);
-  if (isScoutFindings(a.scout_findings))
-    y.scout_findings = a.scout_findings, add("scout_findings", a.scout_findings === "backlog" ? "tasks from scout findings go to the backlog" : "tasks from scout findings go where the lead decides (todo unless it says backlog)");
   if (isTestsWithChanges(a.tests_with_changes))
     y.tests_with_changes = a.tests_with_changes, add("tests_with_changes", a.tests_with_changes === "review" ? "a code change with no test file waits for review" : a.tests_with_changes === "ask" ? "a code change with no test file merges and the lead is told" : "code changes with no test file are not flagged");
   const checker = typeof a.checker === "boolean" ? a.checker : a.checker === "on" ? true : a.checker === "off" ? false : undefined;
@@ -4990,7 +4994,6 @@ function applyProjectSettings(b, project, a) {
   const board = Object.keys(projects).length ? { ...rest, projects } : rest;
   return { board, text: texts.join("; ") };
 }
-var findingToBacklog = (b, originBy, own) => originBy === "scout" && (own ?? scoutFindingsOf(b)) === "backlog";
 var settingSetText = (c) => `${c.name} set to ${c.value}${c.cut}`;
 var unquoteValue = (s) => {
   const t = s.trim();
@@ -5015,10 +5018,6 @@ function parseSettingValue(name, raw) {
     case "notify": {
       const n = readNotify(v);
       return n ? { ok: true, input: { notify: n } } : bad(NOTIFY_MUST);
-    }
-    case "findings": {
-      const w = v.toLowerCase();
-      return isScoutFindings(w) ? { ok: true, input: { scout_findings: w } } : bad(`scout_findings must be ${joinWords(SCOUT_FINDINGS_CHOICES, "or")}`);
     }
     case "untested": {
       const w = v.toLowerCase();
@@ -5097,7 +5096,7 @@ function newestFirst(x, y) {
 }
 
 // src/engine/core/commands.ts
-var SCOUT_EDIT_FIELDS = ["every", "cron", "agents", "model", "prompt", "findings", "projects"];
+var SCOUT_EDIT_FIELDS = ["every", "cron", "agents", "model", "prompt", "projects"];
 var NEW_SCOUT_EVERY = 60;
 var DEF_ACTIONS = ["on", "off", "reset", "remove"];
 var ROLE_EDIT_FIELDS = ["description", "agents", "model", "skills", "tools", "code", "checklist"];
@@ -5200,7 +5199,7 @@ function parseCommand(command, args, name = DEFAULT_NAME) {
         const value = s.replace(/^\S+\s+\S+\s*/, "").trim();
         return { kind: "scout-edit", name: id, field, value: (field === "model" || field === "cron" || field === "agents") && value.toLowerCase() === "none" ? "" : value };
       }
-      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, findings <auto|backlog|default>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`);
+      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`);
     }
     case "settings": {
       const defWord = (id ?? "").toLowerCase();
@@ -5777,7 +5776,6 @@ function scoutToolRefusal(tool, name = DEFAULT_NAME, input = {}, who = "scout") 
   const what = tool === SCOUT_LIST_TOOL && who === "scout" ? `scouts with action "${scoutsAction(input)}"` : `"${tool}"`;
   return `Refused: ${name} scouts can only read the board (board, stats${who === "scout" ? " and scouts with action list" : ""}); ${what} is only for the lead. Put what you would change in your report instead.`;
 }
-var scoutFindingsChoice = (v) => isScoutFindings(typeof v === "string" ? v.trim().toLowerCase() : v) ? v.trim().toLowerCase() : undefined;
 var badEveryWarning = (value) => `every_minutes "${value}" is not valid: runs only on demand until fixed`;
 var badCronWarning = (value) => cronNeverHappens(value) ? `cron "${value}" never happens (no such date): runs only on demand until fixed` : `cron "${value}" is not valid: runs only on demand until fixed`;
 var onDemand = (s) => !(Number.isFinite(s.every_minutes) && s.every_minutes >= 1) && !s.cron;
@@ -5812,9 +5810,6 @@ function parseScout(name, text, table) {
   const base = { name: meta.name || name, ...agents ? { agents } : {}, model: meta.model || undefined, prompt };
   if (meta.summary?.trim())
     base.summary = meta.summary.trim();
-  const findings = scoutFindingsChoice(meta.findings);
-  if (findings)
-    base.findings = findings;
   const projects = scoutProjectNames(meta.projects);
   if (projects.length)
     base.projects = projects;
@@ -5838,7 +5833,6 @@ function scoutText(old, set, body) {
     ["agents", set.agents === undefined ? undefined : cleanAgents(set.agents) ?? ""],
     ["model", (set.model ?? "").trim()],
     ["summary", set.summary?.replace(/\s+/g, " ").trim()],
-    ["findings", set.findings],
     ["projects", set.projects?.join(", ")]
   ];
   const value = new Map(want.filter(([, v]) => v !== undefined));
@@ -5846,7 +5840,7 @@ function scoutText(old, set, body) {
   const put = (k) => done.has(k) ? [] : (done.add(k), value.get(k) ? [`${k}: ${value.get(k)}`] : []);
   const lines = ((old ? splitFrontMatter(old).lines : null) ?? []).flatMap((line) => {
     const key = frontMatterLine(line)?.key;
-    return key !== undefined && value.has(key) ? put(key) : [line];
+    return key === "findings" ? [] : key !== undefined && value.has(key) ? put(key) : [line];
   });
   for (const [k] of want)
     if (value.has(k))
@@ -5891,7 +5885,6 @@ function leadScoutText(s, nowMs, full = false, runs = []) {
     parts.push(`agents: ${s.agents}`);
   if (s.model)
     parts.push(`model: ${s.model}`);
-  parts.push(`findings: ${s.findings ? `${s.findings} (own choice)` : "default (the board setting)"}`);
   if (s.projects?.length)
     parts.push(`projects: ${s.projects.join(", ")}`);
   const lines = [`${s.name}: ${parts.join(" · ")}`];
@@ -13549,7 +13542,14 @@ function orgMemTopicsProblem(text) {
 }
 var orgMemTopicsText = (topics) => `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map((k) => [k, topics[k]])), null, 2)}
 `;
-var filesMeet = (p, f) => matchesWhen(p, f) || matchesWhen(f, p);
+var filesMeet = (p, f) => matchesWhen(p, f) || matchesWhen(f, p) || globFolderMeets(p, f);
+function globFolderMeets(p, f) {
+  const g = f.search(/[*?[]/);
+  if (g < 0 || /[*?[]/.test(p))
+    return false;
+  const fold = f.slice(0, f.lastIndexOf("/", g) + 1);
+  return p.startsWith(fold) || p.endsWith("/") && fold.startsWith(p);
+}
 function orgMemForFiles(guide, topics, files) {
   const fs = (files ?? []).map((f) => f.trim()).filter(Boolean);
   if (!fs.length || !Object.keys(topics).length)
@@ -15384,9 +15384,9 @@ async function answerOvertime(host, id, answer) {
   if (!pick2)
     throw new Error(`Nothing changed: ${t.id} asks for more time; answer one of ${OVERTIME_OPTIONS.join(", ")} (or "+N min").`);
   if ("stop" in pick2) {
-    if (S.followOnly) {
+    if (![...workers.values()].some((w) => w.task === t.id) && await anotherDrives(host)) {
       const sent = await sendToDriver(host, { action: "send", id: t.id, text: "wrap-up" }, (x) => wrapUpPatch(x, t.id));
-      return sent.includes("was not sent") ? sent : `${t.id}: "time is up" sent to symcc serve for its worker (write down what it has and hand back); it is stopped in ${WRAP_UP_GRACE_MS / 60000} min at the latest, and the task fails with its work kept.`;
+      return sent.includes("was not sent") ? sent : `${t.id}: "time is up" sent to ${S.followOnly ? "symcc serve" : "the driving window"} for its worker (write down what it has and hand back); it is stopped in ${WRAP_UP_GRACE_MS / 60000} min at the latest, and the task fails with its work kept.`;
     }
     await wrapUp(host, t.id, "the owner said stop");
     return `${t.id}: its worker was told to write down what it has and hand back; it is stopped in ${WRAP_UP_GRACE_MS / 60000} min at the latest, and the task fails with its work kept.`;
@@ -16758,8 +16758,6 @@ function unknownSetting(a) {
 async function saveSettings($, a, who) {
   if (a.mode !== undefined && !isMode(a.mode))
     return { error: `mode must be ${joinWords(quoted(MODES), "or")} (got ${JSON.stringify(a.mode)})`, changes: [] };
-  if (a.scout_findings !== undefined && !isScoutFindings(a.scout_findings))
-    return { error: `scout_findings must be ${joinWords(quoted(SCOUT_FINDINGS_CHOICES), "or")} (got ${JSON.stringify(a.scout_findings)})`, changes: [] };
   if (a.tests_with_changes !== undefined && !isTestsWithChanges(a.tests_with_changes))
     return { error: `tests_with_changes must be ${joinWords(quoted(TESTS_WITH_CHANGES_CHOICES), "or")} (got ${JSON.stringify(a.tests_with_changes)})`, changes: [] };
   if (a.checker !== undefined && typeof a.checker !== "boolean" && a.checker !== "on" && a.checker !== "off")
@@ -16824,7 +16822,7 @@ async function saveSettings($, a, who) {
   pump($);
   return { changes, mode };
 }
-var WORK_SETTINGS = new Set(["mode", "max_parallel", "test_sets", "test_minutes", "checker", "scout_findings", "max_minutes", "auto_retries", "tests_with_changes"]);
+var WORK_SETTINGS = new Set(["mode", "max_parallel", "test_sets", "test_minutes", "checker", "max_minutes", "auto_retries", "tests_with_changes"]);
 async function playOwnerSound($) {
   const b = await load($);
   const r = await playBoardSound($, b.notify);
@@ -17221,7 +17219,7 @@ async function mergeWaiting(host, id) {
   return mergeFinished(host, b, t, t.status === "review" ? "approve" : "merge");
 }
 async function mergeFinished(host, b, t, kind, force = false) {
-  if (S.followOnly)
+  if (await anotherDrives(host))
     return sendToDriver(host, { action: kind, id: t.id });
   const stays = kind === "approve" ? "stays in review" : "keeps waiting";
   if (approving.has(t.id))
@@ -17398,7 +17396,8 @@ async function moveStage($, id, word) {
   if (mergingNow(t.id, t))
     throw new Error(MERGING_TEXT(t.id));
   const checking = checkingNow(t.id, t);
-  if (checking && !checkingNow(t.id) && !(S.followOnly && (stage === "tests" || stage === "check")))
+  const handOver = (stage === "tests" || stage === "check") && await anotherDrives($);
+  if (checking && !checkingNow(t.id) && !handOver)
     throw new Error(`${CHECKING_TEXT(t.id)}; try again in a moment`);
   if (stage !== "work" && t.status === "doing" && !checking && t.live?.phase !== "checker")
     throw new Error(`${t.id}'s worker is still running; move it to work, or wait until it hands back`);
@@ -17412,7 +17411,7 @@ async function moveStage($, id, word) {
     if (!await taskGitReady($, await load($), t))
       throw new Error(`${t.id} can't be moved to ${stage} now: ${projectGone(t) || gitNote(gitStateOfTask(t)) || projectNotes() || gitNote(S.gitState)}`);
   }
-  if (S.followOnly && (stage === "tests" || stage === "check"))
+  if (handOver)
     return sendToDriver($, { action: "move", id: t.id, stage });
   const why = `moved to ${stage} by the lead`;
   let said = false;
@@ -17714,13 +17713,13 @@ async function changeTool($, id, a) {
     const lines = [...leadLines(changeLines(t, p, false, answer2), t.id), ...leadLines([["note", noteSteeredLine(note2)]], t.id)];
     return patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, now(), ...lines) }, now(), S.N.dir);
   };
-  if (S.followOnly && steerable && noteOnly) {
+  const runningAgents = steerable ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : [];
+  if (steerable && noteOnly && !runningAgents.length && await anotherDrives($)) {
     return sendToDriver($, { action: "send", id: t.id, text: "note", note: note2 }, (x) => {
       const cur = find(x, t.id);
       return cur?.status === "doing" && cur.attempts === t.attempts ? steerPatch(x) : null;
     });
   }
-  const runningAgents = steerable ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : [];
   if (runningAgents.length && noteOnly) {
     try {
       for (const agentId of runningAgents)
@@ -17918,15 +17917,13 @@ async function runNowTool($, id, anyway) {
     return MERGING_TEXT(t.id);
   if (checkingNow(t.id, t))
     return `${CHECKING_TEXT(t.id)}; run it now again when that ends`;
-  if (!S.driving && !S.followOnly)
-    return `${t.id} didn't start: another window drives this board${S.driver?.name ? `: "${S.driver.name}"` : ""}, so run it now from there`;
   if (inPlan(S.plan))
     return runNowPlanText(t.id);
   const b = await load($);
   const waits = runNowWaits(b, t);
   if (waits.length && !anyway)
     return `${runNowQuestion(t.id, waits)} Nothing started. To start it without waiting: ${S.N.name} run with anyway: true (the owner: /${S.N.name}-task ${t.id} run anyway).`;
-  if (S.followOnly)
+  if (!S.driving)
     return sendToDriver($, { action: "run", id: t.id, ...anyway ? { anyway: true } : {} });
   if (workspaceNow() && !isProjectName(t.project ?? "") && workflowOf(t).end === "merge")
     return `${noProjectText({ ...b, tasks: [t] })}; nothing started`;
@@ -17964,25 +17961,52 @@ async function runNowTool($, id, anyway) {
 // src/engine/app/driver-requests.ts
 var label2 = (r) => r.action === "scout" ? `scout ${r.id}: run` : `${r.id}: ${r.action === "run" ? "run now" : r.action === "move" ? `move to ${r.stage}` : r.action === "send" ? r.text === "wrap-up" ? '"time is up" for its running worker' : "note for its running worker" : r.action}`;
 var sameRequest = (r, req) => r.action === req.action && r.id === req.id && (req.action !== "send" || req.text !== "note" && r.text === req.text);
-async function driverRuns(host) {
-  return Date.now() - (parseLead(await readLeadText(host))?.heartbeat ?? 0) < LEAD_STALE_MS;
+var MCP_APP = "MCP server";
+var REQUEST_STALE_MS = 10 * 60000;
+var REPLY_KEEP_MS = 60 * 60000;
+var requestClock = { now: () => Date.now() };
+function askerWords(r) {
+  const f = r.from;
+  if (!f)
+    return "through the MCP server";
+  if (f.app === MCP_APP)
+    return "through the MCP server";
+  return `by ${f.app}${f.name ? ` "${f.name}"` : ""} (session ${f.session.slice(0, 8)})`;
 }
-async function sendToDriver(host, req, also) {
-  if (!await driverRuns(host))
-    return `${label2(req)} was not sent: no \`symcc serve\` is running here, so nothing runs; start it with \`symcc serve\` and ask again.`;
+async function liveLead(host) {
+  const l = parseLead(await readLeadText(host));
+  return l && Date.now() - l.heartbeat < LEAD_STALE_MS ? l : null;
+}
+async function anotherDrives(host) {
+  if (S.followOnly)
+    return true;
+  if (S.driving)
+    return false;
+  const l = await liveLead(host);
+  return !!l && l.session !== S.me;
+}
+var driverWords = (l) => l.name ? `the driving window "${l.name}" (session ${l.session.slice(0, 8)})` : S.followOnly ? "symcc serve" : `the driving window (session ${l.session.slice(0, 8)})`;
+async function sendToDriver(host, req0, also) {
+  const name = S.followOnly ? undefined : await host.session.name?.().catch(() => {
+    return;
+  });
+  const req = { ...req0, from: { session: S.me, app: S.followOnly ? MCP_APP : S.W.app, ...name ? { name } : {} }, at: requestClock.now() };
+  const lead2 = await liveLead(host);
+  if (!lead2)
+    return S.followOnly ? `${label2(req)} was not sent: nothing drives this board (no \`symcc serve\` is running here), so nothing runs; start it with \`symcc serve\` and ask again.` : `${label2(req)} was not sent: nothing drives this board (no window drives it now), so nothing was asked; run /${S.N.name}-drive here and ask again.`;
   const sent = await change(host, (x0) => {
     const x = also ? also(x0) : x0;
     if (!x)
       return [x0, false];
     return [{ ...x, driver_requests: [...(x.driver_requests ?? []).filter((r) => !sameRequest(r, req)), req] }, true];
   });
-  return sent ? `${label2(req)} sent to symcc serve; see news` : `${label2(req)} was not sent: ${req.id} changed meanwhile; nothing was written`;
+  return sent ? `${label2(req)} sent to ${driverWords(lead2)}; see news` : `${label2(req)} was not sent: ${req.id} changed meanwhile; nothing was written`;
 }
 async function runSend(host, r) {
   const t = find(await load(host), r.id);
   const agents2 = t?.status === "doing" && !handedBack(t) && t.live?.phase !== "checker" ? [...workers].filter(([, w]) => w.task === r.id).map(([a]) => a) : [];
   const text = r.text === "wrap-up" ? WRAP_UP_TEXT : STEER_TEXT(r.note ?? "");
-  let why = agents2.length ? "" : "symcc serve has no running worker for it";
+  let why = agents2.length ? "" : "the driver has no running worker for it";
   if (agents2.length) {
     try {
       for (const a of agents2)
@@ -18042,15 +18066,26 @@ async function takeDriverRequests(host) {
     return [rest, driver_requests];
   });
   for (const r of mine) {
-    runRequest(host, r).catch((err) => `failed: ${err.message}`).then(async (out) => {
+    const age = r.at === undefined ? 0 : requestClock.now() - r.at;
+    const run2 = age > REQUEST_STALE_MS ? Promise.resolve(`dropped: asked ${Math.round(age / 60000)} min ago`) : runRequest(host, r);
+    run2.catch((err) => `failed: ${err.message}`).then(async (out) => {
+      const line = `${label2(r)} (asked ${askerWords(r)}): ${out}`;
+      await replyTo(host, r, line);
       const t = r.action === "scout" ? undefined : find(await load(host), r.id);
       if (t && isFinished(t) && t.status === "done")
         return;
-      tellLead(host, `${label2(r)} (asked through the MCP server): ${out}`);
+      tellLead(host, line);
     }).catch(() => {
       return;
     });
   }
+}
+async function replyTo(host, r, text) {
+  const to = r.from?.session;
+  if (!to || to === S.me || r.from?.app === MCP_APP)
+    return;
+  const at2 = requestClock.now();
+  await change(host, (x) => ({ ...x, driver_replies: [...(x.driver_replies ?? []).filter((y) => at2 - y.at < REPLY_KEEP_MS), { to, text, at: at2 }] }));
 }
 function checkStopWhy(t, merging) {
   if (!t)
@@ -19646,10 +19681,10 @@ async function queueScout(host, s, misses = 0, byHand = false) {
   if (!st.running)
     await pausedNow(host, st);
   const b = await load(host);
-  const why = scoutWhyNot(st, { driving: S.driving || S.followOnly && byHand, gitOk: S.gitState === "ok" || S.followOnly, mode: modeOf(b), on: onHere(b), plan: inPlan(S.plan), newerData: S.newerData }, S.N.name);
+  const why = scoutWhyNot(st, { driving: S.driving || byHand, gitOk: S.gitState === "ok" || !S.driving, mode: modeOf(b), on: onHere(b), plan: inPlan(S.plan), newerData: S.newerData }, S.N.name);
   if (why)
     return why;
-  if (S.followOnly)
+  if (!S.driving)
     return sendToDriver(host, { action: "scout", id: s.name });
   const badProject = scoutProjectsError(s.projects ?? [], S.projects);
   if (badProject)
@@ -19946,8 +19981,6 @@ async function scheduleScouts(host) {
       st.model = s.model;
     if (s.summary)
       st.summary = s.summary;
-    if (s.findings)
-      st.findings = s.findings;
     if (s.projects?.length)
       st.projects = s.projects;
     if (s.warning)
@@ -20540,6 +20573,26 @@ async function followBoard(host) {
     await publish(host, b).catch(() => {
       return;
     });
+  if (b?.driver_replies?.some((r) => r.to === S.me))
+    await takeReplies(host).catch(() => {
+      return;
+    });
+}
+async function takeReplies(host) {
+  const mine = await change(host, (x) => {
+    const all = x.driver_replies ?? [];
+    const here = all.filter((r) => r.to === S.me);
+    if (!here.length)
+      return [x, []];
+    const rest = all.filter((r) => r.to !== S.me);
+    const { driver_replies: _, ...y } = x;
+    return [rest.length ? { ...y, driver_replies: rest } : y, here.map((r) => r.text)];
+  });
+  for (const text of mine) {
+    host.ui.toast(S.N.toast(text));
+    tellLead(host, text);
+  }
+  return mine;
 }
 async function startHere(host) {
   S.offHere = false;
@@ -20768,7 +20821,7 @@ async function publishView(host, b) {
   const branches = branchFacts(host, b, own || "main").facts;
   const team = todayTeam(host, [...scoutState.keys()]).team;
   const task_branches = taskBranchesView(host, b).facts;
-  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, ...b.container ? { container: b.container } : {}, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving || S.claiming, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
+  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), tests_with_changes: b.tests_with_changes, checker: b.checker, ...b.container ? { container: b.container } : {}, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving || S.claiming, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
   const fit = fitView(host, v);
   if (fit.note)
     sizeNotes.set("the board view", fit.note);
@@ -21615,11 +21668,6 @@ async function readScoutFile(host, scout) {
   const file = path(rel);
   return await host.fs.exists(file).catch(() => false) ? await host.fs.read(file).catch(() => null) : null;
 }
-var findingsOf = (v) => scoutFindingsChoice(v) ?? "";
-async function scoutFindingsFor(host, name) {
-  const text = await readScoutFile(host, name);
-  return text === null ? undefined : parseScout(name, text)?.findings;
-}
 var leadEvery = (v) => typeof v === "number" ? Number.isSafeInteger(v) && v >= 0 ? v : null : typeof v === "string" ? everyMinutesOf(v) : null;
 async function leadScouts(host, a) {
   const action = typeof a.action === "string" && a.action.trim() ? a.action.trim().toLowerCase() : "list";
@@ -21688,9 +21736,6 @@ async function leadScouts(host, a) {
     return "prompt is missing: say in plain words what the scout looks for";
   const agents2 = typeof a.agents === "string" ? cleanAgents(a.agents) ?? "" : def?.agents ?? "";
   const model = typeof a.model === "string" ? a.model.trim() : def?.model ?? "";
-  if (a.findings !== undefined && a.findings !== null && !/^(auto|backlog|default|)$/i.test(String(a.findings).trim()))
-    return "findings must be auto, backlog or default (default: follow the board setting)";
-  const findings = a.findings === undefined || a.findings === null ? def?.findings ?? "" : findingsOf(String(a.findings));
   const given = a.projects === undefined || a.projects === null ? undefined : scoutProjectNames(Array.isArray(a.projects) ? a.projects.join(" ") : String(a.projects)).filter((n) => n.toLowerCase() !== "none");
   const projects = given ?? def?.projects ?? [];
   if (given?.length) {
@@ -21699,11 +21744,11 @@ async function leadScouts(host, a) {
       return `projects refused: ${bad}`;
   }
   await host.run(["mkdir", "-p", path(S.N.scouts)]);
-  await host.fs.write(path(file), scoutText(old, { every_minutes: every, cron: cronGiven ? cron : undefined, agents: agents2, model, findings, projects }, prompt));
+  await host.fs.write(path(file), scoutText(old, { every_minutes: every, cron: cronGiven ? cron : undefined, agents: agents2, model, projects }, prompt));
   await scheduleScouts(host);
   await publish(host, await load(host));
   host.ui.refresh();
-  return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every, cron)}${agents2 ? `, agents ${agents2}` : ""}${model ? `, model ${model}` : ""}${findings ? `, findings → ${findings}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
+  return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every, cron)}${agents2 ? `, agents ${agents2}` : ""}${model ? `, model ${model}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
 }
 
 // src/engine/core/task-sections.ts
@@ -22605,8 +22650,6 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
   /${S.N.name}-scout NAME agents A  set its agent SDK (cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; none, inherit or default clears it)
   /${S.N.name}-scout NAME model M  set its model (none clears it)
   /${S.N.name}-scout NAME prompt TEXT  change what it does
-  /${S.N.name}-scout NAME findings auto|backlog|default  where its findings go: auto (the lead decides),
-                       backlog (they wait for you), default (the scout_findings setting)
   /${S.N.name}-scout NAME projects a,b  the projects it looks at (none: every project)
   /${S.N.name}-scout NAME new TEXT make a new scout that does TEXT
   /${S.N.name}-settings mode paused|review|auto  set the board mode
@@ -22659,7 +22702,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        when this session ends, unless keep (also on a running one); stop stops it
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks · l live · s scouts · c settings · m switch approve merge / auto merge.
-In the settings view: Enter on a row changes it: on/off flips, mode, notify, scout_findings and
+In the settings view: Enter on a row changes it: on/off flips, mode, notify and
   tests_with_changes open a pick list (notify shows only what this machine can play), numbers and test_sets an edit box
   · Cancel (x) or Enter on an empty box leaves it · b back to the tasks.
 In the panel nothing needs Esc: Enter on an empty text box cancels it (on the search it clears the
@@ -22733,9 +22776,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   asks you something, say "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project's name first), or play a chime
   from sound set 1 to 7, so you can tell projects apart (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso);
   only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; picking a sound plays its chime; a choice this machine can't play
-  is refused), scout_findings (the default for scouts without their own findings choice; auto, the default:
-  the lead decides and a scout finding it adds goes to todo and runs; backlog: every task
-  added from a scout finding goes to the backlog and waits for you), tests_with_changes (a change
+  is refused), tests_with_changes (a change
   task whose commit edits code but no test file: ask, the default, merges it and tells the lead
   "T-3 changed code but no test"; review makes it wait for your review; off does nothing; docs-only
   changes are never flagged), checker (off by default; on: before a change joins the merge queue,
@@ -22888,7 +22929,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - The owner can pause one scout (p on its page, or /${S.N.name}-scout <name> pause): a paused scout doesn't run on its timer until the owner resumes it, but "run now" (the owner's, or your scouts run) still runs it once and it stays paused. Only the owner pauses or resumes scouts; you can't.
 - When ${S.N.name} stats (or a scout's "Results" line) shows a scout whose findings rarely merge for the tokens it uses, mention it to the owner once, as a suggestion, e.g. "secrets: 6M tokens, 1 task this week — pause it or run it weekly?". Never pause or slow a scout yourself.
 - To stop work: ${S.N.name} pause pauses one task (its worker is stopped; ${S.N.name} resume continues it later, with a fresh worker). ${S.N.name} settings mode "paused" stops every worker and scout; mode "review" or "auto" starts work again.
-- Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. Each scout can have its own findings choice (${S.N.name} scouts, findings: auto, backlog or default); it wins over the board. A scout set to "backlog" puts every task you add with origin_by that scout in the backlog, whatever you ask (the answer says "<scout>'s findings go to the backlog"); a scout set to "auto" lets you decide even when the board is on backlog. A scout with no choice (or default) follows the scout_findings setting (${S.N.name} settings), the board's default for scouts: "auto" (the default) lets you decide where a scout finding goes; "backlog" puts every task you add with origin_by scout in the backlog, whatever you ask (the answer says "scout_findings is backlog: added to the backlog"). A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). With backlog, still tell the owner what the scout found, so they can decide. ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
+- Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
 ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts: every task you add goes to the backlog (the answer says "plan mode: ... added to the backlog"), and no new worker or scout starts; workers already running keep going. When plan mode ends you are told once which tasks were added to the backlog during it: ask the owner which to move to todo; don't move them yourself.
 ` : ""}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
 - When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it).
@@ -23020,8 +23061,8 @@ var TOOLS = () => [
   { name: "run", description: `Run a task now, only on the owner's word ("run T-5 now"): a worker starts on it at once instead of waiting for its turn. Only for a task that is to do; any other task is refused with a short reason (retry it or move it to todo first). It starts even when every agent slot (max_parallel) is busy (one over the limit; nothing else starts until the count is back under) and on a paused board (only this task starts; the rest stays paused). When it waits on tasks that aren't done (after), nothing starts and the reply asks "T-5 waits on T-3 (running). Start anyway?": ask the owner, and only on their yes call it again with anyway: true (it then starts without waiting; its after list is kept). Its timeline says "started now by the owner", and the health check doesn't count it as pushing others back. Everything after the start is as always (checker, tests, merge; in mode review it still waits for review).`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, anyway: { type: "boolean", description: 'true: the owner said "Start anyway": start it without waiting for the unfinished tasks of its after list.' } } } },
   {
     name: "scouts",
-    description: `List, add, edit, remove or run the ${S.N.name} scouts (files in ${S.N.dir}/scouts/). action "list" (the default): every scout with how often it runs (e.g. "every 2 days", "on demand"), paused or not, running or not, its next and last run and the first lines of its last report; with name, that one scout in full (its prompt, whole last report and its last few runs: when, outcome, findings, tasks made from it and its report file). "add" / "edit": writes ${S.N.dir}/scouts/<name>.md (name: lowercase letters, digits and dashes; every_minutes: 0 = only on demand; optional cron: 5 fields in local time, e.g. "0 9 * * 1-5" = weekdays at 9:00, alone or with every_minutes as the gap since the last run, "" removes it; optional agents SDK/provider; optional model; optional findings: auto = you decide where its tasks go, backlog = every task from its findings goes to the backlog, default (or left out) = follow the board's scout_findings setting; prompt = what it looks for); edit keeps what you leave out. "remove" deletes the scout's file (confirm with the owner first). "run": runs it now, like the owner's "run now" (a paused scout runs too, once, and stays paused; refused with the reason when it is already running, or git isn't set up). The board shows every change at once. Pause and resume are for the owner only.`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "remove", "run"], description: "What to do; list when left out." }, name: { type: "string", description: "The scout, e.g. docs-check (lowercase letters, digits and dashes)." }, every_minutes: { type: "number", description: "For add / edit: how often it runs, in minutes (60 = every hour, 2880 = every 2 days); 0 = only on demand." }, cron: { type: "string", description: `For add / edit: optional cron, 5 fields in the machine's local time (minute hour day-of-month month day-of-week), e.g. "0 9 * * 1-5" = weekdays at 9:00. Alone: it runs at those times. With every_minutes: it runs at those times only when at least that many minutes have passed since its last run. An empty text removes it; left out keeps it.` }, agents: { type: "string", description: 'For add / edit: optional agent SDK, cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; an empty text, "default" or "inherit" removes it.' }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, projects: { type: "string", description: 'For add / edit, on a board with projects: the project names the scout looks at, e.g. "api, web" (front matter projects:); left out keeps them, "none" or empty means every project.' }, findings: { type: "string", enum: ["auto", "backlog", "default"], description: "For add / edit: where the tasks from this scout's findings go: auto (you decide), backlog (always the backlog), or default (follow the board's scout_findings setting)." }, prompt: { type: "string", description: "For add / edit: what the scout looks for, in plain words." } } }
+    description: `List, add, edit, remove or run the ${S.N.name} scouts (files in ${S.N.dir}/scouts/). action "list" (the default): every scout with how often it runs (e.g. "every 2 days", "on demand"), paused or not, running or not, its next and last run and the first lines of its last report; with name, that one scout in full (its prompt, whole last report and its last few runs: when, outcome, findings, tasks made from it and its report file). "add" / "edit": writes ${S.N.dir}/scouts/<name>.md (name: lowercase letters, digits and dashes; every_minutes: 0 = only on demand; optional cron: 5 fields in local time, e.g. "0 9 * * 1-5" = weekdays at 9:00, alone or with every_minutes as the gap since the last run, "" removes it; optional agents SDK/provider; optional model; prompt = what it looks for); edit keeps what you leave out. "remove" deletes the scout's file (confirm with the owner first). "run": runs it now, like the owner's "run now" (a paused scout runs too, once, and stays paused; refused with the reason when it is already running, or git isn't set up). The board shows every change at once. Pause and resume are for the owner only.`,
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "remove", "run"], description: "What to do; list when left out." }, name: { type: "string", description: "The scout, e.g. docs-check (lowercase letters, digits and dashes)." }, every_minutes: { type: "number", description: "For add / edit: how often it runs, in minutes (60 = every hour, 2880 = every 2 days); 0 = only on demand." }, cron: { type: "string", description: `For add / edit: optional cron, 5 fields in the machine's local time (minute hour day-of-month month day-of-week), e.g. "0 9 * * 1-5" = weekdays at 9:00. Alone: it runs at those times. With every_minutes: it runs at those times only when at least that many minutes have passed since its last run. An empty text removes it; left out keeps it.` }, agents: { type: "string", description: 'For add / edit: optional agent SDK, cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; an empty text, "default" or "inherit" removes it.' }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, projects: { type: "string", description: 'For add / edit, on a board with projects: the project names the scout looks at, e.g. "api, web" (front matter projects:); left out keeps them, "none" or empty means every project.' }, prompt: { type: "string", description: "For add / edit: what the scout looks for, in plain words." } } }
   },
   {
     name: "roles",
@@ -23046,8 +23087,8 @@ var TOOLS = () => [
   },
   {
     name: "settings",
-    description: 'Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Scouts, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_sets (a list of sets {name, when, commands}: commands has the shell commands that must pass before merging, up to 5; when is a list of file patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; a set runs before merging when the task changed at least one matching file, a set with no when always runs; sets run in their order and a command in two sets runs once; default none; [] clears them), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a number past the limits is rounded and cut to them, and the answer says so; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify (' + joinWords(NOTIFY_CHOICES.map((c) => `"${c}"`), "or") + ': what plays when a task is merged or a question from a worker waits for the owner: "voice" says "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project name first), "sound N" a short chime from sound set N, each set with its own "done" and "needs you" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), scout_findings ("auto", the default: you decide, and a scout finding you add goes to todo and runs; "backlog": every task added with origin_by scout goes to the backlog, whatever you ask, and starts only when the owner moves it to todo), tests_with_changes ("ask", the default: a change task whose commit edits code but no test file still merges and you are told "T-3 changed code but no test"; "review": such a task waits for the owner to review it instead of merging; "off": not checked; docs-only changes are never flagged), checker ("off", the default, or "on": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode ("paused": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; "review": work runs and every finished task that passes waits for the owner to approve or reject it; "auto", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).',
-    inputSchema: { type: "object", properties: { project: { type: "string", description: "A project name: with test_sets, sets that project's own test sets (a task of that project merges with them instead of the board's); with path, adds the project (a repo's top folder anywhere on disk; test_sets may come in the same call) or moves it; with remove, takes it out. Add, move and remove only after the owner said yes." }, path: { type: "string", description: "The full path of the repo (~ allowed). Without project, adds it named after its folder (a taken name is refused with a <parent>-<name> suggestion; an already added path answers with its name). With project: a new name adds the project; an existing one moves it (only while none of its open tasks has a copy or branch)." }, remove: { type: "boolean", description: "With project: true removes the project (refused while open tasks use it)." }, test_sets: { type: "array", items: { type: "object", properties: { name: { type: "string" }, when: { type: "array", items: { type: "string" }, description: 'File patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; empty or missing = always.' }, commands: { type: "array", items: { type: "string" } } }, required: ["name", "commands"] }, description: "Named sets of test commands that run when a changed file matches their when; a set with no when always runs (with project: that project's own sets, replacing the board's); [] for none." }, test_minutes: { type: "number", description: "Minutes each test command may run before merging: a whole number 1-120 (default 10)." }, max_parallel: { type: "number" }, max_minutes: { type: "number" }, auto_retries: { type: "number" }, archive_days: { type: "number", description: "Done and dropped tasks older than this many days move to archive.json; 0 = never." }, open_on_start: { type: "boolean" }, notify: { type: "string", enum: [...NOTIFY_CHOICES] }, scout_findings: { type: "string", enum: [...SCOUT_FINDINGS_CHOICES], description: "auto (default): you decide where a scout finding goes; backlog: every task added with origin_by scout goes to the backlog." }, tests_with_changes: { type: "string", enum: [...TESTS_WITH_CHANGES_CHOICES], description: "A change task that edits code but no test file: ask (default) merges and tells you; review waits for the owner; off does nothing." }, checker: { type: "string", enum: ["off", "on"], description: "on: a fresh checker tries to break each change before it joins the merge queue, where its tests run; off (default): no checker." }, mode: { type: "string", enum: [...MODES] } } }
+    description: 'Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_sets (a list of sets {name, when, commands}: commands has the shell commands that must pass before merging, up to 5; when is a list of file patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; a set runs before merging when the task changed at least one matching file, a set with no when always runs; sets run in their order and a command in two sets runs once; default none; [] clears them), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a number past the limits is rounded and cut to them, and the answer says so; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify (' + joinWords(NOTIFY_CHOICES.map((c) => `"${c}"`), "or") + ': what plays when a task is merged or a question from a worker waits for the owner: "voice" says "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project name first), "sound N" a short chime from sound set N, each set with its own "done" and "needs you" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), tests_with_changes ("ask", the default: a change task whose commit edits code but no test file still merges and you are told "T-3 changed code but no test"; "review": such a task waits for the owner to review it instead of merging; "off": not checked; docs-only changes are never flagged), checker ("off", the default, or "on": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode ("paused": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; "review": work runs and every finished task that passes waits for the owner to approve or reject it; "auto", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).',
+    inputSchema: { type: "object", properties: { project: { type: "string", description: "A project name: with test_sets, sets that project's own test sets (a task of that project merges with them instead of the board's); with path, adds the project (a repo's top folder anywhere on disk; test_sets may come in the same call) or moves it; with remove, takes it out. Add, move and remove only after the owner said yes." }, path: { type: "string", description: "The full path of the repo (~ allowed). Without project, adds it named after its folder (a taken name is refused with a <parent>-<name> suggestion; an already added path answers with its name). With project: a new name adds the project; an existing one moves it (only while none of its open tasks has a copy or branch)." }, remove: { type: "boolean", description: "With project: true removes the project (refused while open tasks use it)." }, test_sets: { type: "array", items: { type: "object", properties: { name: { type: "string" }, when: { type: "array", items: { type: "string" }, description: 'File patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; empty or missing = always.' }, commands: { type: "array", items: { type: "string" } } }, required: ["name", "commands"] }, description: "Named sets of test commands that run when a changed file matches their when; a set with no when always runs (with project: that project's own sets, replacing the board's); [] for none." }, test_minutes: { type: "number", description: "Minutes each test command may run before merging: a whole number 1-120 (default 10)." }, max_parallel: { type: "number" }, max_minutes: { type: "number" }, auto_retries: { type: "number" }, archive_days: { type: "number", description: "Done and dropped tasks older than this many days move to archive.json; 0 = never." }, open_on_start: { type: "boolean" }, notify: { type: "string", enum: [...NOTIFY_CHOICES] }, tests_with_changes: { type: "string", enum: [...TESTS_WITH_CHANGES_CHOICES], description: "A change task that edits code but no test file: ask (default) merges and tells you; review waits for the owner; off does nothing." }, checker: { type: "string", enum: ["off", "on"], description: "on: a fresh checker tries to break each change before it joins the merge queue, where its tests run; off (default): no checker." }, mode: { type: "string", enum: [...MODES] } } }
   },
   {
     name: "doctor",
@@ -23186,18 +23227,15 @@ async function runTool($, name, a) {
         throw new Error(unknownScoutText(scout, known));
       const said = { by: a.origin_by, scout: scout || a.scout, task: a.from_task, how: a.how, request: a.request, why: a.why };
       const merge_into = await homeBranch($, repoOf(project ? { project } : undefined));
-      let forced = false;
-      const own = scout && a.origin_by === "scout" ? await scoutFindingsFor($, scout) : undefined;
       let reviewMode = false;
       let again = false;
       const [t, all] = await change($, (b) => {
         reviewMode = modeOf(b) === "review";
         const o = makeOrigin(said, now(), b);
-        forced = findingToBacklog(b, a.origin_by, own) && a.backlog !== true;
         const badDeps = badAfter(b, a.after, `T-${b.next_id}`);
         if (badDeps.length)
           throw new Error(badAfterText(badDeps, "added"));
-        const [y, added] = addTask(b, { title: str(a.title) ?? "", details: str(a.details), files: a.files, after: a.after, priority: priorityIn(a), needs_review: a.needs_review === true, backlog: planBacklog(a.backlog === true || forced, S.plan), role, kind, workflow: flow.name, origin: { ...said, evidence: evidenceText(o, heard) }, merge_into, project }, now(), S.N.dir);
+        const [y, added] = addTask(b, { title: str(a.title) ?? "", details: str(a.details), files: a.files, after: a.after, priority: priorityIn(a), needs_review: a.needs_review === true, backlog: planBacklog(a.backlog === true, S.plan), role, kind, workflow: flow.name, origin: { ...said, evidence: evidenceText(o, heard) }, merge_into, project }, now(), S.N.dir);
         const first = b.tasks.find((x) => x.status !== "dropped" && x.status !== "done" && Date.parse(now()) - Date.parse(x.created_at) < ADD_AGAIN_MS && x.title === added.title && x.details === added.details && sameJson(x.files, added.files) && sameJson(x.after, added.after) && x.priority === added.priority && x.status === "backlog" === (added.status === "backlog") && (x.needs_review ?? false) === (added.needs_review ?? false) && (x.role ?? "") === (added.role ?? "") && (x.kind ?? "") === (added.kind ?? "") && x.merge_into === added.merge_into && (x.project ?? "") === (added.project ?? "") && sameJson({ ...x.origin, evidence: undefined, at: undefined }, { ...added.origin, evidence: undefined, at: undefined }));
         if (first) {
           again = true;
@@ -23217,8 +23255,6 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
         return planAddText(t.id, t.title) + notes;
       }
       pump($);
-      if (forced && t.status === "backlog")
-        return `${own === "backlog" ? `${scout}'s findings go to the backlog` : "scout_findings is backlog"}: added to the backlog: ${t.id} ${t.title} (it starts only when the owner moves it to todo; still tell the owner what the scout found)${notes}`;
       return `added ${t.id} ${t.title}${t.status === "backlog" ? " (in the backlog; it starts only when moved to todo)" : ""}${notes}`;
     }
     case "change":
@@ -24518,7 +24554,7 @@ function COMMANDS(features = ALL_FEATURES) {
   return [
     { name: S.N.name, description: (features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board")`) + `; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`, argumentHint: "[tasks|status|html]" },
     { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, analyze (an answered investigation: Analyze by leader), note (an answered investigation: Keep as a note in repo), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: "<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]]" },
-    { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|inherit> (only the VS Code/Cursor extension uses it), model <model|none>, findings auto|backlog|default, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: "[<name> [pause|resume|every N|cron CRON|agents A|model M|findings auto|backlog|default|projects NAMES|prompt TEXT|new TEXT]]" },
+    { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|inherit> (only the VS Code/Cursor extension uses it), model <model|none>, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: "[<name> [pause|resume|every N|cron CRON|agents A|model M|projects NAMES|prompt TEXT|new TEXT]]" },
     { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: "[name value | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | git setup]" },
     { name: `${S.N.name}-stats`, description: `Show ${S.N.name} time and token stats: the whole team (lead, workers, scouts), totals, averages per task and per try, time per stage, outcomes, by role, origin and day, with bar charts; inside (with a day range) counts only the work inside it; html writes them as a web page with charts and opens it: /${S.N.name}-stats [full|html] [7d [inside]|T-100..T-130]`, argumentHint: "[full|html] [7d [inside]|T-1..T-9]" },
     { name: `${S.N.name}-doctor`, description: `Check ${S.N.dir}/ and git: old migration backups, task branches already merged, leftover task folders, files near the 4 MB limit, a stuck board; lists them with sizes and cleans up only with /${S.N.name}-doctor fix (all) or fix b-T-5 m-1101-1000 (the items with those ids); for a dropped task, fix also deletes its folder with unsaved changes and its unmerged branch (they can't be got back); for other tasks such work is only listed`, argumentHint: "[fix [all|id ...]]" },
@@ -24668,7 +24704,7 @@ ${skipped}` : "") };
     case "scout-pause":
       return say(await setScoutPaused(host, cmd.name, cmd.paused));
     case "scout-edit": {
-      const part = cmd.field === "every" ? { every_minutes: cmd.value } : cmd.field === "cron" ? { cron: cmd.value } : cmd.field === "agents" ? { agents: cmd.value } : cmd.field === "model" ? { model: cmd.value } : cmd.field === "findings" ? { findings: cmd.value } : cmd.field === "projects" ? { projects: cmd.value } : { prompt: cmd.value };
+      const part = cmd.field === "every" ? { every_minutes: cmd.value } : cmd.field === "cron" ? { cron: cmd.value } : cmd.field === "agents" ? { agents: cmd.value } : cmd.field === "model" ? { model: cmd.value } : cmd.field === "projects" ? { projects: cmd.value } : { prompt: cmd.value };
       return say(await leadScouts(host, { action: "edit", name: cmd.name, ...part }));
     }
     case "scout-new": {
@@ -25230,12 +25266,46 @@ async function startSteps(host, o) {
   taskBranchesView(host, b);
   return b;
 }
+var BOARD_WATCH_MS = 2000;
+var boardWatch = null;
+var watchSeen = null;
+var watchBusy = false;
+async function boardWatchTick(host) {
+  if (watchBusy || !S.driving || S.followOnly || S.guardOnly || !S.startupDone)
+    return;
+  watchBusy = true;
+  try {
+    const m = await boardMtime(host);
+    if (m === null || m === watchSeen)
+      return;
+    watchSeen = m;
+    const text = await host.fs.read(path(S.N.boardFile)).catch(() => "");
+    const reqs = (() => {
+      try {
+        return JSON.parse(text).driver_requests;
+      } catch {
+        return;
+      }
+    })();
+    if (Array.isArray(reqs) && reqs.length)
+      await pump(host);
+  } catch {} finally {
+    watchBusy = false;
+  }
+}
 function startTimers(host) {
   S.watchdog?.cancel();
   S.watchdog = host.clock.every(2 * 60000, () => watchdogTick(host));
   S.beat?.cancel();
   S.beat = host.clock.every(LEAD_BEAT_MS, () => leadBeat(host));
+  startBoardWatch(host);
   startLagTimer(host);
+}
+function startBoardWatch(host) {
+  boardWatch?.cancel();
+  watchSeen = null;
+  watchBusy = false;
+  boardWatch = everyMs(host, BOARD_WATCH_MS, () => void boardWatchTick(host));
 }
 async function createBoardIn(host, dir) {
   try {
