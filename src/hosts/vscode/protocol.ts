@@ -120,6 +120,9 @@ export type PanelTask = {
   status: 'backlog' | 'todo' | 'doing' | 'paused' | 'waiting' | 'review' | 'failed' | 'done' | 'dropped'
   /** the status as the owner reads it ("running", "ready for review") */
   word: string
+  /** T-1916: its row's time cell, core's words (view.ts rowStateOf): a running task's time as Claude Code's Tasks list
+   *  has it (rowCell, "12m"), its merge-queue place as its Now lane has it ("#2"); absent for a task not running */
+  rowState?: string
   kind: string
   role: string
   attempts: number
