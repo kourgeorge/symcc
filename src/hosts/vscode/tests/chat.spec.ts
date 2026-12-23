@@ -4504,6 +4504,19 @@ describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a sc
     // a scout without runs says so
     expect(await draw(view(runs).scouts, 'deps')).toContain('(no runs yet)')
   })
+
+  test("T-1890: a scout's page shows its instructions open under an Instructions heading, not in a fold, before Runs", async () => {
+    const html = await draw(view(runs).scouts, 'missing-tests')
+    const head = '<h4 class="scout-runs-head">Instructions</h4>'
+    expect(html).toContain(head)
+    const at = html.indexOf(head)
+    const text = html.indexOf('Look for code without tests.')
+    expect(text).toBeGreaterThan(at)
+    expect(html.indexOf('<h4 class="scout-runs-head">Runs</h4>')).toBeGreaterThan(text)
+    // no fold opens before the instructions (Last report keeps its own fold, after Runs)
+    expect(html.slice(0, text)).not.toContain('<details')
+    expect(html).toContain('Last report')
+  })
 })
 
 describe('T-1845: an investigation\'s report files on the board', () => {
