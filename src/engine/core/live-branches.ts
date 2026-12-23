@@ -48,11 +48,39 @@ export type BranchRowKind = 'branch' | 'merged' | 'new' | 'more'
  * leftmost shown), the columns of the rows under it whose lines pass by (`lines`), whether one of them hangs from the
  * same commit (`tee`: "├" instead of "╰"), its whole line (`segs`) and the text after its mark (`label`).
  */
-export type BranchRow = { id?: string; kind: BranchRowKind; col: number; lines: number[]; tee: boolean; segs: LiveSeg[]; label: LiveSeg[] }
+export type BranchRow = { id?: string; kind: BranchRowKind; col: number; lines: number[]; tee: boolean; /** T-1899: its graph, one cell per shown commit (branchLayout); empty on "+N more" */ cells: BranchCell[]; segs: LiveSeg[]; label: LiveSeg[] }
 /** The section in a width: its header, the main line (`main`: its segments; `name` the branch, `commits` the shown ones
  *  oldest first, `step` the columns from one dot to the next, `indent` the columns before the first dot, `right` the
- *  newest commit's sha and age), and the rows. */
-export type LiveBranches = { /** T-1199: with several repos, the line above this repo's main line ("client · merges into dev"); absent on a board with no projects */ repoHead?: LiveSeg[]; head: LiveSeg[]; main: LiveSeg[]; name: string; commits: BranchCommit[]; step: number; indent: number; right: string; rows: BranchRow[] }
+ *  newest commit's sha and age, `drops` the commits a line goes down from to the first row), and the rows. */
+export type LiveBranches = { /** T-1199: with several repos, the line above this repo's main line ("client · merges into dev"); absent on a board with no projects */ repoHead?: LiveSeg[]; head: LiveSeg[]; main: LiveSeg[]; name: string; commits: BranchCommit[]; step: number; indent: number; right: string; drops: number[]; rows: BranchRow[] }
+
+/**
+ * T-1899: a cell of a row's graph under one commit of the main line: nothing (`none`), a line passing down to a row
+ * further on (`pass`, "│"), the row's own fork with another row under it from the same commit (`tee`, "├") or without
+ * (`corner`, "╰"), or the row's line on to its mark (`line`, "─"). Every board draws these, none works them out.
+ */
+export type BranchCell = 'none' | 'pass' | 'tee' | 'corner' | 'line'
+/** T-1899: a row's place in the graph: the commit it forks from (`col`), the forks of the rows under it (`lines`),
+ *  whether one of them is the same commit (`tee`), and its cells, one per shown commit, oldest first. */
+export type BranchPlace = { col: number; lines: number[]; tee: boolean; cells: BranchCell[] }
+
+/** T-1899: the Branches graph as data, for rows top to bottom hanging from `cols` (each one's commit, 0 = the oldest
+ *  of the `k` shown; ordered so their lines never cross, the latest fork first), one BranchPlace per row. */
+export function branchLayout(cols: readonly number[], k: number): BranchPlace[] {
+  return cols.map((col, i) => {
+    const lines = cols.slice(i + 1)
+    const tee = lines.includes(col)
+    const cells = Array.from({ length: k }, (_, c): BranchCell => (c < col ? (lines.includes(c) ? 'pass' : 'none') : c === col ? (tee ? 'tee' : 'corner') : 'line'))
+    return { col, lines, tee, cells }
+  })
+}
+
+const BRANCH_CELL_TEXT: Record<BranchCell, string> = { none: ' ', pass: '│', tee: '├', corner: '╰', line: '─' }
+/** A row's graph as Claude Code's text: its cells `step` columns apart, "─" from its fork on, and one "─" to its mark. */
+function branchGraphText(cells: readonly BranchCell[], step: number): string {
+  const gap = (c: BranchCell) => (c === 'none' || c === 'pass' ? ' ' : '─').repeat(step - 1)
+  return cells.map((c, i) => BRANCH_CELL_TEXT[c] + (i < cells.length - 1 ? gap(c) : '')).join('') + '─'
+}
 
 /** "just now", "2 min ago", "3 h ago", "4 d ago". */
 export function agoText(ms: number): string {
@@ -193,7 +221,6 @@ function branchBlock(view: LiveView, facts: Pick<BranchFacts, 'into' | 'commits'
   const { k, step, indent } = pick ?? { k: Math.min(2, n), step: 2, indent: 1 + nameW + 1 }
   const shown = facts.commits.slice(0, k).reverse()
   const trackW = 1 + (k - 1) * step
-  const markAt = trackW + 1
   const colOf = (sha: string | undefined, none: number) => {
     const i = sha ? shown.findIndex(c => c.sha === sha || (sha.length >= 7 && c.sha.startsWith(sha))) : -1
     return i >= 0 ? i : none
@@ -217,21 +244,22 @@ function branchBlock(view: LiveView, facts: Pick<BranchFacts, 'into' | 'commits'
   })
   const main = fitSegs<LiveSeg>([{ text: ` ${padWidth(name, indent - 1)}`, tone: 'title' }, ...track, ...(right ? [{ text: right, tone: 'dim' as const }] : [])], w)
   // the rows
-  const rows: BranchRow[] = placed.map(({ x, col }, i) => {
-    const below = placed.slice(i + 1).map(p => p.col)
-    const tee = below.includes(col)
-    const cells = Array.from({ length: markAt }, () => ' ')
-    for (const c of below) cells[c * step] = '│'
-    cells[col * step] = tee ? '├' : '╰'
-    for (let c = col * step + 1; c < markAt; c++) cells[c] = '─'
-    const graph = cells.join('')
+  const layout = branchLayout(
+    placed.map(p => p.col),
+    k,
+  )
+  const rows: BranchRow[] = placed.map(({ x }, i) => {
+    const { col, lines: below, tee, cells } = layout[i]!
+    const graph = branchGraphText(cells, step)
     const mark: LiveSeg = { text: x.kind === 'merged' ? '◀' : '○', tone: x.kind === 'merged' ? 'dim' : 'future' }
     const lead: LiveSeg[] = [{ text: ' '.repeat(indent), tone: 'text' }, { text: graph, tone: 'dim' }, mark]
     const leadW = textWidth(segText(lead))
     const labels = branchLabels(x, nowMs)
     const label = labels.find(l => leadW + textWidth(segText(l)) <= w) ?? fitSegs(labels[labels.length - 1]!, Math.max(0, w - leadW))
-    return { id: x.id, kind: x.kind, col, lines: below, tee, segs: fitSegs([...lead, ...label], w), label }
+    return { id: x.id, kind: x.kind, col, lines: below, tee, cells, segs: fitSegs([...lead, ...label], w), label }
   })
-  if (hidden) rows.push({ kind: 'more', col: 0, lines: [], tee: false, segs: [{ text: fitText(`${' '.repeat(indent)}+${hidden} more`, w), tone: 'dim' }], label: [{ text: `+${hidden} more`, tone: 'dim' }] })
-  return { head, main, name, commits: shown, step, indent, right: right.trim(), rows }
+  if (hidden) rows.push({ kind: 'more', col: 0, lines: [], tee: false, cells: [], segs: [{ text: fitText(`${' '.repeat(indent)}+${hidden} more`, w), tone: 'dim' }], label: [{ text: `+${hidden} more`, tone: 'dim' }] })
+  const first = layout[0]
+  const drops = first ? first.cells.flatMap((c, i) => (c === 'none' || c === 'line' ? [] : [i])) : []
+  return { head, main, name, commits: shown, step, indent, right: right.trim(), drops, rows }
 }

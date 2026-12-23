@@ -315,10 +315,13 @@ export type PanelNow = { busy: number; max: number; scouts: PanelSeg[] }
 
 /** A piece of a Live line in its tone (src/engine/core/live-seg.ts LiveSeg; the tone is a LiveTone name). */
 export type PanelSeg = { text: string; tone: string }
-/** A row of the Branches section (core/live-branches.ts BranchRow): a task's branch, a just-merged task, one not started, or "+N more". */
-export type PanelBranchRow = { id?: string; kind: 'branch' | 'merged' | 'new' | 'more'; segs: PanelSeg[] }
-/** One repo's Branches block (core/live-branches.ts liveBranchBlocks): its main line (`name`, `commits` how many recent commits it draws, at most 7; `right` its newest commit and age) and its rows; `repo` names the repo on a board with projects. */
-export type PanelBranches = { repo?: PanelSeg[]; name: string; commits: number; right: string; rows: PanelBranchRow[] }
+/** T-1899: a cell of a Branches row's graph under one commit of main (core/live-branches.ts BranchCell): nothing, a line passing down ("│"), the row's fork with a row under it from the same commit ("├") or without ("╰"), or its line on to its dot ("─"). */
+export type PanelBranchCell = 'none' | 'pass' | 'tee' | 'corner' | 'line'
+/** A row of the Branches section (core/live-branches.ts BranchRow): a task's branch, a just-merged task, one not started, or "+N more";
+ *  T-1899: a task row's `cells`, one per commit `commits` draws (oldest first), are core's graph: the client draws them, it works none out. */
+export type PanelBranchRow = { id?: string; kind: 'branch' | 'merged' | 'new' | 'more'; cells?: PanelBranchCell[]; segs: PanelSeg[] }
+/** One repo's Branches block (core/live-branches.ts liveBranchBlocks): its main line (`name`, `commits` how many recent commits it draws, at most 7; `right` its newest commit and age; T-1899: `drops` the commits, 0 = the oldest, a line goes down from to the first row) and its rows; `repo` names the repo on a board with projects. */
+export type PanelBranches = { repo?: PanelSeg[]; name: string; commits: number; right: string; drops?: number[]; rows: PanelBranchRow[] }
 /** The ranges the Today section shows (core/live-today.ts TodayRange). */
 export type PanelTodayRange = 'today' | 'yesterday' | 'week' | 'all'
 /**

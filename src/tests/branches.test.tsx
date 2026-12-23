@@ -4,7 +4,7 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { liveFinishedLanes } from '../engine/core/live'
 import { LIVE_INDENT, liveInner, LIVE_TONE, segText } from '../engine/core/live-seg'
-import { BRANCH_ROWS_MAX, liveBranches } from '../engine/core/live-branches'
+import { BRANCH_ROWS_MAX, branchLayout, liveBranches } from '../engine/core/live-branches'
 import { LIST_TONE } from '../engine/core/details'
 import { textWidth } from '../engine/core/width'
 import { branchFacts, readBranches, BRANCH_CACHE_MS } from '../engine/app/branches'
@@ -90,6 +90,38 @@ test('T-1889: a doing task\'s branch row says the station its lane is at (work, 
   const words = liveBranches(v, T0, 100)!.rows.map(r => segText(r.label))
   expect(words).toEqual([' T-11 ▶ work · +1 commit · 0 behind', ' T-12 ⌕ check · +1 commit · 0 behind', ' T-13 ⧗ queue · +1 commit · 0 behind', ' T-14 ⊛ tests · +1 commit · 0 behind'])
   expect(words.some(w => w.includes('running'))).toBe(false)
+})
+
+test('T-1899: core works out the branch graph as data (fork dot, passing lines, tee or corner) and its text is built from it', () => {
+  const at = new Date(T0 - 30_000).toISOString()
+  const base = branchStateTasks(T0)[3]!
+  const doing = (id: string, x: Record<string, unknown> = {}) => ({ ...base, id, branch: `symcc/${id}`, live: undefined, runs: [{ started: new Date(T0 - 60_000).toISOString() }], ...x })
+  const tasks = [doing('T-1894', { live: { checking: { step: 'testing', at } } }), doing('T-1892', { live: { checking: { step: 'queue', at, place: 1 } } }), doing('T-1896'), doing('T-1889', { live: { checking: { step: 'queue', at, place: 2 } } })]
+  const facts = { 'T-1894': { ahead: 2, behind: 0, base: sha('c1') }, 'T-1892': { ahead: 1, behind: 3, base: sha('c2') }, 'T-1896': { ahead: 0, behind: 3, base: sha('c2') }, 'T-1889': { ahead: 5, behind: 5, base: sha('c6') } }
+  const b = liveBranches({ tasks: tasks as never[], checker: true, branches: { ...branchFactsAt(T0), tasks: facts } }, T0, 100)!
+  // T-1889 started from an older commit of main: it forks at an earlier dot than the three others
+  expect(b.rows.map(r => [r.id, r.col, r.tee ? 'tee' : 'corner'])).toEqual([['T-1894', 6, 'corner'], ['T-1892', 5, 'tee'], ['T-1896', 5, 'corner'], ['T-1889', 1, 'corner']])
+  // each row's cells: the lines of the rows under it passing down, its tee or corner, then its line on to its dot
+  const N = 'none', P = 'pass', L = 'line'
+  expect(b.rows.map(r => r.cells)).toEqual([
+    [N, P, N, N, N, P, 'corner'],
+    [N, P, N, N, N, 'tee', L],
+    [N, P, N, N, N, 'corner', L],
+    [N, 'corner', L, L, L, L, L],
+  ])
+  // main's dots a line goes down from to the first row
+  expect(b.drops).toEqual([1, 5, 6])
+  expect(branchLayout([6, 5, 5, 1], 7).map(p => p.cells)).toEqual(b.rows.map(r => r.cells))
+  // the text is the same cells, as Claude Code draws them
+  const [, main, ...rows] = linesOf(b)
+  expect(main!.startsWith('  main   ●───●───●───●───●───●───●   ')).toBe(true)
+  expect(rows.map(l => l.replace(/[○◀] .*$/, ''))).toEqual([
+    '             │               │   ╰─',
+    '             │               ├─────',
+    '             │               ╰─────',
+    '             ╰─────────────────────',
+  ])
+  expect(b.rows.map(r => segText(r.label))).toEqual([' T-1894 ⊛ tests · +2 commits · 0 behind', ' T-1892 ⧗ queue · +1 commit · 3 behind', ' T-1896 ▶ work · +0 commits · 3 behind', ' T-1889 ⧗ queue · +5 commits · 5 behind'])
 })
 
 /** A fake git for the sample: main's log, and each branch's counts and fork point; T-725's count fails. */
