@@ -200,6 +200,7 @@ export function TaskRow({ task, focus, onOpen }: { task: PanelTask; focus: Focus
         <span className="title"><Linked text={task.title} /></span>
         {task.kind && <span className="tag">{task.kind}</span>}
         <span className="row-end">{task.word}</span>
+        {task.rowState && <span className="row-end">{task.rowState}</span>}
       </button>
     </li>
   )

@@ -1,9 +1,9 @@
 // The board panel's view for the Cursor extension, worked out from the view each publish hands the host
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
-import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
-import { scoutListRows, sortScouts, scoutFindingsOf, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf } from '../../engine/engine'
+import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns, LiveLane } from '../../engine/engine'
+import { laneRight, scoutListRows, sortScouts, scoutFindingsOf, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT } from '../../engine/engine'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf } from '../../engine/engine'
 import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelTrack, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
@@ -212,7 +212,21 @@ function taskDeps(t: BoardTask, deps: DepIndex | undefined): Pick<PanelTask, 'af
   }
 }
 
-type TrackBoard = { checker?: unknown; mode?: unknown }
+type TrackBoard = { checker?: unknown; mode?: unknown; working?: readonly { task: string; since?: number | string }[]; runningLanes?: readonly LiveLane[] }
+
+/**
+ * T-1916: the time cell at a running task's row end, core's words: its place in the merge queue as its Now lane shows
+ * it (laneRight, "#2"), else the state cell of Claude Code's Tasks list (rowCell with the same "since", this session's
+ * worker start: "12m", "more time?"). Only for a row shown running: the others' cell ("review", "waiting") is their
+ * status word, which the row already shows. A running time changes each minute, so the 30 s redraw sends the view
+ * again then (T-1833).
+ */
+function rowStateOf(t: BoardTask, nowMs: number, board: TrackBoard): string {
+  const queued = board.runningLanes?.find(l => l.id === t.id && l.station === 'queue' && l.place)
+  if (queued) return laneRight(queued, nowMs)
+  if (shownStatus(t, nowMs) !== 'doing') return ''
+  return rowCell(t, nowMs, board.working?.find(w => w.task === t.id)?.since).trim()
+}
 
 /**
  * T-1907: task `t`'s stages from core's stage list (as core/live.ts laneStations: check only when the checker is on, you
@@ -237,11 +251,13 @@ function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string>
   const size = sizeSegs(t)
   const checker = panelChecker(t, checkers)
   const reportResult = reportResultOf(t)
+  const rowState = rowStateOf(t, nowMs, board)
   return {
     id: t.id,
     title: t.title,
     status: t.status,
     word: statusWord(t, nowMs),
+    ...(rowState ? { rowState } : {}),
     kind: kindWord(t),
     role: roleOf(t),
     attempts: Number(t.attempts) || 0,
@@ -468,7 +484,8 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   )
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const deps = depIndex(tasks, open, v.archived_done ?? [])
-  const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, tasks: day.tasks.map(t => panelTask(t, nowMs, o.checkers, deps, v)) }))
+  const rowBoard: TrackBoard = { checker: v.checker, mode: v.mode, working: v.working, runningLanes }
+  const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, tasks: day.tasks.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)) }))
   const rawScouts = sortScouts(v.scouts ?? [])
   const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0, scoutFindingsOf(v as { scout_findings?: unknown }))
   const allRuns = o.scoutRuns ?? (v as { scout_runs?: ScoutRuns }).scout_runs ?? {}
@@ -519,9 +536,9 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     lanes,
     stages: PANEL_STAGES,
     laneColumns: liveColumns(runningLanes, v.checker === true) as PanelStation[],
-    next: next.map(t => panelTask(t, nowMs, o.checkers, deps, v)),
-    tasks: open.map(t => panelTask(t, nowMs, o.checkers, deps, v)),
-    doneToday: sections.doneToday.map(t => panelTask(t, nowMs, o.checkers, deps, v)),
+    next: next.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
+    tasks: open.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
+    doneToday: sections.doneToday.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
     doneDays,
     news: newsOf(tasks, nowMs),
     scouts,

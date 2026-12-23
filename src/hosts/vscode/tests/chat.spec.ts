@@ -14,7 +14,7 @@ import { TURN_START, addStep, turnSteps } from '../steps'
 import { panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
-import { LANE_STAGES, S, STAGE_LABEL_SETS, emptyBoard, load, runTool, scoutListRows, sortScouts } from '../../../engine/engine'
+import { LANE_STAGES, S, STAGE_LABEL_SETS, emptyBoard, load, rowCell, runTool, scoutListRows, sortScouts } from '../../../engine/engine'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -5026,5 +5026,45 @@ describe('T-1896: the running agents strip just above the prompt box', () => {
     const { html } = await draw(props([lane('T-4', 4, { agent: false, doneMs: Date.now() })], [scout('a-bot', false)]))
     expect(html).not.toContain('agents-strip')
     expect(html).not.toContain('agent-row')
+  })
+})
+
+describe("T-1916: a Tasks row shows how long its task has run, in Claude Code's list's words", () => {
+  const nowMs = Date.now()
+  const iso = (minAgo: number) => new Date(nowMs - minAgo * 60_000).toISOString()
+  const base = { details: '', files: ['src/'], note: '', priority: 0, after: [], timeline: [], branch: null, created_at: iso(300), updated_at: iso(1), attempts: 1 }
+  const since = nowMs - 12 * 60_000
+  const tasks = [
+    { ...base, id: 'T-1', title: 'Running', status: 'doing', runs: [] },
+    { ...base, id: 'T-2', title: 'Queued', status: 'doing', runs: [{ started: iso(20), ended: iso(11) }], live: { checking: { step: 'queue', at: iso(0), place: 2 } } },
+    { ...base, id: 'T-3', title: 'Done', status: 'done', runs: [{ started: iso(100), ended: iso(90) }], timeline: [{ kind: 'merged', at: iso(90), text: 'try 1 → merged into main' }] },
+  ]
+  const board = { ...emptyBoard(), tasks, working: [{ task: 'T-1', since }] }
+  const viewAt = (at: number) => panelView(board as never, { project: 'p', dir: '/tmp/p', nowMs: at })
+  const row = (v: PanelView, id: string) => [...v.tasks, ...(v.doneToday ?? []), ...(v.doneDays ?? []).flatMap(d => d.tasks)].find(t => t.id === id)!
+
+  test("a running task's row has core's rowCell, the queue its place, a done task none", () => {
+    const v = viewAt(nowMs)
+    expect(row(v, 'T-1').word).toBe('worker')
+    expect(row(v, 'T-1').rowState).toBe(rowCell(tasks[0] as never, nowMs, since).trim())
+    expect(row(v, 'T-1').rowState).toBe('12m')
+    expect(row(v, 'T-2').word).toBe('queue')
+    expect(row(v, 'T-2').rowState).toBe('#2')
+    expect(v.lanes.find(l => l.id === 'T-2')!.place).toBe(2)
+    expect(row(v, 'T-3').rowState).toBeUndefined()
+  })
+
+  test('the time moves on as time passes, so the 30 s redraw sends a new view', () => {
+    expect(row(viewAt(nowMs + 60_000), 'T-1').rowState).toBe('13m')
+    expect(row(viewAt(nowMs + 60 * 60_000), 'T-1').rowState).toBe(rowCell(tasks[0] as never, nowMs + 60 * 60_000, since).trim())
+  })
+
+  test('TaskRow draws the text at its right end and nothing for a task without one', async () => {
+    const { pages } = await loadViews()
+    const v = viewAt(nowMs)
+    const html = renderToHtml(pages.TaskRow({ task: row(v, 'T-1'), focus: null, onOpen: () => undefined }))
+    expect(html).toContain('<span class="row-end">worker</span><span class="row-end">12m</span>')
+    const done = renderToHtml(pages.TaskRow({ task: row(v, 'T-3'), focus: null, onOpen: () => undefined }))
+    expect(done.match(/class="row-end"/g)?.length).toBe(1)
   })
 })
