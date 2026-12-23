@@ -203,8 +203,49 @@
 .stage-stepper.compact .stage-pill .codicon {
   font-size: 10px;
 }
-.lane-stepper {
-  padding: 2px 12px 4px 36px;
+
+/* T-1888: a Now lane's stepper sits on its title line, right of "T-n title", as the Live tab's track; the title is cut
+   to make room. The lane's width picks the names (work✧ → wrk✧ → w✧); only when even those don't fit does the stepper
+   drop to its own line under the title. Its names always stay on one line. */
+.lane > .row-line {
+  container: lane / inline-size;
+}
+.stage-stepper.compact {
+  flex: none;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.stage-stepper.compact .stage-name.w1,
+.stage-stepper.compact .stage-name.w2 {
+  display: none;
+}
+@container lane (max-width: 600px) {
+  .stage-stepper.compact .stage-name.w0 {
+    display: none;
+  }
+  .stage-stepper.compact .stage-name.w1 {
+    display: inline;
+  }
+}
+@container lane (max-width: 460px) {
+  .stage-stepper.compact .stage-name.w1 {
+    display: none;
+  }
+  .stage-stepper.compact .stage-name.w2 {
+    display: inline;
+  }
+}
+@container lane (max-width: 340px) {
+  .lane > .row-line > .row {
+    flex-wrap: wrap;
+    padding-bottom: 2px;
+  }
+  .lane > .row-line > .row > .stage-stepper.compact {
+    order: 1;
+    flex-basis: 100%;
+    padding-left: 20px;
+  }
 }
 
 /* Inline Task Timeline panel in Now sidebar */

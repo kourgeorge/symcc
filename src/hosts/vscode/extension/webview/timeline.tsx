@@ -273,12 +273,40 @@ export function timelineEventsOf(task: PanelTask, news: readonly PanelNews[] = [
   ]
 }
 
+/**
+ * T-1888: a Now lane's stage names, as the Live tab's (core/live.ts LABELS): full, short and one letter, ✧ where an
+ * agent works. The lane's width picks one with container queries (timeline.css), so the names never wrap.
+ */
+const LANE_STAGE_WORDS: Record<PanelStation, string>[] = [
+  { work: 'work✧', check: 'check✧', queue: 'queue', tests: 'tests', you: 'you', done: 'done' },
+  { work: 'wrk✧', check: 'chk✧', queue: 'que', tests: 'tst', you: 'you', done: 'done' },
+  { work: 'w✧', check: 'c✧', queue: 'q', tests: 't', you: 'y', done: 'd' },
+]
+
 /** Horizontal CLI-inspired stage progress stepper (`work › checker › queue › tests › done`), accessible in all themes. */
 export function TaskStageStepper({ task, lane, compact = false }: { task: PanelTask; lane?: PanelLane; compact?: boolean }) {
   const model = deriveTaskStages(task, lane)
   const isCurrent = (i: number, state: StageState) => i === model.currentIndex && state !== 'passed' && state !== 'pending' && state !== 'skipped'
+  // T-1888: the compact one sits inside a Now lane's row button, on its title line, so it is made of spans only
+  if (compact)
+    return (
+      <span className="stage-stepper compact" role="list" aria-label={model.summary}>
+        {model.nodes.map((node, i) => (
+          <span key={node.station} role="listitem" className={`stage-step is-${node.state}`} aria-current={isCurrent(i, node.state) ? 'step' : undefined}>
+            <span className="stage-pill" title={node.label}>
+              <Icon name={STAGE_ICON[node.state]} />
+              {LANE_STAGE_WORDS.map((words, n) => (
+                <span key={n} className={`stage-name w${n}`}>
+                  {words[node.station]}
+                </span>
+              ))}
+            </span>
+          </span>
+        ))}
+      </span>
+    )
   return (
-    <ol className={compact ? 'stage-stepper compact' : 'stage-stepper'} aria-label={model.summary}>
+    <ol className="stage-stepper" aria-label={model.summary}>
       {model.nodes.map((node, i) => (
         <li key={node.station} className={`stage-step is-${node.state}`} aria-current={isCurrent(i, node.state) ? 'step' : undefined}>
           <span className="stage-pill">

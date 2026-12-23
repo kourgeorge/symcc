@@ -85,6 +85,7 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
           <Icon name={done ? 'check' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
           <span className="task-ref">{lane.id}</span>
           <span className="title"><Linked text={lane.title} /></span>
+          {!done && task && <TaskStageStepper task={task} lane={lane} compact />}
           {what && <span className="row-end">{what}</span>}
         </button>
         {(pause || drop) && (
@@ -108,11 +109,6 @@ export function LaneRow({ lane, step, task, selected = false, onSay, onTask }: {
             <Segs segs={lane.meta} />
           </span>
         </p>
-      )}
-      {!done && task && (
-        <div className="lane-stepper">
-          <TaskStageStepper task={task} lane={lane} compact />
-        </div>
       )}
       {step && !done && (
         <p className="row-sub" title={stepWords(step)}>

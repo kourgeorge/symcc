@@ -4421,6 +4421,33 @@ describe("T-1789: a running lane's second line and its queue place", () => {
     expect(renderToHtml(await draw(lane({ at: 2, place: 2, agent: false })))).toContain('<span class="row-end">#2</span>')
     expect(renderToHtml(await draw(lane({ at: 2, agent: false })))).toMatch(/<span class="row-end">[^#<]+<\/span>/)
   })
+
+  test("T-1888: a running lane's stage progress is on its title line, its names on one row", async () => {
+    const task = { id: 'T-5', title: 'Fix it', status: 'doing', word: 'working', kind: 'bug', role: 'general', attempts: 2, needsYou: false, sessions: [], actions: [{ id: 'pause', label: 'Pause' }, { id: 'drop', label: 'Drop' }] } as unknown as PanelTask
+    const html = renderToHtml((await loadViews()).pages.LaneRow({ lane: lane({ meta: META, at: 1 }), task, onSay: () => undefined, onTask: () => undefined }))
+    // the title row: from the lane's .row-line to its row button's end holds the bold id, the title and the stepper
+    const start = html.indexOf('<div class="row-line">')
+    const titleRow = html.slice(start, html.indexOf('</button>', start))
+    expect(titleRow).toContain('<span class="task-ref">T-5</span>')
+    expect(titleRow).toContain('class="title"')
+    expect(titleRow).toContain('class="stage-stepper compact"')
+    expect(titleRow.indexOf('class="title"')).toBeLessThan(titleRow.indexOf('stage-stepper'))
+    // nothing of the stepper is left under the title; the meta line and the pause/stop actions stay
+    expect(html).not.toContain('lane-stepper')
+    expect(html.slice(html.indexOf('</button>', start))).not.toContain('stage-stepper')
+    expect(html.indexOf('stage-stepper')).toBeLessThan(html.indexOf('lane-meta'))
+    expect(html).toContain('aria-label="Pause T-5"')
+    expect(html).toContain('aria-label="Stop and drop T-5"')
+    // one row: the stepper is inline spans, no list item or block per stage, and its names are the Live tab's
+    const stepper = titleRow.slice(titleRow.indexOf('<span class="stage-stepper compact"'))
+    expect(stepper).not.toMatch(/<(li|ol|ul|div|p|br)\b/)
+    const names = [...stepper.matchAll(/<span class="stage-name w0">([^<]+)<\/span>/g)].map(m => m[1])
+    expect(names).toEqual(['work✧', 'check✧', 'queue', 'tests', 'done'])
+    expect(stepper).toContain('<span class="stage-name w2">w✧</span>')
+    expect(stepper).toMatch(/class="stage-step is-passed"[^]*class="stage-step is-active" aria-current="step"/)
+    const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
+    expect(css).toMatch(/\.stage-stepper\.compact \{[^}]*flex-wrap: nowrap;[^}]*white-space: nowrap;/)
+  })
 })
 
 describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a scout's runs", () => {
