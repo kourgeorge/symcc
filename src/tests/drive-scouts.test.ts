@@ -70,7 +70,8 @@ test('(a) after the owner moves driving to another session, the old session star
   w.files.set(LEAD, handRequest(leadText('a', Date.now()), 'b', Date.now()))
   expect(await claimLead(w.host)).toBe(false)
   expect(parseLead(w.files.get(LEAD)!)).toMatchObject({ session: 'b', handFrom: 'a' })
-  expect(await runScoutNow(w.host, 'gaps')).toContain('scouts run in the session that drives the board')
+  // T-1911: run now from here is sent to the session that drives now (b); nothing starts here
+  expect(await runScoutNow(w.host, 'gaps')).toBe('scout gaps: run sent to the driving window (session b); see news')
   await withStarts(w.host, runScout(w.host, { name: 'gaps', every_minutes: 0, prompt: 'Look for gaps.' }))
   expect(w.spawns.length).toBe(0)
   expect(scoutState.get('gaps')?.running).toBe(false)

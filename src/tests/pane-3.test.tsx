@@ -607,13 +607,13 @@ test('/symcc-scout <name> pause and resume, and run now not refused while paused
   expect(JSON.parse(files['/scouts.json']!).scouts.bugs).toEqual({ paused: true })
   expect(await run('bugs pause')).toMatch(/^bugs is already paused/)
   // a pause only stops the timer: run now goes on to the other checks (this session doesn't drive the board)
-  expect(await run('bugs')).toBe('scouts run in the session that drives the board; run /symcc-scout bugs there')
+  expect(await run('bugs')).toBe('scout bugs: run was not sent: nothing drives this board (no window drives it now), so nothing was asked; run /symcc-drive here and ask again.')
   expect(JSON.parse(files['/scouts.json']!).scouts.bugs).toEqual({ paused: true })
   expect(await run('bugs resume')).toBe('bugs resumed: it runs every 30 min again')
   expect(JSON.parse(files['/scouts.json']!).scouts.bugs).toBeUndefined()
   expect(await run('bugs')).not.toMatch(/paused/)
-  // this session doesn't drive the board, so run now says why and never "started"
-  expect(await run('bugs')).toBe('scouts run in the session that drives the board; run /symcc-scout bugs there')
+  // this session doesn't drive the board and nothing else does (T-1911), so run now says so and never "started"
+  expect(await run('bugs')).toBe('scout bugs: run was not sent: nothing drives this board (no window drives it now), so nothing was asked; run /symcc-drive here and ask again.')
   expect(await run('nope pause')).toMatch(/^no scout named nope/)
   expect(await run('bugs stop')).toMatch(/^Use: \/symcc-scout <name>/)
 })

@@ -450,3 +450,68 @@ test('T-1729: with no driver running, a note or "Stop it" from a follow-only ses
   expect(w.files.get(BOARD)).toBe(before2)
   expect(w.sent).toEqual([])
 })
+
+// T-1911: any window that doesn't drive (not only the follow-only MCP server) sends Run now and a scout run to the driving window.
+/** This window follows (not follow-only); session "b" drives, named "VS Code" in lead.json. */
+const asWindowFollower = (w: ReturnType<typeof world>) => {
+  S.driving = false
+  S.followOnly = false
+  w.files.set(LEAD, leadText('b-session', Date.now(), { name: 'VS Code' }))
+}
+
+test('T-1911: Run now in a window that follows writes a run request for the driving window (nothing starts here); the driver starts the task', async () => {
+  const w = world()
+  gitFake(w)
+  boardWith(w, ['todo'], [])
+  asWindowFollower(w)
+  expect(await runNowTool(w.host, 'T-1', false)).toBe('T-1: run now sent to the driving window "VS Code" (session b-sessio); see news')
+  expect(requests(w.files)).toEqual([{ action: 'run', id: 'T-1' }])
+  await turnNow(w.host)
+  expect(w.spawns.length).toBe(0)
+  expect(taskOf(w.files, 'T-1').status).toBe('todo')
+  // the driver takes it off the board and starts the task through the same checks
+  asDriver(w)
+  await withStarts(w.host, takeDriverRequests(w.host))
+  for (let i = 0; i < 100 && !w.spawns.length; i++) {
+    await turnNow(w.host)
+    await sleep(5)
+  }
+  expect(w.spawns.length).toBe(1)
+  expect(taskOf(w.files, 'T-1').status).toBe('doing')
+  expect(requests(w.files)).toBeUndefined()
+})
+
+test('T-1911: a scout run in a window that follows writes a scout request for the driving window; the driver starts the scout', async () => {
+  const w = world()
+  await scheduleScouts(w.host)
+  asWindowFollower(w)
+  expect(await runScoutNow(w.host, 'gaps')).toBe('scout gaps: run sent to the driving window "VS Code" (session b-sessio); see news')
+  expect(requests(w.files)).toEqual([{ action: 'scout', id: 'gaps' }])
+  await turnNow(w.host)
+  expect(w.spawns.length).toBe(0)
+  asDriver(w)
+  await withStarts(w.host, takeDriverRequests(w.host))
+  for (let i = 0; i < 100 && !w.spawns.length; i++) {
+    await turnNow(w.host)
+    await sleep(5)
+  }
+  expect(w.spawns.length).toBe(1)
+  expect(scoutState.get('gaps')?.running).toBe(true)
+  expect(requests(w.files)).toBeUndefined()
+})
+
+test('T-1911: with no live driver, Run now and a scout run in a window that follows say nothing drives, and the board gets no request', async () => {
+  const w = world()
+  await scheduleScouts(w.host)
+  boardWith(w, ['todo'], [])
+  S.driving = false
+  S.followOnly = false
+  // a stale heartbeat is no driver either
+  w.files.set(LEAD, leadText('b-session', Date.now() - 10 * 60_000, { name: 'VS Code' }))
+  const before = w.files.get(BOARD)
+  expect(await runNowTool(w.host, 'T-1', false)).toBe('T-1: run now was not sent: nothing drives this board (no window drives it now), so nothing was asked; run /symcc-drive here and ask again.')
+  expect(await runScoutNow(w.host, 'gaps')).toContain('scout gaps: run was not sent: nothing drives this board')
+  expect(w.files.get(BOARD)).toBe(before)
+  expect(requests(w.files)?.length ?? 0).toBe(0)
+  expect(w.spawns.length).toBe(0)
+})

@@ -143,7 +143,7 @@ test('scouts run is not refused for a paused scout; pause and resume are for the
   // a pause only stops the timer: run goes on to the other checks (this session doesn't drive the board)
   const run = await call($, { action: 'run', name: 'bugs' })
   expect(run).not.toContain('paused')
-  expect(run).toBe('scouts run in the session that drives the board; run /symcc-scout bugs there')
+  expect(run).toBe('scout bugs: run was not sent: nothing drives this board (no window drives it now), so nothing was asked; run /symcc-drive here and ask again.')
   expect(await call($, {})).toContain('bugs: every 30 min · paused')
   expect(await call($, { action: 'pause', name: 'bugs' })).toBe('only the owner pauses or resumes scouts')
   expect(await call($, { action: 'resume', name: 'bugs' })).toBe('only the owner pauses or resumes scouts')

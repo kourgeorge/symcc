@@ -270,7 +270,7 @@ test('T-1023: run now refuses a paused, failed, dropped or backlog task, and cha
   expect(JSON.stringify(w.board().tasks)).toBe(before)
 })
 
-test('T-964: run now is refused, the task unchanged, when another window drives the board', async ($, on) => {
+test('T-964, T-1911: run now in a window that follows is sent to the driving window, the task unchanged here', async ($, on) => {
   const w = world(on)
   w.files.set(BOARD, JSON.stringify(todo(1, 1, 'paused')))
   // another session drives, with a fresh heartbeat
@@ -281,8 +281,9 @@ test('T-964: run now is refused, the task unchanged, when another window drives 
   await $.command.run({ command: 'symcc-enable', args: '', origin: { kind: 'composer' }, presentation: 'text' } as never)
   await w.clock.advance(10)
   const before = JSON.stringify(w.task('T-1'))
-  expect(await runTool($, 'T-1')).toBe("T-1 didn't start: another window drives this board, so run it now from there")
+  expect(await runTool($, 'T-1')).toBe('T-1: run now sent to the driving window (session other); see news')
   expect(JSON.stringify(w.task('T-1'))).toBe(before)
+  expect(w.board().driver_requests).toEqual([{ action: 'run', id: 'T-1' }])
 })
 
 test('T-964: run now is refused, the task unchanged, when git is not set up', async ($, on) => {
