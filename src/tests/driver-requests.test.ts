@@ -14,7 +14,7 @@ import { endCheck, stopAsked } from '../engine/app/limits'
 import { setBoardMode } from '../engine/app/board-mode'
 import { runNowTool } from '../engine/app/task-tools'
 import { pump } from '../engine/app/workers'
-import { takeReplies } from '../engine/app/lead'
+import { takeReplies, claimLead, publish } from '../engine/app/lead'
 import { S, scoutState, scoutRuns, timers, leadQueue, approving, workers, queuedWorkers, beats } from '../engine/app/state'
 import { load, change } from '../engine/app/store'
 import { startBoardWatch } from '../engine/app/session-start'
@@ -578,6 +578,37 @@ test('T-1913: Run now in a follower carries who asked and when; the outcome reac
   expect(repliesOf(w.files)).toBeUndefined()
   expect(await takeReplies(w.host)).toEqual([])
   expect(toasts.filter(t => t.includes(label)).length).toBe(1)
+})
+
+test('T-1922: a reply the window\'s own load and redraw sees first is still shown once by its next heartbeat', async () => {
+  const w = world()
+  boardWith(w, ['todo'], [])
+  let tick = 1
+  const write = w.host.fs.write
+  w.host.fs.write = async (p: string, t: string) => {
+    tick++
+    return write(p, t)
+  }
+  w.host.fs.stat = async (p: string) => {
+    if (!w.files.has(p)) throw new Error(`no file ${p}`)
+    return { kind: 'file', size: w.files.get(p)!.length, mtimeMs: tick, isLink: false }
+  }
+  asWindowFollower(w)
+  const toasts: string[] = []
+  w.host.ui.toast = (t: string) => void toasts.push(t)
+  // the driving window writes a reply for window "a" (another process: board.json changes under this window)
+  const b = parseBoard(w.files.get(BOARD)!)
+  w.files.set(BOARD, JSON.stringify({ ...b, driver_replies: [{ to: 'a', text: 'T-1: run now: started', at: Date.now() }] }))
+  tick++
+  // window "a" loads and redraws the board (a board tool call) before its heartbeat
+  await publish(w.host, await load(w.host))
+  await claimLead(w.host)
+  expect(toasts.filter(t => t.includes('T-1: run now: started')).length).toBe(1)
+  expect(leadQueue.filter(l => l.includes('T-1: run now: started')).length).toBe(1)
+  expect(repliesOf(w.files)).toBeUndefined()
+  // a later heartbeat shows nothing again
+  await claimLead(w.host)
+  expect(toasts.filter(t => t.includes('T-1: run now: started')).length).toBe(1)
 })
 
 test('T-1913: an old request without from or at still runs, labelled as asked through the MCP server, with no reply on the board', async () => {
