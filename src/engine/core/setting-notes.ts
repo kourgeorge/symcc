@@ -21,7 +21,6 @@ export function settingAbout(name: string): string {
     case 'archive_days': return `Done and dropped tasks older than this move to the archive: ${range}${zero}.`
     case 'open_on_start': return 'Whether the board panel opens when a session starts.'
     case 'notify': return 'What plays when a task is merged or a worker asks you something.'
-    case 'scout_findings': return 'Where the tasks made from a scout finding go, for scouts without their own choice.'
     case 'tests_with_changes': return 'What happens to a change that edits code but no test file.'
     case 'checker': return 'Whether a fresh checker tries to break each change before it joins the merge queue.'
     case 'container': return 'A container image: agents and merge tests then run in containers of it that see only their own folder; off runs them on this machine.'
@@ -33,7 +32,6 @@ export function settingAbout(name: string): string {
 const NOTES: Partial<Record<SettingName, Record<string, string>>> = {
   mode: { paused: 'nothing starts; running work stops', review: 'finished work waits for you to approve', auto: 'finished work that passes merges on its own' },
   notify: { voice: 'says what happened out loud', 'sound 1': 'a short chime, sound set 1', 'sound 2': 'a short chime, sound set 2', 'sound 3': 'a short chime, sound set 3', 'sound 4': 'a short chime, sound set 4', 'sound 5': 'a short chime, sound set 5', 'sound 6': 'a short chime, sound set 6', 'sound 7': 'a short chime, sound set 7', off: 'nothing plays' },
-  scout_findings: { auto: 'the lead decides; a new task goes to todo and runs', backlog: 'a new task waits in the backlog for you' },
   tests_with_changes: { off: 'not checked', ask: 'it merges, and the lead is told it had no test', review: 'it waits for your review instead of merging' },
   checker: { on: 'a checker looks at each change first', off: 'changes go straight on' },
   open_on_start: { on: 'the panel opens with the session', off: 'the panel stays closed' },

@@ -171,8 +171,8 @@ export type PanelSession = { label: string; agent: string; running: boolean }
 export type PanelNews = { key: string; task: string; title: string; tone: 'good' | 'bad' | 'other'; kind: string; text: string; atMs: number; why?: string; reportResult?: PanelReportResult }
 
 /**
- * A scout, with what its settings need: `everyMinutes` between runs (0: only when asked), its `model`, where its
- * `findings` go (none: the board's scout_findings), the `projects` it looks at, and its file (".symcc/scouts/x.md").
+ * A scout, with what its settings need: `everyMinutes` between runs (0: only when asked), its `model`, the
+ * `projects` it looks at, and its file (".symcc/scouts/x.md").
  */
 export type PanelScout = {
   name: string
@@ -190,7 +190,6 @@ export type PanelScout = {
   /** whose agents run this scout (e.g. "cursor" or "copilot"); absent inherits worker default */
   agents?: string
   model?: string
-  findings?: 'auto' | 'backlog'
   projects?: string[]
   file?: string
   /** its Scouts list row's "last:" cell, as Claude Code's list has it ("last: found 5", "last: nothing", "never ran"); none while it runs */
@@ -219,7 +218,7 @@ export type PanelScout = {
 export type PanelScoutRun = { ended: string; endedMs: number; outcome: string; tone: string; findings: number; tasks: string[]; report?: string; why?: string }
 
 /** A board setting's kind (src/engine/core/settings.ts SettingKind): shell lines, test sets, a whole number, on/off, or one of its choices. */
-export type PanelSettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested' | 'text'
+export type PanelSettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'untested' | 'text'
 
 /**
  * One board setting as the Settings page shows it, in the board's words (src/engine/core/settings.ts SETTINGS, settingAbout,
@@ -577,7 +576,7 @@ export type FromWebview =
    * runtime, as an agent would
    */
   | { type: 'provider-check'; id: number; provider: Provider; what: 'models' | 'test'; model?: string }
-  /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), cron, agents, model, findings (auto, backlog) and projects (names joined by ",") */
-  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'findings' | 'projects'; value?: string }
+  /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), cron, agents, model and projects (names joined by ",") */
+  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'projects'; value?: string }
   /** request the model list for another agent SDK (`cursor` | `copilot`) so Settings pickers offer its models */
   | { type: 'models-for'; agents: string }

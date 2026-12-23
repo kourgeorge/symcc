@@ -50,7 +50,7 @@ export async function settingsPage($: $, pane: PaneParts) {
     $.ui.invalidate('ui.render')
   })
   const openTestSets = () => ((S.settingEdit = null), (S.settingPick = null), (testSetsView.list = true), $.ui.invalidate('ui.render'))
-  /** Enter on a row: on/off flips, mode, notify, scout_findings and tests_with_changes open a pick list, the rest an edit box. */
+  /** Enter on a row: on/off flips, mode, notify and tests_with_changes open a pick list, the rest an edit box. */
   const pressRow = (name: SettingName) => act(async () => {
     const info = settingInfo(name)!
     const now = settingValue(viewAsBoard(v), name)

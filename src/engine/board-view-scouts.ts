@@ -1,7 +1,7 @@
 // The board panel's Scouts tab (T-559), as plain data (T-798: split out of board-view.ts): the list of scouts, a
 // scout's page and one run's page.
 import type { SymccScout } from '../types'
-import { sortScouts, scoutListRows, scoutFindingsOf, findingsLine, findingsDefaultLine, scoutHowTo, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFile, scoutProjectsLine } from './board'
+import { sortScouts, scoutListRows, scoutHowTo, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFile, scoutProjectsLine } from './board'
 import { placeIn, scoutAbout, scoutListNames, scoutStateGroups } from './core/page-header'
 import type { ViewFile } from './board-view-file'
 import { type PanelChoice, type PanelButton, type Body, bodyMaker, backButton, textLines, scoutNamed, scoutRunsIn, buttonLines, BACK_BUTTON, headerLines, scoutButtons } from './board-view'
@@ -26,10 +26,7 @@ export function scoutsBody(f: ViewFile, choice: PanelChoice, nowMs: number, w: n
   }
   const ids = scouts.map(x => x.name)
   const selected = ids[Math.min(Math.max(0, choice.cursor), ids.length - 1)]!
-  const board = scoutFindingsOf(f.view)
-  const rows = scoutListRows(scouts, nowMs, w, 2, board)
-  // T-912: where findings go for a scout with no choice of its own
-  b.add([{ text: `  ${findingsDefaultLine(board)}`, color: 'inactive' }])
+  const rows = scoutListRows(scouts, nowMs, w, 2)
   // T-706: Claude Code's "+ New scout" button (n) above the list
   for (const l of buttonLines([NEW_SCOUT_BUTTON], w)) b.add(l)
   b.blank()
@@ -43,7 +40,6 @@ export function scoutsBody(f: ViewFile, choice: PanelChoice, nowMs: number, w: n
         { text: r.every, color: 'inactive' },
         { text: r.state, color: r.stateTone },
         { text: r.last, color: r.lastTone },
-        { text: r.findings, color: 'inactive' },
         { text: r.model, color: 'inactive' },
       ],
       { scout: x.name },
@@ -86,9 +82,6 @@ function scoutPage(f: ViewFile, sc: SymccScout, choice: PanelChoice, nowMs: numb
   const last = shown[0]
   for (const l of headerLines({ from: 'scouts', label: sc.name, place: placeIn(scoutListNames(f.view.scouts ?? []), sc.name), title: scoutAbout(sc), color: 'claude', state: scoutStateGroups(sc, nowMs, last), buttons: scoutButtons(sc) }, w)) b.add(l)
   const headLines = b.lines.length
-  // T-912: its findings choice; f (or a click on the line) moves it on, sent as /<name>-scout <name> findings ...
-  const said = findingsLine(sc.findings, scoutFindingsOf(f.view))
-  b.add([{ text: 'Findings: ', color: 'text', bold: true }, { text: said.slice('Findings: '.length), color: 'inactive' }, { text: '  (f changes it)', color: 'inactive' }], { key: 'f' })
   b.add([{ text: scoutProjectsLine(sc.projects, f.view.projects), color: 'inactive' }])
   // the summary from the file's front matter, if one is set (the instructions show in full below)
   if (sc.warning) b.add([{ text: sc.warning, color: 'warning' }])

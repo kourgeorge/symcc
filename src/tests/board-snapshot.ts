@@ -5,7 +5,7 @@
 // fixture's fixed clock (T-401 has run 2 minutes then: "▶ 2m"), so they don't depend on when the tests run (T-437).
 // T-751: the task page ("terminal task", "desktop task", "mobile task") starts with the 4-line page header and its heavy rule.
 // T-775: every header button "[Label]" in one style, Back "‹ [Tasks]".
-// T-912: the Scouts page ("terminal scouts", ...) says "scout findings by default: auto" on top and each row its findings choice.
+// T-1895: the Scouts page ("terminal scouts", ...) has no findings line or column, and Settings no Scouts group.
 // T-914: the task page header's id is always the board orange ("claude"), whatever the status.
 // T-954: the Run now button (key e) on to do, paused, failed, dropped and backlog tasks
 // T-966: the task page's Priority row after Added
@@ -1651,7 +1651,6 @@ export const BEFORE: Record<string, unknown> = {
         ]
       },
       {"type":"Text","props":{"wrap":"truncate","color":"ide"},"children":["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]},
-      {"type":"Text","props":{"color":"inactive"},"children":["  scout findings by default: auto"]},
       {
         "type": "Button",
         "props": {"key":"scout-new","label":"+ New scout","hotkey":"n"},
@@ -1669,7 +1668,6 @@ export const BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":["  every 30 min"]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":["  never ran"]},
-          {"type":"Text","props":{"color":"inactive"},"children":["  board: auto"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -1835,16 +1833,6 @@ export const BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"bold":true,"color":"text"},"children":["▸ Workers                 "]},
           {"type":"Text","props":{"color":"inactive"},"children":["0 roles · 7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▸ Scouts · findings: auto","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"bold":true,"color":"text"},"children":["▸ Scouts                  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["findings: auto"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -2339,7 +2327,6 @@ export const BEFORE: Record<string, unknown> = {
         ]
       },
       {"type":"Text","props":{"wrap":"truncate","color":"ide"},"children":["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]},
-      {"type":"Text","props":{"color":"inactive"},"children":["  scout findings by default: auto"]},
       {
         "type": "Button",
         "props": {"key":"scout-new","label":"+ New scout","hotkey":"n"},
@@ -2357,7 +2344,6 @@ export const BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":["  every 30 min"]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":["  never ran"]},
-          {"type":"Text","props":{"color":"inactive"},"children":["  board: auto"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -2535,16 +2521,6 @@ export const BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▸ Workers                 "]},
           {"type":"Text","props":{"color":"inactive"},"children":["0 roles · 7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▸ Scouts · findings: auto","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▸ Scouts                  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["findings: auto"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -3659,7 +3635,6 @@ export const BEFORE: Record<string, unknown> = {
         ]
       },
       {"type":"Text","props":{"wrap":"truncate","color":"ide"},"children":["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]},
-      {"type":"Text","props":{"color":"inactive"},"children":["  scout findings by default: auto"]},
       {
         "type": "Button",
         "props": {"key":"scout-new","label":"+ New scout","hotkey":"n"},
@@ -3677,7 +3652,6 @@ export const BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":["  every 30 min"]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":["  never ran"]},
-          {"type":"Text","props":{"color":"inactive"},"children":["  board: auto"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -3855,16 +3829,6 @@ export const BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▸ Workers                 "]},
           {"type":"Text","props":{"color":"inactive"},"children":["0 roles · 7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▸ Scouts · findings: auto","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▸ Scouts                  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["findings: auto"]}
         ]
       },
       {"type":"Text","children":[" "]},

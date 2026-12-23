@@ -1,7 +1,7 @@
 // The settings.
 import type { SymccTask } from '../../types'
 import { DEFAULT_NAME } from '../name'
-import { type Board, DEFAULT_ARCHIVE_DAYS, DEFAULT_AUTO_RETRIES, DEFAULT_TEST_MINUTES, testMinutesOf, containerOf, idNumber, MODES, SCOUT_FINDINGS_CHOICES, TESTS_WITH_CHANGES_CHOICES, emptyBoard, isMode, isScoutFindings, isTestsWithChanges, modeOf, scoutFindingsOf, testsWithChangesOf } from './board-file'
+import { type Board, DEFAULT_ARCHIVE_DAYS, DEFAULT_AUTO_RETRIES, DEFAULT_TEST_MINUTES, testMinutesOf, containerOf, idNumber, MODES, TESTS_WITH_CHANGES_CHOICES, emptyBoard, isMode, isTestsWithChanges, modeOf, testsWithChangesOf } from './board-file'
 import { type TestSet, isTestSets } from './test-sets'
 import { ellipsis, joinWords, squash } from './text'
 import { MODE_NAME } from './review'
@@ -12,10 +12,10 @@ import { type Playable, openOnStart, notifyOf, readNotify, NOTIFY_MUST, notifyCh
 // ---------------- settings ----------------
 // One list of settings, used by the lead's settings tool, /<name>-settings and the panel's Settings view.
 
-export const SETTING_NAMES = ['test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'scout_findings', 'tests_with_changes', 'checker', 'container', 'mode', 'enabled'] as const
+export const SETTING_NAMES = ['test_sets', 'test_minutes', 'max_parallel', 'max_minutes', 'auto_retries', 'archive_days', 'open_on_start', 'notify', 'tests_with_changes', 'checker', 'container', 'mode', 'enabled'] as const
 export type SettingName = (typeof SETTING_NAMES)[number]
-/** sets: test_sets; number: a whole number within min-max; onoff: true/false; mode: paused/review/auto; notify: voice/sound 1 to sound 7/off; findings: auto/backlog; untested: off/ask/review */
-export type SettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'findings' | 'untested' | 'text'
+/** sets: test_sets; number: a whole number within min-max; onoff: true/false; mode: paused/review/auto; notify: voice/sound 1 to sound 7/off; untested: off/ask/review */
+export type SettingKind = 'sets' | 'number' | 'onoff' | 'mode' | 'notify' | 'untested' | 'text'
 export type SettingInfo = { name: SettingName; label: string; kind: SettingKind; min?: number; max?: number; default: string; range: string }
 
 
@@ -37,7 +37,6 @@ export const SETTINGS: SettingInfo[] = [
   { name: 'archive_days', label: 'Archive after', kind: 'number', min: 0, max: 3650, default: String(DEFAULT_ARCHIVE_DAYS), range: '0-3650 (0 = never)' },
   { name: 'open_on_start', label: 'Open on start', kind: 'onoff', default: 'on', range: 'on / off' },
   { name: 'notify', label: 'Alert', kind: 'notify', default: 'sound 2 (else voice if this computer can only speak, else off)', range: 'voice / sound 1 / sound 2 / sound 3 / sound 4 / sound 5 / sound 6 / sound 7 / off' },
-  { name: 'scout_findings', label: 'Scout findings', kind: 'findings', default: 'auto', range: 'auto / backlog' },
   { name: 'tests_with_changes', label: 'Code without tests', kind: 'untested', default: 'ask', range: 'off / ask / review' },
   { name: 'checker', label: 'Checker', kind: 'onoff', default: 'off', range: 'off / on' },
   { name: 'container', label: 'Container', kind: 'text', default: 'off', range: 'a container image name, or off' },
@@ -58,13 +57,12 @@ export const SETTING_GROUPS: readonly SettingGroup[] = [
   { title: 'Work', items: ['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled'] },
   { title: 'Checks before merging', items: ['test_sets', 'test_minutes', 'tests_with_changes', 'checker', 'container'] },
   { title: 'Workers', items: ['roles', 'kinds'] },
-  { title: 'Scouts', items: ['scout_findings'] },
   { title: 'Board and alerts', items: ['notify', 'open_on_start', 'archive_days'] },
 ]
 
 /** One line for a focused group heading on the Settings page (T-1042). */
 export const groupHint = (title: string): string =>
-  ({ Work: 'How work runs: the mode, how many workers, how long and how often they retry.', 'Checks before merging': 'The tests and checks a change passes before it is merged.', Workers: 'The worker roles and the task types.', Scouts: 'What scouts do with what they find.', 'Board and alerts': 'The board panel and how symcc tells you things.' })[title] ?? ''
+  ({ Work: 'How work runs: the mode, how many workers, how long and how often they retry.', 'Checks before merging': 'The tests and checks a change passes before it is merged.', Workers: 'The worker roles and the task types.', 'Board and alerts': 'The board panel and how symcc tells you things.' })[title] ?? ''
 
 export const isSettingPage = (x: string): x is SettingPage => (SETTING_PAGES as readonly string[]).includes(x)
 
@@ -150,12 +148,11 @@ export const settingsRuleWidth = (w: number): number => Math.max(10, Math.min(60
 /** T-800: a setting's value as the owner reads it: the mode "review" / "auto" shows as "approve merge" / "auto merge"; the stored value is unchanged. */
 export const settingShown = (name: string, value: string): string => (name === 'mode' && isMode(value) ? MODE_NAME[value] : value)
 
-/** The values setting `name` is picked from: mode, scout_findings, tests_with_changes, and notify (only what this
+/** The values setting `name` is picked from: mode, tests_with_changes, and notify (only what this
  *  machine can play, `notifyChoices`; off always). [] for a setting that flips as on/off or is typed in a box. */
 export function settingChoices(name: string, notifyChoices?: readonly string[]): string[] {
   const kind = settingInfo(name)?.kind
   if (kind === 'mode') return [...MODES]
-  if (kind === 'findings') return [...SCOUT_FINDINGS_CHOICES]
   if (kind === 'untested') return [...TESTS_WITH_CHANGES_CHOICES]
   if (kind === 'notify') return notifyChoices?.length ? [...notifyChoices] : ['off']
   return []
@@ -196,8 +193,6 @@ function shortValue(b: Partial<Board>, name: SettingName): string {
       return `checker ${v}`
     case 'container':
       return v === 'off' ? '' : `container ${v}`
-    case 'scout_findings':
-      return `findings: ${v}`
     case 'notify':
       return `notify ${v}`
     case 'open_on_start':
@@ -287,8 +282,6 @@ export function settingValue(b: Partial<Board>, name: SettingName): string {
       return symccOn(b) ? 'on' : 'off'
     case 'mode':
       return modeOf(b)
-    case 'scout_findings':
-      return scoutFindingsOf(b)
     case 'tests_with_changes':
       return testsWithChangesOf(b)
     case 'checker':
@@ -363,7 +356,6 @@ export function applySettings(b: Board, a: SettingsInput): { board: Board; chang
   if (typeof a.open_on_start === 'boolean') ((y.open_on_start = a.open_on_start), add('open_on_start', a.open_on_start ? 'the board opens when a session starts' : 'the board no longer opens when a session starts'))
   const n = readNotify(a.notify)
   if (n) ((y.notify = n), add('notify', n === 'voice' ? 'merged tasks and questions are said out loud' : n === 'off' ? 'nothing plays when a task is merged or a question waits' : `a chime from sound set ${n.slice(6)} plays when a task is merged or a question waits`))
-  if (isScoutFindings(a.scout_findings)) ((y.scout_findings = a.scout_findings), add('scout_findings', a.scout_findings === 'backlog' ? 'tasks from scout findings go to the backlog' : 'tasks from scout findings go where the lead decides (todo unless it says backlog)'))
   if (isTestsWithChanges(a.tests_with_changes)) ((y.tests_with_changes = a.tests_with_changes), add('tests_with_changes', a.tests_with_changes === 'review' ? 'a code change with no test file waits for review' : a.tests_with_changes === 'ask' ? 'a code change with no test file merges and the lead is told' : 'code changes with no test file are not flagged'))
   const checker = typeof a.checker === 'boolean' ? a.checker : a.checker === 'on' ? true : a.checker === 'off' ? false : undefined
   if (checker !== undefined) ((y.checker = checker), add('checker', checker ? 'a checker tries to break each change before it merges' : 'changes merge without a checker'))
@@ -401,9 +393,6 @@ export function applyProjectSettings(b: Board, project: string, a: SettingsInput
   return { board, text: texts.join('; ') }
 }
 
-/** With findings backlog, a task added from a scout finding (origin_by scout) always goes to the backlog. The scout's own choice (`own`) decides; without one, the board's scout_findings. */
-export const findingToBacklog = (b: Partial<Pick<Board, 'scout_findings'>>, originBy: unknown, own?: 'auto' | 'backlog'): boolean => originBy === 'scout' && (own ?? scoutFindingsOf(b)) === 'backlog'
-
 /** The owner's wording of a change: "max_parallel set to 5", plus the cut note. */
 export const settingSetText = (c: SettingChange) => `${c.name} set to ${c.value}${c.cut}`
 
@@ -435,10 +424,6 @@ export function parseSettingValue(name: SettingName, raw: string): { ok: true; i
     case 'notify': {
       const n = readNotify(v)
       return n ? { ok: true, input: { notify: n } } : bad(NOTIFY_MUST)
-    }
-    case 'findings': {
-      const w = v.toLowerCase()
-      return isScoutFindings(w) ? { ok: true, input: { scout_findings: w } } : bad(`scout_findings must be ${joinWords(SCOUT_FINDINGS_CHOICES, 'or')}`)
     }
     case 'untested': {
       const w = v.toLowerCase()

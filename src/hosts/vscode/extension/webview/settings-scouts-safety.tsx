@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { SCOUT_PAUSE_LABEL, scoutCronError, scoutCronOf, scoutSettingLabel, scoutSettingValue, scoutSettingsFor, type ScoutSettingId } from '../../../../engine/core/scout-settings'
-import type { PanelScout, PanelSetting, PanelSettingGroup, PanelView } from '../../protocol'
+import type { PanelScout, PanelSettingGroup, PanelView } from '../../protocol'
 import { ask, tell } from './bridge'
 import { Icon } from './parts'
 import { Button, Textarea, valueOf } from './ui'
@@ -13,25 +13,23 @@ export function ScoutsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup 
   return (
     <>
       {group?.settings.map(x => ctx.show(`board-${x.name}`) && <BoardItem key={x.name} ctx={ctx} x={x} />)}
-      {ctx.view.scouts.map(s => ctx.show(`scout-${s.name}`) && <ScoutItem key={s.name} ctx={ctx} scout={s} findings={group?.settings.find(x => x.name === 'scout_findings')} />)}
+      {ctx.view.scouts.map(s => ctx.show(`scout-${s.name}`) && <ScoutItem key={s.name} ctx={ctx} scout={s} />)}
       {!ctx.view.scouts.length && ctx.show('scout-none') && <p className="set-empty set-pad">No scouts yet. Ask the lead to add one, such as “a scout that looks for missing tests every day”.</p>}
     </>
   )
 }
 
-/** A scout's settings: paused or not, then the shared list (core/scout-settings.ts): how often it runs, its cron, its model, its agents, where its findings go, the projects it looks at and its instructions. */
-export function ScoutItem({ ctx, scout, findings }: { ctx: Ctx; scout: PanelScout; findings: PanelSetting | undefined }) {
+/** A scout's settings: paused or not, then the shared list (core/scout-settings.ts): how often it runs, its cron, its model, its agents, the projects it looks at and its instructions. */
+export function ScoutItem({ ctx, scout }: { ctx: Ctx; scout: PanelScout }) {
   const { said, setSaid, run } = useSaid()
   const projects = ctx.view.settings?.projects ?? []
-  const set = (field: 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'findings' | 'projects', value?: string) => void run(ask({ type: 'scout-set', name: scout.name, field, ...(value !== undefined ? { value } : {}) }))
+  const set = (field: 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'projects', value?: string) => void run(ask({ type: 'scout-set', name: scout.name, field, ...(value !== undefined ? { value } : {}) }))
   const [agents, setAgents] = useSent(scout.agents ?? '')
   const [model, setModel] = useSent(scout.model ?? '')
-  const [goes, setGoes] = useSent<string>(scout.findings ?? '')
   const [looks, setLooks] = useSent<string[]>(scout.projects ?? [])
   const defaultAgent = effectiveWorkerAgents(ctx)
   const scoutAgent = effectiveWorkerAgents(ctx, agents)
   useAgentModels(ctx, scoutAgent)
-  const board = findings?.choices?.find(c => c.value === findings.value)?.label ?? findings?.value ?? 'auto'
   const names = [...new Set([...projects.map(p => p.name), ...looks])]
   const toggle = (name: string, on: boolean) => {
     const next = names.filter(n => (n === name ? on : looks.includes(n)))
@@ -75,18 +73,6 @@ export function ScoutItem({ ctx, scout, findings }: { ctx: Ctx; scout: PanelScou
         value={agents}
         options={agentOptions(ctx, agents, defaultAgent ? `Default (${agentName(ctx, defaultAgent)})` : 'Default', 'Uses the Worker agents setting (or Lead agents when empty)')}
         onChange={v => (setAgents(v), set('agents', v))}
-      />
-    ),
-    findings: (
-      <Select
-        label={`Where ${scout.name}'s findings go`}
-        value={goes}
-        options={[
-          { value: '', label: `Board default (${board})`, description: 'Follows the Scout findings setting above' },
-          { value: 'auto', label: 'auto', description: 'The lead decides; bugs usually go to todo' },
-          { value: 'backlog', label: 'backlog', description: 'Every task from this scout waits in the backlog' },
-        ]}
-        onChange={v => (setGoes(v), set('findings', v))}
       />
     ),
     projects: (

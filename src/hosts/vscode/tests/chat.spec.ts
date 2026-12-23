@@ -2310,7 +2310,7 @@ describe('T-6: Settings UI controls for workerAgents and per-role/scout SDK & mo
       running: false,
       findingsCount: 0,
     }
-    const scoutTree = ScoutItem({ ctx, scout: scout as never, findings: undefined })
+    const scoutTree = ScoutItem({ ctx, scout: scout as never })
     const scoutHtml = renderToHtml(scoutTree)
     expect(scoutHtml).toContain('Agents')
     expect(scoutHtml).toContain('Model')
@@ -2346,14 +2346,14 @@ describe('T-6: Settings UI controls for workerAgents and per-role/scout SDK & mo
     try {
       const render = (projects: { name: string; path: string }[] = []) => {
         hookIndex = 0
-        return ScoutItem({ ctx: ctxOn(projects), scout: scout as never, findings: undefined })
+        return ScoutItem({ ctx: ctxOn(projects), scout: scout as never })
       }
       const html = renderToHtml(render())
-      expect(heads(html)).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Findings', 'Instructions'])
+      expect(heads(html)).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Instructions'])
       expect(html).toContain('weekdays at 9:00')
       expect(html).toContain('Pause')
       hookSlots = []
-      expect(heads(renderToHtml(render([{ name: 'api', path: '/api' }])))).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Findings', 'Projects', 'Instructions'])
+      expect(heads(renderToHtml(render([{ name: 'api', path: '/api' }])))).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Projects', 'Instructions'])
       expect(renderToHtml(render([{ name: 'api', path: '/api' }]))).toContain('None ticked: every project.')
 
       hookSlots = []
