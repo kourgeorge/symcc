@@ -1699,6 +1699,21 @@ test('T-559: the Scouts tab lists the scouts from view.json, a scout\'s page sho
   expect(actionCommand({ kind: 'setting', setting: 'max_parallel', value: ' 5 ' })).toEqual({ name: 'symcc-settings', text: 'max_parallel 5' })
 })
 
+test('T-1891: the Scouts list is active scouts by name, then paused ones by name; a scout page\'s place follows it', () => {
+  const f = scoutsViewFile()
+  const scouts = [
+    { name: 'b', every_minutes: 60, last_run: null, running: false },
+    { name: 'a', every_minutes: 60, last_run: null, running: false, paused: true },
+    { name: 'c', every_minutes: 60, last_run: null, running: false, next_run: new Date(NOW + 5 * 60_000).toISOString() },
+    { name: 'd', every_minutes: 60, last_run: null, running: true, paused: true },
+  ]
+  const g = { ...f, view: { ...f.view, scouts, scout_runs: [] } } as never as ViewFile
+  expect(panelLines(g, { tab: 'scouts', opened: '', cursor: 0 }, NOW, 100).ids).toEqual(['b', 'c', 'a', 'd'])
+  expect(scoutListNames(scouts as never)).toEqual(['b', 'c', 'a', 'd'])
+  const where = (name: string) => panelLines(g, { tab: 'scouts', opened: name, cursor: 0 }, NOW, 100).lines.map(lineText).find(l => l.includes(' of 4'))
+  expect(['b', 'c', 'a', 'd'].map(n => /(\d) of 4/.exec(where(n) ?? '')?.[1])).toEqual(['1', '2', '3', '4'])
+})
+
 test('T-1390: the Settings Test sets row is a short summary and its help lists each set on its own line; no set reads as always', () => {
   const f = viewFile()
   const long = (n: number) => `PYTHONPATH=core python -m pytest core/tests/test_${n}*.py -q -n auto --basetemp "$(mktemp -d)" -k "not test_one and not test_two"`

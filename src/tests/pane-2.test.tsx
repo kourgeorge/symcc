@@ -250,10 +250,10 @@ test('"s" and the Scouts tab switch the panel to the scouts, and Enter opens one
     // the active tab is underlined too; the others are not
     expect(active?.props.underline).toBe(true)
     for (const other of [/^\[t\] Tasks \(1\)$/, /^\[c\]: Settings$/]) expect((await ui.find({ type: 'Text', text: other }))?.props.underline).toBeFalsy()
-    // one row per scout, running first
+    // one row per scout, by name (T-1891: a running scout keeps its place)
     const rows = await ui.findAll({ type: 'Button' })
     const keys = rows.map(r => r.props.key).filter(k => String(k).startsWith('scout:'))
-    expect(keys).toEqual(['scout:tests', 'scout:bugs'])
+    expect(keys).toEqual(['scout:bugs', 'scout:tests'])
     expect(await ui.find({ type: 'Text', text: /every 30 min/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /next in 12m/ })).toBeDefined()
     // 50 columns: the model and "last:" columns don't fit, so they are left out
