@@ -93,14 +93,14 @@ test('/symcc-task T-5 <word> is parsed: each word with its reason, role or on/of
   expect(manual('', { panel: true, band: true, wakeLead: 'now', planMode: true, leadUsage: true, startQueue: true } as never)).toContain('/symcc-task T-3 WORD')
 })
 
-test('the scout command list names every field it can change, findings too', () => {
+test('the scout command list names every field it can change, and no findings (T-1895)', () => {
   const scout = COMMANDS().find(c => c.name === 'symcc-scout')!
   for (const field of SCOUT_EDIT_FIELDS) {
     expect(scout.description).toContain(field)
     expect(scout.argumentHint).toContain(field)
   }
-  expect(scout.description).toContain('findings auto|backlog|default')
-  expect(scout.argumentHint).toContain('findings auto|backlog|default')
+  expect(scout.description).not.toContain('findings')
+  expect(scout.argumentHint).not.toContain('findings')
 })
 
 test('each word calls the same lead tool with the same input as the task page\'s button', () => {
