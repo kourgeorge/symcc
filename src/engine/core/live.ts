@@ -25,14 +25,14 @@ import { sizeText } from './commits'
 import { marksOf, type LiveTone, type LiveSeg, segs, segText, fitText, ms } from './live-seg'
 import type { TodayTeam } from './live-today'
 import type { BranchFacts } from './live-branches'
+import { type StageId, STAGE_IDS, STAGE_AGENT_MARK, STAGE_LABEL_SETS, stageOfPhase } from './stages'
 
-/** The stations of a lane, in the order a task passes them. */
-export type LiveStation = 'work' | 'check' | 'queue' | 'tests' | 'you' | 'done'
-/** T-846: every station, in the order the lanes' columns have them. 'you' (the owner reads and approves) sits before 'done' on
- *  a task that needs review; 'done' ends every lane, an investigation's too (work → done). */
-export const LIVE_STATIONS: readonly LiveStation[] = ['work', 'check', 'queue', 'tests', 'you', 'done']
+/** The stations of a lane, in the order a task passes them (T-1889: the stages of core/stages.ts). */
+export type LiveStation = StageId
+/** T-846: every station, in the order the lanes' columns have them (STAGE_IDS). */
+export const LIVE_STATIONS: readonly LiveStation[] = STAGE_IDS
 /** T-760: the mark after a station name where an agent works (work, check): those stations need an agent slot. */
-export const LIVE_AGENT_MARK = '✧'
+export const LIVE_AGENT_MARK = STAGE_AGENT_MARK
 /** The line under the lanes that says what LIVE_AGENT_MARK after a station name means. */
 export const LIVE_LEGEND = `${LIVE_AGENT_MARK} = an agent works here (needs an agent slot) · ${TOKEN_SIGN} = tokens`
 /** The legend under the lanes in `width` columns: LIVE_LEGEND, cut at spaces onto more lines when narrow (never wider).
@@ -250,24 +250,6 @@ export type LiveLane = {
 export const LIVE_FINISHED_MS = 10 * 60_000
 export const LIVE_FINISHED_MAX = 3
 
-/** The station of a check stage: prep counts at check when the checker is on (it comes just before it), else at work. */
-function stationOf(stage: PhaseStage, checker: boolean): LiveStation {
-  switch (stage) {
-    case 'worker':
-      return 'work'
-    case 'prep':
-      return checker ? 'check' : 'work'
-    case 'checker':
-      return checker ? 'check' : 'work'
-    case 'queue':
-      return 'queue'
-    case 'test':
-      return 'tests'
-    case 'merge':
-      return 'done'
-  }
-}
-
 /** T-867: task `t`'s active time (all tries, up to `nowMs`) and its tokens by agent kind, as lane fields (0s left out). */
 function usageOf(t: SymccTask, nowMs?: number): Pick<LiveLane, 'activeMs' | 'workerTokens' | 'checkerTokens'> {
   const activeMs = sumRuns(t.runs, nowMs).ms
@@ -339,7 +321,7 @@ export function liveLanes(view: LiveView, nowMs: number): LiveLane[] {
       if (stage === 'worker' && handedBack(t)) stage = 'prep'
       const investigation = workflowOf(t).end !== 'merge'
       // an approve running on a task with a "you" station: the owner said yes, so it sits at done, never back at tests
-      let station: LiveStation = waiting ? 'you' : investigation ? (stage === 'worker' ? 'work' : 'done') : t.status !== 'doing' && stations.includes('you') ? 'done' : stationOf(stage, checker)
+      let station: LiveStation = waiting ? 'you' : investigation ? (stage === 'worker' ? 'work' : 'done') : t.status !== 'doing' && stations.includes('you') ? 'done' : stageOfPhase(stage, checker)
       const skipped = checker && !investigation && checkSkipped(t, stage, waiting)
       // a docs-only change has no check to sit at: in prep it is already waiting for the queue
       if (skipped && station === 'check') station = 'queue'
@@ -572,12 +554,7 @@ export function liveNeeds(view: LiveView & { questions?: readonly { id: string; 
  *  ends at the right edge (T-1177): the title column takes all the room between the id and the track. */
 export type LiveLayout = { width: number; idW: number; titleW: number; gap: number; labels: string[]; sep: number; stations: LiveStation[] }
 
-const LABELS: Record<LiveStation, string>[] = [
-  { work: 'work✧', check: 'check✧', queue: 'queue', tests: 'tests', you: 'you', done: 'done' },
-  { work: 'wrk✧', check: 'chk✧', queue: 'que', tests: 'tst', you: 'you', done: 'done' },
-  { work: 'w✧', check: 'c✧', queue: 'q', tests: 't', you: 'y', done: 'd' },
-  { work: 'w', check: 'c', queue: 'q', tests: 't', you: 'y', done: 'd' },
-]
+const LABELS = STAGE_LABEL_SETS
 const MAX_GAP = 8
 const MIN_GAP = 2
 const TITLE_W = 12
