@@ -73,6 +73,8 @@ export type Board = {
   next_question?: number
   /** T-1720: what a follow-only session (the MCP server) asked the driving session to run for it (see DriverRequest); absent when none */
   driver_requests?: DriverRequest[]
+  /** T-1913: what the driver answered a window that asked it (see DriverReply); the asking window shows each once and takes it off; absent when none */
+  driver_replies?: DriverReply[]
 }
 
 /**
@@ -82,7 +84,14 @@ export type Board = {
  * off the board, runs it as a local call would, and tells the lead the outcome. T-1729: `send` gives task `id`'s running
  * worker a message: `text` 'note' (the lead's `note`, already in the details) or 'wrap-up' (its time is up).
  */
-export type DriverRequest = { action: 'approve' | 'merge' | 'move' | 'run' | 'scout' | 'send'; id: string; anyway?: boolean; stage?: 'tests' | 'check'; text?: 'note' | 'wrap-up'; note?: string }
+export type DriverRequest = { action: 'approve' | 'merge' | 'move' | 'run' | 'scout' | 'send'; id: string; anyway?: boolean; stage?: 'tests' | 'check'; text?: 'note' | 'wrap-up'; note?: string; from?: DriverAsker; at?: number }
+/**
+ * T-1913: the window that asked a driver request: its session id, its app ("Claude Code", "MCP server") and its name
+ * when its host told one. A request written before T-1913 has no `from` (nor `at`, the ms it was asked).
+ */
+export type DriverAsker = { session: string; app: string; name?: string }
+/** T-1913: the driver's outcome of a request, for the window (session `to`) that asked it; `at`: ms it was written. */
+export type DriverReply = { to: string; text: string; at: number }
 const DRIVER_ACTIONS: readonly string[] = ['approve', 'merge', 'move', 'run', 'scout', 'send']
 
 /** `v` as a list of driver requests: the good entries (a bad one is dropped); undefined when none is left. */
@@ -92,8 +101,18 @@ function cleanDriverRequests(v: unknown): DriverRequest[] | undefined {
     if (!isObj(r) || !DRIVER_ACTIONS.includes(r.action as string) || typeof r.id !== 'string' || !r.id.trim()) return []
     // a send says what it sends: a note (with its text) or the wrap-up
     if (r.action === 'send' && !(r.text === 'wrap-up' || (r.text === 'note' && typeof r.note === 'string' && r.note.trim()))) return []
-    return [{ action: r.action as DriverRequest['action'], id: r.id, ...(r.anyway === true ? { anyway: true } : {}), ...(r.stage === 'tests' || r.stage === 'check' ? { stage: r.stage } : {}), ...(r.action === 'send' ? { text: r.text as 'note' | 'wrap-up', ...(r.text === 'note' ? { note: r.note as string } : {}) } : {}) }]
+    const from = isObj(r.from) && typeof r.from.session === 'string' && r.from.session && typeof r.from.app === 'string' && r.from.app
+      ? { session: r.from.session, app: r.from.app, ...(typeof r.from.name === 'string' && r.from.name ? { name: r.from.name } : {}) }
+      : undefined
+    return [{ action: r.action as DriverRequest['action'], id: r.id, ...(r.anyway === true ? { anyway: true } : {}), ...(r.stage === 'tests' || r.stage === 'check' ? { stage: r.stage } : {}), ...(r.action === 'send' ? { text: r.text as 'note' | 'wrap-up', ...(r.text === 'note' ? { note: r.note as string } : {}) } : {}), ...(from ? { from } : {}), ...(isNum(r.at) && r.at > 0 ? { at: r.at } : {}) }]
   })
+  return out.length ? out : undefined
+}
+
+/** `v` as a list of driver replies: the good entries (a bad one is dropped); undefined when none is left. */
+function cleanDriverReplies(v: unknown): DriverReply[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out = v.flatMap((r): DriverReply[] => (isObj(r) && typeof r.to === 'string' && r.to && typeof r.text === 'string' && r.text && isNum(r.at) ? [{ to: r.to, text: r.text, at: r.at }] : []))
   return out.length ? out : undefined
 }
 
@@ -432,7 +451,7 @@ const STATUSES: SymccStatus[] = ['backlog', 'todo', 'doing', 'paused', 'waiting'
 
 
 /** Each setting with the test its value must pass; a value that fails is replaced by the default. */
-const SETTING_OK: { [K in Exclude<keyof Board, 'data_version' | 'tasks' | 'next_id' | 'archived' | 'archived_done' | 'questions' | 'next_question' | 'driver_requests'>]: (v: unknown) => boolean } = {
+const SETTING_OK: { [K in Exclude<keyof Board, 'data_version' | 'tasks' | 'next_id' | 'archived' | 'archived_done' | 'questions' | 'next_question' | 'driver_requests' | 'driver_replies'>]: (v: unknown) => boolean } = {
   name: v => typeof v === 'string' && /^[a-z]+-[a-z]+$/.test(v),
   mode: v => isMode(v),
   test_sets: v => isTestSets(v),
@@ -635,6 +654,9 @@ export function readBoardValue(file: unknown): BoardRead {
   const requests = cleanDriverRequests(raw.driver_requests)
   if (requests) board.driver_requests = requests
   else if ('driver_requests' in raw) fixed.push('driver_requests')
+  const replies = cleanDriverReplies(raw.driver_replies)
+  if (replies) board.driver_replies = replies
+  else if ('driver_replies' in raw) fixed.push('driver_replies')
   let skipped = 0
   const seen = new Set<string>()
   for (const t of (raw.tasks as unknown[] | undefined) ?? []) {

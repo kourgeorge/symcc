@@ -15,6 +15,7 @@ import { stopOrphans } from './cleanup'
 import { branchFacts, taskBranchesView } from './branches'
 import type { StatusView } from '../core/live-text'
 import { type DriverFacts, driverFacts, noticeText } from '../core/driver-notice'
+import { tellLead } from './tell'
 
 // ---------------- who drives the board ----------------
 // Only one session (the driver) starts workers, merges, runs scouts and the regular check.
@@ -256,6 +257,27 @@ async function followBoard(host: Host) {
   S.boardMtime = m
   const b = await load(host).catch(() => null)
   if (b) await publish(host, b).catch(() => undefined)
+  if (b?.driver_replies?.some(r => r.to === S.me)) await takeReplies(host).catch(() => undefined)
+}
+
+/**
+ * T-1913: what the driving window answered this window's requests (board.driver_replies for this session): taken off
+ * the board under the lock, so each is shown once, as a toast and a line in this lead's news.
+ */
+export async function takeReplies(host: Host): Promise<string[]> {
+  const mine = await change(host, (x: Board) => {
+    const all = x.driver_replies ?? []
+    const here = all.filter(r => r.to === S.me)
+    if (!here.length) return [x, [] as string[]] as [Board, string[]]
+    const rest = all.filter(r => r.to !== S.me)
+    const { driver_replies: _, ...y } = x
+    return [(rest.length ? { ...y, driver_replies: rest } : y) as Board, here.map(r => r.text)] as [Board, string[]]
+  })
+  for (const text of mine) {
+    host.ui.toast(S.N.toast(text))
+    tellLead(host, text)
+  }
+  return mine
 }
 
 // ---------------- one window off (T-793) ----------------

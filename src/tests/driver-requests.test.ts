@@ -13,6 +13,7 @@ import { endCheck, stopAsked } from '../engine/app/limits'
 import { setBoardMode } from '../engine/app/board-mode'
 import { runNowTool } from '../engine/app/task-tools'
 import { pump } from '../engine/app/workers'
+import { takeReplies } from '../engine/app/lead'
 import { S, scoutState, scoutRuns, timers, leadQueue, approving, workers, queuedWorkers } from '../engine/app/state'
 import { load } from '../engine/app/store'
 import { fakeHost } from './fake-host'
@@ -66,7 +67,9 @@ function world() {
   return { ...w, files }
 }
 
-const requests = (files: Map<string, string>) => parseBoard(files.get(BOARD)!).driver_requests
+// T-1913: what a request asks, without who asked and when (those are checked in the T-1913 tests)
+const requests = (files: Map<string, string>) => parseBoard(files.get(BOARD)!).driver_requests?.map(({ from: _f, at: _a, ...r }) => r)
+const rawRequests = (files: Map<string, string>) => parseBoard(files.get(BOARD)!).driver_requests
 
 test('a follow-only session writes a scout-run request for the driver (nothing starts here); the driving session takes it and starts the scout', async () => {
   const w = world()
@@ -514,4 +517,79 @@ test('T-1911: with no live driver, Run now and a scout run in a window that foll
   expect(w.files.get(BOARD)).toBe(before)
   expect(requests(w.files)?.length ?? 0).toBe(0)
   expect(w.spawns.length).toBe(0)
+})
+
+// T-1913: a request says who asked and when; a stale one is dropped, and the outcome goes back to the asking window.
+const repliesOf = (files: Map<string, string>) => parseBoard(files.get(BOARD)!).driver_replies
+
+test('T-1913: a request older than 10 min is dropped, not run, and the news says how old it was', async () => {
+  const w = world()
+  gitFake(w)
+  boardWith(w, ['todo'], [{ action: 'run', id: 'T-1', from: { session: 'c-session', app: 'Claude Code' }, at: Date.now() - 15 * 60_000 }])
+  asDriver(w)
+  await withStarts(w.host, takeDriverRequests(w.host))
+  const lines = await leadLine('T-1: run now (asked by Claude Code (session c-sessio)): dropped: asked 15 min ago')
+  expect(lines.length).toBe(1)
+  await turnNow(w.host)
+  expect(w.spawns.length).toBe(0)
+  expect(taskOf(w.files, 'T-1').status).toBe('todo')
+  expect(requests(w.files)).toBeUndefined()
+  // the asking window still hears it was dropped
+  expect(repliesOf(w.files)?.map(r => r.to)).toEqual(['c-session'])
+  expect(repliesOf(w.files)?.[0]?.text).toContain('dropped: asked 15 min ago')
+})
+
+test('T-1913: Run now in a follower carries who asked and when; the outcome reaches that follower once, labelled with its sender', async () => {
+  const w = world()
+  gitFake(w)
+  boardWith(w, ['todo'], [])
+  asWindowFollower(w)
+  w.host.session.name = async () => 'my window'
+  const toasts: string[] = []
+  w.host.ui.toast = (t: string) => void toasts.push(t)
+  const before = Date.now()
+  expect(await runNowTool(w.host, 'T-1', false)).toContain('sent to the driving window "VS Code"')
+  const [req] = rawRequests(w.files)!
+  expect(req!.from).toEqual({ session: 'a', app: S.W.app, name: 'my window' })
+  expect(req!.at! >= before && req!.at! <= Date.now()).toBe(true)
+  // the driving window (session b-session) takes it and runs it
+  S.me = 'b-session'
+  asDriver(w)
+  await withStarts(w.host, takeDriverRequests(w.host))
+  for (let i = 0; i < 200 && !(repliesOf(w.files)?.length && w.spawns.length); i++) {
+    await turnNow(w.host)
+    await sleep(5)
+  }
+  expect(w.spawns.length).toBe(1)
+  expect(repliesOf(w.files)?.map(r => r.to)).toEqual(['a'])
+  // back in the asking window: it shows the outcome once (a toast and its lead's news), and takes it off the board
+  S.me = 'a'
+  asWindowFollower(w)
+  leadQueue.splice(0)
+  const label = `T-1: run now (asked by ${S.W.app} "my window" (session a)): `
+  const got = await takeReplies(w.host)
+  expect(got.length).toBe(1)
+  expect(got[0]!.startsWith(label)).toBe(true)
+  expect(toasts.filter(t => t.includes(label)).length).toBe(1)
+  expect(leadQueue.filter(l => l.startsWith(label)).length).toBe(1)
+  expect(repliesOf(w.files)).toBeUndefined()
+  expect(await takeReplies(w.host)).toEqual([])
+  expect(toasts.filter(t => t.includes(label)).length).toBe(1)
+})
+
+test('T-1913: an old request without from or at still runs, labelled as asked through the MCP server, with no reply on the board', async () => {
+  const w = world()
+  gitFake(w)
+  boardWith(w, ['todo'], [{ action: 'run', id: 'T-1' }])
+  expect(rawRequests(w.files)).toEqual([{ action: 'run', id: 'T-1' }])
+  asDriver(w)
+  await withStarts(w.host, takeDriverRequests(w.host))
+  for (let i = 0; i < 100 && !w.spawns.length; i++) {
+    await turnNow(w.host)
+    await sleep(5)
+  }
+  expect(w.spawns.length).toBe(1)
+  expect(taskOf(w.files, 'T-1').status).toBe('doing')
+  expect((await leadLine('T-1: run now (asked through the MCP server): ')).length).toBe(1)
+  expect(repliesOf(w.files)).toBeUndefined()
 })
