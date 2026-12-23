@@ -85,6 +85,7 @@ export { SCOUT_PAUSE_LABEL, SCOUT_SETTINGS, scoutCronError, scoutCronOf, type Sc
 export { SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL } from './core/scouts'
 export { searchParts } from './core/search-parts'
 export { choiceNote, pickBoxParts, settingAbout, wrapWords } from './core/setting-notes'
+export { LANE_STAGE_LABEL, LANE_STAGES, STAGE_AGENT_MARK, STAGE_FALLBACK, STAGE_IDS, STAGE_LABEL_SETS, type StageId, stageOfPhase } from './core/stages'
 export { BILLED_FOOTNOTE, countingText, durOr, failedShown, type FailReason, type LeadCall, pctText, rangeSpan, rangeText, scoutResultsText, type SpreadRow, type Stage, type StatsData, type StatsGroup, type StatsRange, type StatsScout, type StatsTop, tokOr, unlinkedText } from './core/stats'
 export { failedCountsNote, statsDataOf, unreadText } from './core/stats-text'
 export { checkerReportOf, type ReportPick, resolveReport, runLines, type SectionLine, type TaskSection, taskSections } from './core/task-sections'

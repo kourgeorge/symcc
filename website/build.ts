@@ -494,6 +494,7 @@ export const DOC_GROUPS: { name: string; pages: Page[] }[] = [
     { src: 'website/guide/tasks.md', out: 'tasks.html', title: 'Tasks' },
     { src: 'website/guide/scouts.md', out: 'scouts.html', title: 'Scouts' },
     { src: 'website/guide/running-on-its-own.md', out: 'running-on-its-own.html', title: 'Running on its own' },
+    { src: 'website/guide/org-mem.md', out: 'org-mem.html', title: 'Organizational memory' },
     { src: 'website/guide/clients.md', out: 'clients.html', title: 'Clients' },
     { src: 'website/guide/troubleshooting.md', out: 'troubleshooting.html', title: 'Troubleshooting' },
     { src: 'website/guide/reference.md', out: 'reference.html', title: 'Reference' },
