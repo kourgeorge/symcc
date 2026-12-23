@@ -261,7 +261,8 @@ export function TaskPage({ id, task, order, tasks, lane, stages, news, steps, on
             <Icon name={STATUS_ICON[task.status]} /> <b className="word">{task.word}</b>
             {task.kind && <span className="tag">{task.kind}</span>}
           </p>
-          <TaskBody key={task.id} task={task} tasks={tasks} lane={lane} stages={stages} news={news} steps={steps} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
+          <TaskHeadActions key={`${task.id}-actions`} task={task} onSay={onSay} onTask={onTask} />
+          <TaskBody key={task.id} task={task} tasks={tasks} lane={lane} stages={stages} news={news} steps={steps} onTask={onTask} onOpenSession={onOpenSession} />
         </>
       ) : (
         <p className="empty task-gone">
@@ -275,17 +276,102 @@ export function TaskPage({ id, task, order, tasks, lane, stages, news, steps, on
   )
 }
 
-/** A task's sections, in the Claude Code task page's order, with its actions. */
-export function TaskBody({ task, tasks, lane, stages, news, steps, onSay, onTask, onOpenSession }: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
+/**
+ * T-1918: the task page's buttons, in its header under the title and state and before the first section, as on
+ * Claude Code's task page: core's taskActions in core's order, each run of one group (main, task, danger, page) set
+ * apart by a gap; then what the task asks (core's taskAsks: its question and answer buttons). A box an action or the
+ * "Answer…" button opens (Drop's confirm, Reject's reason, the owner's own answer) shows right under the buttons.
+ */
+export function TaskHeadActions({ task, onSay, onTask }: { task: PanelTask; onSay: Say; onTask: (id: string) => void }) {
   const [box, setBox] = useState<PanelAction | null>(null)
+  const [own, setOwn] = useState(false)
   const [text, setText] = useState('')
   const [sending, setSending] = useState<string | null>(null)
-  const act = (a: PanelAction, words = '') => {
-    setSending(a.label)
-    ask({ type: 'act', task: task.id, action: a.id, ...(words ? { text: words } : {}) })
-      .then(t => (t && onSay(t), setBox(null), setText('')), (e: Error) => onSay(e.message, true))
-      .finally(() => setSending(null))
+  const done = (t: string) => (t && onSay(t), setBox(null), setOwn(false), setText(''))
+  const send = (label: string, sent: Promise<string>) => {
+    setSending(label)
+    sent.then(done, (e: Error) => onSay(e.message, true)).finally(() => setSending(null))
   }
+  const act = (a: PanelAction, words = '') => send(a.label, ask({ type: 'act', task: task.id, action: a.id, ...(words ? { text: words } : {}) }))
+  const answer = (words: string) => send(words, ask({ type: 'answer', need: task.id, text: words }))
+  const asks = task.asks
+  const choices = asks?.choices ?? []
+  // core's last choice, "Answer…", opens a box for the owner's own words; a plain question (no choices) is only that box
+  const ownWords = !!asks && (!choices.length || own)
+  const groups = task.actions.reduce<PanelAction[][]>((gs, a) => {
+    const last = gs[gs.length - 1]
+    if (last && (last[0]!.group ?? 'task') === (a.group ?? 'task')) last.push(a)
+    else gs.push([a])
+    return gs
+  }, [])
+  const busy = (label: string) => (sending === label ? { icon: 'loading', iconSpin: true } : {})
+  if (!groups.length && !asks) return null
+  return (
+    <div className="task-page-actions">
+      {!!groups.length && (
+        <div className="actions action-groups">
+          {groups.map(g => (
+            <div key={g[0]!.id} className={`action-group is-${g[0]!.group ?? 'task'}`}>
+              {g.map(a => (
+                <Button key={a.id} data-act={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => (a.ask ? (setOwn(false), setText(''), setBox(a)) : act(a))} {...busy(a.label)}>
+                  {a.label}
+                </Button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {asks && (
+        <div className="task-asks">
+          <p className="task-ask">
+            <Linked text={asks.text} onTask={onTask} />
+          </p>
+          {!!choices.length && (
+            <div className="actions">
+              {choices.map((c, i) => (
+                <Button key={c} data-choice={c} secondary={i > 0} disabled={!!sending} onClick={() => (i === choices.length - 1 ? (setBox(null), setText(''), setOwn(true)) : answer(c))} {...busy(c)}>
+                  {c}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {box ? (
+        <div className="need-box">
+          <Textarea aria-label={box.ask} rows={2} placeholder={box.ask} value={text} ref={focusMe} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Escape' && setBox(null)} />
+          <div className="actions">
+            <Button disabled={!!sending || (!text.trim() && box.id !== 'drop')} onClick={() => (text.trim() || box.id === 'drop') && act(box, text.trim())}>
+              {box.label.replace('…', '')}
+            </Button>
+            <Button secondary onClick={() => setBox(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        ownWords && (
+          <div className="need-box">
+            <Textarea aria-label="Your answer" rows={2} placeholder="Your answer" value={text} ref={focusMe} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Escape' && setOwn(false)} />
+            <div className="actions">
+              <Button disabled={!!sending || !text.trim()} onClick={() => text.trim() && answer(text.trim())}>
+                Send
+              </Button>
+              {!!choices.length && (
+                <Button secondary onClick={() => setOwn(false)}>
+                  Cancel
+                </Button>
+              )}
+            </div>
+          </div>
+        )
+      )}
+    </div>
+  )
+}
+
+/** A task's sections, in the Claude Code task page's order (its buttons are in the page's header, TaskHeadActions). */
+export function TaskBody({ task, tasks, lane, stages, news, steps, onTask, onOpenSession }: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay?: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   return (
     <div className="task-body">
       <DetailSection task={task} part="progress" title="Progress">
@@ -347,33 +433,6 @@ export function TaskBody({ task, tasks, lane, stages, news, steps, onSay, onTask
         <div className="detail-section">
           <TaskSession task={task} steps={steps} onOpenSession={onOpenSession} />
         </div>
-      )}
-      {(box || !!task.actions.length) && (
-        <DetailSection task={task} part="actions" title="Actions">
-          {box ? (
-            <div className="need-box">
-              <Textarea aria-label={box.ask} rows={2} placeholder={box.ask} value={text} ref={focusMe} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Escape' && setBox(null)} />
-              <div className="actions">
-                <Button disabled={!!sending || (!text.trim() && box.id !== 'drop')} onClick={() => (text.trim() || box.id === 'drop') && act(box, text.trim())}>
-                  {box.label.replace('…', '')}
-                </Button>
-                <Button secondary onClick={() => setBox(null)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : (
-            !!task.actions.length && (
-              <div className="actions">
-                {task.actions.map(a => (
-                  <Button key={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => (a.ask ? setBox(a) : act(a))} {...(sending === a.label ? { icon: 'loading', iconSpin: true } : {})}>
-                    {a.label}
-                  </Button>
-                ))}
-              </div>
-            )
-          )}
-        </DetailSection>
       )}
     </div>
   )

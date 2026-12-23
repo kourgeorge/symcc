@@ -54,7 +54,7 @@ function panelAction(x: TaskAction): PanelAction | null {
   if (!PANEL_ACTIONS.has(x.id)) return null
   const id = x.id as PanelActionId
   const label = id === 'reject' || id === 'ask-more' ? `${x.label}…` : x.label
-  return { id, label, ...(x.group === 'main' ? { primary: true } : {}), ...(ASKS[id] ? { ask: ASKS[id] } : {}) }
+  return { id, label, group: x.group, ...(x.group === 'main' ? { primary: true } : {}), ...(ASKS[id] ? { ask: ASKS[id] } : {}) }
 }
 
 const actionsOf = (t: BoardTask): PanelAction[] => taskActions(t).map(panelAction).filter((a): a is PanelAction => !!a)
@@ -212,7 +212,7 @@ function taskDeps(t: BoardTask, deps: DepIndex | undefined): Pick<PanelTask, 'af
   }
 }
 
-type TrackBoard = { checker?: unknown; mode?: unknown; working?: readonly { task: string; since?: number | string }[]; runningLanes?: readonly LiveLane[]; page?: TaskPageFacts }
+type TrackBoard = { maxMinutes?: number; checker?: unknown; mode?: unknown; working?: readonly { task: string; since?: number | string }[]; runningLanes?: readonly LiveLane[]; page?: TaskPageFacts }
 /** T-1917: what the task page's Details rows and Branch section are worked out from (as Claude Code's task page has them). */
 type TaskPageFacts = { all: BoardTask[]; archivedDone?: string[]; driving?: boolean; branches?: PaneView['task_branches'] }
 
@@ -273,6 +273,7 @@ function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string>
   const checker = panelChecker(t, checkers)
   const reportResult = reportResultOf(t)
   const rowState = rowStateOf(t, nowMs, board)
+  const asks = taskAsks(t, board.maxMinutes)
   return {
     id: t.id,
     title: t.title,
@@ -297,6 +298,7 @@ function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string>
     ...(showsAnswer(t) && taskReports(t).length ? { reports: taskReports(t) } : {}),
     needsYou: needsYou(t, nowMs),
     actions: actionsOf(t),
+    ...(asks ? { asks: { text: asks.text, choices: asks.choices } } : {}),
     sessions: taskSessions(t),
     track: taskTrack(t, board),
   }
@@ -506,7 +508,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   )
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const deps = depIndex(tasks, open, v.archived_done ?? [])
-  const rowBoard: TrackBoard = { checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map(x => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...(v.archived_done ? { archivedDone: v.archived_done } : {}), ...(v.task_branches ? { branches: v.task_branches } : {}) } }
+  const rowBoard: TrackBoard = { ...(typeof v.max_minutes === 'number' ? { maxMinutes: v.max_minutes } : {}), checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map(x => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...(v.archived_done ? { archivedDone: v.archived_done } : {}), ...(v.task_branches ? { branches: v.task_branches } : {}) } }
   const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, tasks: day.tasks.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)) }))
   const rawScouts = sortScouts(v.scouts ?? [])
   const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0)

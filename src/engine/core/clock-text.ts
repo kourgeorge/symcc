@@ -18,8 +18,16 @@ export function when(iso: string, offsetMin?: number): string {
   const ms = Date.parse(iso || '')
   if (!Number.isFinite(ms)) return '?'
   const off = offsetMin ?? localOffset(ms)
-  return new Date(ms + off * 60_000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
+  const shifted = ms + off * 60_000
+  // Out of Date's range (or a NaN offset): format() would throw, so show "?" rather than break the page draw.
+  if (Number.isNaN(new Date(shifted).getTime())) return '?'
+  return whenFormat().format(shifted)
 }
+
+// T-1920: one formatter for every `when` call; toLocaleString built a new one each time (most of a VS Code panel draw).
+let whenFmt: Intl.DateTimeFormat | undefined
+const whenFormat = () =>
+  (whenFmt ??= new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }))
 
 /** A time as the owner reads it, in the local time zone: "Nov 23 09:26". */
 export function startedText(ms: number): string {
