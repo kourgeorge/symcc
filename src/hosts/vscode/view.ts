@@ -3,8 +3,8 @@
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
 import { scoutListRows, sortScouts, scoutFindingsOf, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard } from '../../engine/engine'
-import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelNow, PanelView } from './protocol'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, liveColumns } from '../../engine/engine'
+import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
@@ -315,6 +315,9 @@ function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undef
   }
 }
 
+/** T-1888: core's stage list as the webview draws it: each stage's word and its header names, widest first ("work✧", "wrk✧", "w✧"). */
+const PANEL_STAGES: PanelStage[] = LANE_STAGES.map(s => ({ id: s.id, label: s.label, names: STAGE_LABEL_SETS.slice(0, 3).map(set => set[s.id]), agent: s.agent }))
+
 function panelOrgMem(notes: OrgMemNote[], file: string): PanelOrgMem {
   return {
     file,
@@ -381,10 +384,11 @@ function panelBranches(view: Parameters<typeof liveBranchBlocks>[0], nowMs: numb
   }))
 }
 
-/** Claude Code's Today section (core's liveTodayRows) for each of its ranges, so the client switches without asking. */
-function panelToday(view: Parameters<typeof liveTodayRows>[0], nowMs: number): PanelToday[] {
+/** Claude Code's Today section (core's liveTodayRows) for each of its ranges, so the client switches without asking;
+ *  T-1897: each starts with core's Now row (`now`, liveNowSegs without its label), which the client draws from `PanelView.now`. */
+function panelToday(view: Parameters<typeof liveTodayRows>[0], nowMs: number, now: readonly LiveSeg[]): PanelToday[] {
   const offset = localOffset(nowMs)
-  return TODAY_RANGES.map(r => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range).map(x => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...(x.chart ? { chart: x.chart } : {}), ...(x.bar ? { bar: x.bar } : {}) })) }))
+  return TODAY_RANGES.map(r => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range, now).map(x => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...(x.chart ? { chart: x.chart } : {}), ...(x.bar ? { bar: x.bar } : {}) })) }))
 }
 
 /** Another window drives the board and this one is on: the board's notice and its Drive here button; none while this
@@ -424,7 +428,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const trains = liveTrains(view, nowMs, runningLanes)
   const lanes = [...runningLanes.map(l => panelLane(l, byId.get(l.id), nowMs, trains.lanes[l.id])), ...liveFinishedLanes(view, nowMs).map(l => panelLane(l, byId.get(l.id), nowMs))]
   const branches = panelBranches({ ...view, ...(v.branches ? { branches: v.branches } : {}) }, nowMs)
-  const today = panelToday({ tasks, ...(v.today_team ? { today_team: v.today_team } : {}), ...(v.archived ? { archived: v.archived } : {}) }, nowMs)
+  const today = panelToday({ tasks, ...(v.today_team ? { today_team: v.today_team } : {}), ...(v.archived ? { archived: v.archived } : {}) }, nowMs, liveNowSegs({ ...view, scouts: v.scouts ?? [] }, runningLanes, nowMs).slice(1))
   const sections = panelSections(tasks, nowMs, localOffset(nowMs))
   const done = [...sections.doneToday, ...sections.doneDays.flatMap(day => day.tasks)]
   const doneIds = new Set(done.map(t => t.id))
@@ -487,6 +491,8 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     maxParallel: v.max_parallel ?? 0,
     needs,
     lanes,
+    stages: PANEL_STAGES,
+    laneColumns: liveColumns(runningLanes, v.checker === true) as PanelStation[],
     next: next.map(t => panelTask(t, nowMs, o.checkers, deps)),
     tasks: open.map(t => panelTask(t, nowMs, o.checkers, deps)),
     doneToday: sections.doneToday.map(t => panelTask(t, nowMs, o.checkers, deps)),

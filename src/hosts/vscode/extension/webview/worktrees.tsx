@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PanelLane, PanelStep, PanelTask, PanelView, PanelWorktree, WorktreeAction } from '../../protocol'
 import { ask, tell } from './bridge'
-import { Icon, Linked, STATION_WORD, Stages, ago, duration, useNow } from './parts'
+import { Icon, Linked, Stages, ago, duration, stageWord, useNow } from './parts'
 import { latestStep, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { Badge, Button, Collapsible, Textfield, valueOf } from './ui'
 import './worktrees.css'
@@ -112,7 +112,7 @@ export function Worktrees({ view, steps, trees, onSay, onTask, onOpenSession }: 
             </Badge>
             <ul className="rows">
               {xs.map(r => (
-                <TreeRow key={r.w.path} row={r} step={r.lane?.agentId ? latestStep(steps[r.lane.agentId]) : undefined} now={now} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
+                <TreeRow key={r.w.path} row={r} stages={view.stages} step={r.lane?.agentId ? latestStep(steps[r.lane.agentId]) : undefined} now={now} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
               ))}
             </ul>
           </Collapsible>
@@ -122,7 +122,7 @@ export function Worktrees({ view, steps, trees, onSay, onTask, onOpenSession }: 
   )
 }
 
-function TreeRow({ row, step, now, onSay, onTask, onOpenSession }: { row: Row; step?: PanelStep; now: number; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
+function TreeRow({ row, stages, step, now, onSay, onTask, onOpenSession }: { row: Row; stages?: PanelView['stages']; step?: PanelStep; now: number; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const { w, task, lane, group } = row
   const [open, setOpen] = useState(false)
   const [doing, setDoing] = useState<WorktreeAction | null>(null)
@@ -137,7 +137,7 @@ function TreeRow({ row, step, now, onSay, onTask, onOpenSession }: { row: Row; s
   const removed = w.files.reduce((n, f) => n + f.removed, 0)
   const station = lane ? lane.stations[lane.at] : undefined
   const title = w.kind === 'main' ? 'This project' : w.kind === 'other' ? (w.branch || 'Detached checkout') : (task?.title ?? lane?.title ?? 'A task no longer on the board')
-  const state = w.missing ? 'folder gone' : w.kind !== 'task' ? (w.dirty ? `${plural(w.dirty, 'file')} not committed` : 'clean') : lane && station ? (station === 'you' ? 'waits for you' : `${STATION_WORD[station]}${lane.sinceMs !== undefined ? ` · ${duration(now - lane.sinceMs)}` : ''}`) : (task?.word ?? 'not on the board')
+  const state = w.missing ? 'folder gone' : w.kind !== 'task' ? (w.dirty ? `${plural(w.dirty, 'file')} not committed` : 'clean') : lane && station ? (station === 'you' ? 'waits for you' : `${stageWord(station, stages)}${lane.sinceMs !== undefined ? ` · ${duration(now - lane.sinceMs)}` : ''}`) : (task?.word ?? 'not on the board')
   const tone = w.missing || w.error ? 'bad' : group === 'work' ? 'run' : group === 'you' ? 'you' : task?.status === 'failed' ? 'bad' : 'other'
   return (
     <li className={`tree${open ? ' open' : ''}${w.missing ? ' gone' : ''}`}>
@@ -203,7 +203,7 @@ function TreeRow({ row, step, now, onSay, onTask, onOpenSession }: { row: Row; s
       )}
       {open && (
         <div className="tree-body">
-          {lane && <Stages lane={lane} />}
+          {lane && <Stages lane={lane} stages={stages} />}
           <dl className="tree-dl">
             <dt>Folder</dt>
             <dd>

@@ -14,7 +14,7 @@ import { TURN_START, addStep, turnSteps } from '../steps'
 import { panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
-import { S, emptyBoard, load, runTool, scoutListRows, sortScouts } from '../../../engine/engine'
+import { LANE_STAGES, S, STAGE_LABEL_SETS, emptyBoard, load, runTool, scoutListRows, sortScouts } from '../../../engine/engine'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -307,7 +307,7 @@ type PageExports = {
   TaskBody: (props: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedItem: (props: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedBody: (props: { need: PanelNeed; task?: PanelTask; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
-  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; selected?: boolean; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: PanelView['stages']; columns?: readonly PanelStation[]; selected?: boolean; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   matchesTaskFilter: (t: PanelTask, filter: string) => boolean
 }
 
@@ -2908,7 +2908,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(opened).toEqual(['T-5'])
   })
 
-  test('T-1790: panelView passes the Now line (agents busy, running or next scout); the work pane draws "Now: agents 1/3 busy" and the scout part opens Scouts', async () => {
+  test('T-1790: panelView passes the Now line (agents busy, running or next scout); the work pane draws "Now: agents 1/3 busy" as the first row of Today (T-1897) and the scout part opens Scouts', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
     const { panelView } = await import('../view')
@@ -2925,11 +2925,19 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const opened: string[] = []
     const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined, onScouts: () => opened.push('scouts') })
     const html = renderToHtml(tree)
-    const line = html.slice(html.lastIndexOf('<p', html.indexOf('class="now-line"')), html.indexOf('</p>', html.indexOf('class="now-line"')))
-    expect(line.replace(/<[^>]+>/g, '')).toBe('Now: agents 1/3 busy · ⌕ gaps-bot 4m · next: simplify in 40m')
+    // T-1897: the Now line is Today's first row (as the terminal's ▍Today), not on its own above Needs you
+    const today = html.slice(html.indexOf('<section heading="Today"'))
+    const rowAt = today.indexOf('data-today-row="now"')
+    expect(rowAt).toBeGreaterThan(-1)
+    expect(today.indexOf('data-today-row=')).toBe(rowAt)
+    expect(html.indexOf('class="now-line"')).toBeGreaterThan(html.indexOf('<section heading="Today"'))
+    expect(html.indexOf('class="now-line"')).toBeGreaterThan(html.indexOf('<section heading="Needs you"'))
+    const line = today.slice(today.lastIndexOf('<dt', today.indexOf('class="now-line"')), today.indexOf('</dd>', today.indexOf('class="now-line"')))
+    expect(line.replace(/<\/dt>/, ': ').replace(/<[^>]+>/g, '')).toBe('Now: agents 1/3 busy · ⌕ gaps-bot 4m · next: simplify in 40m')
     // the mode stays in the title bar only
     expect(line).not.toContain('auto merge')
-    expect(html.indexOf('<section heading="Needs you"')).toBeGreaterThan(html.indexOf('class="now-line"'))
+    // in every range
+    expect(v.today!.map(t => t.rows[0]?.key)).toEqual(['now', 'now', 'now', 'now'])
     ;(findVNode(tree, x => x.type === 'button' && x.props.className === 'now-line-scouts')!.props.onClick as () => void)()
     expect(opened).toEqual(['scouts'])
     // no scout running: the next one due alone
@@ -2940,7 +2948,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(none.now).toEqual({ busy: 1, max: 3, scouts: [] })
     const bare = WorkViews({ view: none, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined })
     expect(findVNode(bare, x => x.type === 'button' && x.props.className === 'now-line-scouts')).toBeUndefined()
-    expect(renderToHtml(bare).replace(/<[^>]+>/g, '')).toContain('Now: agents 1/3 busy')
+    expect(renderToHtml(bare).replace(/<[^>]+>/g, '')).toContain('Nowagents 1/3 busy')
   })
 
   test('T-1770: with nothing running, the Running view shows why (the idle text) and still lists Up next', async () => {
@@ -4040,6 +4048,31 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
   })
 })
 
+type Group = { heading: string; open: boolean; className: string; badge: string; rows: string[]; groups: Group[] }
+/** The folding groups the Board draws, nested as drawn: each with its heading, open state, badge and own task rows. */
+const groupsOf = (node: Renderable): Group[] => {
+  const out: Group[] = []
+  const walk = (n: Renderable, into: Group[], at: Group | null) => {
+    if (n == null || typeof n !== 'object') return
+    if (Array.isArray(n)) return n.forEach(c => walk(c, into, at))
+    if (!('type' in n)) return
+    if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props), into, at)
+    const cls = String(n.props.className ?? '')
+    if (n.type === 'section' && /\bview\b/.test(cls)) {
+      const g: Group = { heading: String(n.props.heading), open: !!n.props.open, className: cls, badge: '', rows: [], groups: [] }
+      into.push(g)
+      return walk(n.props.children as Renderable, g.groups, g)
+    }
+    if (at && n.props.slot === 'decorations') at.badge = renderToHtml(n.props.children as Renderable)
+    if (at && n.type === 'li' && /\btask\b/.test(cls)) {
+      at.rows.push(String(renderToHtml(n).match(/<span class="task-ref">([^<]+)<\/span>/)?.[1]))
+      return
+    }
+    walk(n.props.children as Renderable, into, at)
+  }
+  walk(node, out, null)
+  return out
+}
 
 describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group", () => {
   const mkTask = (id: string, title = `Task ${id}`): PanelTask => ({ id, title, status: 'done', word: 'done', kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
@@ -4072,31 +4105,6 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
     orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
   } as unknown as PanelView
 
-  type Group = { heading: string; open: boolean; className: string; badge: string; rows: string[]; groups: Group[] }
-  /** The folding groups the Board draws, nested as drawn: each with its heading, open state, badge and own task rows. */
-  const groupsOf = (node: Renderable): Group[] => {
-    const out: Group[] = []
-    const walk = (n: Renderable, into: Group[], at: Group | null) => {
-      if (n == null || typeof n !== 'object') return
-      if (Array.isArray(n)) return n.forEach(c => walk(c, into, at))
-      if (!('type' in n)) return
-      if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props), into, at)
-      const cls = String(n.props.className ?? '')
-      if (n.type === 'section' && /\bview\b/.test(cls)) {
-        const g: Group = { heading: String(n.props.heading), open: !!n.props.open, className: cls, badge: '', rows: [], groups: [] }
-        into.push(g)
-        return walk(n.props.children as Renderable, g.groups, g)
-      }
-      if (at && n.props.slot === 'decorations') at.badge = renderToHtml(n.props.children as Renderable)
-      if (at && n.type === 'li' && /\btask\b/.test(cls)) {
-        at.rows.push(String(renderToHtml(n).match(/<span class="task-ref">([^<]+)<\/span>/)?.[1]))
-        return
-      }
-      walk(n.props.children as Renderable, into, at)
-    }
-    walk(node, out, null)
-    return out
-  }
   const draw = async (filter: string, focus: { id: string; seq?: number } | null) => {
     const { pages } = await loadViews()
     hookSlots = [filter]
@@ -4110,7 +4118,8 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
 
   test('one folded Done group counts every done task and holds the older days, newest first, folded', async () => {
     const groups = await draw('', null)
-    expect(groups.map(g => g.heading)).toEqual(['Running', 'Done'])
+    expect(groups.map(g => g.heading)).toEqual(['Active', 'Done'])
+    expect(groups[0]!.groups.map(g => [g.heading, g.rows])).toEqual([['Running', ['T-9']]])
     expect(groups.some(g => /^Done /.test(g.heading))).toBe(false)
     const done = groups.find(g => g.heading === 'Done')!
     expect(done.open).toBe(false)
@@ -4252,6 +4261,53 @@ describe('T-1881: a Tasks tab group the owner opened or closed keeps that over n
     tree = b.draw(changed)
     expect(b.isOpen(tree, 'Up next')).toBe(false)
     expect(b.isOpen(tree, 'Backlog')).toBe(false)
+  })
+
+  test('T-1898: Running and Up next are folding subsections of one Active section, like Claude Code; each closes on its own, keeps that over a new view, and the filter reaches both', async () => {
+    const b = await board()
+    const active = viewOf([mkTask('T-3', 'doing', 'Login screen'), mkTask('T-4', 'doing', 'Other run'), mkTask('T-6', 'todo', 'Fix the login'), mkTask('T-8', 'todo', 'Other next'), mkTask('T-5', 'backlog')])
+    const activeChanged = viewOf([mkTask('T-3', 'doing', 'Login screen'), mkTask('T-6', 'todo', 'Fix the login'), mkTask('T-8', 'todo', 'Renamed'), mkTask('T-5', 'backlog')])
+    const shape = (tree: Renderable) => groupsOf(tree).filter(g => g.heading !== 'Done').map(g => [g.heading, g.badge, g.open, g.rows, g.groups.map(s => [s.heading, s.badge, s.open, s.rows])])
+    let tree = b.draw(active)
+    expect(shape(tree)).toEqual([
+      ['Active', '4', true, [], [['Running', '2', true, ['T-3', 'T-4']], ['Up next', '2', true, ['T-6', 'T-8']]]],
+      ['Backlog', '1', false, ['T-5'], []],
+    ])
+    // closing Running leaves Up next open, and the reverse
+    b.click(tree, 'Running')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false, true])
+    b.click(tree, 'Running')
+    b.click(tree, 'Up next')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false])
+    // a new board view keeps both choices, and closing Active keeps them under it
+    b.click(tree, 'Running')
+    tree = b.draw(activeChanged)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false, false])
+    b.click(tree, 'Active')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([false, false, false])
+    b.click(tree, 'Active')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false, false])
+    // the filter opens and filters both subsections; a subsection with no match is left out
+    b.setFilter('login')
+    tree = b.draw(active)
+    expect(shape(tree)).toEqual([['Active', '2', true, [], [['Running', '1', true, ['T-3']], ['Up next', '1', true, ['T-6']]]]])
+    b.setFilter('other')
+    tree = b.draw(active)
+    expect(shape(tree)).toEqual([['Active', '2', true, [], [['Running', '1', true, ['T-4']], ['Up next', '1', true, ['T-8']]]]])
+    b.setFilter('other next')
+    tree = b.draw(active)
+    expect(shape(tree)).toEqual([['Active', '1', true, [], [['Up next', '1', true, ['T-8']]]]])
+    b.setFilter('')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false, false])
+    // Back from a task's page opens its section and subsection only
+    b.openAndBack(active, 'T-8')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false, true])
   })
 
   test("Done's day sections keep what the owner opened or closed", async () => {
@@ -4476,6 +4532,85 @@ describe("T-1789: a running lane's second line and its queue place", () => {
   test('a queued lane shows its place "#2" at the right instead of its time', async () => {
     expect(renderToHtml(await draw(lane({ at: 2, place: 2, agent: false })))).toContain('<span class="row-end">#2</span>')
     expect(renderToHtml(await draw(lane({ at: 2, agent: false })))).toMatch(/<span class="row-end">[^#<]+<\/span>/)
+  })
+})
+
+describe("T-1888: a running lane's stage track sits on its title row, under one header of core's stage names", () => {
+  const nowMs = Date.now()
+  const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+  const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
+  const coreView = () =>
+    panelView({ tasks: [t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] }), t('T-2', 'Busy two', 'doing', { attempts: 1, runs: [{ started: iso(3) }] })], mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  const task = (status = 'doing') => ({ id: 'T-5', title: 'Fix it', status, word: 'working', kind: 'bug', role: 'general', attempts: 2, needsYou: false, sessions: [], actions: [{ id: 'pause', label: 'Pause' }, { id: 'drop', label: 'Drop' }] }) as unknown as PanelTask
+  const lane = (x: Partial<PanelLane> = {}): PanelLane => ({ id: 'T-5', title: 'Fix it', kind: 'bug', stations: ['work', 'check', 'queue', 'tests', 'done'], at: 1, skipped: [], sinceMs: nowMs - 60_000, tryNo: 2, tries: 3, agent: true, meta: [{ text: 'try 2/3', tone: 'dim' }], ...x })
+  const draw = async (l: PanelLane, status = 'doing') => {
+    const v = coreView()
+    return renderToHtml((await loadViews()).pages.LaneRow({ lane: l, task: task(status), stages: v.stages, columns: ['work', 'check', 'queue', 'tests', 'you', 'done'], onSay: () => undefined, onTask: () => undefined }))
+  }
+  const stops = (html: string) => [...html.matchAll(/class="track-stop is-([a-z]+)"/g)].map(m => m[1])
+
+  test("the panel view carries core's one stage list, and the lanes' columns", () => {
+    const v = coreView()
+    expect(v.stages!.map(s => s.id)).toEqual(LANE_STAGES.map(s => s.id))
+    expect(v.stages!.map(s => s.names)).toEqual(LANE_STAGES.map(s => STAGE_LABEL_SETS.slice(0, 3).map(set => set[s.id])))
+    expect(v.stages!.find(s => s.id === 'check')).toMatchObject({ label: 'check', names: ['check✧', 'chk✧', 'c✧'], agent: true })
+    expect(v.laneColumns).toEqual(['work', 'check', 'queue', 'tests', 'done'])
+  })
+
+  test('the Now tab: one header row with the names, each running lane its own block with its track on its title row', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const v = coreView()
+    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    expect(html.match(/class="lane-head"/g)?.length).toBe(1)
+    const head = html.slice(html.indexOf('class="lane-head"'), html.indexOf('class="lane-head-end"'))
+    // one row: spans only, the w0 names are core's, in the columns' order
+    expect(head).not.toMatch(/<(li|ol|ul|div|p|br)\b/)
+    expect([...head.matchAll(/<span class="stage-name w0">([^<]+)<\/span>/g)].map(m => m[1])).toEqual(['work✧', 'check✧', 'queue', 'tests', 'done'])
+    expect(head).toContain('<span class="stage-name w2">w✧</span>')
+    expect(html).not.toContain('checker</span>')
+    // the header sits above the lanes; two running lanes are two lane blocks, each with the divider
+    const lanes = [...html.matchAll(/<li class="lane lane-divided[^"]*">/g)]
+    expect(lanes.length).toBe(2)
+    expect(lanes[0]!.index!).toBeGreaterThan(html.indexOf('class="lane-head"'))
+    for (const id of ['T-1', 'T-2']) {
+      const start = html.indexOf(`<span class="task-ref">${id}</span>`)
+      const row = html.slice(html.lastIndexOf('<div class="row-line">', start), html.indexOf('</button>', start))
+      expect(row).toContain('class="title"')
+      expect(row.indexOf('class="lane-track"')).toBeGreaterThan(row.indexOf('class="title"'))
+      expect(row).not.toContain('stage-step')
+    }
+  })
+
+  test('done, current and next stages carry their own classes; the pills, the meta line and the actions', async () => {
+    const html = await draw(lane())
+    const start = html.indexOf('<div class="row-line">')
+    const row = html.slice(start, html.indexOf('</button>', start))
+    expect(row).toContain('<span class="task-ref">T-5</span>')
+    // one cell per header column: work done, check now, "you" not on this lane's path, the rest to come
+    expect(stops(row)).toEqual(['passed', 'active', 'pending', 'pending', 'blank', 'pending'])
+    expect(row).toMatch(/class="track-stop is-active" title="check: active" aria-label="check: active" aria-current="step"/)
+    expect(row).toContain('class="track-line is-done"')
+    expect(row).toContain('class="track-line is-todo"')
+    expect(row).not.toContain('stage-name')
+    expect(html.slice(html.indexOf('</button>', start))).not.toContain('track-stop')
+    expect(html.indexOf('lane-meta')).toBeGreaterThan(html.indexOf('lane-track'))
+    expect(html).toContain('aria-label="Pause T-5"')
+    expect(html).toContain('aria-label="Stop and drop T-5"')
+  })
+
+  test('a lane waiting for you marks the stage it waits in as waiting', async () => {
+    expect(stops(await draw(lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false })))).toEqual(['passed', 'passed', 'passed', 'passed', 'waiting', 'pending'])
+    expect(stops(await draw(lane({ at: 0 }), 'waiting'))).toEqual(['waiting', 'pending', 'pending', 'pending', 'blank', 'pending'])
+  })
+
+  test('the colours are theme colours, the pulse stops for reduced motion, the lanes have a divider', async () => {
+    const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
+    for (const v of ['--vscode-testing-iconPassed', '--vscode-progressBar-background', '--vscode-editorWarning-foreground', '--vscode-disabledForeground']) expect(css).toContain(v)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.track-stop\.is-active \.track-dot \{\s*animation:/)
+    expect(css).toMatch(/\.lanes-running > \.lane-divided \{[^}]*border-bottom: 1px solid var\(--vscode-panel-border/)
+    expect(css).toMatch(/\.lane-head \{[^}]*white-space: nowrap;/)
+    expect(css).toMatch(/@container lanes \(max-width: [0-9]+px\) \{[^@]*\.lane-head \.stage-name\.w2 \{\s*display: inline;/)
   })
 })
 

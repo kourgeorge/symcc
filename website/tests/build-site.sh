@@ -3,7 +3,7 @@
 # that runtime can't run processes. Run: sh website/tests/build-site.sh
 # 1. Building the real repo gives index.html, get-started.html, tasks.html, reference.html ..., every internal link points to a
 #    file that exists (and to an anchor on that page), no internal link still ends in .md; (T-1143) the top bar is
-#    Overview · Get started · How it works · Blog · GitHub, and the doc pages have the documentation list.
+#    Get started · How it works · Docs · Pipeline · Blog · GitHub (T-1903: no Overview; doc pages mark Docs), and the doc pages have the documentation list.
 # 2. A copy with HTML and a .md link put in website/guide/tasks.md: the HTML comes out escaped, the link as tasks.html.
 # 3. The workflow file is valid YAML with the Pages permissions.
 # (T-601) llms.txt lists every page with a working .md link, and each .md copy links only to files on the

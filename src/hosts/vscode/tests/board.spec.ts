@@ -68,7 +68,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
     expect(from).toBeGreaterThan(-1)
     expect(body.slice(from, to)).toContain(what)
   }
-  inPart('progress', '<TaskStageStepper task={task} lane={lane} />')
+  inPart('progress', '<TaskStageStepper task={task} lane={lane} stages={stages} />')
   inPart('work', '<Markdown text={task.done} onTask={onTask} />')
   inPart('work', '<Linked text={task.note} onTask={onTask} />')
   inPart('reports', '<ReportFiles reports={task.reports} onTask={onTask} />')
@@ -124,11 +124,12 @@ test("T-1753: panelView gives the Now pane Claude Code's Branches and its Today 
   expect(row.segs.map(s => s.text).join('')).toContain('+3 commits · 1 behind')
   expect(row.segs[0]!.text).toBe('T-2')
 
-  // Today: the four ranges in Claude Code's order, each the engine's liveTodayRows for it
+  // Today: the four ranges in Claude Code's order, each the engine's liveTodayRows for it, Now first (T-1897)
   expect(v.today?.map(t => [t.range, t.label, t.name])).toEqual(TODAY_RANGES.map(r => [r.range, r.label, r.name]))
   for (const t of v.today!) {
     const engine = liveTodayRows({ tasks: tasks as never }, nowMs, undefined, t.range)
-    expect(t.rows.map(r => [r.key, r.label, r.segs.map(s => s.text).join('')])).toEqual(engine.map(r => [r.key, r.label, r.segs.map(s => s.text).join('').replace(/^\s+/, '')]))
+    expect(t.rows[0]!.key).toBe('now')
+    expect(t.rows.slice(1).map(r => [r.key, r.label, r.segs.map(s => s.text).join('')])).toEqual(engine.map(r => [r.key, r.label, r.segs.map(s => s.text).join('').replace(/^\s+/, '')]))
   }
   const results = (range: string) => v.today!.find(t => t.range === range)!.rows.find(r => r.key === 'results')!.segs.map(s => s.text).join('')
   expect(results('today')).toContain('✓ 1 merged')

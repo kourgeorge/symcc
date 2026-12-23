@@ -4,7 +4,7 @@
 // It copies website/pages/ (index.html, style.css, demo.js: the home page's hero demo, T-749) into the build folder and turns
 // website/guide/get-started.md, website/guide/how-it-works.md, the documentation pages (DOC_GROUPS: website/guide/docs.md is their index),
 // docs/research/*.md and website/blog/*.md into HTML pages on the one page shell (fillShell: head links, header, footer, also used by website/pages/index.html and website/pages/pipeline.html)
-// (T-1143: the header is Overview · Get started · How it works · Blog · GitHub; the documentation pages get a
+// (T-1143, T-1903: the header is the symcc logo (home) then Get started · How it works · Docs · Pipeline · Blog · GitHub; the documentation pages get a
 // left list of every doc page). Links to these pages are rewritten from .md to .html; links to other files in the
 // repo (README.md too) point to GitHub; images that pages use are copied next to them. HTML in the markdown text is escaped.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -443,7 +443,8 @@ const RSS_LINK = '<link rel="alternate" type="application/rss+xml" title="symcc 
 // markers <!--site-head-->, <!--site-header--> and <!--site-footer-->. Links are written from the site's top folder
 // and moved to the page's depth by relink().
 const BRAND = '<a class="brand" href="index.html">symcc</a>'
-const NAV_LINKS: [string, string][] = [['index.html', 'Overview'], ['get-started.html', 'Get started'], ['how-it-works.html', 'How it works'], ['pipeline.html', 'Pipeline'], ['blog/index.html', 'Blog'], [GITHUB, 'GitHub']]
+// T-1903: no Overview item (the logo goes home); doc pages mark Docs
+const NAV_LINKS: [string, string][] = [['get-started.html', 'Get started'], ['how-it-works.html', 'How it works'], ['docs.html', 'Docs'], ['pipeline.html', 'Pipeline'], ['blog/index.html', 'Blog'], [GITHUB, 'GitHub']]
 const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap'
 
 // `here`: the nav link of the current page, marked
@@ -478,7 +479,7 @@ function relink(html: string, depth: number): string {
   return html.replace(/\b(href|src)="(?![a-z][a-z0-9+.-]*:|#|\/)([^"]*)"/gi, (_, a: string, v: string) => `${a}="${up}${v}"`)
 }
 
-// T-1143: the pages of the header's top bar (the home page is Overview), and the documentation pages in the
+// T-1143: the pages of the header's top bar (the home page is the logo; doc pages are Docs), and the documentation pages in the
 // order of the documentation list (left on wide screens, folded on phones). website/guide/docs.md is the list's index page.
 const TOP: Page[] = [
   { src: 'website/guide/get-started.md', out: 'get-started.html', title: 'Get started' },
@@ -555,7 +556,7 @@ function prevNext(page: Page): string {
 function render(page: Page, body: string, head = '', isPost = false): string {
   const depth = page.out.split('/').length - 1
   // the page's own header link is marked
-  const here = TOP.some(n => n.out === page.out) ? page.out : page.out.startsWith('blog/') ? 'blog/index.html' : ''
+  const here = TOP.some(n => n.out === page.out) ? page.out : page.out.startsWith('blog/') ? 'blog/index.html' : isDoc(page.out) ? DOCS_INDEX.out : ''
   const toc = tocHtml(tocItems(body))
   const docs = isDoc(page.out) ? docsNav(page) : { fold: '', side: '' }
   const pn = prevNext(page)

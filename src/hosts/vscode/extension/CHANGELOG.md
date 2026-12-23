@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Now tab**: a running task's stage progress sits on its title line as small dots and lines, like Claude Code's
+  Live tab, with one row of stage names (work✧ check✧ queue tests done, from symcc's own list) above the lanes. Done
+  stages are green, the current one a pulsing blue ring, one waiting for you orange. Names shorten in a narrow pane.
+  Each running task now has a thin divider under it, and the task page shows the same track.
+
 ## 0.7.22
 
 - Carries symcc 0.7.22 (see symcc's CHANGELOG).
