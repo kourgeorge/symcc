@@ -303,7 +303,8 @@ function loadChat(): Promise<ChatExports> {
 type PageExports = {
   Now: (props: Parameters<typeof import('../extension/webview/now').Now>[0]) => Renderable
   Board:(props: { view: PanelView; steps: Record<string, PanelStep[]>; focus: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
-  TaskRow: (props: { task: PanelTask; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; focus: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  TaskRow: (props: { task: PanelTask; focus: { id: string } | null; onOpen: (id: string) => void }) => Renderable
+  TaskBody: (props: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedItem: (props: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedBody: (props: { need: PanelNeed; task?: PanelTask; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; selected?: boolean; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
@@ -1830,7 +1831,7 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
 
   test('T-1782: a task row and its headings never show the report; its Details does, once', async () => {
     const { pages } = await loadViews()
-    const { matchesTaskFilter, Board, TaskRow } = pages
+    const { matchesTaskFilter, Board, TaskBody } = pages
     const tDone = mkTask('T-1', 'done')
     const tPartial = mkTask('T-2', 'partial')
     const tBlocked = mkTask('T-3', 'blocked', { status: 'failed', word: 'failed' })
@@ -1849,7 +1850,7 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
       [tPartial, 'partial'],
       [tBlocked, 'blocked'],
     ] as const) {
-      const html = renderToHtml(TaskRow({ task, steps: {}, focus: { id: task.id }, onSay: () => undefined, onTask: () => undefined }))
+      const html = renderToHtml(TaskBody({ task, steps: {}, onSay: () => undefined, onTask: () => undefined }))
       expect(html.split(`data-report-result="${r}"`).length - 1).toBe(1)
       const facts = html.slice(html.indexOf('class="facts"'))
       expect(facts).toContain(`data-report-result="${r}"`)
@@ -1857,9 +1858,9 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
       expect(html).not.toContain('reported')
     }
     // blocked keeps its error tone
-    expect(renderToHtml(TaskRow({ task: tBlocked, steps: {}, focus: { id: 'T-3' }, onSay: () => undefined, onTask: () => undefined }))).toContain('result-pill result-blocked')
+    expect(renderToHtml(TaskBody({ task: tBlocked, steps: {}, onSay: () => undefined, onTask: () => undefined }))).toContain('result-pill result-blocked')
 
-    const plainHtml = renderToHtml(TaskRow({ task: tPlain, steps: {}, focus: { id: 'T-4' }, onSay: () => undefined, onTask: () => undefined }))
+    const plainHtml = renderToHtml(TaskBody({ task: tPlain, steps: {}, onSay: () => undefined, onTask: () => undefined }))
     expect(plainHtml).not.toContain('data-report-result')
   })
 
@@ -1889,7 +1890,7 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
     const { pages, sidebar } = await loadViews()
     const { TaskRow, LaneRow } = pages
     const running = mkTask('T-9', 'done', { status: 'doing', word: 'test', needsYou: false, done: undefined, actions: [] })
-    const rowHtml = renderToHtml(TaskRow({ task: running, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
+    const rowHtml = renderToHtml(TaskRow({ task: running, focus: null, onOpen: () => undefined }))
     expect(rowHtml).toContain('is-doing')
     expect(rowHtml).toContain('<span class="row-end">test</span>')
     expect(rowHtml).not.toContain('>done<')
@@ -1904,7 +1905,7 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
     }
 
     const finished = mkTask('T-10', 'done', { status: 'done', word: 'done', needsYou: false, actions: [] })
-    const doneHtml = renderToHtml(TaskRow({ task: finished, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
+    const doneHtml = renderToHtml(TaskRow({ task: finished, focus: null, onOpen: () => undefined }))
     expect(doneHtml).toContain('is-done')
     expect(doneHtml).toContain('<span class="row-end">done</span>')
   })
@@ -2539,9 +2540,9 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(emptyHtml).not.toContain('Organizational memory')
   })
 
-  test('TaskRow renders clickable Waits on / Blocks dependency chips and matchesTaskFilter matches dependency IDs', async () => {
+  test('a task page renders clickable Waits on / Blocks dependency chips and matchesTaskFilter matches dependency IDs', async () => {
     await loadChat()
-    const { TaskRow, matchesTaskFilter } = await import('../extension/webview/board-page')
+    const { TaskBody, matchesTaskFilter } = await import('../extension/webview/board-page')
 
     const t1 = mkTask('T-1', 'done', { title: 'Base API', blocks: ['T-2'] })
     const t2 = mkTask('T-2', 'todo', {
@@ -2561,11 +2562,10 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(matchesTaskFilter(t2, 'T-404')).toBe(false)
 
     const clicked: string[] = []
-    const rowTree = TaskRow({
+    const rowTree = TaskBody({
       task: t2,
       tasks: [t1, t2, t3],
       steps: {},
-      focus: { id: 'T-2', seq: 1 },
       onSay: () => undefined,
       onTask: id => clicked.push(id),
     })
@@ -3210,7 +3210,7 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     ;(treeRowNode!.props.onTask as (id: string) => void)('T-12')
     expect(wtNav).toEqual(['T-12'])
 
-    // 6. Board opens a collapsed group (Backlog / Done) when focus targets a task in it
+    // 6. Board opens a task targeted from elsewhere on its own page (T-1882), even one in a collapsed group
     const backlogTask = mkTask('T-50', 'backlog', { title: 'Archived idea' })
     const boardHtml = renderToHtml(
       Board({
@@ -3222,8 +3222,8 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
       }),
     )
     expect(boardHtml).toContain('is-backlog')
-    expect(boardHtml).toContain('T-50')
-    expect(boardHtml).toContain('focused')
+    expect(boardHtml).toContain('data-task="T-50"')
+    expect(boardHtml).toContain('<span class="title">Archived idea</span>')
   })
 
   test('T-1777: inline code /clear or /symcc-settings stays plain code, while real paths open as file links', async () => {
@@ -3877,7 +3877,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     ['the Running row', (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && 'aria-pressed' in v.props],
     ['the Up next row', (v: VNode) => v.type === 'button' && v.props.title === 'T-5 Next work'],
   ] as const) {
-    test(`a click on ${where} switches to the Tasks tab with that task open`, async () => {
+    test(`a click on ${where} switches to the Tasks tab with that task's page open`, async () => {
       const { render, done } = await app()
       try {
         const id = where === 'the Up next row' ? 'T-5' : 'T-2'
@@ -3890,9 +3890,12 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
         const after = renderToHtml(render())
         expect(tabHeaders(after)).toContain('Tasks:true')
         expect(tabHeaders(after)).toContain('Now:false')
-        expect([...after.matchAll(/<li [^>]*class="task [^"]*"/g)].length).toBeGreaterThan(1)
-        const open = [...after.matchAll(/<li [^>]*class="task [^"]* open focused"><button [^>]*aria-expanded="true">(?:(?!<\/button>).)*?<span class="id">(T-\d+)<\/span>(?:(?!<\/button>).)*<\/button><div class="task-body">/gs)].map(m => m[1])
-        expect(open).toEqual([id])
+        // T-1882: the task's own page takes the list's place
+        expect(after).not.toMatch(/<li [^>]*class="task /)
+        expect([...after.matchAll(/class="page board task-page" data-task="(T-\d+)"/g)].map(m => m[1])).toEqual([id])
+        expect(after).toContain('data-action="tasks-back"')
+        expect(after).toMatch(new RegExp(`<h2 class="task-page-title[^"]*"><span class="id">${id}</span>`))
+        expect(after).toContain('<div class="task-body">')
       } finally {
         done()
       }
@@ -4059,8 +4062,20 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
     expect(done.groups.map(d => [d.heading, d.open, d.rows])).toEqual([['Tue 15 Dec', true, ['T-4']]])
   })
 
-  test("focusing an older task opens Done and that day's section only", async () => {
-    const done = (await draw('', { id: 'T-2', seq: 1 })).find(g => g.heading === 'Done')!
+  test("Back from an older task's page opens Done and that day's section only", async () => {
+    const { pages } = await loadViews()
+    const slots: unknown[] = ['', {}, 'T-2', null]
+    const drawBoard = () => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return pages.Board({ view, steps: {}, focus: { id: 'T-2' }, onSay: () => undefined, onTask: () => undefined })
+      } finally {
+        hookSlots = null
+      }
+    }
+    ;(findVNode(drawBoard(), v => v.props['data-action'] === 'tasks-back')!.props.onClick as () => void)()
+    const done = groupsOf(drawBoard()).find(g => g.heading === 'Done')!
     expect(done.open).toBe(true)
     expect(done.groups.map(d => [d.heading, d.open])).toEqual([
       ['Yesterday', true],
@@ -4109,7 +4124,7 @@ describe('T-1881: a Tasks tab group the owner opened or closed keeps that over n
     let slots: unknown[] = []
     const draw = (view: PanelView, focus: { id: string; seq?: number } | null = null) => {
       // only the Board's own state carries over; the rows below it start fresh
-      hookSlots = slots = slots.slice(0, 2)
+      hookSlots = slots = slots.slice(0, 4)
       hookIndex = 0
       try {
         return pages.Board({ view, steps: {}, focus, onSay: () => undefined, onTask: () => undefined })
@@ -4130,7 +4145,13 @@ describe('T-1881: a Tasks tab group the owner opened or closed keeps that over n
     }
     const isOpen = (tree: Renderable, heading: string) => !!group(tree, heading)?.props.open
     const setFilter = (text: string) => void (slots[0] = text)
-    return { draw, click, isOpen, setFilter }
+    /** The owner opens a task's page, then presses its "‹ Tasks". */
+    const openAndBack = (view: PanelView, id: string) => {
+      slots[2] = id
+      const page = draw(view)
+      ;(findVNode(page, v => v.props['data-action'] === 'tasks-back')!.props.onClick as () => void)()
+    }
+    return { draw, click, isOpen, setFilter, openAndBack }
   }
 
   test('Backlog opened stays open and Up next closed stays closed when a task changes', async () => {
@@ -4172,9 +4193,182 @@ describe('T-1881: a Tasks tab group the owner opened or closed keeps that over n
     b.click(tree, 'Yesterday')
     tree = b.draw(first)
     expect([b.isOpen(tree, 'Done'), b.isOpen(tree, 'Yesterday')]).toEqual([true, false])
-    // focusing an older task opens its day without forgetting the owner's choice for the others
-    tree = b.draw(first, { id: 'T-4', seq: 1 })
+    // Back from an older task's page opens its day without forgetting the owner's choice for the others
+    b.openAndBack(first, 'T-4')
+    tree = b.draw(first)
     expect([b.isOpen(tree, 'Yesterday'), b.isOpen(tree, 'Tue 15 Dec')]).toEqual([false, true])
+  })
+})
+
+describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
+  const mkTask = (id: string, status: PanelTask['status'], title = `Task ${id}`): PanelTask => ({ id, title, status, word: status, kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
+  const viewOf = (tasks: PanelTask[]): PanelView =>
+    ({
+      on: true,
+      project: 'demo',
+      branch: 'main',
+      dir: '.symcc',
+      mode: 'review',
+      modes: [],
+      maxParallel: 3,
+      nowMs: Date.now(),
+      counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 },
+      idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      upNext: { tasks: [], more: 0 },
+      needs: [],
+      lanes: [],
+      next: [],
+      tasks,
+      doneToday: tasks.filter(t => t.status === 'done'),
+      doneDays: [],
+      news: [],
+      scouts: [],
+      orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
+    }) as unknown as PanelView
+  // the list's order: Running T-3, Up next T-6 then T-8, Backlog T-5 then T-7, Done T-1
+  const tasks = [mkTask('T-5', 'backlog', 'Docs fix'), { ...mkTask('T-6', 'todo', 'Fix the login'), details: 'Make **login** work.', actions: [{ id: 'start', label: 'Start now' }] }, mkTask('T-3', 'doing', 'Login screen'), mkTask('T-7', 'backlog', 'Login help'), mkTask('T-8', 'todo', 'Other'), mkTask('T-1', 'done', 'Login base')] as PanelTask[]
+  const first = viewOf(tasks)
+
+  /** Draws the Board keeping its own state (filter, opened groups, the open page, Back's row) between draws, like React does. */
+  const board = async () => {
+    const { pages } = await loadViews()
+    const slots: unknown[] = []
+    const draw = (view: PanelView = first, focus: { id: string; seq?: number } | null = null) => {
+      // only the Board's own four states carry over; the page and rows below it start fresh
+      slots.length = Math.min(slots.length, 4)
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return pages.Board({ view, steps: {}, focus, onSay: () => undefined, onTask: () => undefined })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const press = (tree: Renderable, match: (v: VNode) => boolean) => {
+      const v = findVNode(tree, match)
+      expect(v).toBeTruthy()
+      ;(v!.props.onClick as () => void)()
+    }
+    const row = (tree: Renderable, id: string) => press(tree, v => v.type === 'button' && v.props.title === `Open ${id}`)
+    const action = (tree: Renderable, name: string) => findVNode(tree, v => v.props['data-action'] === name)
+    const key = (tree: Renderable, k: string, target: unknown = { tagName: 'DIV' }) => {
+      let prevented = false
+      ;(findVNode(tree, v => typeof v.props.onKeyDown === 'function' && String(v.props.className).includes('task-page'))!.props.onKeyDown as (e: unknown) => void)({ key: k, target, preventDefault: () => void (prevented = true) })
+      return prevented
+    }
+    const pageOf = (html: string) => html.match(/class="page board task-page" data-task="(T-\d+)"/)?.[1]
+    const group = (tree: Renderable, heading: string) => findVNode(tree, v => v.type === 'section' && v.props.heading === heading)
+    const toggle = (tree: Renderable, heading: string) => {
+      const g = group(tree, heading)!
+      hookSlots = slots
+      try {
+        ;(g.props.onVscCollapsibleToggle as (e: unknown) => void)({ detail: { open: !g.props.open } })
+      } finally {
+        hookSlots = null
+      }
+    }
+    return { draw, row, press, action, key, pageOf, group, toggle, slots }
+  }
+
+  test('a click on a row shows the task page, header and sections, and no list', async () => {
+    const b = await board()
+    b.row(b.draw(), 'T-6')
+    const tree = b.draw()
+    const html = renderToHtml(tree)
+    expect(b.pageOf(html)).toBe('T-6')
+    expect(html).not.toMatch(/<li [^>]*class="task /)
+    expect(html).not.toContain('Filter tasks')
+    const head = renderToHtml(findVNode(tree, v => String(v.props.className).includes('task-page-head'))!)
+    expect(head).toMatch(/data-action="tasks-back"[^>]*>‹ Tasks<\/button>/)
+    expect(head).toContain('2 of 6')
+    expect(head).toMatch(/data-action="task-prev"[^>]*>\[<\/button>/)
+    expect(head).toMatch(/data-action="task-next"[^>]*>\]<\/button>/)
+    expect(html).toContain('<h2 class="task-page-title is-todo"><span class="id">T-6</span> <span class="title">Fix the login</span></h2>')
+    expect(html).toMatch(/<p class="task-page-state is-todo">.*<b class="word">todo<\/b>/)
+    // the same sections the unfolded row had, in the same order
+    const sections = [...html.matchAll(/<section class="detail-section is-(\w+)/g)].map(m => m[1])
+    expect(sections).toEqual(['progress', 'facts', 'what', 'actions'])
+    expect(html).toContain('Start now')
+    expect(html).toContain('<div class="task-body">')
+  })
+
+  test('Back returns to the list with the same filter, groups and the row focused', async () => {
+    const b = await board()
+    let tree = b.draw()
+    b.toggle(tree, 'Backlog')
+    b.toggle(tree, 'Up next')
+    b.row(b.draw(), 'T-5')
+    tree = b.draw()
+    expect(b.pageOf(renderToHtml(tree))).toBe('T-5')
+    b.press(tree, v => v.props['data-action'] === 'tasks-back')
+    tree = b.draw()
+    let html = renderToHtml(tree)
+    expect(b.pageOf(html)).toBeUndefined()
+    expect([b.group(tree, 'Backlog')?.props.open, b.group(tree, 'Up next')?.props.open, b.group(tree, 'Running')?.props.open]).toEqual([true, false, true])
+    expect([...html.matchAll(/<li [^>]*class="task [^"]*focused"><button[^>]*title="Open (T-\d+)"/g)].map(m => m[1])).toEqual(['T-5'])
+
+    // with a filter: b and Escape go back too, and the filter stays
+    b.slots[0] = 'login'
+    b.row(b.draw(), 'T-7')
+    expect(b.key(b.draw(), 'b')).toBe(true)
+    html = renderToHtml(b.draw())
+    expect(html).toContain('value="login"')
+    expect([...html.matchAll(/title="Open (T-\d+)"/g)].map(m => m[1])).toEqual(['T-3', 'T-6', 'T-7', 'T-1'])
+    expect(html).toMatch(/<li [^>]*class="task [^"]*focused"><button[^>]*title="Open T-7"/)
+    b.row(b.draw(), 'T-3')
+    expect(b.key(b.draw(), 'Escape')).toBe(true)
+    expect(b.pageOf(renderToHtml(b.draw()))).toBeUndefined()
+  })
+
+  test('[ and ] step to the previous and next task in the filtered list order, buttons and keys', async () => {
+    const b = await board()
+    b.slots[0] = 'login'
+    b.row(b.draw(), 'T-6')
+    let tree = b.draw()
+    expect(renderToHtml(tree)).toContain('2 of 4')
+    b.press(tree, v => v.props['data-action'] === 'task-next')
+    expect(b.pageOf(renderToHtml(b.draw()))).toBe('T-7')
+    expect(b.key(b.draw(), ']')).toBe(true)
+    tree = b.draw()
+    expect(b.pageOf(renderToHtml(tree))).toBe('T-1')
+    expect(b.action(tree, 'task-next')!.props.disabled).toBe(true)
+    expect(b.key(tree, ']')).toBe(true)
+    expect(b.pageOf(renderToHtml(b.draw()))).toBe('T-1')
+    b.key(b.draw(), '[')
+    b.key(b.draw(), '[')
+    b.key(b.draw(), '[')
+    tree = b.draw()
+    expect(b.pageOf(renderToHtml(tree))).toBe('T-3')
+    expect(b.action(tree, 'task-prev')!.props.disabled).toBe(true)
+    // a key typed into a box is the box's
+    expect(b.key(tree, ']', { tagName: 'VSCODE-TEXTAREA' })).toBe(false)
+    expect(b.pageOf(renderToHtml(b.draw()))).toBe('T-3')
+  })
+
+  test('a task opened from elsewhere opens its page directly, and Back brings its row into view', async () => {
+    const b = await board()
+    const tree = b.draw(first, { id: 'T-7', seq: 1 })
+    expect(b.pageOf(renderToHtml(tree))).toBe('T-7')
+    b.press(tree, v => v.props['data-action'] === 'tasks-back')
+    const list = b.draw(first, { id: 'T-7', seq: 1 })
+    expect(b.group(list, 'Backlog')?.props.open).toBe(true)
+    expect(renderToHtml(list)).toMatch(/<li [^>]*class="task [^"]*focused"><button[^>]*title="Open T-7"/)
+  })
+
+  test('the open page updates in place when its task changes, and says so when the task is gone', async () => {
+    const b = await board()
+    b.row(b.draw(), 'T-6')
+    const changed = viewOf(tasks.map(t => (t.id === 'T-6' ? { ...t, title: 'Fix the login form', status: 'doing' as const, word: 'working' } : t)))
+    let html = renderToHtml(b.draw(changed))
+    expect(b.pageOf(html)).toBe('T-6')
+    expect(html).toContain('<span class="title">Fix the login form</span>')
+    expect(html).toContain('<b class="word">working</b>')
+    const tree = b.draw(viewOf(tasks.filter(t => t.id !== 'T-6')))
+    html = renderToHtml(tree)
+    expect(html).toContain('T-6 is no longer on the board (it was archived).')
+    expect(html).not.toContain('task-body')
+    b.press(tree, v => v.type === 'button' && v.props.children === 'Back to Tasks')
+    expect(b.pageOf(renderToHtml(b.draw()))).toBeUndefined()
   })
 })
 

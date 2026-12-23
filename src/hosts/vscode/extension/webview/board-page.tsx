@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { PanelAction, PanelChecker, PanelLane, PanelNews, PanelTask, PanelView } from '../../protocol'
 import type { Focus, Say, Steps } from './App'
 import { ask, tell, webBoard } from './bridge'
@@ -31,6 +31,8 @@ export const matchesTaskFilter = (t: PanelTask, filter: string): boolean => {
   return `${t.id} ${t.title} ${t.kind} ${t.role} ${t.reportResult ?? ''} ${(t.after ?? []).join(' ')} ${(t.blocks ?? []).join(' ')}`.toLowerCase().includes(f)
 }
 
+let backSeq = 0
+
 export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const [filter, setFilter] = useState('')
   // what the owner opened or closed (a group's key, or "done-<day>"), kept over new board views; unset keeps the default
@@ -40,13 +42,59 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
     const next = Boolean(e.detail?.open)
     setOpened(o => (o[key] === next ? o : { ...o, [key]: next }))
   }
+  // T-1882: the task whose page is open (it takes the list's place), and the row Back brings into view
+  const [page, setPage] = useState<string | null>(focus?.id ?? null)
+  const [back, setBack] = useState<Focus | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const listTop = useRef<number | undefined>(undefined)
   useEffect(() => {
-    if (focus) setFilter('')
+    if (!focus) return
+    setFilter('')
+    setPage(focus.id)
+    setBack(null)
+    listTop.current = undefined
   }, [focus])
   const f = filter.trim().toLowerCase()
   const tasks = f ? view.tasks.filter(t => matchesTaskFilter(t, f)) : view.tasks
+  // the row Back focuses wins over the task opened from elsewhere; only the latter forces its group open
+  const rowFocus = back ?? focus
+  const forcing = back ? null : focus
+  const shown = GROUPS.map(g => {
+    const xs = (g.key === 'done' ? (view.doneToday ?? tasks.filter(t => t.status === 'done')) : tasks.filter(g.has)).filter(t => !f || matchesTaskFilter(t, f))
+    // older days' done tasks sit inside the Done group, newest day first (view.doneDays comes in that order)
+    const days = g.key === 'done' ? (view.doneDays ?? []).map(day => ({ day, xs: day.tasks.filter(t => !f || matchesTaskFilter(t, f)) })).filter(d => d.xs.length) : []
+    return { g, xs, days, count: xs.length + days.reduce((n, d) => n + d.xs.length, 0) }
+  }).filter(s => s.count)
+  // the list's order under the filter, closed groups too: what [ and ] step through
+  const order = shown.flatMap(s => [...s.xs, ...s.days.flatMap(d => d.xs)]).map(t => t.id)
+  const openPage = (id: string) => {
+    if (!page) listTop.current = list.current?.scrollTop
+    setBack(null)
+    setPage(id)
+  }
+  if (page) {
+    const all = [...view.tasks, ...(view.doneToday ?? []), ...(view.doneDays ?? []).flatMap(d => d.tasks)]
+    const task = all.find(t => t.id === page)
+    const goBack = () => {
+      const s = shown.find(s => s.xs.some(t => t.id === page) || s.days.some(d => d.xs.some(t => t.id === page)))
+      const day = s?.days.find(d => d.xs.some(t => t.id === page))
+      // the row must be seen to take focus: open its group (and day) if they are closed; every other group stays as it was
+      if (s && !f)
+        setOpened(o => {
+          const n = { ...o }
+          if (!(o[s.g.key] ?? s.g.open)) n[s.g.key] = true
+          if (day && !o[`done-${day.day.day}`]) n[`done-${day.day.day}`] = true
+          return n
+        })
+      setPage(null)
+      setBack({ id: page, seq: ++backSeq, ...(listTop.current !== undefined ? { top: listTop.current } : {}) })
+    }
+    // a task link on the page opens that task's page here, keeping the filter; one not on the board goes the usual way
+    const onLink = (id: string) => (all.some(t => t.id === id) ? openPage(id) : onTask(id))
+    return <TaskPage id={page} task={task} order={order} tasks={view.tasks} lane={view.lanes.find(l => l.id === page)} news={view.news} steps={steps} onSay={onSay} onTask={onLink} onOpen={openPage} onBack={goBack} onOpenSession={onOpenSession} />
+  }
   return (
-    <div className="page board">
+    <div className="page board" ref={list}>
       <div className="toolbar">
         <Textfield type="search" aria-label="Filter tasks" placeholder="Filter by id, title, dependency, task type, role or result" value={filter} onInput={e => setFilter(valueOf(e))}>
           <span slot="content-before" className="codicon codicon-search" aria-hidden />
@@ -54,29 +102,24 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
         <span className="dim">{f ? `${tasks.length} of ${view.tasks.length}` : tasks.length === 1 ? '1 task' : `${tasks.length} tasks`}</span>
       </div>
       {!tasks.length && <p className="empty">{f ? `No task matches “${filter}”.` : ALL_CLEAR.join(' ')}</p>}
-      {GROUPS.map(g => {
-        const xs = (g.key === 'done' ? (view.doneToday ?? tasks.filter(t => t.status === 'done')) : tasks.filter(g.has)).filter(t => !f || matchesTaskFilter(t, f))
-        // older days' done tasks sit inside the Done group, newest day first (view.doneDays comes in that order)
-        const days = g.key === 'done' ? (view.doneDays ?? []).map(day => ({ day, xs: day.tasks.filter(t => !f || matchesTaskFilter(t, f)) })).filter(d => d.xs.length) : []
-        const count = xs.length + days.reduce((n, d) => n + d.xs.length, 0)
-        if (!count) return null
-        const hasFocus = xs.some(t => t.id === focus?.id) || days.some(d => d.xs.some(t => t.id === focus?.id))
+      {shown.map(({ g, xs, days, count }) => {
+        const hasFocus = xs.some(t => t.id === forcing?.id) || days.some(d => d.xs.some(t => t.id === forcing?.id))
         const forced = !!f || hasFocus
         const open = forced || (opened[g.key] ?? g.open)
-        const row = (t: PanelTask) => <TaskRow key={t.id} task={t} tasks={view.tasks} lane={view.lanes.find(l => l.id === t.id)} news={view.news} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
+        const row = (t: PanelTask) => <TaskRow key={t.id} task={t} focus={rowFocus} onOpen={openPage} />
         return (
-          <Collapsible key={hasFocus ? `${g.key}-focus-${focus?.seq ?? 0}` : `${g.key}-${forced}`} heading={g.title} open={open} onVscCollapsibleToggle={toggled(g.key, forced)} className={`view is-${g.key}`}>
+          <Collapsible key={hasFocus ? `${g.key}-focus-${forcing?.seq ?? 0}` : `${g.key}-${forced}`} heading={g.title} open={open} onVscCollapsibleToggle={toggled(g.key, forced)} className={`view is-${g.key}`}>
             <Badge slot="decorations" variant={g.key === 'needs' ? 'activity-bar-counter' : 'counter'}>
               {count}
             </Badge>
             {!!xs.length && <ul className="rows">{xs.map(row)}</ul>}
             {days.map(({ day, xs: dayXs }) => {
-              const dayFocus = dayXs.some(t => t.id === focus?.id)
+              const dayFocus = dayXs.some(t => t.id === forcing?.id)
               const dayKey = `done-${day.day}`
               const dayForced = !!f || dayFocus
               const dayOpen = dayForced || (opened[dayKey] ?? false)
               return (
-                <Collapsible key={dayFocus ? `${dayKey}-focus-${focus?.seq ?? 0}` : `${dayKey}-${dayForced}`} heading={day.label} open={dayOpen} onVscCollapsibleToggle={toggled(dayKey, dayForced)} className="view is-done-day">
+                <Collapsible key={dayFocus ? `${dayKey}-focus-${forcing?.seq ?? 0}` : `${dayKey}-${dayForced}`} heading={day.label} open={dayOpen} onVscCollapsibleToggle={toggled(dayKey, dayForced)} className="view is-done-day">
                   <Badge slot="decorations" variant="counter">
                     {dayXs.length}
                   </Badge>
@@ -96,20 +139,32 @@ const STATUS_ICON: Record<PanelTask['status'], string> = { backlog: 'archive', t
 type Drawn = { updateComplete?: Promise<unknown> }
 
 /**
- * Scrolls a task opened from elsewhere (a click on Now) into view and focuses its row, once the page around it is drawn.
- * React runs a click's effects at once, before the tabs show the Tasks panel and before a new folding group draws its
- * content (those web components update a moment later), and a hidden row can't scroll or take focus: so this waits for
- * them, then for the next frame. Gives back the cancel for the effect.
+ * Brings a task's row into view and focuses it, once the page around it is drawn: a task opened from elsewhere (a
+ * click on Now) scrolls to the middle; Back from a task's page (`top`, T-1882) puts the list's scroll back where it
+ * was. React runs a click's effects at once, before the tabs show the Tasks panel and before a new folding group draws
+ * its content (those web components update a moment later), and a hidden row can't scroll or take focus: so this
+ * waits for them, then for the next frame. Gives back the cancel for the effect.
  */
-export function showWhenDrawn(li: HTMLElement | null): () => void {
+export function showWhenDrawn(li: HTMLElement | null, top?: number): () => void {
+  return afterDrawn(li, el => {
+    const scroller = top === undefined ? null : el.closest('.page')
+    if (scroller) {
+      scroller.scrollTop = top!
+      el.querySelector('button')?.focus({ preventScroll: true })
+      return
+    }
+    el.scrollIntoView({ block: 'center' })
+    el.querySelector('button')?.focus()
+  })
+}
+
+function afterDrawn(el: HTMLElement | null, then: (el: HTMLElement) => void): () => void {
   let gone = false
-  if (!li) return () => {}
-  const around = [li.closest('vscode-tabs'), li.closest('vscode-collapsible')] as (Drawn | null)[]
-  void Promise.all(around.map(el => el?.updateComplete)).then(() =>
+  if (!el) return () => {}
+  const around = [el.closest('vscode-tabs'), el.closest('vscode-collapsible')] as (Drawn | null)[]
+  void Promise.all(around.map(x => x?.updateComplete)).then(() =>
     requestAnimationFrame(() => {
-      if (gone || !li.isConnected) return
-      li.scrollIntoView({ block: 'center' })
-      li.querySelector('button')?.focus()
+      if (!gone && el.isConnected) then(el)
     }),
   )
   return () => {
@@ -117,18 +172,101 @@ export function showWhenDrawn(li: HTMLElement | null): () => void {
   }
 }
 
-export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, onOpenSession }: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
+/** One task in the list: a click (or Enter) opens its page (T-1882). */
+export function TaskRow({ task, focus, onOpen }: { task: PanelTask; focus: Focus | null; onOpen: (id: string) => void }) {
   const focused = focus?.id === task.id
-  const [open, setOpen] = useState(focused)
-  const [box, setBox] = useState<PanelAction | null>(null)
-  const [text, setText] = useState('')
-  const [sending, setSending] = useState<string | null>(null)
   const li = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (!focused) return
-    setOpen(true)
-    return showWhenDrawn(li.current)
+    return showWhenDrawn(li.current, focus?.top)
   }, [focus])
+  return (
+    <li ref={li} className={`task is-${task.status}${task.needsYou ? ' needs' : ''}${focused ? ' focused' : ''}`}>
+      <button type="button" className="row" title={`Open ${task.id}`} onClick={() => onOpen(task.id)}>
+        <Icon name="chevron-right" />
+        <Icon name={STATUS_ICON[task.status]} />
+        <span className="id">{task.id}</span>
+        <span className="title">{task.title}</span>
+        {task.kind && <span className="tag">{task.kind}</span>}
+        <span className="row-end">{task.word}</span>
+      </button>
+    </li>
+  )
+}
+
+/** Keys typed into a box are the box's, not the page's. */
+const typing = (target: EventTarget | null): boolean => {
+  const el = target as HTMLElement | null
+  return !!el && (/^(input|textarea|select|vscode-textarea|vscode-textfield)$/i.test(el.tagName ?? '') || !!el.isContentEditable)
+}
+
+/**
+ * A task's page (T-1882): it takes the Tasks list's place, as Claude Code's task page does. The header: "‹ Tasks"
+ * back to the list, where the task sits in the list's order and [ ] for the one before and after it; then its id,
+ * title and status, and the task's sections. Keys: [ and ] step, b or Escape go back. It reads the task from each new
+ * board view, so it updates in place; a task gone from the board (archived) says so.
+ */
+export function TaskPage({ id, task, order, tasks, lane, news, steps, onSay, onTask, onOpen, onBack, onOpenSession }: { id: string; task: PanelTask | undefined; order: readonly string[]; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpen: (id: string) => void; onBack: () => void; onOpenSession?: (req: SessionRequest) => void }) {
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => afterDrawn(root.current, el => el.contains(document.activeElement) || el.focus({ preventScroll: true })), [id])
+  const at = order.indexOf(id)
+  const prev = at > 0 ? order[at - 1] : undefined
+  const next = at >= 0 && at < order.length - 1 ? order[at + 1] : undefined
+  const keys = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
+    if (e.key === '[') prev && onOpen(prev)
+    else if (e.key === ']') next && onOpen(next)
+    else if (e.key === 'b' || e.key === 'Escape') onBack()
+    else return
+    e.preventDefault()
+  }
+  return (
+    <div ref={root} className="page board task-page" data-task={id} tabIndex={-1} onKeyDown={keys}>
+      <div className="item-head task-page-head">
+        <button type="button" className="link" data-action="tasks-back" title="Back to Tasks (b)" onClick={onBack}>
+          ‹ Tasks
+        </button>
+        <span className="gap" />
+        {at >= 0 && (
+          <span className="dim">
+            {at + 1} of {order.length}
+          </span>
+        )}
+        <button type="button" className="icon-btn" data-action="task-prev" title={prev ? `Previous task: ${prev} ([)` : 'No previous task'} aria-label="Previous task" disabled={!prev} onClick={() => prev && onOpen(prev)}>
+          [
+        </button>
+        <button type="button" className="icon-btn" data-action="task-next" title={next ? `Next task: ${next} (])` : 'No next task'} aria-label="Next task" disabled={!next} onClick={() => next && onOpen(next)}>
+          ]
+        </button>
+      </div>
+      {task ? (
+        <>
+          <h2 className={`task-page-title is-${task.status}${task.needsYou ? ' needs' : ''}`}>
+            <span className="id">{task.id}</span> <span className="title">{task.title}</span>
+          </h2>
+          <p className={`task-page-state is-${task.status}${task.needsYou ? ' needs' : ''}`}>
+            <Icon name={STATUS_ICON[task.status]} /> <b className="word">{task.word}</b>
+            {task.kind && <span className="tag">{task.kind}</span>}
+          </p>
+          <TaskBody key={task.id} task={task} tasks={tasks} lane={lane} news={news} steps={steps} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
+        </>
+      ) : (
+        <p className="empty task-gone">
+          {id} is no longer on the board (it was archived).{' '}
+          <button type="button" className="link" onClick={onBack}>
+            Back to Tasks
+          </button>
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** A task's sections, in the Claude Code task page's order, with its actions. */
+export function TaskBody({ task, tasks, lane, news, steps, onSay, onTask, onOpenSession }: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
+  const [box, setBox] = useState<PanelAction | null>(null)
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState<string | null>(null)
   const act = (a: PanelAction, words = '') => {
     setSending(a.label)
     ask({ type: 'act', task: task.id, action: a.id, ...(words ? { text: words } : {}) })
@@ -136,104 +274,92 @@ export function TaskRow({ task, tasks, lane, news, steps, focus, onSay, onTask, 
       .finally(() => setSending(null))
   }
   return (
-    <li ref={li} className={`task is-${task.status}${task.needsYou ? ' needs' : ''}${open ? ' open' : ''}${focused ? ' focused' : ''}`}>
-      <button type="button" className="row" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-        <Icon name={open ? 'chevron-down' : 'chevron-right'} />
-        <Icon name={STATUS_ICON[task.status]} />
-        <span className="id">{task.id}</span>
-        <span className="title">{task.title}</span>
-        {task.kind && <span className="tag">{task.kind}</span>}
-        <span className="row-end">{task.word}</span>
-      </button>
-      {open && (
-        <div className="task-body">
-          <DetailSection task={task} part="progress" title="Progress">
-            <TaskStageStepper task={task} lane={lane} />
-          </DetailSection>
-          {(task.done || task.note) && (
-            <DetailSection task={task} part="work" title={workTitle(task)}>
-              {task.done && <Markdown text={task.done} onTask={onTask} />}
-              {task.note && (
-                <p className="task-note">
-                  <Linked text={task.note} onTask={onTask} />
-                </p>
-              )}
-            </DetailSection>
-          )}
-          {/* T-1845: an investigation's report files (its answer), right under the work, as Claude Code's Answer */}
-          {!!task.reports?.length && (
-            <DetailSection task={task} part="reports" title="Report files">
-              <ReportFiles reports={task.reports} onTask={onTask} />
-            </DetailSection>
-          )}
-          <DetailSection task={task} part="facts" title="Details">
-            <p className="facts">
-              <span>role {task.role}</span>
-              {task.attempts > 0 && <span>{task.attempts === 1 ? '1 try' : `${task.attempts} tries`}</span>}
-              <WorkerReport result={task.reportResult} task={task} />
+    <div className="task-body">
+      <DetailSection task={task} part="progress" title="Progress">
+        <TaskStageStepper task={task} lane={lane} />
+      </DetailSection>
+      {(task.done || task.note) && (
+        <DetailSection task={task} part="work" title={workTitle(task)}>
+          {task.done && <Markdown text={task.done} onTask={onTask} />}
+          {task.note && (
+            <p className="task-note">
+              <Linked text={task.note} onTask={onTask} />
             </p>
-          </DetailSection>
-          {!!task.size?.length && (
-            <DetailSection task={task} part="branch" title="Branch">
-              <p className="facts">
-                <Size size={task.size} />
-              </p>
-            </DetailSection>
           )}
-          {!!(task.after?.length || task.blocks?.length) && (
-            <DetailSection task={task} part="deps" title="Dependencies">
-              <TaskDepChips task={task} tasks={tasks} onTask={onTask} />
-            </DetailSection>
-          )}
-          {task.details && (
-            <DetailSection task={task} part="what" title="What to do" className="details">
-              <Markdown text={task.details} onTask={onTask} />
-            </DetailSection>
-          )}
-          {/* the timeline and the session draw their own headings (they are shared with the Now pane) */}
-          <div className="detail-section">
-            <TaskTimelineList task={task} news={news} onTask={onTask} />
-          </div>
-          {task.checker && (
-            <DetailSection task={task} part="checker" title="Checker report">
-              <CheckerReport checker={task.checker} onTask={onTask} />
-            </DetailSection>
-          )}
-          {!!task.sessions.length && (
-            <div className="detail-section">
-              <TaskSession task={task} steps={steps} onOpenSession={onOpenSession} />
-            </div>
-          )}
-          {(box || !!task.actions.length) && (
-            <DetailSection task={task} part="actions" title="Actions">
-              {box ? (
-                <div className="need-box">
-                  <Textarea aria-label={box.ask} rows={2} placeholder={box.ask} value={text} ref={focusMe} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Escape' && setBox(null)} />
-                  <div className="actions">
-                    <Button disabled={!!sending || (!text.trim() && box.id !== 'drop')} onClick={() => (text.trim() || box.id === 'drop') && act(box, text.trim())}>
-                      {box.label.replace('…', '')}
-                    </Button>
-                    <Button secondary onClick={() => setBox(null)}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                !!task.actions.length && (
-                  <div className="actions">
-                    {task.actions.map(a => (
-                      <Button key={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => (a.ask ? setBox(a) : act(a))} {...(sending === a.label ? { icon: 'loading', iconSpin: true } : {})}>
-                        {a.label}
-                      </Button>
-                    ))}
-                  </div>
-                )
-              )}
-            </DetailSection>
-          )}
+        </DetailSection>
+      )}
+      {/* T-1845: an investigation's report files (its answer), right under the work, as Claude Code's Answer */}
+      {!!task.reports?.length && (
+        <DetailSection task={task} part="reports" title="Report files">
+          <ReportFiles reports={task.reports} onTask={onTask} />
+        </DetailSection>
+      )}
+      <DetailSection task={task} part="facts" title="Details">
+        <p className="facts">
+          <span>role {task.role}</span>
+          {task.attempts > 0 && <span>{task.attempts === 1 ? '1 try' : `${task.attempts} tries`}</span>}
+          <WorkerReport result={task.reportResult} task={task} />
+        </p>
+      </DetailSection>
+      {!!task.size?.length && (
+        <DetailSection task={task} part="branch" title="Branch">
+          <p className="facts">
+            <Size size={task.size} />
+          </p>
+        </DetailSection>
+      )}
+      {!!(task.after?.length || task.blocks?.length) && (
+        <DetailSection task={task} part="deps" title="Dependencies">
+          <TaskDepChips task={task} tasks={tasks} onTask={onTask} />
+        </DetailSection>
+      )}
+      {task.details && (
+        <DetailSection task={task} part="what" title="What to do" className="details">
+          <Markdown text={task.details} onTask={onTask} />
+        </DetailSection>
+      )}
+      {/* the timeline and the session draw their own headings (they are shared with the Now pane) */}
+      <div className="detail-section">
+        <TaskTimelineList task={task} news={news} onTask={onTask} />
+      </div>
+      {task.checker && (
+        <DetailSection task={task} part="checker" title="Checker report">
+          <CheckerReport checker={task.checker} onTask={onTask} />
+        </DetailSection>
+      )}
+      {!!task.sessions.length && (
+        <div className="detail-section">
+          <TaskSession task={task} steps={steps} onOpenSession={onOpenSession} />
         </div>
       )}
-    </li>
+      {(box || !!task.actions.length) && (
+        <DetailSection task={task} part="actions" title="Actions">
+          {box ? (
+            <div className="need-box">
+              <Textarea aria-label={box.ask} rows={2} placeholder={box.ask} value={text} ref={focusMe} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Escape' && setBox(null)} />
+              <div className="actions">
+                <Button disabled={!!sending || (!text.trim() && box.id !== 'drop')} onClick={() => (text.trim() || box.id === 'drop') && act(box, text.trim())}>
+                  {box.label.replace('…', '')}
+                </Button>
+                <Button secondary onClick={() => setBox(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            !!task.actions.length && (
+              <div className="actions">
+                {task.actions.map(a => (
+                  <Button key={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => (a.ask ? setBox(a) : act(a))} {...(sending === a.label ? { icon: 'loading', iconSpin: true } : {})}>
+                    {a.label}
+                  </Button>
+                ))}
+              </div>
+            )
+          )}
+        </DetailSection>
+      )}
+    </div>
   )
 }
 
