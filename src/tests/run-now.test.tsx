@@ -283,7 +283,10 @@ test('T-964, T-1911: run now in a window that follows is sent to the driving win
   const before = JSON.stringify(w.task('T-1'))
   expect(await runTool($, 'T-1')).toBe('T-1: run now sent to the driving window (session other); see news')
   expect(JSON.stringify(w.task('T-1'))).toBe(before)
-  expect(w.board().driver_requests).toEqual([{ action: 'run', id: 'T-1' }])
+  const reqs = w.board().driver_requests ?? []
+  expect(reqs.map(r => ({ action: r.action, id: r.id }))).toEqual([{ action: 'run', id: 'T-1' }])
+  expect(reqs[0]?.from?.session).toBe('s1')
+  expect(typeof reqs[0]?.at).toBe('number')
 })
 
 test('T-964: run now is refused, the task unchanged, when git is not set up', async ($, on) => {
