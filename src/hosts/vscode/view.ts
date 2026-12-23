@@ -3,8 +3,8 @@
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
 import { scoutListRows, sortScouts, scoutFindingsOf, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, liveColumns } from '../../engine/engine'
-import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelView } from './protocol'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf } from '../../engine/engine'
+import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelTrack, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
@@ -212,7 +212,28 @@ function taskDeps(t: BoardTask, deps: DepIndex | undefined): Pick<PanelTask, 'af
   }
 }
 
-function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string> = {}, deps?: DepIndex): PanelTask {
+type TrackBoard = { checker?: unknown; mode?: unknown }
+
+/**
+ * T-1907: task `t`'s stages from core's stage list (as core/live.ts laneStations: check only when the checker is on, you
+ * only when it needs review; an investigation work → done) and the stage it is at: done, review at you, a failed one at
+ * the stage core says it failed in (whyFailed), any other at core's fallback stage (work).
+ */
+function taskTrack(t: BoardTask, board: TrackBoard): PanelTrack {
+  const review = t.status === 'review' || modeOf(board) !== 'auto' || t.needs_review === true
+  const stations: StageId[] = workflowOf(t).end !== 'merge' ? ['work', 'done'] : STAGE_IDS.filter(s => (s !== 'check' || board.checker === true) && (s !== 'you' || review))
+  const why = t.status === 'failed' ? whyFailed(t) : ''
+  const station: StageId =
+    t.status === 'done' ? 'done'
+    : t.status === 'review' ? 'you'
+    : why.startsWith('The tests failed') ? 'tests'
+    : why.startsWith('The checker found problems') ? 'check'
+    : STAGE_FALLBACK
+  const at = stations.indexOf(station)
+  return { stations: stations as PanelStation[], at: at >= 0 ? at : t.status === 'review' ? stations.length - 1 : 0 }
+}
+
+function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string> = {}, deps?: DepIndex, board: TrackBoard = {}): PanelTask {
   const size = sizeSegs(t)
   const checker = panelChecker(t, checkers)
   const reportResult = reportResultOf(t)
@@ -239,6 +260,7 @@ function panelTask(t: BoardTask, nowMs: number, checkers: Record<string, string>
     needsYou: needsYou(t, nowMs),
     actions: actionsOf(t),
     sessions: taskSessions(t),
+    track: taskTrack(t, board),
   }
 }
 
@@ -442,7 +464,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   )
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const deps = depIndex(tasks, open, v.archived_done ?? [])
-  const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, tasks: day.tasks.map(t => panelTask(t, nowMs, o.checkers, deps)) }))
+  const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, tasks: day.tasks.map(t => panelTask(t, nowMs, o.checkers, deps, v)) }))
   const rawScouts = sortScouts(v.scouts ?? [])
   const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0, scoutFindingsOf(v as { scout_findings?: unknown }))
   const allRuns = o.scoutRuns ?? (v as { scout_runs?: ScoutRuns }).scout_runs ?? {}
@@ -493,9 +515,9 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     lanes,
     stages: PANEL_STAGES,
     laneColumns: liveColumns(runningLanes, v.checker === true) as PanelStation[],
-    next: next.map(t => panelTask(t, nowMs, o.checkers, deps)),
-    tasks: open.map(t => panelTask(t, nowMs, o.checkers, deps)),
-    doneToday: sections.doneToday.map(t => panelTask(t, nowMs, o.checkers, deps)),
+    next: next.map(t => panelTask(t, nowMs, o.checkers, deps, v)),
+    tasks: open.map(t => panelTask(t, nowMs, o.checkers, deps, v)),
+    doneToday: sections.doneToday.map(t => panelTask(t, nowMs, o.checkers, deps, v)),
     doneDays,
     news: newsOf(tasks, nowMs),
     scouts,
