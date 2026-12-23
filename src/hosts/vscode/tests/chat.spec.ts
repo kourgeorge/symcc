@@ -14,7 +14,9 @@ import { TURN_START, addStep, turnSteps } from '../steps'
 import { panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
-import { LANE_STAGES, S, STAGE_LABEL_SETS, emptyBoard, load, rowCell, runTool, scoutListRows, sortScouts } from '../../../engine/engine'
+import { LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, load, rowCell, runTool, scoutListRows, sortScouts, when } from '../../../engine/engine'
+import { taskBranchTitle, type TaskBranchFacts } from '../../../engine/core/task-branch'
+import { todayAt } from '../../../tests/day-clock'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -1130,6 +1132,98 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(failed.html).not.toContain('>checker<')
     expect(page('T-2').steps).toEqual(['work:pending', 'check:pending', 'queue:pending', 'tests:pending', 'you:pending', 'done:pending'])
     expect(page('T-3').steps).toEqual(['work:passed', 'check:failed', 'queue:pending', 'tests:pending', 'you:pending', 'done:pending'])
+  })
+
+  /** T-1917: a running task with a request, files, an after-task and a branch (a fork, two catch-ups, three commits). */
+  const pageTask = (withBranch: boolean) => {
+    const nowMs = todayAt(21, 0)
+    const at = (h: number, m: number) => todayAt(h, m, nowMs)
+    const iso = (h: number, m: number) => new Date(at(h, m)).toISOString()
+    const task = {
+      id: 'T-1895', title: 'Draw the branch', status: 'doing', role: 'general', created_at: iso(17, 30), updated_at: iso(20, 40), files: ['src/a.ts', 'src/b/'], after: ['T-1880'], attempts: 3, timeline: [],
+      origin: { by: 'owner', request: 'show me the branch like Claude Code does', why: 'the board lacks the branch graph', at: iso(17, 30) },
+      runs: [{ started: iso(17, 40), ended: iso(18, 0), ended_by: 'finished' }, { started: iso(18, 30), ended: iso(19, 0), ended_by: 'finished' }, { started: iso(19, 30) }],
+    }
+    const dep = { id: 'T-1880', title: 'the dep', status: 'done', created_at: iso(10, 0), updated_at: iso(12, 0), files: [], after: [], timeline: [] }
+    const c = (sha: string, h: number, m: number) => ({ sha: sha.padEnd(40, '0'), at: at(h, m) })
+    const facts: TaskBranchFacts = {
+      branch: 'symcc/noble-planet/T-1895', into: 'main', tip: c('9b8816c', 20, 32), fork: c('1111111', 17, 34),
+      main: [c('2222222', 18, 0), c('3333333', 19, 0), c('4444444', 20, 0)],
+      commits: [{ ...c('f42fd84', 18, 50), try: 2 }, { ...c('5555555', 19, 21), catchUp: true }, { ...c('9d8180f', 19, 40), try: 3 }, { ...c('6666666', 20, 3), catchUp: true }, { ...c('2d6575e', 20, 30), try: 3 }],
+      ahead: 3, behind: 0, at: nowMs,
+    }
+    const tasks = [task, dep]
+    const v = panelView({ ...emptyBoard(), tasks, ...(withBranch ? { task_branches: { 'T-1895': facts } } : {}) } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    return { nowMs, task, tasks, facts, v, shown: v.tasks.find(x => x.id === 'T-1895')! }
+  }
+  const bodyHtml = async (shown: PanelTask, tasks: readonly PanelTask[]) => {
+    await loadChat()
+    const { TaskBody } = await import('../extension/webview/board-page')
+    return renderToHtml(TaskBody({ task: shown, tasks, steps: {}, onSay: () => undefined, onTask: () => undefined }))
+  }
+  const plain = (html: string) => html.replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&')
+
+  test("T-1917: the task page's Details are core's detailRows, row by row in its order and words", async () => {
+    const { nowMs, task, tasks, v, shown } = pageTask(true)
+    const core = detailRows(task as never, { roles: S.roles, kinds: S.kinds, all: tasks as never, when, nowMs, board: { mode: v.mode, checker: undefined }, driving: S.driving })
+    for (const label of ['Steps', 'Added', 'Role', 'From', 'Why', 'Request', 'Files', 'After', 'Tries', 'Priority']) expect(core.map(r => r.label)).toContain(label)
+    const html = await bodyHtml(shown, v.tasks)
+    const facts = html.slice(html.indexOf('id="T-1895-facts-head"'), html.indexOf('</section>', html.indexOf('id="T-1895-facts-head"')))
+    const drawn = [...facts.matchAll(/<div class="detail-row(?: is-more)?" data-label="([^"]*)"><dt>[^]*?<\/dt><dd>([^]*?)<\/dd><\/div>/g)].map(m => ({ label: m[1]!, text: plain(m[2]!) }))
+    expect(drawn.map(r => r.label)).toEqual(core.map(r => r.label))
+    for (const [i, r] of core.entries()) expect(`${r.label}: ${drawn[i]?.text}`).toBe(`${r.label}: ${r.segs.map(s => s.text).join('')}`)
+    // the request, the after-task and the running try in the owner's words, and no facts line of the webview's own
+    expect(drawn.find(r => r.label === 'Request')?.text).toContain('show me the branch like Claude Code does')
+    expect(drawn.find(r => r.label === 'After')?.text).toContain('T-1880')
+    expect(drawn.find(r => r.label === 'Tries')?.text).toContain('(running)')
+    expect(facts).not.toContain('role general</span>')
+  })
+
+  test('T-1917: the Branch section draws core\'s branch: its title, the fork time, the catch-ups, each commit\'s sha and try', async () => {
+    const { facts, v, shown } = pageTask(true)
+    const html = await bodyHtml(shown, v.tasks)
+    const from = html.indexOf('id="T-1895-branch-head"')
+    expect(from).toBeGreaterThan(-1)
+    const branch = html.slice(from, html.indexOf('</section>', from))
+    expect(taskBranchTitle(facts)).toBe('Branch  symcc/noble-planet/T-1895 · 3 commits · up to date')
+    expect(plain(branch)).toContain(taskBranchTitle(facts))
+    expect(branch).toContain('<span class="tb-label">17:34</span>')
+    expect(branch).toContain('<span class="tb-label">caught up 19:21</span>')
+    expect(branch).toContain('<span class="tb-label">caught up 20:03</span>')
+    const commits = [...branch.matchAll(/class="tb-cell tb-sha" style="[^"]*">(\w+)<\/span>/g)].map(m => m[1])
+    const tries = [...branch.matchAll(/class="tb-cell tb-try" style="[^"]*">([^<]+)<\/span>/g)].map(m => m[1])
+    expect(commits).toEqual(['f42fd84', '9d8180f', '2d6575e'])
+    expect(tries).toEqual(['try 2', 'try 3', 'try 3'])
+    expect(branch).toContain('class="task-branch-box"')
+  })
+
+  test('T-1917: a task with no branch has no Branch section', async () => {
+    const { v, shown } = pageTask(false)
+    expect(shown.branch).toBeUndefined()
+    const html = await bodyHtml(shown, v.tasks)
+    expect(html).not.toContain('-branch-head')
+    expect(html).toContain('id="T-1895-facts-head"')
+  })
+
+  test('T-1917: a done task with a size but no branch facts still shows its size under Branch', async () => {
+    const nowMs = todayAt(21, 0)
+    const iso = new Date(todayAt(12, 0, nowMs)).toISOString()
+    const task = { id: 'T-7', title: 'old one', status: 'done', role: 'general', created_at: iso, updated_at: iso, files: [], after: [], timeline: [], merged: 'abc1234def', size: { files: 3, added: 12, removed: 4 } }
+    const v = panelView({ ...emptyBoard(), tasks: [task] } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const shown = v.tasks.find(x => x.id === 'T-7')!
+    expect(shown.branch).toBeUndefined()
+    const html = await bodyHtml(shown, v.tasks)
+    const from = html.indexOf('id="T-7-branch-head"')
+    expect(from).toBeGreaterThan(-1)
+    const branch = plain(html.slice(from, html.indexOf('</section>', from)))
+    expect(branch).toContain('Branch')
+    expect(branch).toContain('merged abc1234')
+    expect(branch).toContain('+12')
+  })
+
+  test('T-1917: the task session heading keeps its small, dim, uppercase look', async () => {
+    const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/board.css'), 'utf8')
+    expect(css).toMatch(/\.task-session h4,\s*\.tree-part h4 \{[^}]*text-transform: uppercase/)
   })
 
   test('taskConversationRefs matches exact task IDs without prefix collisions and timelineEventsOf falls back gracefully', async () => {

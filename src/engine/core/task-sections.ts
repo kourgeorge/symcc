@@ -15,7 +15,7 @@ import { testsOf, testsLine } from './run-tests'
 import { agentRows, fmtRun, fmtTotal, runsSummary, sumRuns, shortAgentId } from './runs'
 import { usualTokens } from './live'
 import { type DiffFile, YOUR_EDITS } from './review'
-import { taskBranchLines, taskBranchTitle, type TaskBranchFacts } from './task-branch'
+import { taskBranchGraph, taskBranchLines, taskBranchTitle, type TaskBranchFacts, type TaskBranchGraph } from './task-branch'
 import { cutTitle } from './width'
 
 /** The sections, in the page's order. */
@@ -55,8 +55,9 @@ export function resolveReport(t: Pick<SymccTask, 'runs' | 'timeline'>, pick?: Re
 }
 
 /** A section: its id, its heading (without the "▍"), its lines, for the report its tries to pick from, and for the runs
- *  (T-774) the one-line sum in its heading (runsSummary). */
-export type TaskSection = { id: TaskSectionId; title: string; lines: SectionLine[]; tries?: { try: number; shown: boolean; key?: string }[]; summary?: string }
+ *  (T-774) the one-line sum in its heading (runsSummary), and for the branch its picture as data (taskBranchGraph, T-1917) for
+ *  a board that draws its own dots and lines. */
+export type TaskSection = { id: TaskSectionId; title: string; lines: SectionLine[]; tries?: { try: number; shown: boolean; key?: string }[]; summary?: string; graph?: TaskBranchGraph }
 
 /** What the sections need besides the task. */
 export type TaskSectionFacts = {
@@ -234,7 +235,7 @@ export function taskSections(t: SymccTask, f: TaskSectionFacts): TaskSection[] {
   }
   out.push({ id: 'details', title: 'Details', lines: detailRows(t, { ...f.detail, nowMs: f.nowMs }).flatMap((r, i) => detailRowLines(r, width).map((segs, j) => ({ segs, key: `row-${i}-${j}` }))) })
   // T-761: the task's branch against the one it merges into (core/task-branch.ts); none before it has a branch
-  if (f.branch) out.push({ id: 'branch', title: cutTitle(taskBranchTitle(f.branch), Math.max(1, width - 1)), lines: taskBranchLines(t, f.branch, f.nowMs, width).map((segs, i): SectionLine => ({ segs, key: `branch-${i}` })) })
+  if (f.branch) out.push({ id: 'branch', title: cutTitle(taskBranchTitle(f.branch), Math.max(1, width - 1)), lines: taskBranchLines(t, f.branch, f.nowMs, width).map((segs, i): SectionLine => ({ segs, key: `branch-${i}` })), graph: taskBranchGraph(t, f.branch, f.nowMs) })
   // T-1086: a done change task keeps its Changes: the files its merge brought into main, read from git (no folder line)
   const doneChanges = hasMergedChanges(bt) && !!f.changes
   if ((doneChanges || (t.status === 'review' && !isAnswered(bt))) && f.changes) {

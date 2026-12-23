@@ -8,6 +8,7 @@ import { Icon, Linked, Markdown, Size } from './parts'
 import { TaskSession, type SessionRequest } from './session'
 import { DependenciesPanel, TaskDepChips } from './deps'
 import { TaskStageStepper, TaskTimelineList } from './timeline'
+import { BranchGraph, DetailRows } from './task-branch'
 import { Badge, Button, Collapsible, type CollapsibleToggleEvent, Textarea, Textfield, focusMe, valueOf } from './ui'
 import './board.css'
 
@@ -307,17 +308,20 @@ export function TaskBody({ task, tasks, lane, stages, news, steps, onSay, onTask
         </DetailSection>
       )}
       <DetailSection task={task} part="facts" title="Details">
+        {!!task.rows?.length && <DetailRows rows={task.rows} onTask={onTask} />}
         <p className="facts">
-          <span>role {task.role}</span>
-          {task.attempts > 0 && <span>{task.attempts === 1 ? '1 try' : `${task.attempts} tries`}</span>}
           <WorkerReport result={task.reportResult} task={task} />
         </p>
       </DetailSection>
-      {!!task.size?.length && (
-        <DetailSection task={task} part="branch" title="Branch">
-          <p className="facts">
-            <Size size={task.size} />
-          </p>
+      {(task.branch || !!task.size?.length) && (
+        <DetailSection task={task} part="branch" title={branchTitle(task)}>
+          {task.branch ? (
+            <BranchGraph branch={task.branch} />
+          ) : (
+            <p className="facts">
+              <Size size={task.size!} />
+            </p>
+          )}
         </DetailSection>
       )}
       {!!(task.after?.length || task.blocks?.length) && (
@@ -378,8 +382,21 @@ export function TaskBody({ task, tasks, lane, stages, news, steps, onSay, onTask
 /** The heading of the worker's summary: what the task's state makes it (the Claude Code task page's words). */
 const workTitle = (t: PanelTask): string => (t.status === 'done' ? 'Done' : t.status === 'dropped' ? 'Dropped' : t.status === 'failed' ? 'Failed' : 'Work so far')
 
+
+/** T-1917: the Branch section's heading: core's title line (taskBranchTitle) and the change's size after it; with no
+ *  branch facts (an older done task, facts not read yet) the plain heading, the size drawn below it as before. */
+const branchTitle = (task: PanelTask) =>
+  task.branch ? (
+    <>
+      <span className="branch-title">{task.branch.title}</span>
+      {!!task.size?.length && <Size size={task.size} />}
+    </>
+  ) : (
+    'Branch'
+  )
+
 /** One titled part of an open task: a real heading (screen readers can jump between them), a line above it, its content. */
-function DetailSection({ task, part, title, className, children }: { task: PanelTask; part: string; title: string; className?: string; children: ReactNode }) {
+function DetailSection({ task, part, title, className, children }: { task: PanelTask; part: string; title: ReactNode; className?: string; children: ReactNode }) {
   const id = `${task.id}-${part}-head`
   return (
     <section className={`detail-section is-${part}${className ? ` ${className}` : ''}`} aria-labelledby={id}>
