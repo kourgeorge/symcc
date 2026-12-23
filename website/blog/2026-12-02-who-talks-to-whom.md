@@ -88,7 +88,7 @@ You never talk to a worker directly. A worker's question comes to you through th
 
 ## 7. Which session listens
 
-You can have more than one chat open on the same project. Only one session drives the board. It is named in `.symcc/lead.json`. That session starts workers, merges and runs scouts, and only its lead gets the board updates. Other sessions can read and change the board, but start nothing.
+You can have more than one chat open on the same project. Only one session drives the board. It is named in `.symcc/lead.json`. That session starts workers, merges and runs scouts, and only its lead gets the board updates. Other sessions can read and change the board, but they don't run the work themselves: they send actions such as approve, merge or run now to the driving window, which does them ([Many windows, one driver](2026-12-23-many-windows-one-driver.md)).
 
 ## One request, start to finish
 
