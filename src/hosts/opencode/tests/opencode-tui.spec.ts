@@ -4457,7 +4457,7 @@ test('T-913: the OpenCode Branches rows say each task\'s state (paused, failed, 
   const lines = d.lines.map(lineText).map(x => x.replace(/^›/, ' '))
   for (const row of BRANCH_STATE_ROWS_100) expect(lines.includes(row)).toBe(true)
   const stateColor = (word: string) => d.lines.flat().find(s => s.text === word)?.color
-  expect([stateColor(' ✗ failed'), stateColor(' ? waiting'), stateColor(' ◆ in review'), stateColor(' ⊛ test'), stateColor(' ‖ paused')]).toEqual([LIST_TONE.failed, LIST_TONE.waiting, LIST_TONE.review, LIST_TONE.doing, LIST_TONE.paused])
+  expect([stateColor(' ✗ failed'), stateColor(' ? waiting'), stateColor(' ◆ in review'), stateColor(' ⊛ tests'), stateColor(' ‖ paused')]).toEqual([LIST_TONE.failed, LIST_TONE.waiting, LIST_TONE.review, LIST_TONE.doing, LIST_TONE.paused])
   for (const w of [40, 30]) {
     const narrow = panelLines(v, { tab: 'live', opened: '', cursor: 0 }, NOW, w).lines.map(lineText)
     for (const x of ['T-5 ✗', 'T-6 ?', 'T-7 ◆', 'T-8 ⊛', 'T-47 ‖']) expect(narrow.some(l => l.includes(`${x} +1`))).toBe(true)
@@ -4512,7 +4512,7 @@ test('T-727: startTui: Enter on a Branches row opens its task, b returns to the 
   expect([board.state().tab, board.state().opened]).toEqual(['live', ''])
   // the view file's done task is slim (viewTask): its merge still shows as joining back
   expect(rowEls(panel).some(r => r.text.includes('◀ T-724  merged 3m ago'))).toBe(true)
-  const row = rowEls(panel).find(r => r.text.includes('T-721 ▶ running · +3 commits'))!
+  const row = rowEls(panel).find(r => r.text.includes('T-721 ▶ work · +3 commits'))!
   const seg = row.segs.find(x => x.props.onMouseUp)!
   ;(seg.props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0, stopPropagation: () => undefined })
   expect([board.state().tab, board.state().opened]).toEqual(['tasks', 'T-721'])

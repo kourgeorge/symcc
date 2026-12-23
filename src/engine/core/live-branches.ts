@@ -1,13 +1,13 @@
 // T-797: the Live tab's ▍Branches section (split out of live.ts).
 import type { SymccTask } from '../../types'
 import type { BoardTask } from './board-file'
-import { stageStep, taskPhase } from './phase'
 import { shownStatus } from './lead'
 import { cutTitle, fitSegs, padWidth, textWidth } from './width'
-import { rowDuration, rowMark, STEP_WORD } from './panel'
+import { rowDuration, rowMark } from './panel'
 import { idNumber } from './board-file'
 import { plural } from './text'
-import { type LiveView, liveFinishedLanes, liveTrains } from './live'
+import { type LiveStation, type LiveView, liveFinishedLanes, liveLanes, liveTrains } from './live'
+import { STAGE_FALLBACK, STAGE_LABEL } from './stages'
 import { type LiveTone, type LiveSeg, LIVE_SECTIONS, liveInner, liveHeading, segText, fitText } from './live-seg'
 
 // ---------------- T-727: the Branches section under the lanes ----------------
@@ -68,16 +68,17 @@ type BranchItem = { id: string; kind: 'branch' | 'merged' | 'new'; fig?: BranchF
 /** T-913: a branch row's task state after its id, in the board list's own mark and colour (rowMark, LIST_TONE): the
  *  mark ("‖", "✗", "?", "◆", or a running task's stage icon "▶", "⊛", ...) and a short word ("paused", "in review"). */
 export type BranchState = { mark: string; word: string; tone: LiveTone }
-/** The short word of each state a branch row shows (BRANCH_STATUSES); a running task shows its step's word instead. */
-export const BRANCH_STATE_WORD: Record<string, string> = { doing: 'running', review: 'in review', waiting: 'waiting', failed: 'failed', paused: 'paused' }
+/** The short word of each state a branch row shows (BRANCH_STATUSES); T-1889: a running task shows its lane's stage
+ *  instead (work, check, queue, tests: STAGE_LABEL, the lane stepper's words), "work" (STAGE_FALLBACK) when it has no lane. */
+export const BRANCH_STATE_WORD: Record<string, string> = { doing: STAGE_LABEL[STAGE_FALLBACK], review: 'in review', waiting: 'waiting', failed: 'failed', paused: 'paused' }
 const BRANCH_STATE_TONE: Record<string, LiveTone> = { doing: 'bar', review: 'warning', waiting: 'warning', failed: 'failed', paused: 'paused' }
 
 /** T-913: the state a branch row shows for task `t` at `nowMs`: a task shown as doing (shownStatus: also one in review or
- *  waiting while its approve runs) has its stage's icon and word ("⊛ test", "▶ running"), the others their status. */
-export function branchState(t: LiveView['tasks'][number], nowMs: number): BranchState {
+ *  waiting while its approve runs) has its stage's icon and (T-1889) its lane's station (`station`, from liveLanes:
+ *  "⊛ tests", "▶ work"; "work" when unknown), the others their status. */
+export function branchState(t: LiveView['tasks'][number], nowMs: number, station?: LiveStation): BranchState {
   const shown = shownStatus(t as BoardTask, nowMs)
-  const step = stageStep(taskPhase(t as BoardTask, nowMs).stage)
-  const word = shown === 'doing' && step ? STEP_WORD[step] : BRANCH_STATE_WORD[shown] ?? shown
+  const word = shown === 'doing' && station ? STAGE_LABEL[station] : BRANCH_STATE_WORD[shown] ?? shown
   return { mark: rowMark(t as BoardTask, nowMs), word, tone: BRANCH_STATE_TONE[shown] ?? 'dim' }
 }
 
@@ -86,12 +87,13 @@ export function branchState(t: LiveView['tasks'][number], nowMs: number): Branch
  *  LIVE_FINISHED_MS, at most LIVE_FINISHED_MAX, newest first), then up to BRANCH_NEW_MAX next-up tasks with no branch yet. */
 function branchItems(view: LiveView, facts: Pick<BranchFacts, 'tasks'>, nowMs: number, project?: string): BranchItem[] {
   const open: BranchItem[] = []
+  const stationOf = new Map(liveLanes(view, nowMs).map(l => [l.id, l.station]))
   // T-1199: with a project ('' = none), only that repo's tasks
   const mine = (id: string) => project === undefined || ((view.tasks.find(t => t.id === id) as { project?: string } | undefined)?.project ?? '') === project
   for (const t of view.tasks) {
     if (t.status === 'done' || !mine(t.id)) continue
     const fig = facts.tasks[t.id]
-    if (BRANCH_STATUSES.includes(t.status) && t.branch && fig) open.push({ id: t.id, kind: 'branch', fig, state: branchState(t, nowMs) })
+    if (BRANCH_STATUSES.includes(t.status) && t.branch && fig) open.push({ id: t.id, kind: 'branch', fig, state: branchState(t, nowMs, stationOf.get(t.id)) })
   }
   const merged = liveFinishedLanes(view, nowMs).filter(l => mine(l.id)).map((l): BranchItem => {
     const sha = view.tasks.find(t => t.id === l.id)?.merged

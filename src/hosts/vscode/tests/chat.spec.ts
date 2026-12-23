@@ -2691,7 +2691,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     await loadChat()
     const { BranchesView } = await import('../extension/webview/now-branches')
     const row = (id: string, kind: 'branch' | 'new', text: string) => ({ id, kind, segs: [{ text: id, tone: 'id' }, { text, tone: 'text' }] })
-    const blocks = [{ name: 'main', commits: 7, right: '7ec3026 · 3 h ago', rows: [row('T-1774', 'branch', ' ⊛ test · +1 commit · 0 behind'), row('T-1775', 'branch', ' ⧗ queue · +1 commit · 0 behind'), row('T-1777', 'new', ' ▶ running · +0 commits · 0 behind'), { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }] as PanelView['branches']
+    const blocks = [{ name: 'main', commits: 7, right: '7ec3026 · 3 h ago', rows: [row('T-1774', 'branch', ' ⊛ tests · +1 commit · 0 behind'), row('T-1775', 'branch', ' ⧗ queue · +1 commit · 0 behind'), row('T-1777', 'new', ' ▶ work · +0 commits · 0 behind'), { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }] as PanelView['branches']
     const opened: string[] = []
     const tree = BranchesView({ blocks, onTask: id => opened.push(id) })
     const html = renderToHtml(tree)
