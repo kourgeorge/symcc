@@ -38,9 +38,63 @@
 .task.is-failed .row > .codicon:nth-child(2) {
   color: var(--bad);
 }
-.task.open > .row,
 .task.focused > .row {
   background: var(--vscode-list-inactiveSelectionBackground, #37373d);
+}
+/* A task's page (T-1882): it takes the list's place and the whole width, as Claude Code's task page does; the header
+   wraps on a narrow pane. */
+.task-page {
+  padding: 0 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.task-page:focus {
+  outline: none;
+}
+.task-page-head {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.task-page-head .icon-btn {
+  font-family: var(--vscode-editor-font-family, monospace);
+}
+.task-page-title {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.task-page-title .task-ref {
+  font-size: inherit;
+}
+.task-page-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.task-page-state.is-doing .codicon {
+  color: var(--run);
+}
+.task-page-state.is-done .codicon {
+  color: var(--good);
+}
+.task-page-state.needs .codicon,
+.task-page-state.is-waiting .codicon {
+  color: var(--ask);
+}
+.task-page-state.is-review .codicon {
+  color: var(--review);
+}
+.task-page-state.is-paused .codicon {
+  color: var(--warn);
+}
+.task-page-state.is-failed .codicon {
+  color: var(--bad);
+}
+.task-page .task-body {
+  padding: 8px 0 0;
+  max-width: none;
 }
 .task-body {
   padding: 8px 12px 14px 30px;
@@ -254,6 +308,14 @@
 /* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
 
 @media (max-width: 480px) and (pointer: coarse) {
+  .task-page {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .task-page-head .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
   .task-body {
     padding-left: 12px;
     padding-right: 8px;

@@ -28,7 +28,7 @@ type Page = BoardPage
 /** A page with a tab; Settings and the Guide open from their buttons at the tabs' right. */
 type TabPage = Exclude<Page, 'settings' | 'guide'>
 /** What a page brings into view as it opens: a task or a need, by id. A new one each time, so asking twice works. */
-export type Focus = { id: string; seq?: number }
+export type Focus = { id: string; seq?: number; top?: number }
 type Notice = { text: string; bad: boolean; at: number }
 export type Say = (text: string, bad?: boolean) => void
 export type Steps = Record<string, PanelStep[]>

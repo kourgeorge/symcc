@@ -744,7 +744,7 @@ export function DependenciesPanel({
 }
 
 /**
- * Clickable `Waits on` / `Blocks` dependency chips shown inside an expanded Board `TaskRow`.
+ * Clickable `Waits on` / `Blocks` dependency chips shown on a Board task's page (`TaskPage`).
  */
 export function TaskDepChips({ task, tasks, onTask }: { task: PanelTask; tasks?: readonly PanelTask[]; onTask: (id: string) => void }) {
   const after = task.after ?? []

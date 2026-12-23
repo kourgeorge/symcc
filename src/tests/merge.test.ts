@@ -2643,6 +2643,23 @@ test('retry refuses a done task', async () => {
   expect(find(await load(w.$), 'T-1')!.status).toBe('done')
 })
 
+test('T-1886: drop refuses a done task and leaves it done', async () => {
+  const w = world()
+  const [b] = boardWith('auto', [], { status: 'done', merged: H1 })
+  await saveBoard(w.$, b)
+  const before = find(await load(w.$), 'T-1')!
+  const err = await runTool(w.$, 'drop', { task: 'T-1', reason: 'x' }).then(() => null, (e: Error) => e.message)
+  expect(err).toBe('T-1 is already done')
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('done')
+  expect(t.merged).toBe(H1)
+  expect(t.note).toBe(before.note)
+  expect((t.timeline ?? []).length).toBe((before.timeline ?? []).length)
+  expect(t.runs).toEqual(before.runs)
+  expect(w.calls.some(c => c.includes('worktree remove'))).toBe(false)
+  expect(await runTool(w.$, 'retry', { task: 'T-1' })).toBe('T-1 is already done')
+})
+
 test('ask refuses a done or dropped task and leaves it as it is', async () => {
   for (const status of ['done', 'dropped'] as const) {
     const w = world()
