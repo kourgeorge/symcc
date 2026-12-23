@@ -564,12 +564,15 @@ export function DependenciesPanel({
   onSelectTask,
   onOpenBoard,
   stacked = false,
+  openLabel = 'Open on Tasks',
 }: {
   tasks: readonly PanelTask[]
   selectedTaskId: string | null
   onSelectTask: (id: string) => void
   onOpenBoard: (id: string) => void
   stacked?: boolean
+  /** the selected node's footer button */
+  openLabel?: string
 }) {
   const [showDone, setShowDone] = useState(true)
   const [showStandalone, setShowStandalone] = useState(false)
@@ -732,7 +735,7 @@ export function DependenciesPanel({
                   </span>
                 </span>
                 <button type="button" className="link dep-board-link" onClick={() => onOpenBoard(selectedNode.id)}>
-                  Open on Tasks
+                  {openLabel}
                 </button>
               </div>
             )}
