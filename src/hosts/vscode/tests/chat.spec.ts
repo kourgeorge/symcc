@@ -14,7 +14,7 @@ import { TURN_START, addStep, turnSteps } from '../steps'
 import { panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
-import { LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, load, rowCell, runTool, scoutListRows, sortScouts, when } from '../../../engine/engine'
+import { LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
 import { taskBranchTitle, type TaskBranchFacts } from '../../../engine/core/task-branch'
 import { todayAt } from '../../../tests/day-clock'
 
@@ -4581,8 +4581,9 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     expect(html).toMatch(/<p class="task-page-state is-todo">.*<b class="word">todo<\/b>/)
     // the same sections the unfolded row had, in the same order
     const sections = [...html.matchAll(/<section class="detail-section is-(\w+)/g)].map(m => m[1])
-    expect(sections).toEqual(['progress', 'facts', 'what', 'actions'])
+    expect(sections).toEqual(['progress', 'facts', 'what'])
     expect(html).toContain('Start now')
+    expect(html.indexOf('<section class="detail-section')).toBeGreaterThan(html.indexOf('Start now'))
     expect(html).toContain('<div class="task-body">')
   })
 
@@ -5171,5 +5172,90 @@ describe("T-1916: a Tasks row shows how long its task has run, in Claude Code's 
     expect(html).toContain('<span class="row-end">worker</span><span class="row-end">12m</span>')
     const done = renderToHtml(pages.TaskRow({ task: row(v, 'T-3'), focus: null, onOpen: () => undefined }))
     expect(done.match(/class="row-end"/g)?.length).toBe(1)
+  })
+})
+
+describe("T-1918: the task page's buttons are in its header, as on Claude Code's task page", () => {
+  const nowMs = Date.now()
+  const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+  const raw = (id: string, status: string, more: Record<string, unknown> = {}) => ({ id, title: `Task ${id}`, status, created_at: iso(60), updated_at: iso(5), files: ['src/'], attempts: 1, timeline: [], ...more })
+  const tasks = [
+    raw('T-1', 'todo', { details: 'Make it work.' }),
+    raw('T-2', 'review', { kind: 'investigation', done: 'The answer is 42.' }),
+    raw('T-3', 'waiting', { ask: { by: 'worker', text: 'needs access to docs/', files: ['docs/'] } }),
+    raw('T-4', 'waiting', { ask: { by: 'worker', text: 'Which way?', options: ['Left', 'Right'] } }),
+  ]
+  const view = () => panelView({ ...emptyBoard(), mode: 'review', tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  const page = async (id: string) => {
+    await loadChat()
+    const { TaskPage } = await import('../extension/webview/board-page')
+    const v = view()
+    const task = v.tasks.find(x => x.id === id)!
+    return renderToHtml(TaskPage({ id, task, order: v.tasks.map(x => x.id), tasks: v.tasks, stages: v.stages, news: v.news, steps: {}, onSay: () => undefined, onTask: () => undefined, onOpen: () => undefined, onBack: () => undefined }))
+  }
+  const firstSection = (html: string) => html.indexOf('<section class="detail-section')
+  /** The header's buttons, by group: the words of each `.action-group`. */
+  const headGroups = (html: string) =>
+    [...html.slice(0, firstSection(html)).matchAll(/<div class="action-group is-(\w+)">([^]*?)<\/div>/g)].map(m => `${m[1]}: ${[...m[2]!.matchAll(/>([^<>]+)<\//g)].map(b => b[1]).join(', ')}`)
+  /** Core's taskActions for the task, kept to those the panel has a button for, by group (the order the header must have). */
+  const coreGroups = (id: string, shown: readonly string[]) => {
+    const list = taskActions(tasks.find(x => x.id === id)! as never).filter(a => shown.includes(a.id))
+    return list.reduce<string[]>((gs, a, i) => (i && list[i - 1]!.group === a.group ? (gs[gs.length - 1] += `, ${a.label}`) : gs.push(`${a.group}: ${a.label}`), gs), [])
+  }
+
+  test("a to-do task's buttons sit under the title and state, before the first section, in core's order and groups; none at the bottom", async () => {
+    const html = await page('T-1')
+    const head = html.indexOf('<div class="task-page-actions">')
+    expect(head).toBeGreaterThan(html.indexOf('<p class="task-page-state'))
+    expect(firstSection(html)).toBeGreaterThan(head)
+    expect(headGroups(html)).toEqual(['main: Pause', 'task: Run now', 'danger: Drop'])
+    expect(headGroups(html)).toEqual(coreGroups('T-1', view().tasks.find(x => x.id === 'T-1')!.actions.map(a => a.id)))
+    const rest = html.slice(firstSection(html))
+    expect(rest).not.toContain('is-actions')
+    for (const word of ['Pause', 'Run now', 'Drop']) expect(rest).not.toContain(`>${word}</`)
+  })
+
+  test('an answered investigation shows its four choices in the header: Done, Analyze by leader, Keep as a note in repo, Ask more', async () => {
+    const html = await page('T-2')
+    expect(headGroups(html)).toEqual(['main: Done', 'task: Analyze by leader, Keep as a note in repo, Ask more…', 'danger: Drop'])
+    expect(html.slice(firstSection(html))).not.toContain('>Analyze by leader</')
+  })
+
+  test("what a waiting task asks is in the header too: Allow / Don't allow, or the worker's choices, then Answer…", async () => {
+    const choices = (html: string) => [...html.matchAll(/data-choice="([^"]+)"/g)].map(m => m[1])
+    const files = await page('T-3')
+    expect(firstSection(files)).toBeGreaterThan(files.indexOf('class="task-asks"'))
+    expect(files).toContain('class="task-asks"')
+    expect(choices(files.slice(0, firstSection(files)))).toEqual(view().tasks.find(x => x.id === 'T-3')!.asks!.choices)
+    expect(choices(files)).toEqual(['Allow', "Don't allow", 'Answer…'])
+    expect(choices(await page('T-4'))).toEqual(['Left', 'Right', 'Answer…'])
+  })
+
+  test('Drop asks first, in a box right under the buttons; a choice sends the answer', async () => {
+    await loadChat()
+    const { TaskHeadActions } = await import('../extension/webview/board-page')
+    const v = view()
+    const slots: unknown[] = []
+    const draw = (id: string) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return TaskHeadActions({ task: v.tasks.find(x => x.id === id)!, onSay: () => undefined, onTask: () => undefined })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const press = (tree: Renderable, match: (v: VNode) => boolean) => (findVNode(tree, match)!.props.onClick as () => void)()
+    expect(renderToHtml(draw('T-1'))).not.toContain('need-box')
+    press(draw('T-1'), x => x.props['data-act'] === 'drop')
+    const html = renderToHtml(draw('T-1'))
+    // the buttons stay; the confirm box comes right after them
+    expect(html.indexOf('data-act="drop"')).toBeGreaterThan(-1)
+    expect(html).toMatch(/<\/div><\/div><div class="need-box">.*Why \(optional\).*>Drop<\/.*>Cancel</)
+
+    askCalls.length = 0
+    slots.length = 0
+    press(draw('T-4'), x => x.props['data-choice'] === 'Right')
+    expect(askCalls).toEqual([{ type: 'answer', need: 'T-4', text: 'Right' }])
   })
 })
