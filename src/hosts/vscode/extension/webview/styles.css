@@ -500,12 +500,7 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
 }
 
 .now-line {
-  margin: 0;
-  padding: 6px 12px 4px;
   font-variant-numeric: tabular-nums;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .now-line-scouts {
   padding: 0;

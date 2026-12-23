@@ -364,6 +364,15 @@ test('T-1793: no Agent time row at 0, as the terminal leaves out "⏱ … agent 
   expect(some.find(r => r.key === 'time')?.label).toBe('Agent time')
 })
 
+test('T-1897: given the Now line, Today\'s first row is Now in every range, as the terminal\'s ▍Today starts with it', () => {
+  const now = [{ text: 'agents 1/3 busy', tone: 'text' as const }]
+  for (const range of ['today', 'yesterday', 'week', 'all'] as const) {
+    const rows = liveTodayRows({ tasks: todayTasks(T0) as never[], today_team: undefined }, T0, 0, range, now)
+    expect(rows[0]).toEqual({ key: 'now', label: 'Now', segs: now })
+    expect(rows.slice(1)).toEqual(liveTodayRows({ tasks: todayTasks(T0) as never[], today_team: undefined }, T0, 0, range))
+  }
+})
+
 test('T-1793: at 0 agent time a known cost keeps a Cost row, as the terminal still prints "≈ $… this session"', () => {
   const team = { day: dayOf(T0, 0), lead: 300_000, usd: 4.2 }
   const rows = liveTodayRows({ tasks: [], today_team: team }, T0, 0)

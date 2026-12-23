@@ -307,7 +307,7 @@ export type PanelIdle = { kind: 'fresh' | 'paused' | 'waiting' | 'done'; text: s
 export type PanelUpNext = { tasks: { id: string; title: string; stuck?: string }[]; more: number; firstMore?: string }
 
 /**
- * T-1790: the Now tab's Now line, Claude Code's Live tab "Now:" line (src/engine/core/live.ts liveNowSegs) without the mode
+ * T-1790: the Now tab's Now line (T-1897: Today's first row), Claude Code's Live tab "Now:" line (src/engine/core/live.ts liveNowSegs) without the mode
  * (the title bar's mode menu shows it): the agents at work (`busy`) out of max_parallel (`max`), and `scouts` the scout
  * part in the board's words ("⌕ gaps-bot 4m · next: simplify in 40m"), empty when no scout runs and none is due.
  */
@@ -330,7 +330,7 @@ export type PanelTodayRange = 'today' | 'yesterday' | 'week' | 'all'
  * hour is the current one.
  */
 export type PanelTodayChart = { hours: number[]; days?: number; tips: string[]; busiest: string; current: boolean }
-/** The Today section for one range (core/live-today.ts liveTodayRows): the range's choice word, heading name and label/value rows ('gap' is a blank row; 'hours' carries its chart). */
+/** The Today section for one range (core/live-today.ts liveTodayRows): the range's choice word, heading name and label/value rows ('gap' is a blank row; 'hours' carries its chart; T-1897: 'now', the first row, is the Now line, drawn from PanelView.now). */
 /** T-1786: one part of the Tokens row's stacked bar (core/live-today.ts TodayShare): who, their tokens and the share text ("63%"). */
 export type PanelTodayShare = { who: string; tokens: number; share: string }
 export type PanelToday = { range: PanelTodayRange; label: string; name: string; rows: { key: string; label: string; segs: PanelSeg[]; chart?: PanelTodayChart; bar?: PanelTodayShare[] }[] }

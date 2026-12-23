@@ -8,7 +8,6 @@ import { latestStep, type SessionRequest } from './session'
 import { DependenciesPanel } from './deps'
 import { TaskStatusStrip } from './timeline'
 import { Badge, Collapsible } from './ui'
-import { Segs, segsText } from './now-segs'
 import { TodayView } from './now-today'
 import { BranchesView } from './now-branches'
 import { NeedItem } from './now-needs'
@@ -189,30 +188,6 @@ export function Now({
 export const NOW_LEGEND = '⌀ = tokens · ⌕ = checker'
 
 /**
- * T-1790: Claude Code's Live tab "Now:" line without the mode (the title bar's mode menu shows it): "Now: agents 1/3 busy
- * · ⌕ gaps-bot 4m · next: simplify in 40m". The scout part is a button to the Scouts page.
- */
-export function NowLine({ now, onScouts }: { now?: PanelView['now']; onScouts?: () => void }) {
-  if (!now) return null
-  return (
-    <p className="now-line">
-      <span className="dim">Now: </span>
-      <span>
-        agents {now.busy}/{now.max} busy
-      </span>
-      {!!now.scouts.length && (
-        <>
-          <span className="dim"> · </span>
-          <button type="button" className="now-line-scouts" title={`${segsText(now.scouts).trim()} (open Scouts)`} onClick={() => onScouts?.()}>
-            <Segs segs={now.scouts} />
-          </button>
-        </>
-      )}
-    </p>
-  )
-}
-
-/**
  * The work as folding views, like Claude Code's Live tab: what needs the owner (each opens to be decided in place,
  * `focus` among them opened and scrolled to), what runs with what its agent does now and, under it, what's next (or,
  * with nothing running, why), the branches, and the Today figures; then the task dependency graph and what just merged.
@@ -251,7 +226,6 @@ export function WorkViews({
   const merged = view.lanes.filter(l => l.doneMs !== undefined)
   return (
     <div className="views">
-      <NowLine now={view.now} onScouts={onScouts} />
       <Collapsible heading="Needs you" open className="view is-needs">
         {!!view.needs.length && (
           <Badge slot="decorations" variant="activity-bar-counter">
@@ -296,7 +270,7 @@ export function WorkViews({
         <UpNextList view={view} selectedTask={selectedTask} onTask={onTask} />
       </Collapsible>
       <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
-      <TodayView today={view.today} stacked={stacked} {...(todayRange ? { range: todayRange } : {})} {...(onTodayRange ? { onRange: onTodayRange } : {})} />
+      <TodayView today={view.today} now={view.now} onScouts={onScouts} stacked={stacked} {...(todayRange ? { range: todayRange } : {})} {...(onTodayRange ? { onRange: onTodayRange } : {})} />
       <DependenciesPanel tasks={view.tasks} selectedTaskId={selectedTask} onSelectTask={onTask} onOpenBoard={onTask} stacked={stacked} />
       {/* T-1793: what the marks mean, as the Live tab's last line (no ✧ here: Cursor draws no agent mark) */}
       <p className="dim now-legend">{NOW_LEGEND}</p>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { PanelToday, PanelTodayChart, PanelTodayRange, PanelTodayShare } from '../../protocol'
-import { Segs, WHO_COLOR } from './now-segs'
+import type { PanelNow, PanelToday, PanelTodayChart, PanelTodayRange, PanelTodayShare } from '../../protocol'
+import { Segs, segsText, WHO_COLOR } from './now-segs'
 import { Collapsible } from './ui'
 
 /**
@@ -98,7 +98,30 @@ export function rangeHeaderRef(pick: (range: PanelTodayRange) => void) {
   }
 }
 
-export function TodayView({ today, stacked = false, range: kept, onRange }: { today?: readonly PanelToday[]; stacked?: boolean; /** T-1793: the range the panel keeps across tabs (App's), with its setter; else this view's own */ range?: PanelTodayRange; onRange?: (range: PanelTodayRange) => void }) {
+/**
+ * T-1790: the value of Today's Now row (T-1897: Today's first row, as the terminal's ▍Today starts with "Now:"), Claude
+ * Code's Now line without the mode (the title bar's mode menu shows it): "agents 1/3 busy · ⌕ gaps-bot 4m · next: simplify
+ * in 40m". The scout part is a button to the Scouts page.
+ */
+export function NowValue({ now, onScouts }: { now: PanelNow; onScouts?: () => void }) {
+  return (
+    <>
+      <span>
+        agents {now.busy}/{now.max} busy
+      </span>
+      {!!now.scouts.length && (
+        <>
+          <span className="dim"> · </span>
+          <button type="button" className="now-line-scouts" title={`${segsText(now.scouts).trim()} (open Scouts)`} onClick={() => onScouts?.()}>
+            <Segs segs={now.scouts} />
+          </button>
+        </>
+      )}
+    </>
+  )
+}
+
+export function TodayView({ today, now, onScouts, stacked = false, range: kept, onRange }: { today?: readonly PanelToday[]; /** the Now row's figures (PanelView.now) */ now?: PanelNow; /** opens the Scouts page (the Now row's scout part) */ onScouts?: () => void; stacked?: boolean; /** T-1793: the range the panel keeps across tabs (App's), with its setter; else this view's own */ range?: PanelTodayRange; onRange?: (range: PanelTodayRange) => void }) {
   const [own, setOwn] = useState<PanelTodayRange>('today')
   const range = kept ?? own
   const setRange = onRange ?? setOwn
@@ -121,11 +144,13 @@ export function TodayView({ today, stacked = false, range: kept, onRange }: { to
         {shown.rows.map(r =>
           r.key === 'gap' ? (
             <div key="gap" style={{ gridColumn: '1 / -1', height: 6 }} />
-          ) : (
+          ) : r.key === 'now' && !now ? null : (
             <div key={r.key} data-today-row={r.key} style={{ display: 'contents' }}>
               <dt className="dim">{r.label}</dt>
-              <dd style={{ margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
-                {r.key === 'hours' && r.chart ? (
+              <dd className={r.key === 'now' ? 'now-line' : undefined} style={{ margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>
+                {r.key === 'now' && now ? (
+                  <NowValue now={now} {...(onScouts ? { onScouts } : {})} />
+                ) : r.key === 'hours' && r.chart ? (
                   <HoursChart chart={r.chart} />
                 ) : (
                   <>
