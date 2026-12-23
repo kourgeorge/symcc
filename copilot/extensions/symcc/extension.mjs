@@ -2467,126 +2467,7 @@ var statusWordOf = (t) => waitsForLead(t) ? "waiting for the lead" : STATUS_WORD
 var waitsForLead = (t) => t.status === "waiting" && !!t.ask?.for_lead;
 var leadWaits = (b) => b.tasks.filter(waitsForLead);
 var STATUS_WORD = { backlog: "backlog", review: "ready for review", waiting: "waiting for you", failed: "failed", doing: "doing", paused: "paused", todo: "to do", done: "done", dropped: "dropped" };
-// src/engine/core/org-mem.ts
-var ORG_MEM_FILE_NAME = "org-mem.md";
-var orgMemFile = (dir) => `${dir}/${ORG_MEM_FILE_NAME}`;
-var ORG_MEM_MAX_LINES = 60;
-var LEARNED_MAX = 3;
-var LEARNED_LINE_CHARS = 100;
-var tooLong = (n, label) => `${label} is ${n} characters; the limit is ${LEARNED_LINE_CHARS}: shorten it and put the rest in details`;
-var orgMemDetailsDir = (dir) => `${dir}/org-mem`;
-var orgMemDetailsFile = (dir, text) => `${orgMemDetailsDir(dir)}/${orgMemNoteKey(text)}.md`;
-var cleanDetails = (raw) => typeof raw === "string" ? hideSecrets(raw.replace(/\r\n?/g, `
-`).split(`
-`).map((l) => l.trimEnd()).join(`
-`).replace(/^\n+|\n+$/g, "")) : "";
-var orgMemTopicsFile = (dir) => `${dir}/org-mem-topics.json`;
-function parseOrgMemTopics(text) {
-  let raw;
-  try {
-    raw = JSON.parse(String(text ?? ""));
-  } catch {
-    return {};
-  }
-  const out = {};
-  if (!raw || typeof raw !== "object" || Array.isArray(raw))
-    return out;
-  for (const [k, v] of Object.entries(raw)) {
-    const t = cleanTopic(k);
-    const when2 = Array.isArray(v) ? v.filter((x) => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : [];
-    if (t && when2.length)
-      out[t] = when2;
-  }
-  return out;
-}
-function orgMemTopicsProblem(text) {
-  if (text == null || !String(text).trim())
-    return;
-  let raw;
-  try {
-    raw = JSON.parse(String(text));
-  } catch (e) {
-    return e instanceof Error && e.message ? e.message : "not valid JSON";
-  }
-  return !raw || typeof raw !== "object" || Array.isArray(raw) ? "it is not a JSON object" : undefined;
-}
-var TOPICS_UNREADABLE = "org-mem-topics.json can't be read: its file patterns are ignored.";
-var orgMemTopicsText = (topics) => `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map((k) => [k, topics[k]])), null, 2)}
-`;
-var filesMeet = (p, f) => matchesWhen(p, f) || matchesWhen(f, p);
-function orgMemForFiles(guide, topics, files) {
-  const fs = (files ?? []).map((f) => f.trim()).filter(Boolean);
-  if (!fs.length || !Object.keys(topics).length)
-    return guide;
-  const ok = new Set(orgMemNotes(guide).filter((x) => !topics[x.topic]?.length || topics[x.topic].some((p) => fs.some((f) => filesMeet(p, f)))).map((x) => x.n));
-  return orgMemLines(guide).filter((_, i) => ok.has(i + 1)).join(`
-`);
-}
-var SUGGESTION_SHOW_CHARS = 400;
-var DEBRIEF_TEXT = `Before you finish: is there a fact from this task that would help other agents on other tasks in this project? For example: how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time and what works instead, or a rule in the notes above that turned out wrong. Suggest 0-${LEARNED_MAX}, under "Suggested for org-mem:", each one short plain sentence (at most ~20 words) that is true beyond this task, not already in the org-mem notes above (not even in other words), with no task ids, file contents or secrets. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may also suggest one edit to it in the same list (it counts in the same limit), one line at a time, as: checklist <role>: add "<line>" | checklist <role>: replace "<old line>" with "<new line>" | checklist <role>: remove "<line>". The lead decides what goes in. Most tasks have nothing to add: then answer "none". Answer only; change no files and run nothing.`;
-var DEBRIEF_MS = 3 * 60000;
-var LEARNED_ASK = `As the very last part of your report (after everything else) you may add a "Learned:" section: 0 to ${LEARNED_MAX} suggested notes for org-mem, each one line starting with "- ". Nothing goes into org-mem on its own: the lead reads your suggestions when the task ends and decides. Suggest a note only when it is all of these: useful to agents working on other tasks in this project (how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time), true beyond this task, one short plain sentence (at most ~20 words), and not already in the org-mem notes shown above (not even in other words). No file contents, nothing secret, no task ids. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may suggest one edit to it as one more line of the same list (it counts in the same limit), one line at a time, as: checklist <role>: add "<line>" | checklist <role>: replace "<old line>" with "<new line>" | checklist <role>: remove "<line>". Leaving the section out is the normal case.`;
-var HEAD_WORDS = "(?:learned|suggested\\s+for\\s+org-?mem(?:ory)?)";
-var HEADING = new RegExp(`^\\s*(?:#{1,6}\\s*)?(?:\\*\\*|__)?\\s*${HEAD_WORDS}\\s*(?:\\*\\*|__)?\\s*:?\\s*(?:\\*\\*|__)?\\s*(.*)$`, "i");
-var HEADING_MARK = new RegExp(`^\\s*(?:#{1,6}\\s*(?:\\*\\*|__)?\\s*${HEAD_WORDS}\\b|(?:\\*\\*|__)?\\s*${HEAD_WORDS}\\s*(?:\\*\\*|__)?\\s*:)`, "i");
-var BULLET = /^\s*(?:[-*•+]|\d+[.)])\s+\S/;
-var FENCE = /^\s*(?:```|~~~)/;
-function splitLearned(answer) {
-  const text = String(answer ?? "").replace(/\r\n?/g, `
-`);
-  const all = text.split(`
-`);
-  let at = -1;
-  let fenced = false;
-  for (let i2 = 0;i2 < all.length; i2++) {
-    if (FENCE.test(all[i2]))
-      fenced = !fenced;
-    else if (!fenced && HEADING_MARK.test(all[i2]))
-      at = i2;
-  }
-  if (at < 0)
-    return { body: String(answer ?? ""), lines: [] };
-  const lines = [];
-  const first = (HEADING.exec(all[at])?.[1] ?? "").trim();
-  if (first)
-    lines.push(first);
-  let i = at + 1;
-  if (!first)
-    while (i < all.length && !all[i].trim() && i + 1 < all.length && (BULLET.test(all[i + 1]) || !all[i + 1].trim()))
-      i++;
-  let base = -1;
-  while (i < all.length) {
-    const l = all[i];
-    if (FENCE.test(l)) {
-      i++;
-      while (i < all.length && !FENCE.test(all[i]))
-        i++;
-      i++;
-      continue;
-    }
-    const indent = l.length - l.trimStart().length;
-    if (lines.length && l.trim() && indent > Math.max(base, 0)) {
-      lines[lines.length - 1] += `
-${l.trim()}`;
-      i++;
-      continue;
-    }
-    if (!BULLET.test(l))
-      break;
-    if (base < 0)
-      base = indent;
-    lines.push(l.trim());
-    i++;
-  }
-  const before = all.slice(0, at).join(`
-`).trimEnd();
-  const after = all.slice(i).join(`
-`).trim();
-  const body = after ? before ? `${before}
-
-${after}` : after : before;
-  return { body, lines };
-}
+// src/engine/core/secrets.ts
 var SECRET = [
   /(?<![A-Za-z0-9])((?:password|passwd|pwd|secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key)(?:[_.-][A-Za-z0-9]+)*\b\s*[:=]\s*)\S+/i,
   /\b(?:sk-[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{10,}|gho_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,})/,
@@ -2609,363 +2490,6 @@ function hideSecrets(s, o = {}) {
     return out;
   return out.split(/(\s+)/).map((w) => longToken(w) ? "[hidden]" : w).join("");
 }
-var CONTENTS = /```|^(?:diff --git|@@ |\+\+\+ |--- )/;
-var NOTHING = /^[\s("'*_]*(?:(?:no|none|nothing|n\/a)\b|(?:na|-+)[\s.)]*$)/i;
-var CHECKLIST_EDIT = /^checklist\s+[A-Za-z0-9_-]+\s*:\s*(?:add|replace|remove)\b/i;
-function cleanLearned(lines) {
-  const out = [];
-  for (const raw0 of lines) {
-    const [raw = "", ...more] = raw0.split(`
-`);
-    if (CONTENTS.test(raw.trim()))
-      continue;
-    const s = raw.replace(/\s+/g, " ").trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, "").trim();
-    if (!s || NOTHING.test(s) || looksSecret(s))
-      continue;
-    const details = cleanDetails(more.filter((l) => !CONTENTS.test(l.trim())).join(`
-`));
-    out.push(details ? `${s}
-${details}` : s);
-    if (out.length >= LEARNED_MAX)
-      break;
-  }
-  return out;
-}
-var headAndDetails = (s) => {
-  const at = s.indexOf(`
-`);
-  return at < 0 ? { head: s, details: "" } : { head: s.slice(0, at), details: s.slice(at + 1) };
-};
-var plainLesson = (line) => line.replace(/^\s*[-*•]?\s*(?:\d{4}-\d{2}-\d{2}\s*:)?\s*/, "");
-function lessonOf(line) {
-  const m = /^\s*[-*•]?\s*\d{4}-\d{2}-\d{2}(?!\s*:)\s+/.exec(line);
-  if (!m)
-    return plainLesson(line);
-  const rest = line.slice(m[0].length);
-  const t = /^\[([^\]\n]{1,40})\]\s+/.exec(rest);
-  return t && cleanTopic(t[1]) ? rest.slice(t[0].length) : rest;
-}
-var wordsOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-var NEGATION = /\b(?:not|no|never|none|nor|cannot|avoid|without|instead|t)\b/g;
-var negations = (words) => (words.match(NEGATION) ?? []).length;
-function sameLesson(a, b) {
-  const x = wordsOf(lessonOf(a));
-  const y = wordsOf(lessonOf(b));
-  if (!x || !y)
-    return false;
-  if (x === y)
-    return true;
-  if (negations(x) !== negations(y))
-    return false;
-  if (Math.min(x.length, y.length) >= 20 && (x.includes(y) || y.includes(x)))
-    return true;
-  const xs = new Set(x.split(" "));
-  const ys = new Set(y.split(" "));
-  if (xs.size < 3 || ys.size < 3)
-    return false;
-  const both = [...xs].filter((w) => ys.has(w)).length;
-  return both / new Set([...xs, ...ys]).size >= 0.8;
-}
-var orgMemLines = (guide) => String(guide ?? "").split(`
-`).map((l) => l.trimEnd()).filter((l) => l.trim());
-function debriefLines(answer) {
-  const split = splitLearned(answer);
-  if (split.lines.length)
-    return split.lines;
-  const lines = String(answer ?? "").split(/\r?\n/).filter((l) => l.trim());
-  const indent = (l) => l.length - l.trimStart().length;
-  if (!lines.length || !BULLET.test(lines[0]) || !lines.every((l) => BULLET.test(l) || indent(l) > indent(lines[0])))
-    return [];
-  return splitLearned(`Learned:
-${lines.join(`
-`)}`).lines;
-}
-var SUGGESTIONS_MAX = 12;
-function addSuggestions(kept, answer, debrief = false) {
-  const out = [...kept ?? []];
-  for (const s of cleanLearned(debrief ? debriefLines(answer) : splitLearned(answer).lines)) {
-    if (out.length >= SUGGESTIONS_MAX)
-      break;
-    if (!out.some((x) => wordsOf(x) === wordsOf(s)))
-      out.push(s);
-  }
-  return out;
-}
-function suggestedText(id, lines, tool) {
-  if (!lines.length)
-    return "";
-  const details = lines.some((l) => l.includes(`
-`)) ? "; indented lines under one are its details, for add's details" : "";
-  return [`${id}: Suggested for org-mem (decide with ${tool}; most are skipped${details}):`, ...lines.map(suggestedLine)].join(`
-`);
-}
-function suggestedLine(s) {
-  const { head: l, details } = headAndDetails(s);
-  const more = details ? `
-${details.split(`
-`).map((x) => `    ${x}`).join(`
-`)}` : "";
-  if (l.length <= LEARNED_LINE_CHARS || CHECKLIST_EDIT.test(l))
-    return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)}${more}`;
-  const cut = l.length > SUGGESTION_SHOW_CHARS ? `; cut here at ${SUGGESTION_SHOW_CHARS}` : "";
-  return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)} (${l.length} chars, over ${LEARNED_LINE_CHARS}${cut})${more}`;
-}
-var TOPIC_UNSORTED = "unsorted";
-var TOPIC_MAX_CHARS = 24;
-function cleanTopic(raw) {
-  if (typeof raw !== "string")
-    return "";
-  const s = raw.replace(/\s+/g, " ").trim().toLowerCase();
-  return s && s.length <= TOPIC_MAX_CHARS && /^[a-z0-9][a-z0-9 ·-]*$/.test(s) ? s : "";
-}
-var BAD_TOPIC = `a topic is a short name: lower case letters, digits, spaces, "·" and "-", at most ${TOPIC_MAX_CHARS} characters`;
-var orgMemLine = (date, text, topic) => `- ${date ? `${date} ` : ""}[${topic}] ${text}`;
-function cleanNote(raw) {
-  const s = String(raw ?? "").replace(/\s+/g, " ").trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, "").replace(/^T-\d+\s+/, "");
-  return cleanLearned([plainLesson(s)])[0] ?? "";
-}
-var joinLines = (lines) => lines.length ? `${lines.join(`
-`)}
-` : "";
-function orgMemAdd(guide, notes, date, max = ORG_MEM_MAX_LINES) {
-  const long = notes.flatMap((raw, i) => {
-    const n = cleanNote(raw.text).length;
-    return n > LEARNED_LINE_CHARS ? [tooLong(n, `note ${i + 1}`)] : [];
-  });
-  if (long.length)
-    return { text: String(guide ?? ""), added: [], repeats: [], bad: [], noTopic: [], full: false, long };
-  const old = orgMemLines(guide);
-  const added = [];
-  const repeats = [];
-  const bad = [];
-  const noTopic = [];
-  for (const raw of notes) {
-    const s = cleanNote(raw.text);
-    const topic = cleanTopic(raw.topic);
-    if (!s)
-      bad.push(String(raw.text ?? ""));
-    else if (!topic)
-      noTopic.push(s);
-    else if ([...old, ...added.map((x) => x.text)].some((l) => sameLesson(l, s)))
-      repeats.push(s);
-    else
-      added.push({ text: s, topic, details: cleanDetails(raw.details) });
-  }
-  const text = String(guide ?? "");
-  const said = added.map((x) => x.text);
-  if (added.length && old.length + added.length > max)
-    return { text, added: [], repeats, bad, noTopic, full: true };
-  if (!added.length)
-    return { text, added: said, repeats, bad, noTopic, full: false };
-  const withDetails = added.filter((x) => x.details).map((x) => ({ text: x.text, details: x.details }));
-  return { text: joinLines([...old, ...added.map((x) => orgMemLine(date, x.text, x.topic))]), added: said, repeats, bad, noTopic, full: false, ...withDetails.length ? { withDetails } : {} };
-}
-function findOrgMemNote(guide, which) {
-  const notes = orgMemNotes(guide);
-  const num = typeof which === "number" ? which : /^\s*#?\d+\s*$/.test(String(which)) ? Number(String(which).replace(/\D/g, "")) : NaN;
-  if (!Number.isNaN(num))
-    return notes.find((x) => x.n === num) ?? null;
-  const w = wordsOf(lessonOf(String(which ?? "")));
-  if (!w)
-    return null;
-  const same2 = notes.find((x) => wordsOf(x.text) === w);
-  if (same2)
-    return same2;
-  const near = notes.filter((x) => sameLesson(x.text, String(which)));
-  return near.length === 1 ? near[0] : null;
-}
-function orgMemRemove(guide, which) {
-  const note = findOrgMemNote(guide, which);
-  if (!note)
-    return { text: String(guide ?? ""), removed: null };
-  return deleteOrgMemNote(guide, note.n, note.text);
-}
-function orgMemReplace(guide, which, by, date, topic) {
-  const text = String(guide ?? "");
-  const old = findOrgMemNote(guide, which);
-  if (!old)
-    return { text, old: null, now: "", topic: "", why: "no such note" };
-  const s = cleanNote(by);
-  if (!s)
-    return { text, old, now: "", topic: old.topic, why: "the new note is empty, looks secret or is file contents" };
-  if (s.length > LEARNED_LINE_CHARS)
-    return { text, old, now: "", topic: old.topic, why: tooLong(s.length, "the new note") };
-  const t = topic === undefined ? old.topic : cleanTopic(topic);
-  if (!t)
-    return { text, old, now: s, topic: old.topic, why: BAD_TOPIC };
-  const twin = orgMemNotes(guide).find((x) => x.n !== old.n && sameLesson(x.text, s));
-  if (twin)
-    return { text, old, now: s, topic: t, why: `the new note repeats note ${twin.n} ("${twin.text}")` };
-  return { text: setLine(text, old.n, orgMemLine(date, s, t)), old, now: s, topic: t };
-}
-function setLine(text, n, line) {
-  const raw = text.split(`
-`);
-  let seen = 0;
-  const at = raw.findIndex((l) => l.trim() && ++seen === n);
-  if (at >= 0)
-    raw[at] = line;
-  return raw.join(`
-`);
-}
-function orgMemSetTopic(guide, which, topic, from, date = new Date().toISOString().slice(0, 10)) {
-  const text = String(guide ?? "");
-  const t = cleanTopic(topic);
-  if (!t)
-    return { text, changed: [], missing: [], why: BAD_TOPIC };
-  const notes = orgMemNotes(guide);
-  const parts = which === undefined ? [] : String(which).split(/[\s,;]+/).map((x) => x.replace(/^#/, "")).filter(Boolean);
-  const missing = [];
-  const picked = new Set;
-  for (const p of parts) {
-    const n = /^\d+$/.test(p) ? Number(p) : NaN;
-    if (notes.some((x) => x.n === n))
-      picked.add(n);
-    else
-      missing.push(p);
-  }
-  const fromTopic = from === undefined ? "" : cleanTopic(from);
-  if (from !== undefined && !fromTopic)
-    return { text, changed: [], missing, why: `from: ${BAD_TOPIC}` };
-  if (fromTopic) {
-    for (const x of notes)
-      if (x.topic === fromTopic)
-        picked.add(x.n);
-  }
-  if (!picked.size)
-    return { text, changed: [], missing, why: fromTopic ? `no note has topic "${fromTopic}"` : 'which names no note (give numbers from list, e.g. "3,7,12", or from: a topic)' };
-  let next = text;
-  const changed = [];
-  for (const x of [...notes].reverse()) {
-    if (!picked.has(x.n) || x.topic === t)
-      continue;
-    next = setLine(next, x.n, orgMemLine(x.date || date, x.text, t));
-    changed.push(x);
-  }
-  return { text: next, changed, missing };
-}
-function orgMemTopics(notes) {
-  const counts = new Map;
-  for (const x of notes)
-    counts.set(x.topic, (counts.get(x.topic) ?? 0) + 1);
-  return [...counts].map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic));
-}
-function orgMemList(guide, file, o = {}) {
-  const notes = [...orgMemNotes(guide)].reverse();
-  const topics = o.topics ?? {};
-  const broken = o.topicsBroken ? `
-${TOPICS_UNREADABLE}` : "";
-  const orphans = Object.keys(topics).filter((t) => !notes.some((x) => x.topic === t));
-  const patterns = orphans.length ? `
-Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].join(", ")})`).join(", ")}` : "";
-  if (!notes.length)
-    return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}`;
-  const details = (x) => {
-    const d = o.details?.(x.text);
-    return d ? ` (details: ${plural(d.length, "character")})` : "";
-  };
-  return [
-    `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
-    ...notes.map((x) => `#${x.n} ${x.date ? `${x.date} ` : ""}[${x.topic}] ${x.text}${details(x)}`),
-    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}${broken}`
-  ].join(`
-`);
-}
-function orgMemSetFiles(topics, topic, when2) {
-  const w = when2.map((x) => String(x ?? "").trim()).filter(Boolean);
-  const { [topic]: _, ...rest } = topics;
-  return w.length ? { ...rest, [topic]: [...new Set(w)] } : rest;
-}
-function orgMemMoveFiles(topics, from, to) {
-  const old = topics[from];
-  if (!old || from === to)
-    return { topics };
-  const { [from]: _, ...rest } = topics;
-  if (rest[to])
-    return { topics: rest, dropped: old };
-  return { topics: { ...rest, [to]: old }, moved: old };
-}
-function dropTaskIds(guide) {
-  const text = String(guide ?? "");
-  const next = text.replace(/^(\s*[-*•]\s+)T-\d+\s+(?=\d{4}-\d{2}-\d{2})/gm, "$1");
-  return { text: next, changed: next !== text };
-}
-var orgMemProjectWord = (name) => String(name ?? "").toLowerCase().replace(/[._]/g, "-");
-function orgMemForProjects(guide, all, keep) {
-  if (!keep?.length || !all.length)
-    return guide;
-  const starts = (topic, p) => topic === p || topic.startsWith(`${p} `);
-  const names = all.map(orgMemProjectWord);
-  const mine = keep.map(orgMemProjectWord);
-  const ok = new Set(orgMemNotes(guide).filter((x) => mine.some((p) => starts(x.topic, p)) || !names.some((p) => starts(x.topic, p))).map((x) => x.n));
-  return orgMemLines(guide).filter((_, i) => ok.has(i + 1)).join(`
-`);
-}
-function orgMemSection(guide, file, details) {
-  let some = false;
-  const lines = orgMemLines(guide).slice(-ORG_MEM_MAX_LINES).map((l) => {
-    const at = details?.has(orgMemNotes(l)[0]?.text ?? "");
-    if (at)
-      some = true;
-    return `${ellipsis(l, 400)}${at ? ` → details: ${at}` : ""}`;
-  });
-  if (!lines.length)
-    return "";
-  const where = some ? `
-Details of these notes are in ${details.folder}; open one when its headline matters for your task.` : "";
-  return `
-Organizational memory (org-mem): notes earlier agents left about this project (from ${file}; they may be out of date):
-${lines.join(`
-`)}${where}
-`;
-}
-var ORG_MEM_EMPTY = "No notes yet.";
-var orgMemCount = (n) => plural(n, "note");
-var ORG_MEM_ALL = "all";
-var NOTE_FRONT = /^\s*(?:[-*•]\s+)?(\d{4}-\d{2}-\d{2})\s*(:?)\s*/;
-var TOPIC_FRONT = /^\[([^\]\n]{1,40})\](?:\s+|$)/;
-function topicAndText(rest) {
-  const m = TOPIC_FRONT.exec(rest);
-  const topic = m ? cleanTopic(m[1]) : "";
-  return topic ? { topic, text: rest.slice(m[0].length).trim() } : { topic: TOPIC_UNSORTED, text: rest.trim() };
-}
-function orgMemNotes(guide) {
-  return orgMemLines(guide).map((line, i) => {
-    const m = NOTE_FRONT.exec(line);
-    if (!m)
-      return { n: i + 1, date: "", topic: TOPIC_UNSORTED, text: line.replace(/^\s*[-*•]\s+/, "").trim() };
-    const rest = line.slice(m[0].length);
-    if (m[2])
-      return { n: i + 1, date: m[1], topic: TOPIC_UNSORTED, text: rest.trim() };
-    return { n: i + 1, date: m[1], ...topicAndText(rest) };
-  }).reverse();
-}
-function orgMemNoteKey(text) {
-  let h = 2166136261;
-  for (let i = 0;i < text.length; i++)
-    h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
-  return h.toString(16).padStart(8, "0").slice(0, 6);
-}
-function deleteOrgMemNote(guide, n, expect, key) {
-  const text = String(guide ?? "");
-  const note = orgMemNotes(text).find((x) => x.n === n);
-  if (!note || expect !== undefined && note.text !== expect || key !== undefined && orgMemNoteKey(note.text) !== key.toLowerCase())
-    return { text, removed: null };
-  const raw = text.split(`
-`);
-  let seen = 0;
-  const at = raw.findIndex((l) => l.trim() && ++seen === n);
-  raw.splice(at, 1);
-  return { text: raw.join(`
-`), removed: note };
-}
-var ORG_MEM_NEWEST = 3;
-var orgMemNewest = (notes, n = ORG_MEM_NEWEST) => notes.slice(0, n);
-function orgMemTopicCounts(notes) {
-  const all = orgMemTopics(notes);
-  return [...all.filter((x) => x.topic !== TOPIC_UNSORTED), ...all.filter((x) => x.topic === TOPIC_UNSORTED)];
-}
-var orgMemShortDay = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : "—";
 
 // src/engine/core/commits.ts
 function addCommits(runs, shas) {
@@ -4069,14 +3593,14 @@ var outsideFolderText = (rel, worktree, dataDir2 = ".symcc") => {
 var BASH_DOTDOT = "\x00..";
 var BASH_ABOVE = "\x00above";
 var PATH_END = String.raw`\s;&|<>(){}=:,\``;
-var joinLines2 = (s) => s.replace(/\\\r?\n/g, "");
+var joinLines = (s) => s.replace(/\\\r?\n/g, "");
 var reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function bashOutsideFolder(command, worktree, root, home) {
   const wts = folderList(worktree);
   const tops = folderList(root).filter((t) => t !== "/");
   if (typeof command !== "string" || !wts.length || !tops.length)
     return;
-  const plain = winText(joinLines2(command)).replace(/["'\\]/g, "");
+  const plain = winText(joinLines(command)).replace(/["'\\]/g, "");
   if (/(?:^|[\s/=:(<>&|;,{])\.\.(?=$|[\s/`;&|)<>,}])/.test(plain))
     return BASH_DOTDOT;
   if (/(?<![^\s;&|<>(){}=:,`])~(?:-\d*|\+?\d+)(?=$|[\/\s;&|<>(){}:,`])|\$\{?OLDPWD\b|(?<![\w.-])(?:cd|chdir|pushd|popd)[^\S\n]+[+-]\d/.test(plain))
@@ -4617,7 +4141,7 @@ function gitCall(words, i, who) {
 function gitWriteIn(text, who = "reader") {
   if (typeof text !== "string")
     return;
-  const joined = winText(joinLines2(text), true);
+  const joined = winText(joinLines(text), true);
   const flat = joined.replace(/["'\\]/g, "");
   if (who !== "errand" && /(?<![\w])GIT_\w*=/.test(flat))
     return "a GIT_ setting";
@@ -6705,6 +6229,429 @@ function scoutRunLine(r, tasks, nowMs) {
   const made = tasks.length ? `task${tasks.length > 1 ? "s" : ""} ${tasks.join(", ")}` : "no tasks";
   return `${when2} · ${scoutOutcomeText(r.outcome)} · ${n} · ${made}`;
 }
+
+// src/engine/core/org-mem.ts
+var ORG_MEM_FILE_NAME = "org-mem.md";
+var orgMemFile = (dir) => `${dir}/${ORG_MEM_FILE_NAME}`;
+var ORG_MEM_MAX_LINES = 60;
+var LEARNED_MAX = 3;
+var LEARNED_LINE_CHARS = 100;
+var tooLong = (n, label) => `${label} is ${n} characters; the limit is ${LEARNED_LINE_CHARS}: shorten it and put the rest in details`;
+var orgMemDetailsDir = (dir) => `${dir}/org-mem`;
+var orgMemDetailsFile = (dir, text) => `${orgMemDetailsDir(dir)}/${orgMemNoteKey(text)}.md`;
+var cleanDetails = (raw) => typeof raw === "string" ? hideSecrets(raw.replace(/\r\n?/g, `
+`).split(`
+`).map((l) => l.trimEnd()).join(`
+`).replace(/^\n+|\n+$/g, "")) : "";
+var TOPICS_UNREADABLE = "org-mem-topics.json can't be read: its file patterns are ignored.";
+var SUGGESTION_SHOW_CHARS = 400;
+var DEBRIEF_TEXT = `Before you finish: is there a fact from this task that would help other agents on other tasks in this project? For example: how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time and what works instead, or a rule in the notes above that turned out wrong. Suggest 0-${LEARNED_MAX}, under "Suggested for org-mem:", each one short plain sentence (at most ~20 words) that is true beyond this task, not already in the org-mem notes above (not even in other words), with no task ids, file contents or secrets. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may also suggest one edit to it in the same list (it counts in the same limit), one line at a time, as: checklist <role>: add "<line>" | checklist <role>: replace "<old line>" with "<new line>" | checklist <role>: remove "<line>". The lead decides what goes in. Most tasks have nothing to add: then answer "none". Answer only; change no files and run nothing.`;
+var DEBRIEF_MS = 3 * 60000;
+var LEARNED_ASK = `As the very last part of your report (after everything else) you may add a "Learned:" section: 0 to ${LEARNED_MAX} suggested notes for org-mem, each one line starting with "- ". Nothing goes into org-mem on its own: the lead reads your suggestions when the task ends and decides. Suggest a note only when it is all of these: useful to agents working on other tasks in this project (how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time), true beyond this task, one short plain sentence (at most ~20 words), and not already in the org-mem notes shown above (not even in other words). No file contents, nothing secret, no task ids. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may suggest one edit to it as one more line of the same list (it counts in the same limit), one line at a time, as: checklist <role>: add "<line>" | checklist <role>: replace "<old line>" with "<new line>" | checklist <role>: remove "<line>". Leaving the section out is the normal case.`;
+var HEAD_WORDS = "(?:learned|suggested\\s+for\\s+org-?mem(?:ory)?)";
+var HEADING = new RegExp(`^\\s*(?:#{1,6}\\s*)?(?:\\*\\*|__)?\\s*${HEAD_WORDS}\\s*(?:\\*\\*|__)?\\s*:?\\s*(?:\\*\\*|__)?\\s*(.*)$`, "i");
+var HEADING_MARK = new RegExp(`^\\s*(?:#{1,6}\\s*(?:\\*\\*|__)?\\s*${HEAD_WORDS}\\b|(?:\\*\\*|__)?\\s*${HEAD_WORDS}\\s*(?:\\*\\*|__)?\\s*:)`, "i");
+var BULLET = /^\s*(?:[-*•+]|\d+[.)])\s+\S/;
+var FENCE = /^\s*(?:```|~~~)/;
+function splitLearned(answer) {
+  const text = String(answer ?? "").replace(/\r\n?/g, `
+`);
+  const all = text.split(`
+`);
+  let at = -1;
+  let fenced = false;
+  for (let i2 = 0;i2 < all.length; i2++) {
+    if (FENCE.test(all[i2]))
+      fenced = !fenced;
+    else if (!fenced && HEADING_MARK.test(all[i2]))
+      at = i2;
+  }
+  if (at < 0)
+    return { body: String(answer ?? ""), lines: [] };
+  const lines = [];
+  const first = (HEADING.exec(all[at])?.[1] ?? "").trim();
+  if (first)
+    lines.push(first);
+  let i = at + 1;
+  if (!first)
+    while (i < all.length && !all[i].trim() && i + 1 < all.length && (BULLET.test(all[i + 1]) || !all[i + 1].trim()))
+      i++;
+  let base = -1;
+  while (i < all.length) {
+    const l = all[i];
+    if (FENCE.test(l)) {
+      i++;
+      while (i < all.length && !FENCE.test(all[i]))
+        i++;
+      i++;
+      continue;
+    }
+    const indent = l.length - l.trimStart().length;
+    if (lines.length && l.trim() && indent > Math.max(base, 0)) {
+      lines[lines.length - 1] += `
+${l.trim()}`;
+      i++;
+      continue;
+    }
+    if (!BULLET.test(l))
+      break;
+    if (base < 0)
+      base = indent;
+    lines.push(l.trim());
+    i++;
+  }
+  const before = all.slice(0, at).join(`
+`).trimEnd();
+  const after = all.slice(i).join(`
+`).trim();
+  const body = after ? before ? `${before}
+
+${after}` : after : before;
+  return { body, lines };
+}
+var CONTENTS = /```|^(?:diff --git|@@ |\+\+\+ |--- )/;
+var NOTHING = /^[\s("'*_]*(?:(?:no|none|nothing|n\/a)\b|(?:na|-+)[\s.)]*$)/i;
+var CHECKLIST_EDIT = /^checklist\s+[A-Za-z0-9_-]+\s*:\s*(?:add|replace|remove)\b/i;
+function cleanLearned(lines) {
+  const out = [];
+  for (const raw0 of lines) {
+    const [raw = "", ...more] = raw0.split(`
+`);
+    if (CONTENTS.test(raw.trim()))
+      continue;
+    const s = raw.replace(/\s+/g, " ").trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, "").trim();
+    if (!s || NOTHING.test(s) || looksSecret(s))
+      continue;
+    const details = cleanDetails(more.filter((l) => !CONTENTS.test(l.trim())).join(`
+`));
+    out.push(details ? `${s}
+${details}` : s);
+    if (out.length >= LEARNED_MAX)
+      break;
+  }
+  return out;
+}
+var headAndDetails = (s) => {
+  const at = s.indexOf(`
+`);
+  return at < 0 ? { head: s, details: "" } : { head: s.slice(0, at), details: s.slice(at + 1) };
+};
+var plainLesson = (line) => line.replace(/^\s*[-*•]?\s*(?:\d{4}-\d{2}-\d{2}\s*:)?\s*/, "");
+function lessonOf(line) {
+  const m = /^\s*[-*•]?\s*\d{4}-\d{2}-\d{2}(?!\s*:)\s+/.exec(line);
+  if (!m)
+    return plainLesson(line);
+  const rest = line.slice(m[0].length);
+  const t = /^\[([^\]\n]{1,40})\]\s+/.exec(rest);
+  return t && cleanTopic(t[1]) ? rest.slice(t[0].length) : rest;
+}
+var wordsOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+var NEGATION = /\b(?:not|no|never|none|nor|cannot|avoid|without|instead|t)\b/g;
+var negations = (words) => (words.match(NEGATION) ?? []).length;
+function sameLesson(a, b) {
+  const x = wordsOf(lessonOf(a));
+  const y = wordsOf(lessonOf(b));
+  if (!x || !y)
+    return false;
+  if (x === y)
+    return true;
+  if (negations(x) !== negations(y))
+    return false;
+  if (Math.min(x.length, y.length) >= 20 && (x.includes(y) || y.includes(x)))
+    return true;
+  const xs = new Set(x.split(" "));
+  const ys = new Set(y.split(" "));
+  if (xs.size < 3 || ys.size < 3)
+    return false;
+  const both = [...xs].filter((w) => ys.has(w)).length;
+  return both / new Set([...xs, ...ys]).size >= 0.8;
+}
+var orgMemLines = (guide) => String(guide ?? "").split(`
+`).map((l) => l.trimEnd()).filter((l) => l.trim());
+function debriefLines(answer) {
+  const split = splitLearned(answer);
+  if (split.lines.length)
+    return split.lines;
+  const lines = String(answer ?? "").split(/\r?\n/).filter((l) => l.trim());
+  const indent = (l) => l.length - l.trimStart().length;
+  if (!lines.length || !BULLET.test(lines[0]) || !lines.every((l) => BULLET.test(l) || indent(l) > indent(lines[0])))
+    return [];
+  return splitLearned(`Learned:
+${lines.join(`
+`)}`).lines;
+}
+var SUGGESTIONS_MAX = 12;
+function addSuggestions(kept, answer, debrief = false) {
+  const out = [...kept ?? []];
+  for (const s of cleanLearned(debrief ? debriefLines(answer) : splitLearned(answer).lines)) {
+    if (out.length >= SUGGESTIONS_MAX)
+      break;
+    if (!out.some((x) => wordsOf(x) === wordsOf(s)))
+      out.push(s);
+  }
+  return out;
+}
+function suggestedText(id, lines, tool) {
+  if (!lines.length)
+    return "";
+  const details = lines.some((l) => l.includes(`
+`)) ? "; indented lines under one are its details, for add's details" : "";
+  return [`${id}: Suggested for org-mem (decide with ${tool}; most are skipped${details}):`, ...lines.map(suggestedLine)].join(`
+`);
+}
+function suggestedLine(s) {
+  const { head: l, details } = headAndDetails(s);
+  const more = details ? `
+${details.split(`
+`).map((x) => `    ${x}`).join(`
+`)}` : "";
+  if (l.length <= LEARNED_LINE_CHARS || CHECKLIST_EDIT.test(l))
+    return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)}${more}`;
+  const cut = l.length > SUGGESTION_SHOW_CHARS ? `; cut here at ${SUGGESTION_SHOW_CHARS}` : "";
+  return `- ${ellipsis(l, SUGGESTION_SHOW_CHARS)} (${l.length} chars, over ${LEARNED_LINE_CHARS}${cut})${more}`;
+}
+var TOPIC_UNSORTED = "unsorted";
+var TOPIC_MAX_CHARS = 24;
+function cleanTopic(raw) {
+  if (typeof raw !== "string")
+    return "";
+  const s = raw.replace(/\s+/g, " ").trim().toLowerCase();
+  return s && s.length <= TOPIC_MAX_CHARS && /^[a-z0-9][a-z0-9 ·-]*$/.test(s) ? s : "";
+}
+var BAD_TOPIC = `a topic is a short name: lower case letters, digits, spaces, "·" and "-", at most ${TOPIC_MAX_CHARS} characters`;
+var orgMemLine = (date, text, topic) => `- ${date ? `${date} ` : ""}[${topic}] ${text}`;
+function cleanNote(raw) {
+  const s = String(raw ?? "").replace(/\s+/g, " ").trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, "").replace(/^T-\d+\s+/, "");
+  return cleanLearned([plainLesson(s)])[0] ?? "";
+}
+var joinLines2 = (lines) => lines.length ? `${lines.join(`
+`)}
+` : "";
+function orgMemAdd(guide, notes, date, max = ORG_MEM_MAX_LINES) {
+  const long = notes.flatMap((raw, i) => {
+    const n = cleanNote(raw.text).length;
+    return n > LEARNED_LINE_CHARS ? [tooLong(n, `note ${i + 1}`)] : [];
+  });
+  if (long.length)
+    return { text: String(guide ?? ""), added: [], repeats: [], bad: [], noTopic: [], full: false, long };
+  const old = orgMemLines(guide);
+  const added = [];
+  const repeats = [];
+  const bad = [];
+  const noTopic = [];
+  for (const raw of notes) {
+    const s = cleanNote(raw.text);
+    const topic = cleanTopic(raw.topic);
+    if (!s)
+      bad.push(String(raw.text ?? ""));
+    else if (!topic)
+      noTopic.push(s);
+    else if ([...old, ...added.map((x) => x.text)].some((l) => sameLesson(l, s)))
+      repeats.push(s);
+    else
+      added.push({ text: s, topic, details: cleanDetails(raw.details) });
+  }
+  const text = String(guide ?? "");
+  const said = added.map((x) => x.text);
+  if (added.length && old.length + added.length > max)
+    return { text, added: [], repeats, bad, noTopic, full: true };
+  if (!added.length)
+    return { text, added: said, repeats, bad, noTopic, full: false };
+  const withDetails = added.filter((x) => x.details).map((x) => ({ text: x.text, details: x.details }));
+  return { text: joinLines2([...old, ...added.map((x) => orgMemLine(date, x.text, x.topic))]), added: said, repeats, bad, noTopic, full: false, ...withDetails.length ? { withDetails } : {} };
+}
+function findOrgMemNote(guide, which) {
+  const notes = orgMemNotes(guide);
+  const num = typeof which === "number" ? which : /^\s*#?\d+\s*$/.test(String(which)) ? Number(String(which).replace(/\D/g, "")) : NaN;
+  if (!Number.isNaN(num))
+    return notes.find((x) => x.n === num) ?? null;
+  const w = wordsOf(lessonOf(String(which ?? "")));
+  if (!w)
+    return null;
+  const same2 = notes.find((x) => wordsOf(x.text) === w);
+  if (same2)
+    return same2;
+  const near = notes.filter((x) => sameLesson(x.text, String(which)));
+  return near.length === 1 ? near[0] : null;
+}
+function orgMemRemove(guide, which) {
+  const note = findOrgMemNote(guide, which);
+  if (!note)
+    return { text: String(guide ?? ""), removed: null };
+  return deleteOrgMemNote(guide, note.n, note.text);
+}
+function orgMemReplace(guide, which, by, date, topic) {
+  const text = String(guide ?? "");
+  const old = findOrgMemNote(guide, which);
+  if (!old)
+    return { text, old: null, now: "", topic: "", why: "no such note" };
+  const s = cleanNote(by);
+  if (!s)
+    return { text, old, now: "", topic: old.topic, why: "the new note is empty, looks secret or is file contents" };
+  if (s.length > LEARNED_LINE_CHARS)
+    return { text, old, now: "", topic: old.topic, why: tooLong(s.length, "the new note") };
+  const t = topic === undefined ? old.topic : cleanTopic(topic);
+  if (!t)
+    return { text, old, now: s, topic: old.topic, why: BAD_TOPIC };
+  const twin = orgMemNotes(guide).find((x) => x.n !== old.n && sameLesson(x.text, s));
+  if (twin)
+    return { text, old, now: s, topic: t, why: `the new note repeats note ${twin.n} ("${twin.text}")` };
+  return { text: setLine(text, old.n, orgMemLine(date, s, t)), old, now: s, topic: t };
+}
+function setLine(text, n, line) {
+  const raw = text.split(`
+`);
+  let seen = 0;
+  const at = raw.findIndex((l) => l.trim() && ++seen === n);
+  if (at >= 0)
+    raw[at] = line;
+  return raw.join(`
+`);
+}
+function orgMemSetTopic(guide, which, topic, from, date = new Date().toISOString().slice(0, 10)) {
+  const text = String(guide ?? "");
+  const t = cleanTopic(topic);
+  if (!t)
+    return { text, changed: [], missing: [], why: BAD_TOPIC };
+  const notes = orgMemNotes(guide);
+  const parts = which === undefined ? [] : String(which).split(/[\s,;]+/).map((x) => x.replace(/^#/, "")).filter(Boolean);
+  const missing = [];
+  const picked = new Set;
+  for (const p of parts) {
+    const n = /^\d+$/.test(p) ? Number(p) : NaN;
+    if (notes.some((x) => x.n === n))
+      picked.add(n);
+    else
+      missing.push(p);
+  }
+  const fromTopic = from === undefined ? "" : cleanTopic(from);
+  if (from !== undefined && !fromTopic)
+    return { text, changed: [], missing, why: `from: ${BAD_TOPIC}` };
+  if (fromTopic) {
+    for (const x of notes)
+      if (x.topic === fromTopic)
+        picked.add(x.n);
+  }
+  if (!picked.size)
+    return { text, changed: [], missing, why: fromTopic ? `no note has topic "${fromTopic}"` : 'which names no note (give numbers from list, e.g. "3,7,12", or from: a topic)' };
+  let next = text;
+  const changed = [];
+  for (const x of [...notes].reverse()) {
+    if (!picked.has(x.n) || x.topic === t)
+      continue;
+    next = setLine(next, x.n, orgMemLine(x.date || date, x.text, t));
+    changed.push(x);
+  }
+  return { text: next, changed, missing };
+}
+function orgMemTopics(notes) {
+  const counts = new Map;
+  for (const x of notes)
+    counts.set(x.topic, (counts.get(x.topic) ?? 0) + 1);
+  return [...counts].map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic));
+}
+function orgMemList(guide, file, o = {}) {
+  const notes = [...orgMemNotes(guide)].reverse();
+  const topics = o.topics ?? {};
+  const broken = o.topicsProblem ? `
+${TOPICS_UNREADABLE} Why: ${o.topicsProblem}.` : "";
+  const orphans = Object.keys(topics).filter((t) => !notes.some((x) => x.topic === t));
+  const patterns = orphans.length ? `
+Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].join(", ")})`).join(", ")}` : "";
+  if (!notes.length)
+    return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}`;
+  const details = (x) => {
+    const d = o.details?.(x.text);
+    return d ? ` (details: ${plural(d.length, "character")})` : "";
+  };
+  return [
+    `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
+    ...notes.map((x) => `#${x.n} ${x.date ? `${x.date} ` : ""}[${x.topic}] ${x.text}${details(x)}`),
+    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}${broken}`
+  ].join(`
+`);
+}
+function dropTaskIds(guide) {
+  const text = String(guide ?? "");
+  const next = text.replace(/^(\s*[-*•]\s+)T-\d+\s+(?=\d{4}-\d{2}-\d{2})/gm, "$1");
+  return { text: next, changed: next !== text };
+}
+var orgMemProjectWord = (name) => String(name ?? "").toLowerCase().replace(/[._]/g, "-");
+function orgMemForProjects(guide, all, keep) {
+  if (!keep?.length || !all.length)
+    return guide;
+  const starts = (topic, p) => topic === p || topic.startsWith(`${p} `);
+  const names = all.map(orgMemProjectWord);
+  const mine = keep.map(orgMemProjectWord);
+  const ok = new Set(orgMemNotes(guide).filter((x) => mine.some((p) => starts(x.topic, p)) || !names.some((p) => starts(x.topic, p))).map((x) => x.n));
+  return orgMemLines(guide).filter((_, i) => ok.has(i + 1)).join(`
+`);
+}
+function orgMemSection(guide, file, details) {
+  let some = false;
+  const lines = orgMemLines(guide).slice(-ORG_MEM_MAX_LINES).map((l) => {
+    const at = details?.has(orgMemNotes(l)[0]?.text ?? "");
+    if (at)
+      some = true;
+    return `${ellipsis(l, 400)}${at ? ` → details: ${at}` : ""}`;
+  });
+  if (!lines.length)
+    return "";
+  const where = some ? `
+Details of these notes are in ${details.folder}; open one when its headline matters for your task.` : "";
+  return `
+Organizational memory (org-mem): notes earlier agents left about this project (from ${file}; they may be out of date):
+${lines.join(`
+`)}${where}
+`;
+}
+var ORG_MEM_EMPTY = "No notes yet.";
+var orgMemCount = (n) => plural(n, "note");
+var ORG_MEM_ALL = "all";
+var NOTE_FRONT = /^\s*(?:[-*•]\s+)?(\d{4}-\d{2}-\d{2})\s*(:?)\s*/;
+var TOPIC_FRONT = /^\[([^\]\n]{1,40})\](?:\s+|$)/;
+function topicAndText(rest) {
+  const m = TOPIC_FRONT.exec(rest);
+  const topic = m ? cleanTopic(m[1]) : "";
+  return topic ? { topic, text: rest.slice(m[0].length).trim() } : { topic: TOPIC_UNSORTED, text: rest.trim() };
+}
+function orgMemNotes(guide) {
+  return orgMemLines(guide).map((line, i) => {
+    const m = NOTE_FRONT.exec(line);
+    if (!m)
+      return { n: i + 1, date: "", topic: TOPIC_UNSORTED, text: line.replace(/^\s*[-*•]\s+/, "").trim() };
+    const rest = line.slice(m[0].length);
+    if (m[2])
+      return { n: i + 1, date: m[1], topic: TOPIC_UNSORTED, text: rest.trim() };
+    return { n: i + 1, date: m[1], ...topicAndText(rest) };
+  }).reverse();
+}
+function orgMemNoteKey(text) {
+  let h = 2166136261;
+  for (let i = 0;i < text.length; i++)
+    h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
+  return h.toString(16).padStart(8, "0").slice(0, 6);
+}
+function deleteOrgMemNote(guide, n, expect, key) {
+  const text = String(guide ?? "");
+  const note = orgMemNotes(text).find((x) => x.n === n);
+  if (!note || expect !== undefined && note.text !== expect || key !== undefined && orgMemNoteKey(note.text) !== key.toLowerCase())
+    return { text, removed: null };
+  const raw = text.split(`
+`);
+  let seen = 0;
+  const at = raw.findIndex((l) => l.trim() && ++seen === n);
+  raw.splice(at, 1);
+  return { text: raw.join(`
+`), removed: note };
+}
+var ORG_MEM_NEWEST = 3;
+var orgMemNewest = (notes, n = ORG_MEM_NEWEST) => notes.slice(0, n);
+function orgMemTopicCounts(notes) {
+  const all = orgMemTopics(notes);
+  return [...all.filter((x) => x.topic !== TOPIC_UNSORTED), ...all.filter((x) => x.topic === TOPIC_UNSORTED)];
+}
+var orgMemShortDay = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : "—";
 
 // src/engine/core/checker.ts
 var checkerOn = (b) => b?.checker === true;
@@ -13525,6 +13472,78 @@ function boardAnswered(id, answer, tell = () => {}) {
 }
 var BOARD_ANSWER_MS = 10 * 60 * 1000;
 
+// src/engine/core/org-mem-topics.ts
+var orgMemTopicsFile = (dir) => `${dir}/org-mem-topics.json`;
+function parseOrgMemTopics(text) {
+  let raw;
+  try {
+    raw = JSON.parse(String(text ?? ""));
+  } catch {
+    return {};
+  }
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return out;
+  for (const [k, v] of Object.entries(raw)) {
+    const t = cleanTopic(k);
+    const when2 = Array.isArray(v) ? v.filter((x) => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : [];
+    if (t && when2.length)
+      out[t] = when2;
+  }
+  return out;
+}
+function orgMemTopicsProblem(text) {
+  if (text == null || !String(text).trim())
+    return;
+  let raw;
+  try {
+    raw = JSON.parse(String(text));
+  } catch (e) {
+    return e instanceof Error && e.message ? e.message : "not valid JSON";
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return "it is not a JSON object";
+  const bad = [];
+  const firstRaw = new Map;
+  for (const [k, v] of Object.entries(raw)) {
+    const t = cleanTopic(k);
+    if (!t)
+      bad.push(`${JSON.stringify(k)}: not a good topic name`);
+    else if (!Array.isArray(v) || v.some((x) => typeof x !== "string"))
+      bad.push(`${JSON.stringify(k)}: expected a list of patterns`);
+    if (t && firstRaw.has(t))
+      bad.push(`${JSON.stringify(k)}: same topic as ${JSON.stringify(firstRaw.get(t))}`);
+    else if (t)
+      firstRaw.set(t, k);
+  }
+  return bad.length ? bad.join("; ") : undefined;
+}
+var orgMemTopicsText = (topics) => `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map((k) => [k, topics[k]])), null, 2)}
+`;
+var filesMeet = (p, f) => matchesWhen(p, f) || matchesWhen(f, p);
+function orgMemForFiles(guide, topics, files) {
+  const fs = (files ?? []).map((f) => f.trim()).filter(Boolean);
+  if (!fs.length || !Object.keys(topics).length)
+    return guide;
+  const ok = new Set(orgMemNotes(guide).filter((x) => !topics[x.topic]?.length || topics[x.topic].some((p) => fs.some((f) => filesMeet(p, f)))).map((x) => x.n));
+  return orgMemLines(guide).filter((_, i) => ok.has(i + 1)).join(`
+`);
+}
+function orgMemSetFiles(topics, topic, when2) {
+  const w = when2.map((x) => String(x ?? "").trim()).filter(Boolean);
+  const { [topic]: _, ...rest } = topics;
+  return w.length ? { ...rest, [topic]: [...new Set(w)] } : rest;
+}
+function orgMemMoveFiles(topics, from, to) {
+  const old = topics[from];
+  if (!old || from === to)
+    return { topics };
+  const { [from]: _, ...rest } = topics;
+  if (rest[to])
+    return { topics: rest, dropped: old };
+  return { topics: { ...rest, [to]: old }, moved: old };
+}
+
 // src/engine/app/org-mem.ts
 async function readGuide(host) {
   try {
@@ -13551,7 +13570,14 @@ var dropDetails = (host, text) => removeFile(host, path(orgMemDetailsFile(S.N.di
   return;
 });
 async function readTopicsFile(host) {
-  const text = await Promise.resolve().then(() => host.fs.read(path(orgMemTopicsFile(S.N.dir)))).catch(() => null);
+  const file = path(orgMemTopicsFile(S.N.dir));
+  let text;
+  try {
+    text = await host.fs.read(file);
+  } catch (e) {
+    const there = await Promise.resolve().then(() => host.fs.exists(file)).catch(() => true);
+    return there ? { topics: {}, problem: String(e?.message || e || "read failed").slice(0, 200) } : { topics: {} };
+  }
   return { topics: parseOrgMemTopics(text), problem: orgMemTopicsProblem(text) };
 }
 var readTopics = async (host) => (await readTopicsFile(host)).topics;
@@ -13665,7 +13691,7 @@ async function orgMemTool(host, a) {
     for (const x of orgMemNotes(guide))
       details2.set(x.text, await readDetails(host, x.text));
     const tf = await readTopicsFile(host);
-    return orgMemList(guide, file, { details: (t) => details2.get(t) || undefined, topics: tf.topics, topicsBroken: !!tf.problem });
+    return orgMemList(guide, file, { details: (t) => details2.get(t) || undefined, topics: tf.topics, topicsProblem: tf.problem });
   }
   return oneAtATime(file, async () => {
     const old = await readGuide(host);
@@ -20306,7 +20332,8 @@ async function claimLeadNow(host, fresh) {
     return false;
   }
   const was = S.driving;
-  const [move, leadBefore] = await locked(host, async () => {
+  const seen = await readLeadText(host);
+  const [move, leadBefore] = whoDrives(seen, S.me, Date.now()) === "follow" ? ["follow", seen] : await locked(host, async () => {
     const text = await readLeadText(host);
     const m = whoDrives(text, S.me, Date.now());
     if (drivesAfter(m))

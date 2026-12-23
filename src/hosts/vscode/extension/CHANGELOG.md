@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.7.22
+
+- Carries symcc 0.7.22 (see symcc's CHANGELOG).
+- **Tasks tab**: a task opens on a page of its own, like Claude Code's task page.
+- **Tasks tab**: a group you opened (Backlog, Done…) stays open when the board updates.
 - **Now tab**: the header "Lead session" chip is gone; the chip under the chat box still opens the lead's session.
 - **Task ids**: every task id (T-12) in every view and tab now looks the same: bold orange, like Claude Code's board.
   This covers lanes, trains, Needs you, Tasks rows, Branches, Today, timelines, chat, the side bar and branch names.
