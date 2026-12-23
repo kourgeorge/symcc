@@ -25,23 +25,23 @@ export function Scouts({ scouts, onSay, onTask }: { scouts: PanelScout[]; onSay:
       <p className="page-about dim">Scouts look over the project on a timer and report what they find; the lead turns findings into tasks. Ask the lead to add or change one.</p>
       {!scouts.length && <p className="empty">No scouts yet. Ask the lead to add one, for example “add a scout that looks for missing tests every day”.</p>}
       <ul className="scout-rows">
-        {scouts.map(s => (
-          <li key={s.name} className="scout-row" data-scout={s.name}>
-            <Icon name={s.running ? 'loading' : s.paused ? 'debug-pause' : 'telescope'} />
-            <button type="button" className="link scout-name" title={`Open ${s.name}`} onClick={() => setOpen(s.name)}>
-              {s.name}
-            </button>
-            <span className="scout-every dim">{s.every}</span>
-            <span className={`scout-state${s.bad ? ' bad' : ' dim'}`}>{stateWord(s, now)}</span>
-            <span className="scout-last" title={s.start ? `${s.last}: ${s.start}` : s.last}>
-              {s.last && <span className={`tone-${s.lastTone ?? 'inactive'}`}>{s.last}</span>}
-              {s.start && <span className="dim">: {s.start}</span>}
-            </span>
-            <button type="button" className="icon-btn" title={`Run ${s.name} now`} disabled={s.running || running === s.name} onClick={() => run(s.name)}>
-              <Icon name={running === s.name ? 'loading' : 'play'} />
-            </button>
-          </li>
-        ))}
+        {scouts.map(s => {
+          const r = s.row ?? { mark: '', every: s.every, state: '' }
+          return (
+            <li key={s.name} className={`scout-row${s.paused ? ' paused' : ''}${s.running ? ' running' : ''}`} data-scout={s.name}>
+              <span className="scout-mark">{r.mark}</span>
+              <button type="button" className="link scout-name" title={`Open ${s.name}`} onClick={() => setOpen(s.name)}>
+                {s.name}
+              </button>
+              <span className="scout-every">{r.every}</span>
+              <span className={`scout-state${s.bad ? ' bad' : ''}`}>{r.state}</span>
+              <span className="scout-found">{r.found && <span className="scout-badge">{r.found}</span>}</span>
+              <button type="button" className="icon-btn" title={`Run ${s.name} now`} disabled={s.running || running === s.name} onClick={() => run(s.name)}>
+                <Icon name={running === s.name ? 'loading' : 'play'} />
+              </button>
+            </li>
+          )
+        })}
       </ul>
     </div>
   )

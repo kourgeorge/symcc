@@ -185,8 +185,10 @@ export type PanelScout = {
   last?: string
   /** the color of `last` (a theme tone: warning when it found something, else inactive) */
   lastTone?: string
-  /** the first line of its last report that says something, plain (the row shows it after `last`) */
-  start?: string
+  /** T-1892: its Scouts list row's cells, Claude Code's words (core scoutListRows): the mark (◎ waiting, ○ paused, ◉
+   *  running), how often, the state ("next in 15m", "running now…", "paused") and, when its last run found something,
+   *  a short count ("2 findings") */
+  row?: { mark: string; every: string; state: string; found?: string }
   /** the row's short state when its file has a problem ("bad every_minutes", "bad cron", "unknown project") */
   bad?: string
   /** what it is told to look for (its file's body) */

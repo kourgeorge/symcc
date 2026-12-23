@@ -14,7 +14,7 @@ import { TURN_START, addStep, turnSteps } from '../steps'
 import { panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
-import { LANE_STAGES, S, STAGE_LABEL_SETS, emptyBoard, load, runTool } from '../../../engine/engine'
+import { LANE_STAGES, S, STAGE_LABEL_SETS, emptyBoard, load, runTool, scoutListRows, sortScouts } from '../../../engine/engine'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -4614,7 +4614,7 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
   })
 })
 
-describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a scout's runs", () => {
+describe("T-1803, T-1892: the Scouts page as Claude Code's: aligned columns per scout, and a scout's runs", () => {
   type ScoutsExports = { Scouts: (props: { scouts: PanelView['scouts']; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable }
   const nowMs = Date.UTC(2026, 11, 18, 12, 0)
   const iso = (agoMin: number) => new Date(nowMs - agoMin * 60_000).toISOString()
@@ -4651,9 +4651,13 @@ describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a sc
     // T-1891: the Scouts list's order: active ones by name, then the paused one
     const [fresh, tests, deps] = view(runs).scouts
     expect([fresh, tests, deps].map(s => s!.name)).toEqual(['fresh', 'missing-tests', 'deps'])
-    expect([tests!.last, tests!.lastTone, tests!.start]).toEqual(['last: found 2', 'warning', 'No test for parseArgs in src/cli.ts'])
-    expect([deps!.last, deps!.start]).toEqual(['last: nothing', undefined])
+    expect([tests!.last, tests!.lastTone]).toEqual(['last: found 2', 'warning'])
+    expect(deps!.last).toBe('last: nothing')
     expect(fresh!.last).toBe('never ran')
+    // T-1892: each row's cells are core's Scouts-list words (scoutListRows, the helper Claude Code's list uses)
+    const core = scoutListRows(sortScouts(raw as never), nowMs, Number.MAX_SAFE_INTEGER, 0)
+    expect([fresh, tests, deps].map(s => s!.row)).toEqual(core.map((r, i) => ({ mark: r.icon, every: r.every.trim(), state: r.state.trim(), ...(i === 1 ? { found: '2 findings' } : {}) })))
+    expect([fresh, tests, deps].map(s => [s!.row!.mark, s!.row!.every, s!.row!.state])).toEqual([['◎', 'on demand', ''], ['◎', 'every day', 'next in 3h 00m'], ['○', 'every hour', 'paused']])
     expect(tests!.prompt).toBe('Look for code without tests.')
     expect(tests!.runs!.map(r => [r.outcome, r.tone, r.findings, r.tasks, r.report ?? ''])).toEqual([
       ['found', 'warning', 2, ['T-7', 'T-9'], '.symcc/reports/scouts/missing-tests-1.md'],
@@ -4662,18 +4666,45 @@ describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a sc
     expect(deps!.runs).toBeUndefined()
   })
 
-  test('the list draws one row per scout with its name, how often, state, last result and the start of its report', async () => {
-    const html = await draw(view(runs).scouts, null)
-    const rows = html.match(/<li class="scout-row"[\s\S]*?<\/li>/g) ?? []
+  test('T-1892: the list is a grid, one row per scout in columns: mark, name, how often, next run or paused, a findings count; paused rows dimmed, last', async () => {
+    const scouts = view(runs).scouts
+    const html = await draw(scouts, null)
+    expect(html).toContain('<ul class="scout-rows">')
+    const rows = html.match(/<li class="scout-row[^"]*"[\s\S]*?<\/li>/g) ?? []
     expect(rows.length).toBe(3)
     expect(html).not.toContain('cards-list')
-    // drawn as given: the panel view's order (T-1891)
-    expect(plain(rows[0]!)).toContain('fresh on demand')
-    expect(plain(rows[0]!)).toContain('never ran')
-    expect(plain(rows[1]!)).toContain('missing-tests every day next in 3h last: found 2 : No test for parseArgs in src/cli.ts')
-    expect(plain(rows[2]!)).toContain('deps every hour paused last: nothing')
-    // no report text and no runs on the list
+    const cells = (row: string, cls: string) => new RegExp(`<(?:span|button)[^>]*class="[^"]*\\b${cls}\\b[^"]*"[^>]*>([\\s\\S]*?)</(?:span|button)>`).exec(row)?.[1] ?? null
+    // drawn as given (the panel view's order, T-1891), each cell the panel view's text from core
+    rows.forEach((row, i) => {
+      const r = scouts[i]!.row!
+      expect([cells(row, 'scout-mark'), cells(row, 'scout-name')?.trim(), cells(row, 'scout-every'), cells(row, 'scout-state')]).toEqual([r.mark, scouts[i]!.name, r.every, r.state])
+    })
+    expect(rows.map(plain)).toEqual(['◎ fresh on demand', '◎ missing-tests every day next in 3h 00m 2 findings', '○ deps every hour paused'])
+    // only the paused one is dimmed, and it comes after the active ones
+    expect(rows.map(r => /class="scout-row[^"]*\bpaused\b/.test(r))).toEqual([false, false, true])
+    // no last-report text, no "last:" and no runs on the list
+    for (const row of rows) {
+      expect(row).not.toContain('No test')
+      expect(row).not.toContain('last:')
+      expect(row).not.toContain('never ran')
+    }
     expect(html).not.toContain('scout-run')
+  })
+
+  test('T-1892: the list CSS lines the columns up with a grid, and under 520px folds each row to two aligned lines', async () => {
+    const css = (await webviewCss('scouts.css')).replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule = (sel: string, from = css) => new RegExp(`(?:^|\\n|\\})\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(from)?.[1] ?? ''
+    expect(rule('.scout-rows')).toContain('display: grid')
+    expect(rule('.scout-row')).toContain('grid-template-columns: subgrid')
+    expect(rule('.scout-name')).toContain('white-space: nowrap')
+    expect(rule('.scout-row.paused,\n.scout-row.paused .scout-name,\n.scout-row.paused .scout-state')).toContain('color: var(--dim)')
+    const at = css.indexOf('@media (max-width: 520px) {')
+    expect(at).toBeGreaterThan(-1)
+    const narrow = css.slice(at, css.indexOf('\n}\n', at))
+    expect(rule('.scout-row', narrow)).toContain('grid-row: span 2')
+    expect(rule('.scout-row', narrow)).toContain('grid-template-rows: subgrid')
+    // line 1: mark, name, state; line 2: how often under the name, the count under the state
+    expect([rule('.scout-mark', narrow), rule('.scout-name', narrow), rule('.scout-state', narrow), rule('.scout-every', narrow), rule('.scout-found', narrow)].map(r => r.trim())).toEqual(['grid-area: 1 / 1;', 'grid-area: 1 / 2;', 'grid-area: 1 / 3;', 'grid-area: 2 / 2;', 'grid-area: 2 / 3;'])
   })
 
   test("a scout's page draws its runs: when, outcome, findings, the tasks made from it and its report file", async () => {
