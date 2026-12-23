@@ -2301,7 +2301,7 @@ describe('T-6: Settings UI controls for workerAgents and per-role/scout SDK & mo
       running: false,
       findingsCount: 0,
     }
-    const scoutTree = ScoutItem({ ctx, scout: scout as never, findings: undefined })
+    const scoutTree = ScoutItem({ ctx, scout: scout as never })
     const scoutHtml = renderToHtml(scoutTree)
     expect(scoutHtml).toContain('Agents')
     expect(scoutHtml).toContain('Model')
@@ -2337,14 +2337,14 @@ describe('T-6: Settings UI controls for workerAgents and per-role/scout SDK & mo
     try {
       const render = (projects: { name: string; path: string }[] = []) => {
         hookIndex = 0
-        return ScoutItem({ ctx: ctxOn(projects), scout: scout as never, findings: undefined })
+        return ScoutItem({ ctx: ctxOn(projects), scout: scout as never })
       }
       const html = renderToHtml(render())
-      expect(heads(html)).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Findings', 'Instructions'])
+      expect(heads(html)).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Instructions'])
       expect(html).toContain('weekdays at 9:00')
       expect(html).toContain('Pause')
       hookSlots = []
-      expect(heads(renderToHtml(render([{ name: 'api', path: '/api' }])))).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Findings', 'Projects', 'Instructions'])
+      expect(heads(renderToHtml(render([{ name: 'api', path: '/api' }])))).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Projects', 'Instructions'])
       expect(renderToHtml(render([{ name: 'api', path: '/api' }]))).toContain('None ticked: every project.')
 
       hookSlots = []
@@ -2496,7 +2496,7 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(gCycle.edges.some(e => e.isBackEdge && e.inCycle)).toBe(true)
   })
 
-  test('WorkViews renders Dependencies, leaves Paused and Backlog to the board, and removes Organizational memory', async () => {
+  test('WorkViews has no Dependencies view, leaves Paused and Backlog to the board, and removes Organizational memory', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
 
@@ -2537,38 +2537,67 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(html).not.toContain('aria-label="Resume T-2"')
     expect(html).not.toContain('Someday idea')
 
-    // Dependencies collapsible renders SVG DAG, edges, nodes, stuck cue, and Open on Tasks button
+    // T-1908: the dependency graph is on the Tasks tab now, not in the work pane
+    expect(html).not.toContain('heading="Dependencies"')
+    expect(html).not.toContain('data-dep-node')
+    expect(html).not.toContain('No task dependencies yet')
+    expect(opened).toEqual([])
+  })
+
+  test('T-1908: the Tasks list page ends with the Dependencies view of every task; a node opens its page there; a task page has none', async () => {
+    await loadChat()
+    const { Board } = await import('../extension/webview/board-page')
+    const tasks = [
+      mkTask('T-1', 'done', { title: 'Schema migration', blocks: ['T-2'] }),
+      mkTask('T-2', 'paused', { title: 'Webhook v2 worker', after: ['T-1'], blocks: ['T-3'], afterInfo: { 'T-1': { status: 'done', title: 'Schema migration' } } }),
+      mkTask('T-3', 'todo', { title: 'Cleanup legacy routes', after: ['T-2'], afterInfo: { 'T-2': { status: 'paused', title: 'Webhook v2 worker' } } }),
+      mkTask('T-4', 'backlog', { title: 'Someday idea' }),
+    ]
+    const view = mkView(tasks)
+    const onTask: string[] = []
+    // the Board's own state: filter, opened groups, open page, Back focus
+    const slots: unknown[] = ['', {}, null, null]
+    const draw = () => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return Board({ view, steps: {}, focus: null, onSay: () => undefined, onTask: id => void onTask.push(id) })
+      } finally {
+        hookSlots = null
+      }
+    }
+
+    const list = draw()
+    const html = renderToHtml(list)
     expect(html).toContain('heading="Dependencies"')
     expect(html).toContain('<svg')
     expect(html).toContain('dep-edge')
+    expect(html).toContain('data-dep-node="T-1"')
     expect(html).toContain('data-dep-node="T-3"')
     expect(html).toContain('data-dep-cue="stuck"')
-    expect(html).toContain('Open on Tasks')
+    // after the task groups
+    const headings = [...html.matchAll(/heading="([^"]+)"/g)].map(m => m[1])
+    expect(headings.length).toBeGreaterThan(1)
+    expect(headings[headings.length - 1]).toBe('Dependencies')
 
-    const depNode = findVNode(tree, v => v.type === 'button' && v.props['data-dep-node'] === 'T-3')
-    expect(depNode).toBeDefined()
-    ;(depNode!.props.onClick as () => void)()
-    // T-1753: a task click in the work pane opens it on the board
-    expect(opened).toEqual(['T-3'])
+    // a search filter narrows the list, not the graph
+    slots[0] = 'Someday'
+    const filtered = renderToHtml(draw())
+    expect(filtered).toContain('heading="Dependencies"')
+    expect(filtered).toContain('data-dep-node="T-3"')
+    slots[0] = ''
 
-    const openBoardBtn = findVNode(tree, v => v.type === 'button' && String(v.props.className ?? '').includes('dep-board-link'))
-    expect(openBoardBtn).toBeDefined()
-    ;(openBoardBtn!.props.onClick as () => void)()
-    expect(opened).toEqual(['T-3', 'T-2'])
-
-    // Empty dependencies render a clean empty state
-    const emptyTree = WorkViews({
-      view: mkView([mkTask('T-9', 'todo')]),
-      steps: {},
-      focus: null,
-      selectedTask: null,
-      onSay: () => undefined,
-      onTask: () => undefined,
-    })
-    const emptyHtml = renderToHtml(emptyTree)
-    expect(emptyHtml).not.toContain('No paused tasks.')
-    expect(emptyHtml).toContain('No task dependencies yet')
-    expect(emptyHtml).not.toContain('Organizational memory')
+    // a click on a node opens that task's page in the Tasks tab, as a row click does
+    const node = findVNode(draw(), v => v.type === 'button' && v.props['data-dep-node'] === 'T-3')
+    expect(node).toBeDefined()
+    ;(node!.props.onClick as () => void)()
+    expect(slots[2]).toBe('T-3')
+    expect(onTask).toEqual([])
+    const page = renderToHtml(draw())
+    expect(page).toContain('data-action="tasks-back"')
+    expect(page).toContain('Cleanup legacy routes')
+    expect(page).not.toContain('heading="Dependencies"')
+    expect(page).not.toContain('data-dep-node')
   })
 
   test('a task page renders clickable Waits on / Blocks dependency chips and matchesTaskFilter matches dependency IDs', async () => {
@@ -4089,6 +4118,8 @@ const groupsOf = (node: Renderable): Group[] => {
     if (!('type' in n)) return
     if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props), into, at)
     const cls = String(n.props.className ?? '')
+    // T-1908: the Dependencies view at the list's end is not a task group
+    if (n.type === 'section' && /\bis-deps\b/.test(cls)) return
     if (n.type === 'section' && /\bview\b/.test(cls)) {
       const g: Group = { heading: String(n.props.heading), open: !!n.props.open, className: cls, badge: '', rows: [], groups: [] }
       into.push(g)

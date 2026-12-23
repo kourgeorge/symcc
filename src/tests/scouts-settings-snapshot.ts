@@ -113,7 +113,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         ]
       },
       {"type":"Text","props":{"wrap":"truncate","color":"ide"},"children":["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]},
-      {"type":"Text","props":{"color":"inactive"},"children":["  scout findings by default: backlog"]},
       {
         "type": "Button",
         "props": {"key":"scout-new","label":"+ New scout","hotkey":"n"},
@@ -131,7 +130,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -144,7 +142,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["dependency-updates"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -159,7 +156,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -173,7 +169,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -184,7 +179,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"inactive"},"children":["  ○ "]},
           {"type":"Text","props":{"bold":false,"color":"inactive"},"children":["docs-drift"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
@@ -326,7 +320,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         ]
       },
       {"type":"Text","props":{"wrap":"truncate","color":"ide"},"children":["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]},
-      {"type":"Text","props":{"color":"inactive"},"children":["  scout findings by default: backlog"]},
       {
         "type": "Button",
         "props": {"key":"scout-new","label":"+ New scout","hotkey":"n"},
@@ -344,7 +337,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -357,7 +349,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -372,7 +363,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -386,7 +376,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -397,7 +386,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"inactive"},"children":["  ○ "]},
           {"type":"Text","props":{"bold":false,"color":"inactive"},"children":["docs-drift"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
@@ -551,7 +539,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         ]
       },
       {"type":"Text","props":{"wrap":"truncate","color":"ide"},"children":["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]},
-      {"type":"Text","props":{"color":"inactive"},"children":["  scout findings by default: backlog"]},
       {
         "type": "Button",
         "props": {"key":"scout-new","label":"+ New scout","hotkey":"n"},
@@ -569,7 +556,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -582,7 +568,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -597,7 +582,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -611,7 +595,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -622,7 +605,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"inactive"},"children":["  ○ "]},
           {"type":"Text","props":{"bold":false,"color":"inactive"},"children":["docs-drift"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
@@ -776,7 +758,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         ]
       },
       {"type":"Text","props":{"wrap":"truncate","color":"ide"},"children":["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]},
-      {"type":"Text","props":{"color":"inactive"},"children":["  scout findings by default: backlog"]},
       {
         "type": "Box",
         "props": {"flexDirection":"column"},
@@ -801,7 +782,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -814,7 +794,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["dependency-updates"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -829,7 +808,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -843,7 +821,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -854,7 +831,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"inactive"},"children":["  ○ "]},
           {"type":"Text","props":{"bold":false,"color":"inactive"},"children":["docs-drift"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
@@ -996,7 +972,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         ]
       },
       {"type":"Text","props":{"wrap":"truncate","color":"ide"},"children":["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]},
-      {"type":"Text","props":{"color":"inactive"},"children":["  scout findings by default: backlog"]},
       {
         "type": "Box",
         "props": {"flexDirection":"column"},
@@ -1021,7 +996,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -1034,7 +1008,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -1049,7 +1022,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -1063,7 +1035,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -1074,7 +1045,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"inactive"},"children":["  ○ "]},
           {"type":"Text","props":{"bold":false,"color":"inactive"},"children":["docs-drift"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
@@ -1228,7 +1198,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         ]
       },
       {"type":"Text","props":{"wrap":"truncate","color":"ide"},"children":["━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"]},
-      {"type":"Text","props":{"color":"inactive"},"children":["  scout findings by default: backlog"]},
       {
         "type": "Box",
         "props": {"flexDirection":"column"},
@@ -1253,7 +1222,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -1266,7 +1234,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["dependency-updates"]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"ide"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
@@ -1281,7 +1248,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -1295,7 +1261,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"text"},"children":[""]},
           {"type":"Text","props":{"color":"warning"},"children":[""]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]}
         ]
       },
@@ -1306,7 +1271,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"color":"inactive"},"children":["  ○ "]},
           {"type":"Text","props":{"bold":false,"color":"inactive"},"children":["docs-drift"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
           {"type":"Text","props":{"color":"inactive"},"children":[""]},
@@ -1481,21 +1445,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -1550,16 +1499,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               },
               {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
               }
             ]
@@ -1570,11 +1519,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
             "children": [
               {
                 "type": "Text",
-                "children": ["",{"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},{"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}]
-              },
-              {
-                "type": "Text",
-                "children": [" · ",{"type":"Text","props":{"bold":true,"color":"text"},"children":["b"]},{"type":"Text","props":{"color":"inactive"},"children":[" back"]}]
+                "children": ["",{"type":"Text","props":{"bold":true,"color":"text"},"children":["b"]},{"type":"Text","props":{"color":"inactive"},"children":[" back"]}]
               }
             ]
           }
@@ -1686,21 +1631,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -1763,16 +1693,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               },
               {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
               }
             ]
@@ -1785,14 +1715,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["b"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" back"]}
                 ]
@@ -1907,21 +1829,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -1984,16 +1891,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               },
               {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
               }
             ]
@@ -2006,14 +1913,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["b"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" back"]}
                 ]
@@ -2133,21 +2032,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -2207,8 +2091,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -2219,19 +2103,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
             "children": [
               {
                 "type": "Text",
-                "children": [
-                  "",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
-                ]
+                "children": ["",{"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},{"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}]
               },
               {
                 "type": "Text",
@@ -2332,21 +2204,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -2418,8 +2275,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -2432,14 +2289,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
@@ -2547,21 +2396,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -2633,8 +2467,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -2647,14 +2481,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
@@ -2792,21 +2618,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -2868,8 +2679,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -2880,19 +2691,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
             "children": [
               {
                 "type": "Text",
-                "children": [
-                  "",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
-                ]
+                "children": ["",{"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},{"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}]
               },
               {
                 "type": "Text",
@@ -3003,21 +2802,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -3087,8 +2871,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -3101,14 +2885,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
@@ -3226,21 +3002,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -3310,8 +3071,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -3324,14 +3085,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
@@ -3459,21 +3212,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -3532,8 +3270,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -3544,19 +3282,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
             "children": [
               {
                 "type": "Text",
-                "children": [
-                  "",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
-                ]
+                "children": ["",{"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},{"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}]
               },
               {
                 "type": "Text",
@@ -3657,21 +3383,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -3742,8 +3453,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -3756,14 +3467,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
@@ -3871,21 +3574,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -3956,8 +3644,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -3970,14 +3658,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
@@ -4102,21 +3782,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -4172,8 +3837,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -4184,19 +3849,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
             "children": [
               {
                 "type": "Text",
-                "children": [
-                  "",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
-                ]
+                "children": ["",{"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},{"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}]
               },
               {
                 "type": "Text",
@@ -4297,21 +3950,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -4379,8 +4017,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -4393,14 +4031,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
@@ -4508,21 +4138,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           }
         ]
       },
-      {
-        "type": "Button",
-        "props": {"key":"scout-findings","label":"Findings: board default: follows the board setting (now backlog) (f changes it)","hotkey":"f","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {
-            "type": "Text",
-            "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Findings: "]},
-              {"type":"Text","props":{"color":"inactive"},"children":["board default: follows the board setting (now backlog)"]},
-              {"type":"Text","props":{"color":"inactive"},"children":["  (f changes it)"]}
-            ]
-          }
-        ]
-      },
       {"type":"Text","props":{"color":"inactive"},"children":["Projects: this board's repo"]},
       {
         "type": "Box",
@@ -4590,8 +4205,8 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["f"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" findings"]}
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
                 ]
               }
             ]
@@ -4604,14 +4219,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["k j"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" prev/next"]}
-                ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" scroll"]}
                 ]
@@ -4755,16 +4362,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"bold":true,"color":"text"},"children":["▸ Workers                 "]},
           {"type":"Text","props":{"color":"inactive"},"children":["0 roles · 7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▸ Scouts · findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"bold":true,"color":"text"},"children":["▸ Scouts                  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["findings: backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -4947,16 +4544,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▸ Workers                 "]},
           {"type":"Text","props":{"color":"inactive"},"children":["0 roles · 7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▸ Scouts · findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▸ Scouts                  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["findings: backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -5147,16 +4734,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
         "children": [
           {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▸ Workers                 "]},
           {"type":"Text","props":{"color":"inactive"},"children":["0 roles · 7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▸ Scouts · findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▸ Scouts                  "]},
-          {"type":"Text","props":{"color":"inactive"},"children":["findings: backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -5458,23 +5035,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"text"},"children":["  Task types"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" .......... "]},
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -5795,23 +5355,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"text"},"children":["  Task types"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" .......... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -6140,23 +5683,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"text"},"children":["  Task types"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" .......... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -6540,23 +6066,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["backlog"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
         "props": {"key":"group:Board and alerts","label":"▾ Board and alerts","plain":true},
         "press": {"plugin":"symcc"},
         "children": [{"type":"Text","props":{"bold":true,"color":"text"},"children":["▾ Board and alerts"]}]
@@ -6922,23 +6431,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"text"},"children":["  Task types"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" .......... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -7322,23 +6814,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["backlog"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
         "props": {"key":"group:Board and alerts","label":"▾ Board and alerts","plain":true},
         "press": {"plugin":"symcc"},
         "children": [{"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▾ Board and alerts"]}]
@@ -7662,23 +7137,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"text"},"children":["  Task types"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" .......... "]},
           {"type":"Text","props":{"bold":true,"color":"claude"},"children":["7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -8075,23 +7533,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"text"},"children":["  Task types"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" .......... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -8496,23 +7937,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"text"},"children":["  Task types"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" .......... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -8938,23 +8362,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
       {"type":"Text","children":[" "]},
       {
         "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude"},"children":["backlog"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
         "props": {"key":"group:Board and alerts","label":"▾ Board and alerts","plain":true},
         "press": {"plugin":"symcc"},
         "children": [{"type":"Text","props":{"bold":true,"color":"text"},"children":["▾ Board and alerts"]}]
@@ -9286,23 +8693,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"text"},"children":["  Task types"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" .......... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},
@@ -9647,23 +9037,6 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"text"},"children":["  Task types"]},
           {"type":"Text","props":{"color":"inactive"},"children":[" .......... "]},
           {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["7 task types"]}
-        ]
-      },
-      {"type":"Text","children":[" "]},
-      {
-        "type": "Button",
-        "props": {"key":"group:Scouts","label":"▾ Scouts","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [{"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["▾ Scouts"]}]
-      },
-      {
-        "type": "Button",
-        "props": {"key":"setting:scout_findings","label":"Scout findings: backlog","plain":true},
-        "press": {"plugin":"symcc"},
-        "children": [
-          {"type":"Text","props":{"color":"text"},"children":["  Scout findings"]},
-          {"type":"Text","props":{"color":"inactive"},"children":[" ...... "]},
-          {"type":"Text","props":{"bold":true,"color":"claude","weight":"semibold"},"children":["backlog"]}
         ]
       },
       {"type":"Text","children":[" "]},

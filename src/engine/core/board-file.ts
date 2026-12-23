@@ -49,11 +49,6 @@ export type Board = {
   /** done and dropped tasks older than this many days move to archive.json (0 = never) */
   archive_days: number
   /**
-   * where tasks added from a scout finding go: auto (the default; absent = auto) lets the lead decide,
-   * so a finding goes to todo and runs; backlog puts every scout-origin task in the backlog
-   */
-  scout_findings?: ScoutFindings
-  /**
    * a change task whose commit edits code but no test file: off (nothing), ask (the default; absent = ask:
    * it merges and the lead is told) or review (it waits for the owner's review instead of merging)
    */
@@ -133,13 +128,6 @@ export function soundSetFor(root: string): SoundSet {
   for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 0x01000193) >>> 0
   return DEFAULT_SOUND_SETS[h % DEFAULT_SOUND_SETS.length]!
 }
-
-/** Where tasks added from a scout finding go: auto (the lead decides) or backlog (always the backlog). */
-export type ScoutFindings = 'auto' | 'backlog'
-export const SCOUT_FINDINGS_CHOICES: ScoutFindings[] = ['auto', 'backlog']
-export const isScoutFindings = (x: unknown): x is ScoutFindings => SCOUT_FINDINGS_CHOICES.includes(x as ScoutFindings)
-/** The scout_findings setting in use: the board's choice, else auto. */
-export const scoutFindingsOf = (b: { scout_findings?: unknown } | null | undefined): ScoutFindings => (isScoutFindings(b?.scout_findings) ? b!.scout_findings as ScoutFindings : 'auto')
 
 /** What happens to a change task that edits code but no test file: off, ask (merge and tell the lead) or review (wait for the owner). */
 export type TestsWithChanges = 'off' | 'ask' | 'review'
@@ -456,7 +444,6 @@ const SETTING_OK: { [K in Exclude<keyof Board, 'data_version' | 'tasks' | 'next_
   notify: v => isNotify(v),
   enabled: v => typeof v === 'boolean',
   archive_days: v => isNum(v) && v >= 0,
-  scout_findings: v => isScoutFindings(v),
   tests_with_changes: v => isTestsWithChanges(v),
   checker: v => typeof v === 'boolean',
   container: v => typeof v === 'string',
@@ -627,6 +614,7 @@ export function readBoardValue(file: unknown): BoardRead {
   if (isNum(raw.data_version) && Number.isInteger(raw.data_version) && raw.data_version >= 1) board.data_version = raw.data_version
   else if (raw.version === 1) board.data_version = 1
   const fixed: string[] = []
+  // keys that are no setting any more (e.g. scout_findings, removed in T-1895) are not read, so the next save drops them
   for (const k of Object.keys(SETTING_OK) as (keyof typeof SETTING_OK)[]) {
     if (!(k in raw)) continue // a setting not in the file: the default, nothing to report
     if (SETTING_OK[k](raw[k])) (board as Record<string, unknown>)[k] = raw[k]

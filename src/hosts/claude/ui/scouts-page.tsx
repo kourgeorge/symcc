@@ -1,5 +1,5 @@
 // The board panel's Scouts view: the list, one scout's page, and its edit mode.
-import { scoutRow, scoutFile, scoutKeys, scoutListRows, scoutHowTo, scoutListKeys, scoutEditKeys, boxHint, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFindingsOf, findingsLine, findingsDefaultLine, FINDINGS_PICKS, scoutProjectsHint, scoutProjectsLine, runScoutNow, setScoutPaused, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlace, scoutPlaceValue, saveScout, cancelScoutEdit, editScout, cycleScoutFindings, newScout, S, resetPane, NAV_KEYS, navHint, placeIn, scoutAbout, scoutButtons, scoutListNames, scoutStateGroups, type ScoutSettingId } from '../../../engine/engine'
+import { scoutRow, scoutFile, scoutKeys, scoutListRows, scoutHowTo, scoutListKeys, scoutEditKeys, boxHint, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutProjectsHint, scoutProjectsLine, runScoutNow, setScoutPaused, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlace, scoutPlaceValue, saveScout, cancelScoutEdit, editScout, newScout, S, resetPane, NAV_KEYS, navHint, placeIn, scoutAbout, scoutButtons, scoutListNames, scoutStateGroups, type ScoutSettingId } from '../../../engine/engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
 import type { RenderChildren } from 'claude-code'
@@ -9,7 +9,7 @@ import { claudeHost } from '../host'
 import { pageHeader, type PageHeader } from './page-header'
 
 /** A scout's edit mode: the same header as its page, then a box per scout setting, named and ordered as on every
- *  client (SCOUT_SETTINGS, T-1826): How often, Cron, Model, Findings, Projects (on a board with projects),
+ *  client (SCOUT_SETTINGS, T-1826): How often, Cron, Model, Projects (on a board with projects),
  *  Instructions; then Claude Code's own Summary box. Its Cancel button leaves it
  *  without saving (its boxes take every letter, and Esc doesn't reach the panel from a text box). */
 export function scoutEditPage($: $, pane: PaneParts) {
@@ -44,22 +44,6 @@ export function scoutEditPage($: $, pane: PaneParts) {
       </Box>
     ),
     agents: () => null,
-    findings: (label: string) => (
-      <Box key="scout-setting:findings" flexDirection="column">
-        {heading(label)}
-        {/* T-912: a pick list of the three choices (the saved value: '' = the board's scout_findings) */}
-        {FINDINGS_PICKS.map(o => {
-          const on = (d.findings || '') === o.value
-          const pick = o.value ? o.label : `${o.label} (now ${scoutFindingsOf(pane.v)})`
-          return (
-            <Button key={`scout-findings:${o.value || 'default'}`} plain label={pick} onPress={() => ((d.findings = o.value), $.ui.invalidate('ui.render'))}>
-              <Text bold={on} color={C(on ? 'ide' : 'text')}>{`  ${on ? '●' : '○'} ${pick}`}</Text>
-            </Button>
-          )
-        })}
-        <Text color={C('inactive')}>auto: the lead decides where its tasks go · backlog: they all go to the backlog · board default: the board's scout_findings setting</Text>
-      </Box>
-    ),
     projects: (label: string) => (
       <Box key="scout-setting:projects" flexDirection="column">
         {heading(label)}
@@ -134,9 +118,6 @@ export async function scoutsPage($: $, pane: PaneParts) {
       'scout-edit': act(() => editScout(claudeHost($), sc)),
       'scout-pause': act(async () => $.ui.toast(S.N.toast(await setScoutPaused(claudeHost($), sc.name, !sc.paused)))),
     }
-    // T-912: its findings choice, near the top; f (or a press on the line) moves it on and saves it in its file
-    const board = scoutFindingsOf(pane.v)
-    const cycleFindings = act(async () => $.ui.toast(S.N.toast(await cycleScoutFindings(claudeHost($), sc.name))))
     const header: PageHeader = {
       from: 'scouts', label: sc.name, place: at, title: scoutAbout(sc), color: 'claude',
       state: scoutStateGroups(sc, nowMs, shown[0]),
@@ -179,13 +160,6 @@ export async function scoutsPage($: $, pane: PaneParts) {
     return (
       <Box flexDirection="column" gap={1}>
         {pageHeader(pane, header)}
-        <Button key="scout-findings" plain hotkey="f" label={`${findingsLine(sc.findings, board)} (f changes it)`} onPress={cycleFindings}>
-          <Text>
-            <Text bold color={C('text')}>Findings: </Text>
-            <Text color={C('inactive')}>{findingsLine(sc.findings, board).slice('Findings: '.length)}</Text>
-            <Text color={C('inactive')}>{'  (f changes it)'}</Text>
-          </Text>
-        </Button>
         <Text color={C('inactive')}>{scoutProjectsLine(sc.projects, pane.v.projects)}</Text>
         {sc.warning || (problem && !sc.running) ? (
           <Box flexDirection="column">
@@ -256,12 +230,10 @@ export async function scoutsPage($: $, pane: PaneParts) {
       </Button>
     )
   // the rows: icon, name, how often, state, last report, model; columns that don't fit are left out
-  const board = scoutFindingsOf(pane.v)
-  const rows = scoutListRows(scouts, nowMs, width, 2, board)
+  const rows = scoutListRows(scouts, nowMs, width, 2)
   return (
     <Box flexDirection="column">
       {header('scouts')}
-      {scouts.length > 0 && <Text key="scouts-findings-default" color={C('inactive')}>{`  ${findingsDefaultLine(board)}`}</Text>}
       {scouts.length === 0 && scoutHowTo(S.N.name).map((line, i) => <Text color={C(i === 0 ? 'text' : 'inactive')}>{line}</Text>)}
       {newBox()}
       {scouts.length > 0 && <Text key="scouts-blank-top"> </Text>}
@@ -274,7 +246,6 @@ export async function scoutsPage($: $, pane: PaneParts) {
             <Text color={C('inactive')}>{r.every}</Text>
             <Text color={C(r.stateTone)}>{r.state}</Text>
             <Text color={C(r.lastTone)}>{r.last}</Text>
-            <Text color={C('inactive')}>{r.findings}</Text>
             <Text color={C('inactive')}>{r.model}</Text>
           </Button>
         )

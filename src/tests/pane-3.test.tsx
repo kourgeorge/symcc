@@ -525,11 +525,11 @@ for (const width of [50, 90]) {
     for (const r of rows) expect(r.length).toBeLessThanOrEqual(width)
     if (width === 90)
       expect(rows).toEqual([
-        '  ◉ recent-changes  every 90 min    running now…                   board: auto',
-        '  ◎ gaps-bot        every hour      next in 59m     last: found 1  board: auto',
-        '  ◎ secrets         every 4 hours   next in 3h 59m  last: nothing  board: auto',
-        '  ◎ test-gaps       every 4 hours   next in 3h 59m  never ran      board: auto  sonnet',
-        '  ○ simplify        every 10 hours  paused          never ran      board: auto  sonnet',
+        '  ◉ recent-changes  every 90 min    running now…',
+        '  ◎ gaps-bot        every hour      next in 59m     last: found 1',
+        '  ◎ secrets         every 4 hours   next in 3h 59m  last: nothing',
+        '  ◎ test-gaps       every 4 hours   next in 3h 59m  never ran      sonnet',
+        '  ○ simplify        every 10 hours  paused          never ran      sonnet',
       ])
     else
       expect(rows).toEqual([
@@ -629,8 +629,8 @@ test('every_minutes 0 or a bad value: no timer, "on demand" in /symcc-scout with
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 140 }, surface: 'terminal' })
   await ui.press({ key: 'tab-scouts' })
   expect(String((await ui.find({ key: 'scout:bugs' }))?.text)).toMatch(/every 30 min\s+next in 1m/)
-  expect(String((await ui.find({ key: 'scout:secrets' }))?.text).trimEnd()).toMatch(/^  ◎ secrets\s+on demand\s+never ran  board: auto$/)
-  expect(String((await ui.find({ key: 'scout:bad' }))?.text).trimEnd()).toMatch(/^  ◎ bad\s+on demand\s+bad every_minutes\s+never ran  board: auto$/)
+  expect(String((await ui.find({ key: 'scout:secrets' }))?.text).trimEnd()).toMatch(/^  ◎ secrets\s+on demand\s+never ran$/)
+  expect(String((await ui.find({ key: 'scout:bad' }))?.text).trimEnd()).toMatch(/^  ◎ bad\s+on demand\s+bad every_minutes\s+never ran$/)
   await ui.unmount()
   // run now is not refused because the scout runs only on demand
   const run = String((await $.command.run(slash('symcc-scout', 'secrets'))).text)
@@ -642,8 +642,8 @@ test('an on-demand scout\'s page says "on demand" with no "next in", and a bad v
   const warning = 'every_minutes "-5" is not valid: runs only on demand until fixed'
   stateOf(on, { tab: 'scouts', view: { shape: 'view-1', value: { tasks: [], working: [], scouts: [scout('secrets', { every_minutes: 0, prompt: 'Look for keys.' }), scout('bad', { every_minutes: 0, warning, prompt: 'Look around.' }), scout('bugs', { next_run: soon })], mode: 'auto' } } })
   const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns: 90 }, surface: 'terminal' })
-  expect(String((await ui.find({ key: 'scout:secrets' }))?.text).trimEnd()).toMatch(/^  ◎ secrets\s+on demand\s+never ran  board: auto$/)
-  expect(String((await ui.find({ key: 'scout:bad' }))?.text).trimEnd()).toMatch(/^  ◎ bad\s+on demand\s+bad every_minutes\s+never ran  board: auto$/)
+  expect(String((await ui.find({ key: 'scout:secrets' }))?.text).trimEnd()).toMatch(/^  ◎ secrets\s+on demand\s+never ran$/)
+  expect(String((await ui.find({ key: 'scout:bad' }))?.text).trimEnd()).toMatch(/^  ◎ bad\s+on demand\s+bad every_minutes\s+never ran$/)
   expect((await ui.find({ type: 'Text', text: /bad every_minutes/ }))?.props.color).toBe('warning')
   await ui.press({ key: 'scout:secrets' })
   const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text).join('\n')

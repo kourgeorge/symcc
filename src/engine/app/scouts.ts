@@ -628,7 +628,6 @@ export async function scheduleScouts(host: Host) {
     if (s.agents) st.agents = s.agents
     if (s.model) st.model = s.model
     if (s.summary) st.summary = s.summary
-    if (s.findings) st.findings = s.findings
     if (s.projects?.length) st.projects = s.projects
     if (s.warning) st.warning = s.warning
     if (old?.last_report !== undefined) st.last_report = old.last_report

@@ -1,7 +1,7 @@
-// Editing scout files: the panel's edit mode, the lead's scouts tool and the findings key (moved out of scouts.ts, T-935).
+// Editing scout files: the panel's edit mode and the lead's scouts tool (moved out of scouts.ts, T-935).
 import type { SymccScout } from '../../types'
 import { scoutCronError, scoutCronOf } from '../core/scout-settings'
-import { type ScoutDef, type ScoutFindings, cleanAgents, scoutFindingsChoice, nextFindings, parseScout, scoutNameError, scoutDraftError, scoutText, scoutProjectNames, scoutProjectsError, everyMinutesOf, leadScoutNameError, leadScoutText, leadScoutsText, safeScoutFile, SCOUT_FILE_NAME_RULE, scoutFileNameError, scoutFile, everyText } from '../board'
+import { type ScoutDef, cleanAgents, parseScout, scoutNameError, scoutDraftError, scoutText, scoutProjectNames, scoutProjectsError, everyMinutesOf, leadScoutNameError, leadScoutText, leadScoutsText, safeScoutFile, SCOUT_FILE_NAME_RULE, scoutFileNameError, scoutFile, everyText } from '../board'
 import { publish } from './lead'
 import { S, scoutState, updateScoutOpen, type ScoutDraft } from './state'
 import type { Host } from '../host'
@@ -26,7 +26,7 @@ const scoutEditDraft = (): ScoutEditDraft | null => S.draft
 export async function editScout(host: Host, sc: SymccScout) {
   const text = await readScoutFile(host, sc.name)
   const def = text === null ? null : parseScout(sc.name, text)
-  const draft: ScoutEditDraft = { scout: sc.name, isNew: false, every: def?.bad_every ?? String(def?.bad_cron_every ?? def?.every_minutes ?? sc.every_minutes), cron: def ? (def.cron ?? def.bad_cron ?? '') : (sc.cron ?? ''), model: def?.model ?? sc.model ?? '', summary: def?.summary ?? sc.summary ?? '', findings: def?.findings ?? sc.findings ?? '', projects: (def?.projects ?? sc.projects ?? []).join(', '), body: def?.prompt ?? sc.prompt ?? '', error: '' }
+  const draft: ScoutEditDraft = { scout: sc.name, isNew: false, every: def?.bad_every ?? String(def?.bad_cron_every ?? def?.every_minutes ?? sc.every_minutes), cron: def ? (def.cron ?? def.bad_cron ?? '') : (sc.cron ?? ''), model: def?.model ?? sc.model ?? '', summary: def?.summary ?? sc.summary ?? '', projects: (def?.projects ?? sc.projects ?? []).join(', '), body: def?.prompt ?? sc.prompt ?? '', error: '' }
   S.draft = draft
   host.ui.refresh()
 }
@@ -41,7 +41,7 @@ export async function newScout(host: Host, name: string, shown: string[] = []) {
     S.naming = { name: s, error: err }
   } else {
     S.naming = null
-    const draft: ScoutEditDraft = { scout: s, isNew: true, every: '60', cron: '', model: '', summary: '', findings: '', projects: '', body: '', error: '' }
+    const draft: ScoutEditDraft = { scout: s, isNew: true, every: '60', cron: '', model: '', summary: '', projects: '', body: '', error: '' }
     S.draft = draft
   }
   host.ui.refresh()
@@ -79,7 +79,7 @@ export async function saveScout(host: Host) {
     host.ui.refresh()
     return
   }
-  const text = scoutText(old, { every_minutes: everyMinutesOf(d.every)!, cron, model: modelOf(d.model), summary: d.summary, findings: findingsOf(d.findings), projects }, d.body)
+  const text = scoutText(old, { every_minutes: everyMinutesOf(d.every)!, cron, model: modelOf(d.model), summary: d.summary, projects }, d.body)
   await host.run(['mkdir', '-p', path(S.N.scouts)])
   await host.fs.write(path(rel), text)
   S.draft = null
@@ -92,26 +92,11 @@ export async function saveScout(host: Host) {
 }
 
 /** What the lead's scouts tool gets: action (list by default), name, every_minutes, agents, model, prompt. */
-export type LeadScoutInput = { action?: unknown; name?: unknown; every_minutes?: unknown; cron?: unknown; agents?: unknown; model?: unknown; findings?: unknown; projects?: unknown; prompt?: unknown }
+export type LeadScoutInput = { action?: unknown; name?: unknown; every_minutes?: unknown; cron?: unknown; agents?: unknown; model?: unknown; projects?: unknown; prompt?: unknown }
 
 /** The Model box as typed: empty or "none" (any case) means the session's model, so no model line. */
 const modelOf = (v: string): string => (v.trim().toLowerCase() === 'none' ? '' : v.trim())
 
-/** A findings choice as typed: auto or backlog; empty or "default" means none (follow the board setting). */
-const findingsOf = (v: string): ScoutFindings | '' => scoutFindingsChoice(v) ?? ''
-
-/** Scout `name`'s own findings choice, read from its file now (undefined: it follows the board's scout_findings). */
-export async function scoutFindingsFor(host: Host, name: string): Promise<ScoutFindings | undefined> {
-  const text = await readScoutFile(host, name)
-  return text === null ? undefined : parseScout(name, text)?.findings
-}
-
-/** The findings key (f) on scout `name`'s page (T-912): moves its own choice on (board default → auto → backlog →
- *  board default; nextFindings), saved in its file as /<name>-scout <name> findings auto|backlog|default does. */
-export async function cycleScoutFindings(host: Host, name: string): Promise<string> {
-  const now = await scoutFindingsFor(host, name)
-  return leadScouts(host, { action: 'edit', name, findings: nextFindings(now) })
-}
 
 /** every_minutes as the lead gave it (a whole number, 0 or more), or null. */
 const leadEvery = (v: unknown): number | null => (typeof v === 'number' ? (Number.isSafeInteger(v) && v >= 0 ? v : null) : typeof v === 'string' ? everyMinutesOf(v) : null)
@@ -179,8 +164,6 @@ export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string>
   if (!prompt.trim()) return 'prompt is missing: say in plain words what the scout looks for'
   const agents = typeof a.agents === 'string' ? (cleanAgents(a.agents) ?? '') : (def?.agents ?? '')
   const model = typeof a.model === 'string' ? a.model.trim() : (def?.model ?? '')
-  if (a.findings !== undefined && a.findings !== null && !/^(auto|backlog|default|)$/i.test(String(a.findings).trim())) return 'findings must be auto, backlog or default (default: follow the board setting)'
-  const findings: ScoutFindings | '' = a.findings === undefined || a.findings === null ? (def?.findings ?? '') : findingsOf(String(a.findings))
   // T-1200: projects as a list or a text ("api, web"); empty or "none" clears; every name must be in the project table
   const given = a.projects === undefined || a.projects === null ? undefined : scoutProjectNames(Array.isArray(a.projects) ? a.projects.join(' ') : String(a.projects)).filter(n => n.toLowerCase() !== 'none')
   const projects = given ?? def?.projects ?? []
@@ -189,11 +172,11 @@ export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string>
     if (bad) return `projects refused: ${bad}`
   }
   await host.run(['mkdir', '-p', path(S.N.scouts)])
-  await host.fs.write(path(file), scoutText(old, { every_minutes: every, cron: cronGiven ? cron : undefined, agents, model, findings, projects }, prompt))
+  await host.fs.write(path(file), scoutText(old, { every_minutes: every, cron: cronGiven ? cron : undefined, agents, model, projects }, prompt))
   await scheduleScouts(host)
   await publish(host, await load(host))
   host.ui.refresh()
-  return `${action === 'add' ? 'added' : 'saved'} scout ${name} (${file}): runs ${everyText(every, cron)}${agents ? `, agents ${agents}` : ''}${model ? `, model ${model}` : ''}${findings ? `, findings → ${findings}` : ''}${projects.length ? `, projects ${projects.join(', ')}` : ''}`
+  return `${action === 'add' ? 'added' : 'saved'} scout ${name} (${file}): runs ${everyText(every, cron)}${agents ? `, agents ${agents}` : ''}${model ? `, model ${model}` : ''}${projects.length ? `, projects ${projects.join(', ')}` : ''}`
 }
 
 /** Leaves the edit mode (and the new scout name box) without saving. */

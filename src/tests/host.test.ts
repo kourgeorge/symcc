@@ -276,11 +276,11 @@ test("change() publishes the board to a hand-written host's panel and status lin
   }
   const { host } = memoryHost('/proj', { ...noUi, status: text => void status.push(text), panel })
   expect(await findRoot(host)).toBe(true)
-  await saveBoard(host, { ...emptyBoard(), scout_findings: 'backlog', tests_with_changes: 'review', checker: true })
+  await saveBoard(host, { ...emptyBoard(), tests_with_changes: 'review', checker: true })
   await change(host, addOne)
   expect(view.tasks.map(t => t.title)).toEqual(['Do it'])
   // the Settings view draws these from the published view, as it does the other settings
-  expect([view.scout_findings, view.tests_with_changes, view.checker]).toEqual(['backlog', 'review', true])
+  expect([view.tests_with_changes, view.checker]).toEqual(['review', true])
   expect(status.length).toBeGreaterThan(0)
 })
 

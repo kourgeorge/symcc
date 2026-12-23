@@ -44,36 +44,10 @@ When it is done, the board keeps the first 2000 characters of its report as the 
 The lead gets the first 3000 characters and, when the report is longer, the name of the file with the
 full report (`.symcc/reports/scouts/<scout>-<time>.md`), which it reads before it adds a task from it. The lead adds tasks,
 tells you what matters, or ignores it. A scout that answers `NOTHING` sends no message.
-The `scout_findings` setting says where the tasks it adds go, for every scout that has no
-choice of its own: `auto` (the default) lets the
-lead decide, so a finding it adds goes to `todo` and runs; `backlog` puts every task added
-from a scout finding in the backlog, whatever the lead asks, until you (or the lead, on your
-word) move it to `todo`. The lead still tells you what the scout found. Change it with
-`/symcc-settings scout_findings backlog`, in the Settings view, or by telling the lead.
-
-Each scout can have its own choice instead. Put `findings: backlog` (or `findings: auto`) in
-its file's top lines and that scout's tasks follow it, whatever the board setting says: a
-scout set to `backlog` always sends its tasks to the backlog (the lead is told "<scout>'s
-findings go to the backlog"), and one set to `auto` lets the lead decide even when the board
-setting is `backlog`. A scout without the line (or with `findings: default`) follows the board
-setting, so nothing changes for existing scouts.
-
-You can see and change the choice in every client (Claude Code's terminal, VS Code and OpenCode):
-
-- The Scouts list says the board setting on its top line (`scout findings by default: auto`),
-  and each row says its scout's choice in a dim column: `→ todo (auto)`, `→ backlog`, or
-  `board: auto` / `board: backlog` for a scout that follows the board setting. On a narrow
-  panel the model and the "last:" column go first, so this column stays as long as it can.
-- A scout's page has a **Findings** line under its header that says what the choice means:
-  `auto: the lead decides; bugs usually go to todo`, `backlog: every task from this scout
-  waits in the backlog`, or `board default: follows the board setting (now auto)`.
-- `f` on a scout's page (or a press on the Findings line; in VS Code its **Change** link) moves
-  the choice on: board default → auto → backlog → board default. It is saved in the scout's
-  file, the same as `/symcc-scout <name> findings auto|backlog|default` (board default takes
-  the `findings:` line out). OpenCode sends that same command.
-- The scout's edit page has a **Findings** pick list of the same three choices (board
-  default, auto, backlog), saved with the rest of the page.
-- The lead can set it too, with its `scouts` tool (`findings`).
+A finding is a rough idea: the lead writes it up as a proper task before it adds one. Where that
+task goes is the lead's call, as for any other task: `todo`, where it runs, or the backlog, where it
+waits until you (or the lead, on your word) move it to `todo`. Tell the lead if you want a scout's
+tasks kept in the backlog.
 
 A run's report shows when you open that run on the scout's page in the board panel. [`examples/scouts/`](../../examples/scouts/)
 has examples that work in most code projects:
@@ -153,12 +127,10 @@ OpenCode), with the same names in the same order:
 3. **Model**: empty or `none` means the session's model.
 4. **Agents**: which agent runs it. Only VS Code and Cursor can choose it; the other clients
    don't show this row.
-5. **Findings**: where the tasks from its findings go: `auto`, `backlog`, or default (the
-   board setting).
-6. **Projects**: names separated by commas, like `api, web`. Empty means every project. An
+5. **Projects**: names separated by commas, like `api, web`. Empty means every project. An
    unknown name is refused and nothing is saved. The row shows only on a board with projects (or when
    the scout already names some).
-7. **Instructions**: what the scout looks for.
+6. **Instructions**: what the scout looks for.
 
 There's also a pause/resume button. Claude Code's edit page also has a **Summary** box after
 the list; when it's empty, the first line of the instructions is used.
@@ -174,8 +146,7 @@ Or just ask the lead. It has a `scouts` tool that can:
   or running, its next and last run, and the first lines of its last report;
 - **show** one in full: its instructions, its whole last report and its last few runs;
 - **add or change** one: a name of lowercase letters, digits and dashes, `every_minutes` (0 for
-  only on demand), an optional `cron` (set times, see below), an optional model, an optional `findings` choice (`auto`, `backlog` or
-  `default`: where the tasks from its findings go), and the instructions;
+  only on demand), an optional `cron` (set times, see below), an optional model, and the instructions;
 - **remove** one (it checks with you first);
 - **run** one now, like "run now". A paused scout runs once and stays paused. The run is refused,
   with the reason, when the scout is already running or the project has no git yet.

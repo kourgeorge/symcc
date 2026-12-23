@@ -84,13 +84,11 @@ test("the board's settings come in the board's categories with their hints, each
   expect(groups.map(g => [g.title, g.hint])).toEqual([
     ['Work', 'How work runs: the mode, how many workers, how long and how often they retry.'],
     ['Checks before merging', 'The tests and checks a change passes before it is merged.'],
-    ['Scouts', 'What scouts do with what they find.'],
     ['Board and alerts', 'The board panel and how symcc tells you things.'],
   ])
   expect(groups.map(g => g.settings.map(x => x.name))).toEqual([
     ['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled'],
     ['test_sets', 'test_minutes', 'tests_with_changes', 'checker', 'container'],
-    ['scout_findings'],
     ['notify', 'open_on_start', 'archive_days'],
   ])
   expect(settingOf(v, 'mode')).toEqual({
@@ -264,7 +262,7 @@ test("a setting changed on the page goes as /symcc-settings NAME VALUE does: the
     expect((await s.setting({ name: 'mode', value: 'review' })).text).toMatch(/^mode set to approve merge: /)
     expect(await s.setting({ name: 'checker', value: 'on' })).toEqual({ ok: true, text: 'checker set to on' })
     expect(await s.setting({ name: 'max_parallel', value: 'many' })).toEqual({ ok: false, text: 'max_parallel must be a whole number, 1-8' })
-    expect(await s.setting({ name: 'branch', value: 'main' })).toEqual({ ok: false, text: 'There is no setting called branch; settings are: test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, scout_findings, tests_with_changes, checker, container, mode, enabled' })
+    expect(await s.setting({ name: 'branch', value: 'main' })).toEqual({ ok: false, text: 'There is no setting called branch; settings are: test_sets, test_minutes, max_parallel, max_minutes, auto_retries, archive_days, open_on_start, notify, tests_with_changes, checker, container, mode, enabled' })
     expect([(await board()).max_parallel, (await board()).mode, (await board()).checker]).toEqual([5, 'review', true])
     const shown = (name: string) => s.view().settings?.groups.flatMap(g => g.settings).find(x => x.name === name)
     await until(() => shown('max_parallel')?.value === '5' && shown('checker')?.value === 'on', 10_000, 'the page to show the new values')
@@ -357,7 +355,7 @@ test("a project changed on the page goes as the lead's settings tool with a proj
   }
 }, 120_000)
 
-test("a scout changed on the page goes as /symcc-scout NAME ... does: paused, resumed, its timer, model, findings and projects; one the scout doesn't take says why and is not ok, and the page follows", async () => {
+test("a scout changed on the page goes as /symcc-scout NAME ... does: paused, resumed, its timer, model and projects (T-1895: no findings); one the scout doesn't take says why and is not ok, and the page follows", async () => {
   await withSession(async s => {
     await s.command('symcc-init')
     const bugs = () => s.view().scouts.find(x => x.name === 'bugs')
@@ -368,11 +366,10 @@ test("a scout changed on the page goes as /symcc-scout NAME ... does: paused, re
     expect(paused.text.replace('; the run going now finishes first', '')).toBe("bugs paused: it doesn't run on its timer until you resume it (run now still runs it)")
     expect(await s.scoutSet({ name: 'bugs', field: 'every', value: '30' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min' })
     expect(await s.scoutSet({ name: 'bugs', field: 'model', value: 'gpt-5.5' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min, model gpt-5.5' })
-    expect(await s.scoutSet({ name: 'bugs', field: 'findings', value: 'backlog' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min, model gpt-5.5, findings → backlog' })
-    await until(() => bugs()?.everyMinutes === 30 && bugs()?.model === 'gpt-5.5' && bugs()?.findings === 'backlog' && bugs()?.paused === true, 10_000, 'the page to show the scout as set')
+    expect(await s.scoutSet({ name: 'bugs', field: 'findings' as never, value: 'backlog' })).toEqual({ ok: false, text: "a scout's findings can't be set: set pause, resume, every, cron, agents, model, projects" })
+    await until(() => bugs()?.everyMinutes === 30 && bugs()?.model === 'gpt-5.5' && bugs()?.paused === true, 10_000, 'the page to show the scout as set')
     expect((await s.scoutSet({ name: 'bugs', field: 'model' })).ok).toBe(true)
-    expect((await s.scoutSet({ name: 'bugs', field: 'findings', value: '' })).ok).toBe(true)
-    await until(() => !!bugs() && bugs()!.model === undefined && bugs()!.findings === undefined, 10_000, 'the model and findings cleared')
+    await until(() => !!bugs() && bugs()!.model === undefined, 10_000, 'the model cleared')
     expect(await s.scoutSet({ name: 'bugs', field: 'projects', value: 'api' })).toEqual({ ok: false, text: 'projects refused: unknown project "api": the board\'s projects are (none: this board has no projects)' })
     expect(await s.scoutSet({ name: 'bugs', field: 'every', value: 'often' })).toEqual({ ok: false, text: 'every_minutes must be a whole number: 0 for only on demand, or 1 or more' })
     expect((await s.scoutSet({ name: 'nope', field: 'pause' })).ok).toBe(false)

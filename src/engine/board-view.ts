@@ -305,7 +305,7 @@ function tabKeys(f: ViewFile | null, opened: string, tab: PanelTab, run: string,
     if (!sc) return [move, { key: 'Enter', word: 'open' }, views, close]
     if (run && scoutRunsIn(f, sc.name).some(x => x.run.ended === run)) return [back]
     const runs = scoutRunsIn(f, sc.name).length ? [move, { key: 'Enter', word: 'report' }] : []
-    return [...(sc.running ? [] : [{ key: 'r', word: 'run now' }]), { key: 'p', word: sc.paused ? 'resume' : 'pause' }, { key: 'e', word: 'edit' }, { key: 'f', word: 'findings' }, ...runs, back]
+    return [...(sc.running ? [] : [{ key: 'r', word: 'run now' }]), { key: 'p', word: sc.paused ? 'resume' : 'pause' }, { key: 'e', word: 'edit' }, ...runs, back]
   }
   if (!opened) return [move, { key: 'Enter', word: 'open' }, views, close]
   const t = f?.view.tasks.find(x => x.id === opened)

@@ -13,7 +13,7 @@ test('every setting is in exactly one category (a new setting needs one), and so
   const all = SETTING_GROUPS.flatMap(g => g.items)
   for (const name of [...SETTING_NAMES, ...SETTING_PAGES]) expect(all.filter(x => x === name)).toHaveLength(1)
   expect(all).toHaveLength(SETTING_NAMES.length + SETTING_PAGES.length)
-  expect(SETTING_GROUPS.map(g => g.title)).toEqual(['Work', 'Checks before merging', 'Workers', 'Scouts', 'Board and alerts'])
+  expect(SETTING_GROUPS.map(g => g.title)).toEqual(['Work', 'Checks before merging', 'Workers', 'Board and alerts'])
 })
 
 /** The heading lines of a listing and the setting names under each, in order. */

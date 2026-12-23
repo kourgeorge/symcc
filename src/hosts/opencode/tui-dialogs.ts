@@ -47,14 +47,13 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
   }
   /** Edits scout `sc` (e on its page): pick a setting from the shared scout settings list (scoutSettingsFor, the same
    *  names and order as Claude Code's and VS Code's), then type or pick the new value;
-   *  /<name>-scout <name> every|cron|model|projects|findings|prompt VALUE saves it in the scout's file. */
+   *  /<name>-scout <name> every|cron|model|projects|prompt VALUE saves it in the scout's file. */
   const editScout = async (sc: SymccScout, sessionID: string) => {
     const shown: Record<ScoutEditField, string> = {
       every: everyText(sc.every_minutes, sc.cron),
       cron: scoutSettingValue('cron', sc.cron),
       model: scoutSettingValue('model', sc.model),
       agents: '',
-      findings: scoutSettingValue('findings', sc.findings),
       projects: scoutSettingValue('projects', sc.projects?.join(', ')),
       prompt: '',
     }
@@ -64,11 +63,6 @@ export function makeDialogs(ctx: TuiContext, s: TuiState) {
       options: settings.map(x => ({ title: shown[x.id as ScoutEditField] ? `${x.label}: ${shown[x.id as ScoutEditField]}` : x.label, value: x.id as ScoutEditField })),
     })
     if (!field) return
-    if (field === 'findings') {
-      const pick = await ctx.ui.dialog.select<string>({ title: `${sc.name}: where its findings' tasks go`, options: [{ title: 'auto: the lead decides', value: 'auto' }, { title: 'backlog: every task waits for you', value: 'backlog' }, { title: 'default: the board setting', value: 'default' }] })
-      if (pick) await send(sessionID, { kind: 'scout-edit', scout: sc.name, field, value: pick })
-      return
-    }
     const ask =
       field === 'every'
         ? { title: `${sc.name}: runs every how many minutes (now ${sc.every_minutes})`, description: '0 = only on demand', placeholder: 'minutes: a whole number, 0 or more' }

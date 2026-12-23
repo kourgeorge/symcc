@@ -6,7 +6,7 @@ import { ask, tell, webBoard } from './bridge'
 import { WorkerReport } from './chat'
 import { Icon, Linked, Markdown, Size } from './parts'
 import { TaskSession, type SessionRequest } from './session'
-import { TaskDepChips } from './deps'
+import { DependenciesPanel, TaskDepChips } from './deps'
 import { TaskStageStepper, TaskTimelineList } from './timeline'
 import { Badge, Button, Collapsible, type CollapsibleToggleEvent, Textarea, Textfield, focusMe, valueOf } from './ui'
 import './board.css'
@@ -139,6 +139,8 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
       </div>
       {!tasks.length && <p className="empty">{f ? `No task matches “${filter}”.` : ALL_CLEAR.join(' ')}</p>}
       {shown.map(group)}
+      {/* T-1908: the dependency graph of every task, whatever the filter; a node opens its task's page here */}
+      <DependenciesPanel tasks={view.tasks} selectedTaskId={rowFocus?.id ?? null} onSelectTask={openPage} onOpenBoard={openPage} openLabel="Open task" />
     </div>
   )
 }
