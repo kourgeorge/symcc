@@ -6,6 +6,7 @@ import { entry } from './fakes'
 import { withStarts, turnNow } from './starts'
 import { addTask, find, emptyBoard, leadText, parseBoard, readBoardValue, STEER_TEXT, WRAP_UP_TEXT } from '../engine/board'
 import { moveStage } from '../engine/app/move'
+import { approve } from '../engine/app/approve'
 import { runScoutNow, scheduleScouts } from '../engine/app/scouts'
 import { takeDriverRequests, sendToDriver, reconcileOwn } from '../engine/app/driver-requests'
 import { dropTool, changeTool } from '../engine/app/change-tool'
@@ -592,4 +593,112 @@ test('T-1913: an old request without from or at still runs, labelled as asked th
   expect(taskOf(w.files, 'T-1').status).toBe('doing')
   expect((await leadLine('T-1: run now (asked through the MCP server): ')).length).toBe(1)
   expect(repliesOf(w.files)).toBeUndefined()
+})
+
+// T-1915: approve, a move to tests or check, a note and "Stop it" from a window that follows go to the driving window too.
+/** T-1 in review with its folder, for an approve. */
+const reviewBoard = (w: ReturnType<typeof world>) => {
+  const id = failedBoard(w)
+  const b = parseBoard(w.files.get(BOARD)!)
+  w.files.set(BOARD, JSON.stringify({ ...b, tasks: b.tasks.map(t => ({ ...t, status: 'review', note: 'checks passed' })) }))
+  return id
+}
+const mergeRan = (w: ReturnType<typeof world>, id: string) => taskOf(w.files, id).timeline.some(h => h.text.includes('prep → failed'))
+
+test('T-1915: Approve in a window that follows puts an approve request on the board (nothing merges here); the driving window merges it', async () => {
+  const w = world()
+  gitFake(w)
+  const id = reviewBoard(w)
+  asWindowFollower(w)
+  const before = JSON.stringify(taskOf(w.files, id))
+  expect(await approve(w.host, id)).toBe(`${id}: approve sent to the driving window "VS Code" (session b-sessio); see news`)
+  expect(requests(w.files)).toEqual([{ action: 'approve', id }])
+  for (let i = 0; i < 10; i++) await sleep(5)
+  expect(JSON.stringify(taskOf(w.files, id))).toBe(before)
+  expect(approving.has(id)).toBe(false)
+  S.me = 'b-session'
+  asDriver(w)
+  await withStarts(w.host, takeDriverRequests(w.host))
+  // the merge ran in the driver (the fake repo's folder is off the branch, so it stops at the commit step)
+  const lines = await leadLine(`${id}: approve (asked by ${S.W.app} (session a)): ${id} was not merged`)
+  expect(lines.length).toBe(1)
+  expect(taskOf(w.files, id).timeline.some(h => h.text.includes('owner edited files before approving'))).toBe(true)
+  expect(requests(w.files)).toBeUndefined()
+  for (let i = 0; i < 200 && !repliesOf(w.files)?.length; i++) await sleep(5)
+  expect(repliesOf(w.files)?.map(r => r.to)).toEqual(['a'])
+})
+
+test('T-1915: with nothing driving, Approve in a window that follows still merges here and writes no request', async () => {
+  const w = world()
+  gitFake(w)
+  const id = reviewBoard(w)
+  S.driving = false
+  S.followOnly = false
+  w.files.set(LEAD, leadText('b-session', Date.now() - 10 * 60_000, { name: 'VS Code' }))
+  expect(await approve(w.host, id)).toContain(`${id} was not merged`) // the merge ran here (and stopped at the fake repo's commit step)
+  expect(taskOf(w.files, id).timeline.some(h => h.text.includes('owner edited files before approving'))).toBe(true)
+  expect(requests(w.files)).toBeUndefined()
+})
+
+test('T-1915: a move to tests or check in a window that follows is one request; the driving window runs it', async () => {
+  const w = world()
+  gitFake(w)
+  const id = failedBoard(w)
+  asWindowFollower(w)
+  const before = JSON.stringify(taskOf(w.files, id))
+  expect(await moveStage(w.host, id, 'check')).toBe(`${id}: move to check sent to the driving window "VS Code" (session b-sessio); see news`)
+  expect(await moveStage(w.host, id, 'tests')).toContain('sent to the driving window')
+  expect(requests(w.files)).toEqual([{ action: 'move', id, stage: 'tests' }])
+  expect(JSON.stringify(taskOf(w.files, id))).toBe(before)
+  expect(w.spawns.length).toBe(0)
+  S.me = 'b-session'
+  asDriver(w)
+  await withStarts(w.host, takeDriverRequests(w.host))
+  for (let i = 0; i < 200 && !mergeRan(w, id); i++) await sleep(5)
+  const texts = taskOf(w.files, id).timeline.map(h => h.text)
+  expect(texts.some(x => x.includes('failed → review') && x.includes('moved to tests by the lead'))).toBe(true)
+  expect(mergeRan(w, id)).toBe(true)
+  expect(requests(w.files)).toBeUndefined()
+})
+
+test("T-1915: a note in a window that follows reaches the driving window's running worker with no restart", async () => {
+  const w = world()
+  doingBoard(w)
+  asWindowFollower(w)
+  expect(await changeTool(w.host, 'T-1', { add_details: 'use the new helper' })).toBe('T-1: note for its running worker sent to the driving window "VS Code" (session b-sessio); see news')
+  const t = taskOf(w.files, 'T-1')
+  expect(t.status).toBe('doing')
+  expect(t.attempts).toBe(1)
+  expect(t.runs?.at(-1)?.ended).toBeUndefined()
+  expect(requests(w.files)).toEqual([{ action: 'send', id: 'T-1', text: 'note', note: 'use the new helper' }])
+  S.me = 'b-session'
+  asDriver(w)
+  workers.set('ag1', { task: 'T-1', worktree: '/wt', branch: 'symcc/T-1', since: Date.now() })
+  await takeDriverRequests(w.host)
+  expect((await leadLine('T-1: note for its running worker'))[0]).toContain('no restart')
+  expect(w.sent).toEqual([{ to: 'ag1', text: STEER_TEXT('use the new helper') }])
+  expect(taskOf(w.files, 'T-1').status).toBe('doing')
+  expect(taskOf(w.files, 'T-1').attempts).toBe(1)
+  await reconcileOwn(w.host, parseBoard(w.files.get(BOARD)!))
+  expect(workers.has('ag1')).toBe(true)
+  workers.delete('ag1')
+})
+
+test('T-1915: "Stop it" in a window that follows writes wrap_up and the driving window tells its worker', async () => {
+  const w = world()
+  doingBoard(w, { time_ask: new Date().toISOString() })
+  asWindowFollower(w)
+  const out = await changeTool(w.host, 'T-1', { answer: 'Stop it' })
+  expect(out).toContain('T-1: "time is up" sent to the driving window for its worker')
+  expect(taskOf(w.files, 'T-1').live?.wrap_up).toBeDefined()
+  expect(requests(w.files)).toEqual([{ action: 'send', id: 'T-1', text: 'wrap-up' }])
+  expect(w.sent).toEqual([])
+  S.me = 'b-session'
+  asDriver(w)
+  workers.set('ag1', { task: 'T-1', worktree: '/wt', branch: 'symcc/T-1', since: Date.now() })
+  await takeDriverRequests(w.host)
+  await leadLine('T-1: "time is up"')
+  expect(w.sent).toEqual([{ to: 'ag1', text: WRAP_UP_TEXT }])
+  expect(requests(w.files)).toBeUndefined()
+  workers.delete('ag1')
 })
