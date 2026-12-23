@@ -18,8 +18,13 @@ export function when(iso: string, offsetMin?: number): string {
   const ms = Date.parse(iso || '')
   if (!Number.isFinite(ms)) return '?'
   const off = offsetMin ?? localOffset(ms)
-  return new Date(ms + off * 60_000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
+  return whenFormat().format(new Date(ms + off * 60_000))
 }
+
+// T-1920: one formatter for every `when` call; toLocaleString built a new one each time (most of a VS Code panel draw).
+let whenFmt: Intl.DateTimeFormat | undefined
+const whenFormat = () =>
+  (whenFmt ??= new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }))
 
 /** A time as the owner reads it, in the local time zone: "Nov 23 09:26". */
 export function startedText(ms: number): string {
