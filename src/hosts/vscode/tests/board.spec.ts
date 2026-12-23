@@ -75,6 +75,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   inPart('facts', '<DetailRows rows={task.rows} onTask={onTask} />')
   inPart('facts', '<WorkerReport result={task.reportResult} task={task} />')
   inPart('branch', '<BranchGraph branch={task.branch} />')
+  inPart('branch', '<Size size={task.size!} />')
   inPart('deps', '<TaskDepChips task={task} tasks={tasks} onTask={onTask} />')
   inPart('what', '<Markdown text={task.details} onTask={onTask} />')
   inPart('checker', '<CheckerReport checker={task.checker} onTask={onTask} />')

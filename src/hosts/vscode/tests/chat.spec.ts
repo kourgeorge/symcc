@@ -1205,6 +1205,27 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(html).toContain('id="T-1895-facts-head"')
   })
 
+  test('T-1917: a done task with a size but no branch facts still shows its size under Branch', async () => {
+    const nowMs = todayAt(21, 0)
+    const iso = new Date(todayAt(12, 0, nowMs)).toISOString()
+    const task = { id: 'T-7', title: 'old one', status: 'done', role: 'general', created_at: iso, updated_at: iso, files: [], after: [], timeline: [], merged: 'abc1234def', size: { files: 3, added: 12, removed: 4 } }
+    const v = panelView({ ...emptyBoard(), tasks: [task] } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const shown = v.tasks.find(x => x.id === 'T-7')!
+    expect(shown.branch).toBeUndefined()
+    const html = await bodyHtml(shown, v.tasks)
+    const from = html.indexOf('id="T-7-branch-head"')
+    expect(from).toBeGreaterThan(-1)
+    const branch = plain(html.slice(from, html.indexOf('</section>', from)))
+    expect(branch).toContain('Branch')
+    expect(branch).toContain('merged abc1234')
+    expect(branch).toContain('+12')
+  })
+
+  test('T-1917: the task session heading keeps its small, dim, uppercase look', async () => {
+    const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/board.css'), 'utf8')
+    expect(css).toMatch(/\.task-session h4,\s*\.tree-part h4 \{[^}]*text-transform: uppercase/)
+  })
+
   test('taskConversationRefs matches exact task IDs without prefix collisions and timelineEventsOf falls back gracefully', async () => {
     const { taskConversationRefs, timelineEventsOf } = await loadTimeline()
     const chat: ChatItem[] = [

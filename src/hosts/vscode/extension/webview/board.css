@@ -301,6 +301,7 @@
   padding-left: 4px;
   font-style: italic;
 }
+.task-session h4,
 .tree-part h4 {
   font-size: 11px;
   font-weight: 600;

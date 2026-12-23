@@ -313,9 +313,15 @@ export function TaskBody({ task, tasks, lane, stages, news, steps, onSay, onTask
           <WorkerReport result={task.reportResult} task={task} />
         </p>
       </DetailSection>
-      {task.branch && (
+      {(task.branch || !!task.size?.length) && (
         <DetailSection task={task} part="branch" title={branchTitle(task)}>
-          <BranchGraph branch={task.branch} />
+          {task.branch ? (
+            <BranchGraph branch={task.branch} />
+          ) : (
+            <p className="facts">
+              <Size size={task.size!} />
+            </p>
+          )}
         </DetailSection>
       )}
       {!!(task.after?.length || task.blocks?.length) && (
@@ -376,15 +382,20 @@ export function TaskBody({ task, tasks, lane, stages, news, steps, onSay, onTask
 /** The heading of the worker's summary: what the task's state makes it (the Claude Code task page's words). */
 const workTitle = (t: PanelTask): string => (t.status === 'done' ? 'Done' : t.status === 'dropped' ? 'Dropped' : t.status === 'failed' ? 'Failed' : 'Work so far')
 
-/** One titled part of an open task: a real heading (screen readers can jump between them), a line above it, its content. */
-/** T-1917: the Branch section's heading: core's title line (taskBranchTitle) and the change's size after it. */
-const branchTitle = (task: PanelTask) => (
-  <>
-    <span className="branch-title">{task.branch?.title}</span>
-    {!!task.size?.length && <Size size={task.size} />}
-  </>
-)
 
+/** T-1917: the Branch section's heading: core's title line (taskBranchTitle) and the change's size after it; with no
+ *  branch facts (an older done task, facts not read yet) the plain heading, the size drawn below it as before. */
+const branchTitle = (task: PanelTask) =>
+  task.branch ? (
+    <>
+      <span className="branch-title">{task.branch.title}</span>
+      {!!task.size?.length && <Size size={task.size} />}
+    </>
+  ) : (
+    'Branch'
+  )
+
+/** One titled part of an open task: a real heading (screen readers can jump between them), a line above it, its content. */
 function DetailSection({ task, part, title, className, children }: { task: PanelTask; part: string; title: ReactNode; className?: string; children: ReactNode }) {
   const id = `${task.id}-${part}-head`
   return (
