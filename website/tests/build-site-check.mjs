@@ -113,13 +113,14 @@ for (const p of ['research/index.html', 'docs.html']) {
 }
 if (read('research/index.html').includes('toc-')) bad('research/index.html should have no contents list')
 
-// the top bar: exactly Overview · Get started · How it works · Blog · GitHub, on every page; a top-bar page marks itself
-const TOP = [['index.html', 'Overview'], ['get-started.html', 'Get started'], ['how-it-works.html', 'How it works'], ['pipeline.html', 'Pipeline'], ['blog/index.html', 'Blog'], ['https://github.com/kourgeorge/symcc', 'GitHub']]
+// the top bar: exactly Get started · How it works · Docs · Pipeline · Blog · GitHub, on every page (T-1903: no Overview, the logo
+// goes home); a top-bar page marks itself, a doc page or research note marks Docs, the home page marks nothing
+const TOP = [['get-started.html', 'Get started'], ['how-it-works.html', 'How it works'], ['docs.html', 'Docs'], ['pipeline.html', 'Pipeline'], ['blog/index.html', 'Blog'], ['https://github.com/kourgeorge/symcc', 'GitHub']]
 // (T-1326) pipeline.html is a standalone page (no .md copy): checked here, left out below
 const pipeline = existsSync(join(out, 'pipeline.html')) ? readFileSync(join(out, 'pipeline.html'), 'utf8') : ''
 if (!pipeline.startsWith('<!doctype html>')) bad('pipeline.html is missing or does not start with <!doctype html>')
 if (!/<title>[^<]+<\/title>/.test(pipeline)) bad('pipeline.html has no <title>')
-if (!pipeline.includes('<a href="index.html">')) bad('pipeline.html has no link back to the front page')
+if (!/<a [^>]*href="index\.html"/.test(pipeline)) bad('pipeline.html has no link back to the front page')
 // (T-1636) it shares the site's stylesheet, header (Pipeline marked) and footer, and keeps no colour palette of its own
 if (!pipeline.includes('<link rel="stylesheet" href="style.css">')) bad('pipeline.html does not use the shared style.css')
 if (!/<header class="site"[\s\S]*?<a href="pipeline\.html" aria-current="page">/.test(pipeline) || !pipeline.includes('<footer class="site">')) bad('pipeline.html has no site header (Pipeline marked) or footer')
@@ -151,6 +152,10 @@ if (!/<img src="architecture\.svg"[^>]*><\/p>\s*<p class="team-picture-link"><a 
   if (/#fff(fff)?\b[^;]*;\s*--fg|color-scheme:\s*light/.test(css) || /--bg:\s*#fff/.test(css)) bad('style.css still has light page colours (the blog is dark too)')
 }
 const pagesAll = html.map(f => relative(out, f)).filter(p => p !== 'pipeline.html')
+// the documentation pages (the documentation list's order)
+const DOCS = ['board.html', 'tasks.html', 'scouts.html', 'running-on-its-own.html', 'org-mem.html', 'clients.html', 'troubleshooting.html', 'reference.html', 'whats-new.html',
+  'architecture.html', 'workspace-model.html', 'research/index.html', 'demo.html', 'releasing.html', 'editor-pictures.html', 'built-with-symcc.html']
+const docPages = ['docs.html', ...DOCS]
 for (const p of pagesAll) {
   const nav = /<header class="site"[\s\S]*?<nav>([\s\S]*?)<\/nav>/.exec(read(p))?.[1] ?? ''
   const links = [...nav.matchAll(/<a href="([^"]+)"( aria-current="page")?>([^<]*)<\/a>/g)]
@@ -159,15 +164,13 @@ for (const p of pagesAll) {
   const got = links.map(m => `${/^https?:/.test(m[1]) ? m[1] : relative(out, join(out, dirname(p), m[1]))} ${m[3]}`)
   if (got.join(' · ') !== want.join(' · ')) bad(`${p}: top bar is ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`)
   const marked = links.filter(m => m[2]).map(m => m[3])
-  const self = p === 'get-started.html' ? ['Get started'] : p === 'how-it-works.html' ? ['How it works'] : p.startsWith('blog/') ? ['Blog'] : []
+  const self = p === 'get-started.html' ? ['Get started'] : p === 'how-it-works.html' ? ['How it works'] : p.startsWith('blog/') ? ['Blog']
+    : docPages.includes(p) || p.startsWith('research/') ? ['Docs'] : []
   if (marked.join() !== self.join()) bad(`${p}: top bar marks ${JSON.stringify(marked)}, expected ${JSON.stringify(self)}`)
 }
 
 // the documentation list: on the index, every doc page and every research note, in this order, the page itself marked;
 // on no other page. Every doc page in the build is in it.
-const DOCS = ['board.html', 'tasks.html', 'scouts.html', 'running-on-its-own.html', 'org-mem.html', 'clients.html', 'troubleshooting.html', 'reference.html', 'whats-new.html',
-  'architecture.html', 'workspace-model.html', 'research/index.html', 'demo.html', 'releasing.html', 'editor-pictures.html', 'built-with-symcc.html']
-const docPages = ['docs.html', ...DOCS]
 for (const p of pagesAll) {
   const t = read(p)
   const isDoc = docPages.includes(p) || p.startsWith('research/')

@@ -188,9 +188,10 @@ has('claude plugin install symcc --marketplace kourgeorge/symcc', 'Claude Code i
 has('git clone https://github.com/kourgeorge/symcc &amp;&amp; sh symcc/scripts/install-opencode.sh', 'OpenCode install command (clone)')
 has('opencode plugin add github:kourgeorge/symcc', 'OpenCode install command (no clone)')
 const nav = /<header class="site"[\s\S]*?<\/header>/.exec(page)?.[0] ?? ''
-// (T-1143) exactly Overview · Get started · How it works · Blog · GitHub
+// (T-1143, T-1903) exactly Get started · How it works · Docs · Pipeline · Blog · GitHub (no Overview: the logo goes home), none marked
 const navLinks = [...nav.matchAll(/<nav>[\s\S]*?<\/nav>/g)].join('').match(/href="[^"]+"/g) ?? []
-const wantNav = ['index.html', 'get-started.html', 'how-it-works.html', 'pipeline.html', 'blog/index.html', 'https://github.com/kourgeorge/symcc'].map(h => `href="${h}"`)
+if (/<nav>[\s\S]*?aria-current/.test(nav)) bad('home page nav marks an item; the logo is its "you are here"')
+const wantNav = ['get-started.html', 'how-it-works.html', 'docs.html', 'pipeline.html', 'blog/index.html', 'https://github.com/kourgeorge/symcc'].map(h => `href="${h}"`)
 if (navLinks.join(' ') !== wantNav.join(' ')) bad(`home page nav: links are ${navLinks.join(' ')}, expected ${wantNav.join(' ')}`)
 has('agent organization', 'the words "agent organization"')
 if (/swarm/i.test(page)) bad('home page calls symcc a swarm')
