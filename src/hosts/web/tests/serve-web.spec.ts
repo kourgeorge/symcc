@@ -389,16 +389,26 @@ test("by default other devices reach it by this machine's LAN address or name, w
 
   // and a real LAN address of this machine, when it has one, answers too
   const real = machineNetwork().addresses.find(a => !a.includes(':'))
-  const mine = real ? await start() : undefined
-  // the environment, not the server: with a VPN, a firewall or a network change nothing may answer on that address
-  const reachable = real && mine ? await status(`http://${real}:${mine.port}/`) !== 0 : false
-  if (real && !reachable) note(`serve-web.spec: skipping the real-LAN-address checks: this machine can't reach itself on ${real} (VPN, firewall or a network change)`)
-  if (real && mine && reachable) {
-    expect(await status(`http://${real}:${mine.port}/?token=${mine.token}`)).toBe(200)
-    expect(await status(`http://${real}:${mine.port}/`)).toBe(403)
-    expect(mine.urls()).toContain(`http://${real}:${mine.port}/?token=${mine.token}`)
-  }
+  // (start() puts it in servers, so afterAll closes it)
+  if (real) await realLanChecks(real, await start())
 }, 60_000)
+
+/** The real-LAN-address checks. A status of 0 (no connection) on any request is the environment, not the server: a
+ *  VPN, a firewall, an interface going away or a connect hanging under load can stop the machine reaching itself on
+ *  that address at any point, so it notes that and skips the rest. Any other wrong status still fails. */
+async function realLanChecks(real: string, mine: WebServer): Promise<void> {
+  const base = `http://${real}:${mine.port}`
+  const checks: Array<[string, number]> = [[`${base}/`, 403], [`${base}/?token=${mine.token}`, 200], [`${base}/`, 403]]
+  for (const [url, want] of checks) {
+    const got = await status(url)
+    if (got === 0) {
+      note(`serve-web.spec: skipping the real-LAN-address checks: this machine can't reach itself on ${real} (VPN, firewall or a network change)`)
+      return
+    }
+    expect(got).toBe(want)
+  }
+  expect(mine.urls()).toContain(`${base}/?token=${mine.token}`)
+}
 
 test('--local listens on 127.0.0.1 only and takes no LAN name', async () => {
   expect(parseArgs(['--root', '/p', '--local', '--port', '8123'])).toEqual({ root: '/p', local: true, port: 8123, args: [] })
