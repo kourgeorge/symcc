@@ -50730,6 +50730,29 @@ function withStoppedUsed(runs, id, now2, used) {
   if (!runs.some((r) => agentsOf(r).some((a) => a.id === id)) || (!used.tokens || !tokenCount(used.tokens)) && typeof used.cost !== "number") return runs;
   return withAgentUsed(runs, "worker", id, now2, { ...used.tokens && tokenCount(used.tokens) ? { tokens: used.tokens } : {}, ...typeof used.cost === "number" ? { cost: used.cost } : {} });
 }
+function shortAgentId(id) {
+  const cs = [...id];
+  return cs.length > 8 ? `${cs.slice(0, 3).join("")}\u2026${cs.slice(-3).join("")}` : id;
+}
+var AGENT_MARK = { worker: "\u25B8", checker: "\u2315" };
+function agentRows(r, nowMs) {
+  return agentsOf(r).filter((a) => a.id && a.ended_by !== "dropped").map((a) => {
+    const end2 = a.ended ?? (r.ended && Date.parse(r.ended) >= Date.parse(a.started) ? r.ended : void 0);
+    const ms3 = runMs({ started: a.started, ...end2 ? { ended: end2 } : {}, ...r.restarts ? { restarts: r.restarts } : {}, ...r.idle ? { idle: r.idle } : {} }, nowMs);
+    const used = [fmtDuration(ms3), a.tokens && fmtTok(tokenCount(a.tokens)), a.cost !== void 0 && `~${fmtCost(a.cost)}`].filter(Boolean).join(" \xB7 ");
+    return { text: `${AGENT_MARK[a.kind]} ${a.kind.padEnd(7)} ${shortAgentId(a.id).padEnd(8)} ${used}`, kind: a.kind, id: a.id };
+  });
+}
+function runsSummary(runs, nowMs, usual) {
+  const rs = runs ?? [];
+  if (!rs.length) return "";
+  const t = sumRuns(rs, nowMs);
+  const all = t.tokens !== void 0 ? tokenCount(t.tokens) : void 0;
+  const times = all !== void 0 && usual !== void 0 && usual > 0 ? ` (${(all / usual).toFixed(1).replace(/\.0$/, "")}\xD7 the usual task)` : "";
+  const chk = rs.map(checkerTokensOf).filter((x) => !!x);
+  const chkN = chk.length ? tokenCount(sumTokens(chk)) : 0;
+  return [`${rs.length} ${rs.length === 1 ? "try" : "tries"}`, fmtDuration(t.ms), all !== void 0 && `${fmtTokens(all)} tokens${times}`, chkN > 0 && `checkers ${fmtTok(chkN)}`].filter(Boolean).join(" \xB7 ");
+}
 var RESTARTS_KEPT = 10;
 function keepRestarts(r) {
   if (!r || typeof r !== "object" || !("restarts" in r)) return r;
@@ -50946,6 +50969,14 @@ var TOKEN_SIGN = "\u2300";
 var fmtTok = (n) => `${TOKEN_SIGN} ${fmtTokens(n)}`;
 function fmtTotal(t) {
   return [fmtDuration(t.ms), t.tokens !== void 0 && `${fmtTokens(tokenCount(t.tokens))} tokens in all`, t.cost !== void 0 && `~${fmtCost(t.cost)}`].filter(Boolean).join(" \xB7 ");
+}
+var triesPart = (t, running2 = false) => [`${fmtDuration(t.ms)}${running2 ? " (running)" : ""}`, t.tokens !== void 0 && `${fmtTokens(tokenCount(t.tokens))} tokens`].filter(Boolean).join(" \xB7 ");
+function triesSummary(runs, nowMs) {
+  const rs = runs ?? [];
+  const last = rs[rs.length - 1];
+  if (!last) return "";
+  const one = triesPart(sumRuns([last], nowMs), !last.ended);
+  return rs.length === 1 ? ` \xB7 ${one}` : ` \xB7 last: ${one} \xB7 all: ${triesPart(sumRuns(rs, nowMs))}`;
 }
 function fmtRun(r, i, nowMs) {
   const end2 = runEndText(r);
@@ -51239,8 +51270,12 @@ function when(iso, offsetMin) {
   const ms3 = Date.parse(iso || "");
   if (!Number.isFinite(ms3)) return "?";
   const off = offsetMin ?? localOffset(ms3);
-  return new Date(ms3 + off * 6e4).toLocaleString(void 0, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  const shifted = ms3 + off * 6e4;
+  if (Number.isNaN(new Date(shifted).getTime())) return "?";
+  return whenFormat().format(shifted);
 }
+var whenFmt;
+var whenFormat = () => whenFmt ??= new Intl.DateTimeFormat(void 0, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 function startedText(ms3) {
   const d = new Date(ms3);
   return `${MONTHS[d.getMonth()]} ${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`;
@@ -51947,6 +51982,7 @@ var TIMELINE_KINDS = {
   other: "other"
 };
 var ranNow = (t) => (t.timeline ?? []).some((e) => e.kind === "run-now");
+var ranNowThisTry = (t) => (t.timeline ?? []).some((e) => e.kind === "run-now" && e.try === Number(t.attempts));
 var isTimelineKind = (k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(TIMELINE_KINDS, k);
 var timelineEntry = (kind, text3, at3, facts = {}) => ({ at: at3, kind, text: text3, ...facts });
 function withTimeline(timeline, at3, ...adds) {
@@ -51970,6 +52006,7 @@ var timelineLineText = (e, nowMs = Date.now()) => {
   return when2 ? `${when2}  ${words}` : words;
 };
 var TIMELINE_MARK = { good: "\u2713", bad: "\u2717", step: "\u25CF", other: "\u25CB" };
+var TIMELINE_COLOR = { good: "success", bad: "error", step: "text", other: "inactive" };
 function tryParts(text3) {
   const m = /^(try (\d+)(?: \([^)]*\))?):\s*(.*)$/s.exec(text3);
   return m ? [m[1], Number(m[2]), m[3]] : null;
@@ -52283,8 +52320,14 @@ function cleanDriverRequests(v) {
   const out = v.flatMap((r) => {
     if (!isObj(r) || !DRIVER_ACTIONS.includes(r.action) || typeof r.id !== "string" || !r.id.trim()) return [];
     if (r.action === "send" && !(r.text === "wrap-up" || r.text === "note" && typeof r.note === "string" && r.note.trim())) return [];
-    return [{ action: r.action, id: r.id, ...r.anyway === true ? { anyway: true } : {}, ...r.stage === "tests" || r.stage === "check" ? { stage: r.stage } : {}, ...r.action === "send" ? { text: r.text, ...r.text === "note" ? { note: r.note } : {} } : {} }];
+    const from = isObj(r.from) && typeof r.from.session === "string" && r.from.session && typeof r.from.app === "string" && r.from.app ? { session: r.from.session, app: r.from.app, ...typeof r.from.name === "string" && r.from.name ? { name: r.from.name } : {} } : void 0;
+    return [{ action: r.action, id: r.id, ...r.anyway === true ? { anyway: true } : {}, ...r.stage === "tests" || r.stage === "check" ? { stage: r.stage } : {}, ...r.action === "send" ? { text: r.text, ...r.text === "note" ? { note: r.note } : {} } : {}, ...from ? { from } : {}, ...isNum(r.at) && r.at > 0 ? { at: r.at } : {} }];
   });
+  return out.length ? out : void 0;
+}
+function cleanDriverReplies(v) {
+  if (!Array.isArray(v)) return void 0;
+  const out = v.flatMap((r) => isObj(r) && typeof r.to === "string" && r.to && typeof r.text === "string" && r.text && isNum(r.at) ? [{ to: r.to, text: r.text, at: r.at }] : []);
   return out.length ? out : void 0;
 }
 var SOUND_SETS = [1, 2, 3, 4, 5, 6, 7];
@@ -52302,9 +52345,6 @@ function soundSetFor(root) {
   for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619) >>> 0;
   return DEFAULT_SOUND_SETS[h % DEFAULT_SOUND_SETS.length];
 }
-var SCOUT_FINDINGS_CHOICES = ["auto", "backlog"];
-var isScoutFindings = (x) => SCOUT_FINDINGS_CHOICES.includes(x);
-var scoutFindingsOf = (b) => isScoutFindings(b?.scout_findings) ? b.scout_findings : "auto";
 var TESTS_WITH_CHANGES_CHOICES = ["off", "ask", "review"];
 var isTestsWithChanges = (x) => TESTS_WITH_CHANGES_CHOICES.includes(x);
 var testsWithChangesOf = (b) => isTestsWithChanges(b?.tests_with_changes) ? b.tests_with_changes : "ask";
@@ -52424,7 +52464,6 @@ var SETTING_OK = {
   notify: (v) => isNotify(v),
   enabled: (v) => typeof v === "boolean",
   archive_days: (v) => isNum(v) && v >= 0,
-  scout_findings: (v) => isScoutFindings(v),
   tests_with_changes: (v) => isTestsWithChanges(v),
   checker: (v) => typeof v === "boolean",
   container: (v) => typeof v === "string",
@@ -52577,6 +52616,9 @@ function readBoardValue(file) {
   const requests = cleanDriverRequests(raw.driver_requests);
   if (requests) board.driver_requests = requests;
   else if ("driver_requests" in raw) fixed2.push("driver_requests");
+  const replies = cleanDriverReplies(raw.driver_replies);
+  if (replies) board.driver_replies = replies;
+  else if ("driver_replies" in raw) fixed2.push("driver_replies");
   let skipped = 0;
   const seen2 = /* @__PURE__ */ new Set();
   for (const t of raw.tasks ?? []) {
@@ -54591,8 +54633,6 @@ function settingAbout(name) {
       return "Whether the board panel opens when a session starts.";
     case "notify":
       return "What plays when a task is merged or a worker asks you something.";
-    case "scout_findings":
-      return "Where the tasks made from a scout finding go, for scouts without their own choice.";
     case "tests_with_changes":
       return "What happens to a change that edits code but no test file.";
     case "checker":
@@ -54608,7 +54648,6 @@ function settingAbout(name) {
 var NOTES = {
   mode: { paused: "nothing starts; running work stops", review: "finished work waits for you to approve", auto: "finished work that passes merges on its own" },
   notify: { voice: "says what happened out loud", "sound 1": "a short chime, sound set 1", "sound 2": "a short chime, sound set 2", "sound 3": "a short chime, sound set 3", "sound 4": "a short chime, sound set 4", "sound 5": "a short chime, sound set 5", "sound 6": "a short chime, sound set 6", "sound 7": "a short chime, sound set 7", off: "nothing plays" },
-  scout_findings: { auto: "the lead decides; a new task goes to todo and runs", backlog: "a new task waits in the backlog for you" },
   tests_with_changes: { off: "not checked", ask: "it merges, and the lead is told it had no test", review: "it waits for your review instead of merging" },
   checker: { on: "a checker looks at each change first", off: "changes go straight on" },
   open_on_start: { on: "the panel opens with the session", off: "the panel stays closed" },
@@ -54695,7 +54734,7 @@ function spokenLine(items) {
 }
 
 // ../../engine/core/settings.ts
-var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "scout_findings", "tests_with_changes", "checker", "container", "mode", "enabled"];
+var SETTING_NAMES = ["test_sets", "test_minutes", "max_parallel", "max_minutes", "auto_retries", "archive_days", "open_on_start", "notify", "tests_with_changes", "checker", "container", "mode", "enabled"];
 var containerValue = (v) => ["off", "none"].includes(v.trim().toLowerCase()) ? "" : v.trim();
 var containerRefusal = (v) => typeof v === "string" && !/\s/.test(v.trim()) && !v.trim().startsWith("-") ? "" : `container must be a container image name, or "off" (got ${JSON.stringify(v)})`;
 var MAX_TEST_COMMANDS = 5;
@@ -54708,7 +54747,6 @@ var SETTINGS = [
   { name: "archive_days", label: "Archive after", kind: "number", min: 0, max: 3650, default: String(DEFAULT_ARCHIVE_DAYS), range: "0-3650 (0 = never)" },
   { name: "open_on_start", label: "Open on start", kind: "onoff", default: "on", range: "on / off" },
   { name: "notify", label: "Alert", kind: "notify", default: "sound 2 (else voice if this computer can only speak, else off)", range: "voice / sound 1 / sound 2 / sound 3 / sound 4 / sound 5 / sound 6 / sound 7 / off" },
-  { name: "scout_findings", label: "Scout findings", kind: "findings", default: "auto", range: "auto / backlog" },
   { name: "tests_with_changes", label: "Code without tests", kind: "untested", default: "ask", range: "off / ask / review" },
   { name: "checker", label: "Checker", kind: "onoff", default: "off", range: "off / on" },
   { name: "container", label: "Container", kind: "text", default: "off", range: "a container image name, or off" },
@@ -54720,10 +54758,9 @@ var SETTING_GROUPS = [
   { title: "Work", items: ["mode", "max_parallel", "max_minutes", "auto_retries", "enabled"] },
   { title: "Checks before merging", items: ["test_sets", "test_minutes", "tests_with_changes", "checker", "container"] },
   { title: "Workers", items: ["roles", "kinds"] },
-  { title: "Scouts", items: ["scout_findings"] },
   { title: "Board and alerts", items: ["notify", "open_on_start", "archive_days"] }
 ];
-var groupHint = (title) => ({ Work: "How work runs: the mode, how many workers, how long and how often they retry.", "Checks before merging": "The tests and checks a change passes before it is merged.", Workers: "The worker roles and the task types.", Scouts: "What scouts do with what they find.", "Board and alerts": "The board panel and how symcc tells you things." })[title] ?? "";
+var groupHint = (title) => ({ Work: "How work runs: the mode, how many workers, how long and how often they retry.", "Checks before merging": "The tests and checks a change passes before it is merged.", Workers: "The worker roles and the task types.", "Board and alerts": "The board panel and how symcc tells you things." })[title] ?? "";
 var isSettingPage = (x) => SETTING_PAGES.includes(x);
 var groupSettings = (g) => g.items.flatMap((x) => isSettingPage(x) ? [] : [settingInfo(x)]);
 function settingRowValue(name, value) {
@@ -54742,7 +54779,6 @@ var settingShown = (name, value) => name === "mode" && isMode(value) ? MODE_NAME
 function settingChoices(name, notifyChoices2) {
   const kind = settingInfo(name)?.kind;
   if (kind === "mode") return [...MODES];
-  if (kind === "findings") return [...SCOUT_FINDINGS_CHOICES];
   if (kind === "untested") return [...TESTS_WITH_CHANGES_CHOICES];
   if (kind === "notify") return notifyChoices2?.length ? [...notifyChoices2] : ["off"];
   return [];
@@ -54780,8 +54816,6 @@ function settingValue(b, name) {
       return symccOn(b) ? "on" : "off";
     case "mode":
       return modeOf(b);
-    case "scout_findings":
-      return scoutFindingsOf(b);
     case "tests_with_changes":
       return testsWithChangesOf(b);
     case "checker":
@@ -54834,7 +54868,6 @@ function applySettings(b, a) {
   if (typeof a.open_on_start === "boolean") y.open_on_start = a.open_on_start, add("open_on_start", a.open_on_start ? "the board opens when a session starts" : "the board no longer opens when a session starts");
   const n = readNotify(a.notify);
   if (n) y.notify = n, add("notify", n === "voice" ? "merged tasks and questions are said out loud" : n === "off" ? "nothing plays when a task is merged or a question waits" : `a chime from sound set ${n.slice(6)} plays when a task is merged or a question waits`);
-  if (isScoutFindings(a.scout_findings)) y.scout_findings = a.scout_findings, add("scout_findings", a.scout_findings === "backlog" ? "tasks from scout findings go to the backlog" : "tasks from scout findings go where the lead decides (todo unless it says backlog)");
   if (isTestsWithChanges(a.tests_with_changes)) y.tests_with_changes = a.tests_with_changes, add("tests_with_changes", a.tests_with_changes === "review" ? "a code change with no test file waits for review" : a.tests_with_changes === "ask" ? "a code change with no test file merges and the lead is told" : "code changes with no test file are not flagged");
   const checker = typeof a.checker === "boolean" ? a.checker : a.checker === "on" ? true : a.checker === "off" ? false : void 0;
   if (checker !== void 0) y.checker = checker, add("checker", checker ? "a checker tries to break each change before it merges" : "changes merge without a checker");
@@ -54865,7 +54898,6 @@ function applyProjectSettings(b, project, a) {
   const board = Object.keys(projects).length ? { ...rest, projects } : rest;
   return { board, text: texts.join("; ") };
 }
-var findingToBacklog = (b, originBy, own) => originBy === "scout" && (own ?? scoutFindingsOf(b)) === "backlog";
 var settingSetText = (c) => `${c.name} set to ${c.value}${c.cut}`;
 var unquoteValue = (s) => {
   const t = s.trim();
@@ -54888,10 +54920,6 @@ function parseSettingValue(name, raw) {
     case "notify": {
       const n = readNotify(v);
       return n ? { ok: true, input: { notify: n } } : bad(NOTIFY_MUST);
-    }
-    case "findings": {
-      const w = v.toLowerCase();
-      return isScoutFindings(w) ? { ok: true, input: { scout_findings: w } } : bad(`scout_findings must be ${joinWords(SCOUT_FINDINGS_CHOICES, "or")}`);
     }
     case "untested": {
       const w = v.toLowerCase();
@@ -54964,7 +54992,7 @@ function newestFirst(x, y) {
 }
 
 // ../../engine/core/commands.ts
-var SCOUT_EDIT_FIELDS = ["every", "cron", "agents", "model", "prompt", "findings", "projects"];
+var SCOUT_EDIT_FIELDS = ["every", "cron", "agents", "model", "prompt", "projects"];
 var NEW_SCOUT_EVERY = 60;
 var DEF_ACTIONS = ["on", "off", "reset", "remove"];
 var ROLE_EDIT_FIELDS = ["description", "agents", "model", "skills", "tools", "code", "checklist"];
@@ -55046,7 +55074,7 @@ function parseCommand(command, args, name = DEFAULT_NAME) {
         const value = s.replace(/^\S+\s+\S+\s*/, "").trim();
         return { kind: "scout-edit", name: id, field: field2, value: (field2 === "model" || field2 === "cron" || field2 === "agents") && value.toLowerCase() === "none" ? "" : value };
       }
-      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, findings <auto|backlog|default>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`);
+      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`);
     }
     case "settings": {
       const defWord2 = (id ?? "").toLowerCase();
@@ -55558,8 +55586,6 @@ function scoutToolRefusal(tool, name = DEFAULT_NAME, input = {}, who = "scout") 
   const what = tool === SCOUT_LIST_TOOL && who === "scout" ? `scouts with action "${scoutsAction(input)}"` : `"${tool}"`;
   return `Refused: ${name} scouts can only read the board (board, stats${who === "scout" ? " and scouts with action list" : ""}); ${what} is only for the lead. Put what you would change in your report instead.`;
 }
-var scoutFindingsChoice = (v) => isScoutFindings(typeof v === "string" ? v.trim().toLowerCase() : v) ? v.trim().toLowerCase() : void 0;
-var findingsMark = (f, board = "auto") => f === "auto" ? "\u2192 todo (auto)" : f === "backlog" ? "\u2192 backlog" : `board: ${board}`;
 var badEveryWarning = (value) => `every_minutes "${value}" is not valid: runs only on demand until fixed`;
 var badCronWarning = (value) => cronNeverHappens(value) ? `cron "${value}" never happens (no such date): runs only on demand until fixed` : `cron "${value}" is not valid: runs only on demand until fixed`;
 var onDemand = (s) => !(Number.isFinite(s.every_minutes) && s.every_minutes >= 1) && !s.cron;
@@ -55588,8 +55614,6 @@ function parseScout(name, text3, table) {
   const agents = cleanAgents(meta2.agents);
   const base = { name: meta2.name || name, ...agents ? { agents } : {}, model: meta2.model || void 0, prompt };
   if (meta2.summary?.trim()) base.summary = meta2.summary.trim();
-  const findings = scoutFindingsChoice(meta2.findings);
-  if (findings) base.findings = findings;
   const projects = scoutProjectNames(meta2.projects);
   if (projects.length) base.projects = projects;
   const badProjects = table ? scoutProjectsError(projects, table) : "";
@@ -55611,7 +55635,6 @@ function scoutText(old, set, body) {
     ["agents", set.agents === void 0 ? void 0 : cleanAgents(set.agents) ?? ""],
     ["model", (set.model ?? "").trim()],
     ["summary", set.summary?.replace(/\s+/g, " ").trim()],
-    ["findings", set.findings],
     ["projects", set.projects?.join(", ")]
   ];
   const value = new Map(want.filter(([, v]) => v !== void 0));
@@ -55619,7 +55642,7 @@ function scoutText(old, set, body) {
   const put = (k) => done.has(k) ? [] : (done.add(k), value.get(k) ? [`${k}: ${value.get(k)}`] : []);
   const lines = ((old ? splitFrontMatter(old).lines : null) ?? []).flatMap((line) => {
     const key = frontMatterLine(line)?.key;
-    return key !== void 0 && value.has(key) ? put(key) : [line];
+    return key === "findings" ? [] : key !== void 0 && value.has(key) ? put(key) : [line];
   });
   for (const [k] of want) if (value.has(k)) lines.push(...put(k));
   return `---
@@ -55654,7 +55677,6 @@ function leadScoutText(s, nowMs, full = false, runs = []) {
   parts.push(`next run: ${next}`, `last run: ${fromNow(s.last_run, nowMs) || "never"}`);
   if (s.agents) parts.push(`agents: ${s.agents}`);
   if (s.model) parts.push(`model: ${s.model}`);
-  parts.push(`findings: ${s.findings ? `${s.findings} (own choice)` : "default (the board setting)"}`);
   if (s.projects?.length) parts.push(`projects: ${s.projects.join(", ")}`);
   const lines = [`${s.name}: ${parts.join(" \xB7 ")}`];
   if (s.warning) lines.push(`  warning: ${s.warning}`);
@@ -55768,22 +55790,21 @@ var BAD_EVERY_STATE = "bad every_minutes";
 var BAD_CRON_STATE = "bad cron";
 var BAD_PROJECT_STATE = "unknown project";
 var badState = (s) => s.warning?.startsWith("every_minutes ") ? BAD_EVERY_STATE : s.warning?.startsWith("cron ") ? BAD_CRON_STATE : BAD_PROJECT_STATE;
-function scoutListRows(scouts, nowMs, width, indent = 2, board = "auto") {
+function scoutListRows(scouts, nowMs, width, indent = 2) {
   const raw = scouts.map((s) => ({
     s,
     every: everyText(s.every_minutes, s.cron) + (s.projects?.length ? `, projects ${s.projects.join(", ")}` : ""),
     state: s.warning && !s.running && !s.paused ? badState(s) : scoutStateText(s, nowMs),
     last: s.running ? { text: "", tone: "inactive" } : scoutLastText(s),
-    findings: findingsMark(s.findings, board),
     agents: s.agents ?? "",
     model: s.model ?? ""
   }));
   const w = (f) => Math.max(0, ...raw.map((r) => f(r).length));
-  const cols = { name: w((r) => r.s.name), every: w((r) => r.every), state: w((r) => r.state), last: w((r) => r.last.text), findings: w((r) => r.findings), agents: w((r) => r.agents), model: w((r) => r.model) };
-  const shown = { every: cols.every > 0, state: cols.state > 0, last: cols.last > 0, findings: cols.findings > 0, agents: cols.agents > 0, model: cols.model > 0 };
-  const ORDER = ["every", "state", "last", "findings", "agents", "model"];
+  const cols = { name: w((r) => r.s.name), every: w((r) => r.every), state: w((r) => r.state), last: w((r) => r.last.text), agents: w((r) => r.agents), model: w((r) => r.model) };
+  const shown = { every: cols.every > 0, state: cols.state > 0, last: cols.last > 0, agents: cols.agents > 0, model: cols.model > 0 };
+  const ORDER = ["every", "state", "last", "agents", "model"];
   const total = () => indent + 2 + cols.name + ORDER.reduce((n, k) => n + (shown[k] ? 2 + cols[k] : 0), 0);
-  for (const k of ["agents", "model", "last", "findings", "state", "every"]) if (total() > width) shown[k] = false;
+  for (const k of ["agents", "model", "last", "state", "every"]) if (total() > width) shown[k] = false;
   const lastCol = [...ORDER].reverse().find((k) => shown[k]);
   const cell2 = (k, text3) => !shown[k] ? "" : `  ${k === lastCol ? text3 : text3.padEnd(cols[k])}`;
   return raw.map((r) => ({
@@ -55795,7 +55816,6 @@ function scoutListRows(scouts, nowMs, width, indent = 2, board = "auto") {
     stateTone: r.s.warning && !r.s.running && !r.s.paused ? "warning" : scoutTone(r.s),
     last: cell2("last", r.last.text),
     lastTone: r.last.tone,
-    findings: cell2("findings", r.findings),
     ...shown.agents ? { agents: cell2("agents", r.agents) } : {},
     model: cell2("model", r.model)
   }));
@@ -56801,6 +56821,45 @@ function whyFailed(t) {
       return note2 ? `It failed: ${end(note2)}` : "It failed, and no reason was saved.";
   }
 }
+function failNext(t) {
+  switch (failedHow(t)) {
+    case "tests":
+      return "Retry to let a new worker fix the failing tests, ask the lead in the chat to change the task if the tests show it asks for the wrong thing, or Drop it.";
+    case "checker":
+      return "Read the checker's report in the Details below; Retry to let a new worker fix it, ask the lead in the chat to change the plan if it is off, or Drop it.";
+    case "scope":
+      return "Ask the lead in the chat to add those files to the task (or split it), then Retry; or Drop it.";
+    case "no change":
+      return "Read the report below; Retry if it should try again, ask the lead in the chat for a clearer plan, or Drop it.";
+    case "timed out":
+      return "Retry to continue from the work so far, ask the lead in the chat to split it into smaller parts, or Drop it.";
+    case "no start":
+      return "Fix what stopped it from starting, then Retry; or Drop it.";
+    case "clash":
+      return "Retry to let a new worker merge the latest work in, ask the lead in the chat to change the task, or Drop it.";
+    case "hung":
+      return "Look at why the test commands are slow or hang, then Retry; or Drop it.";
+    case "no result":
+    case "ended early":
+    case "api error":
+    case "refused":
+    case "stopped":
+      return "Retry to start a fresh try (it goes on from the work so far), ask the lead in the chat to make it smaller, or Drop it.";
+    default:
+      return "Read the timeline and report below; Retry, ask the lead in the chat to change the task, or Drop it.";
+  }
+}
+function failAsks(report) {
+  const lines = splitLearned(report ?? "").body.split("\n").map((l) => l.trim()).filter(Boolean);
+  const need = lines.find((l) => /^NEED FILES:/.test(l));
+  if (need) {
+    const files = cutLine(need.replace(/^NEED FILES:\s*/, ""), 200) || "(none named)";
+    return `The worker asks for more files: ${end(files)} Ask the lead in the chat to add them to the task, then Retry.`;
+  }
+  const q = [...lines.slice(-3)].reverse().find((l) => /[\w)'"`]\?\s*\**$/.test(l) && /^[-*#>\s]*\**[A-Za-z]/.test(l) && !/^[-*]?\s*(https?:|`)/.test(l) && !/^\w+:\s{2,}/.test(l));
+  if (q) return `The worker's report asks: ${cutLine(q.replace(/^[-*#>\s]+/, ""), 200)} Answer it in the chat so the lead adds it to the task, then Retry.`;
+  return "";
+}
 
 // ../../engine/core/run-tests.ts
 function testsOf(r) {
@@ -57164,6 +57223,7 @@ function backlogMovedText(all, t) {
   const shared = ids.map((id) => `${id} (${all.find((x) => x.id === id).status})`);
   return `${t.id} moved from the backlog to todo` + (shared.length ? `; shares files with ${shared.join(", ")}; not in its after list` : "") + `; priority ${t.priority ?? 0}`;
 }
+var runNowShareText = (ids) => `started now while ${ids.join(", ")} ${ids.length === 1 ? "runs" : "run"}; they share files, so their changes may clash at the merge`;
 function runNowLine(o) {
   const more = [
     o.waits?.length ? `without waiting for ${o.waits.map((w) => w.id).join(", ")}` : "",
@@ -57176,8 +57236,11 @@ var runNowRefusal = (t) => t.status === "doing" ? `${t.id} is already running` :
 var runNowPlanText = (id) => `${id} didn't start: plan mode: nothing starts; run it when plan mode ends`;
 
 // ../../engine/core/details.ts
+var hhmm = (ms3) => [new Date(ms3).getHours(), new Date(ms3).getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
 var STATE_LABEL = "Now";
 var stateLabelLower = () => STATE_LABEL.toLowerCase();
+var STEPS_LABEL = "Steps";
+var STATUS_BADGE = { backlog: "inactive", todo: "inactive", doing: "ide", review: "warning", waiting: "warning", paused: "suggestion", failed: "error", done: "success", dropped: "inactive" };
 var STATUS_MARK = { backlog: "\u25C7", review: "\u25C6", waiting: "?", failed: "\u2717", doing: "\u25B6", paused: "\u2016", todo: "\u25CB", done: "\u2713", dropped: "\u2013" };
 var TRIED_TODO_MARK = "\u25CF";
 var statusMark = (t) => t.status === "todo" && ((t.runs?.length ?? 0) > 0 || (t.attempts ?? 0) > 0) ? TRIED_TODO_MARK : STATUS_MARK[t.status];
@@ -57189,11 +57252,164 @@ var shownNote = (t, nowMs = Date.now()) => {
   if (step === "checker" && t.live?.checking?.queued) return CHECKER_QUEUED_NOTE;
   return step ? step === "queue" ? inLineNote(t.live?.checking?.place ?? 0) : STEP_NOTE[step] : t.note ?? "";
 };
+function taskStage(t, nowMs, board = {}, merging = false) {
+  const p = taskPhase(t, nowMs, void 0, { merging });
+  if (!["doing", "review", "done"].includes(p.shown) || workflowOf(t).end !== "merge") return null;
+  const hadChecker = agentsOf(t.runs?.at(-1)).some((a) => a.kind === "checker") || checkStepNow(t, nowMs) === "checker";
+  const review = t.status === "review" || modeOf(board) !== "auto" || t.needs_review === true;
+  const first = ["worker", "prep", ...board.checker === true || hadChecker ? ["checker"] : [], "queue", "test"];
+  if (p.state !== "doing" && p.stage) {
+    const cur2 = p.stage === "worker" ? "prep" : p.stage;
+    const after = cur2 === "merge" ? [{ step: "merge", state: "now" }] : [{ step: cur2, state: "now" }, { step: "merge", state: "later" }];
+    return [...[...first, ...review ? ["review"] : []].map((s) => ({ step: s, state: "done" })), ...after];
+  }
+  const steps = [...first, ...review ? ["review"] : [], "merge"];
+  const now2 = t.status === "done" ? "all" : t.status === "review" ? "review" : p.stage ?? "worker";
+  const at3 = now2 === "all" ? steps.length : steps.indexOf(now2);
+  return steps.map((s, i) => ({ step: s, state: i < at3 ? "done" : i === at3 ? "now" : "later" }));
+}
+function stageSegs(stage) {
+  return stage.flatMap((m, i) => [
+    ...i ? [{ text: " \u2192 ", color: "inactive" }] : [],
+    m.state === "done" ? { text: `${m.step} \u2713`, color: "success" } : m.state === "now" ? { text: `\u25CF ${m.step}`, color: "ide", bold: true } : { text: m.step, color: "inactive" }
+  ]);
+}
+function originSegs(t) {
+  const o = originOf(t);
+  if (!o) return [{ text: "unknown", color: "inactive" }];
+  const segs2 = originWordSegs(o);
+  return [{ text: `${originMark(o)} `, color: segs2[0]?.color ?? "inactive" }, ...segs2];
+}
+function originWordSegs(o) {
+  const how = o.how ?? (o.by === "worker" ? "worker report" : "");
+  const taskPart = o.task ? [{ text: o.task, color: "claude", bold: true }, ...how ? [{ text: ` (${how})`, color: "inactive" }] : []] : [];
+  const then = (who) => taskPart.length ? [...who, { text: ", ", color: "subtle" }, ...taskPart] : who;
+  if (o.by === "owner") return then([{ text: "owner", color: "claude", bold: true }]);
+  if (o.by === "scout") return then([{ text: `scout ${o.scout || "?"}`, color: "suggestion", bold: true }]);
+  if (o.by === "lead" && o.task && !o.how) return [{ text: "lead", color: "success", bold: true }, { text: ", about ", color: "inactive" }, ...taskPart];
+  if (taskPart.length) return taskPart;
+  return [{ text: "lead", color: "success", bold: true }];
+}
+function ordinal(n) {
+  const tens = n % 100;
+  const end2 = tens >= 11 && tens <= 13 ? "th" : n % 10 === 1 ? "st" : n % 10 === 2 ? "nd" : n % 10 === 3 ? "rd" : "th";
+  return `${n}${end2}`;
+}
 function doneHeading(status) {
   return status === "done" ? "Done" : "Work so far";
 }
+function prioritySegs(t, all, archivedDone = [], nowMs = Date.now()) {
+  const p = t.priority ?? 0;
+  const segs2 = [{ text: String(p), color: "text", ...p ? { bold: true } : {} }];
+  if (t.status !== "todo") return segs2;
+  const b = { tasks: all.some((x) => x.id === t.id) ? all : [...all, t], archived_done: archivedDone };
+  const open = openAfter(b, t);
+  if (open.length) return [...segs2, { text: ` \xB7 waits on ${open[0]} first`, color: "inactive" }];
+  const notBefore = (x) => Date.parse(x.not_before ?? "");
+  if (notBefore(t) > nowMs) return [...segs2, { text: ` \xB7 starts again at ${hhmm(notBefore(t))} (after an API error)`, color: "inactive" }];
+  const at3 = b.tasks.filter((x) => x.status === "todo" && x.after.every((a) => depDone(b, a)) && !(notBefore(x) > nowMs)).sort(byRunOrder).findIndex((x) => x.id === t.id);
+  return [...segs2, { text: ` \xB7 ${at3 <= 0 ? "next to start" : `${ordinal(at3 + 1)} in line`}`, color: "inactive" }];
+}
+function detailRows(t, o) {
+  const R = [];
+  const stage = taskStage(t, o.nowMs, o.board, !!o.merging);
+  if (stage) R.push({ label: STEPS_LABEL, segs: stageSegs(stage) });
+  R.push({ label: "Added", segs: [{ text: o.when(t.created_at), color: "text" }, { text: ` \xB7 changed ${o.when(t.updated_at)}`, color: "inactive" }] });
+  const name = roleOf(t);
+  const r = findRole(o.roles, name);
+  const more = [r?.description, r?.model ? `model ${r.model}` : ""].filter(Boolean).join(" \xB7 ");
+  R.push({ label: "Role", segs: [{ text: r?.name ?? name, color: "ide", bold: true }, ...more ? [{ text: ` \u2014 ${more}`, color: "inactive" }] : []] });
+  const kind = kindMark(t);
+  const about = workflowOf(t).end !== "merge" ? "nothing is merged" : findKind(o.kinds ?? [], kind)?.description ?? "";
+  if (kind) R.push({ label: "Type", segs: [{ text: kind, color: "suggestion", bold: true }, ...about ? [{ text: ` \u2014 ${about}`, color: "inactive" }] : []] });
+  R.push({ label: "From", segs: originSegs(t) });
+  const og = originOf(t);
+  if (og?.why) R.push({ label: "Why", segs: [{ text: squash(og.why), color: "text" }] });
+  if (og?.by === "owner" && og.request?.trim()) R.push({ label: "Request", segs: [{ text: `\u201C${squash(og.request)}\u201D`, color: "text", italic: true }] });
+  if (og?.evidence) R.push({ label: "Seen", segs: [{ text: squash(og.evidence), color: "inactive" }] });
+  R.push({ label: "Files", segs: t.files.length ? t.files.flatMap((f, i) => [...i ? [{ text: ", ", color: "subtle" }] : [], { text: f, color: "autoAccept" }]) : [{ text: "anywhere in the project", color: "inactive" }] });
+  R.push({ label: "Into", segs: [{ text: "merges into: ", color: "inactive" }, { text: intoOf(t), color: "ide", bold: true }] });
+  t.after.forEach((id, i) => {
+    const dep = o.all.find((x) => x.id === id);
+    const gone = !dep && (o.archivedDone ?? []).includes(id);
+    const state = dep ? { text: `${statusMark(dep)} ${STATUS_WORD[dep.status]}`, color: STATUS_BADGE[dep.status] } : gone ? { text: `${STATUS_MARK.done} ${STATUS_WORD.done} (archived)`, color: STATUS_BADGE.done } : { text: "missing", color: "error" };
+    R.push({
+      label: i ? "" : "After",
+      segs: [{ text: id, color: "claude", bold: true }, { text: " ", color: "text" }, state, ...dep ? [{ text: ` \xB7 ${dep.title}`, color: "inactive" }] : []]
+    });
+  });
+  for (const n of crossBranchNotes(t, o.all)) R.push({ label: "", segs: [{ text: `\u26A0 ${n}`, color: "warning" }] });
+  const shares2 = t.status === "doing" && ranNowThisTry(t) ? runNowShares(o.all, t) : [];
+  if (shares2.length) R.push({ label: "", segs: [{ text: `\u26A0 ${runNowShareText(shares2)}`, color: "warning" }] });
+  const notes = t.research_notes ?? [];
+  notes.forEach((f, i) => R.push({ label: i ? "" : "Research", segs: [{ text: f, color: "autoAccept" }] }));
+  if (t.branch) R.push({ label: "Branch", segs: [{ text: t.branch, color: "ide" }] });
+  const commits = taskCommits(t);
+  if (commits.length) {
+    R.push({
+      label: "Commits",
+      segs: commits.flatMap((c, i) => [
+        ...i ? [{ text: ", ", color: "subtle" }] : [],
+        { text: shortSha(c.sha), color: c.merged ? "success" : "ide", bold: c.merged },
+        ...c.merged ? [{ text: " (merged)", color: "success" }] : c.try ? [{ text: ` (try ${c.try})`, color: "inactive" }] : []
+      ])
+    });
+  }
+  const tries = [{ text: String(t.attempts), color: t.attempts > 2 ? "warning" : "text", bold: t.attempts > 2 }];
+  const summary = triesSummary(t.runs, o.nowMs);
+  if (summary) tries.push({ text: summary, color: "inactive" });
+  R.push({ label: "Tries", segs: tries });
+  const lastTests = testsOf(t.runs?.at(-1));
+  if (lastTests) R.push({ label: "Tests", segs: [{ text: `try ${t.runs.length}: `, color: "inactive" }, ...testsSegs(lastTests)] });
+  R.push({ label: "Priority", segs: prioritySegs(t, o.all, o.archivedDone, o.nowMs) });
+  return R;
+}
+function answerText(t, report) {
+  return report?.trim() || t.answer?.trim() || "";
+}
 var showsAnswer = (t) => workflowOf(t).end !== "merge" && (!!t.answer?.trim() || t.status === "review");
 var DETAIL_LABEL_WIDTH = "Research: ".length;
+function wrapSegs(segs2, width) {
+  const w = Math.max(1, width);
+  const lines = [];
+  let line = [];
+  let len = 0;
+  const add = (s, text3) => {
+    const last = line[line.length - 1];
+    if (last && last.color === s.color && !!last.bold === !!s.bold && !!last.italic === !!s.italic) last.text += text3;
+    else line.push({ ...s, text: text3 });
+    len += text3.length;
+  };
+  const breakLine = () => {
+    const last = line[line.length - 1];
+    if (last) last.text = last.text.trimEnd();
+    lines.push(line.filter((s) => s.text));
+    line = [];
+    len = 0;
+  };
+  for (const s of segs2) {
+    for (const tok of s.text.replace(/\s+/g, " ").match(/ +|[^ ]+/g) ?? []) {
+      if (tok.startsWith(" ")) {
+        if (len && len + 1 <= w) add(s, " ");
+        continue;
+      }
+      let word2 = tok;
+      if (len && len + word2.length > w) breakLine();
+      while (word2.length > w) {
+        add(s, word2.slice(0, w));
+        word2 = word2.slice(w);
+        breakLine();
+      }
+      if (word2) add(s, word2);
+    }
+  }
+  if (line.length || !lines.length) breakLine();
+  return lines;
+}
+function detailRowLines(row2, width) {
+  const pad = DETAIL_LABEL_WIDTH;
+  return wrapSegs(row2.segs, Math.max(12, width - pad)).map((l, i) => [{ text: (i === 0 && row2.label ? `${row2.label}:` : "").padEnd(pad), color: "text", bold: true }, ...l]);
+}
 
 // ../../engine/core/panel.ts
 var SECTION_LABEL = { needsYou: "NEEDS YOU" };
@@ -58160,6 +58376,7 @@ function sentBackOf(t, isToday) {
   const other = marks.filter((h) => (h.reason === "tests" || h.reason === "clash") && isToday(h.at)).length;
   return { all: checker + other, checker };
 }
+var LIVE_TONE = { id: "claude", title: "text", passed: "success", current: "ide", future: "inactive", text: "text", dim: "inactive", warning: "warning", bar: "ide", heading: "suggestion", mark: "suggestion", run: "claude", now: "claude", wait: "inactive", topic: "ide", failed: "error", paused: "permission", workers: "ide", checkers: "autoAccept", scouts: "suggestion", lead: "success" };
 var LIVE_SECTIONS = { needs: "Needs you", tasks: "Tasks", branches: "Branches", today: "Today", orgMem: "Organizational memory" };
 var LIVE_INDENT = " ";
 var liveInner = (width) => Math.max(1, Math.floor(width) - LIVE_INDENT.length);
@@ -58570,6 +58787,14 @@ var LANE_WARN_TIMES = 2;
 function laneTimes(x) {
   const r = Math.round(x * 10) / 10;
   return { text: r < 0.1 ? "<0.1" : r.toFixed(1).replace(/\.0$/, ""), warn: r >= LANE_WARN_TIMES };
+}
+function laneRight(lane, nowMs, room = Infinity) {
+  if (lane.done) {
+    const time = rowDuration(Math.max(0, nowMs - lane.done.atMs));
+    return [`${lane.done.word} ${time} ago`, `${time} ago`].find((x) => textWidth(x) <= room) ?? time;
+  }
+  if (lane.station === "queue" && lane.place) return `#${lane.place}`;
+  return lane.sinceMs !== void 0 ? rowDuration(Math.max(0, nowMs - lane.sinceMs)) : "";
 }
 function laneLines(lane, l, o) {
   const sep4 = " ".repeat(l.sep);
@@ -62683,7 +62908,13 @@ function orgMemTopicsProblem(text3) {
 }
 var orgMemTopicsText = (topics) => `${JSON.stringify(Object.fromEntries(Object.keys(topics).sort().map((k) => [k, topics[k]])), null, 2)}
 `;
-var filesMeet = (p, f) => matchesWhen(p, f) || matchesWhen(f, p);
+var filesMeet = (p, f) => matchesWhen(p, f) || matchesWhen(f, p) || globFolderMeets(p, f);
+function globFolderMeets(p, f) {
+  const g = f.search(/[*?[]/);
+  if (g < 0 || /[*?[]/.test(p)) return false;
+  const fold = f.slice(0, f.lastIndexOf("/", g) + 1);
+  return p.startsWith(fold) || p.endsWith("/") && fold.startsWith(p);
+}
 function orgMemForFiles(guide, topics, files) {
   const fs = (files ?? []).map((f) => f.trim()).filter(Boolean);
   if (!fs.length || !Object.keys(topics).length) return guide;
@@ -64233,9 +64464,9 @@ async function answerOvertime(host, id, answer) {
   const pick2 = parseOvertimeAnswer(answer);
   if (!pick2) throw new Error(`Nothing changed: ${t.id} asks for more time; answer one of ${OVERTIME_OPTIONS.join(", ")} (or "+N min").`);
   if ("stop" in pick2) {
-    if (S.followOnly) {
+    if (![...workers.values()].some((w) => w.task === t.id) && await anotherDrives(host)) {
       const sent = await sendToDriver(host, { action: "send", id: t.id, text: "wrap-up" }, (x) => wrapUpPatch(x, t.id));
-      return sent.includes("was not sent") ? sent : `${t.id}: "time is up" sent to symcc serve for its worker (write down what it has and hand back); it is stopped in ${WRAP_UP_GRACE_MS / 6e4} min at the latest, and the task fails with its work kept.`;
+      return sent.includes("was not sent") ? sent : `${t.id}: "time is up" sent to ${S.followOnly ? "symcc serve" : "the driving window"} for its worker (write down what it has and hand back); it is stopped in ${WRAP_UP_GRACE_MS / 6e4} min at the latest, and the task fails with its work kept.`;
     }
     await wrapUp(host, t.id, "the owner said stop");
     return `${t.id}: its worker was told to write down what it has and hand back; it is stopped in ${WRAP_UP_GRACE_MS / 6e4} min at the latest, and the task fails with its work kept.`;
@@ -65378,7 +65609,6 @@ function unknownSetting(a) {
 }
 async function saveSettings($, a, who) {
   if (a.mode !== void 0 && !isMode(a.mode)) return { error: `mode must be ${joinWords(quoted(MODES), "or")} (got ${JSON.stringify(a.mode)})`, changes: [] };
-  if (a.scout_findings !== void 0 && !isScoutFindings(a.scout_findings)) return { error: `scout_findings must be ${joinWords(quoted(SCOUT_FINDINGS_CHOICES), "or")} (got ${JSON.stringify(a.scout_findings)})`, changes: [] };
   if (a.tests_with_changes !== void 0 && !isTestsWithChanges(a.tests_with_changes)) return { error: `tests_with_changes must be ${joinWords(quoted(TESTS_WITH_CHANGES_CHOICES), "or")} (got ${JSON.stringify(a.tests_with_changes)})`, changes: [] };
   if (a.checker !== void 0 && typeof a.checker !== "boolean" && a.checker !== "on" && a.checker !== "off") return { error: `checker must be "off" or "on" (got ${JSON.stringify(a.checker)})`, changes: [] };
   if (a.sound_set !== void 0) return { error: SOUND_SET_GONE, changes: [] };
@@ -65426,7 +65656,7 @@ async function saveSettings($, a, who) {
   void pump($);
   return { changes, mode };
 }
-var WORK_SETTINGS = /* @__PURE__ */ new Set(["mode", "max_parallel", "test_sets", "test_minutes", "checker", "scout_findings", "max_minutes", "auto_retries", "tests_with_changes"]);
+var WORK_SETTINGS = /* @__PURE__ */ new Set(["mode", "max_parallel", "test_sets", "test_minutes", "checker", "max_minutes", "auto_retries", "tests_with_changes"]);
 async function playOwnerSound($) {
   const b = await load($);
   const r = await playBoardSound($, b.notify);
@@ -65787,7 +66017,7 @@ async function mergeWaiting(host, id) {
   return mergeFinished(host, b, t, t.status === "review" ? "approve" : "merge");
 }
 async function mergeFinished(host, b, t, kind, force = false) {
-  if (S.followOnly) return sendToDriver(host, { action: kind, id: t.id });
+  if (await anotherDrives(host)) return sendToDriver(host, { action: kind, id: t.id });
   const stays2 = kind === "approve" ? "stays in review" : "keeps waiting";
   if (approving.has(t.id)) return `${t.id} is already being merged`;
   if (!await taskGitReady(host, b, t)) return `${t.id} ${stays2}: ${projectGone(t) || gitNote(gitStateOfTask(t)) || projectNotes() || gitNote(S.gitState)}`;
@@ -65938,7 +66168,8 @@ async function moveStage($, id, word2) {
   if (!MOVABLE.includes(t.status)) throw new Error(`${t.id} is ${t.status}; a task can be moved from todo, doing, failed, waiting or review`);
   if (mergingNow(t.id, t)) throw new Error(MERGING_TEXT(t.id));
   const checking = checkingNow(t.id, t);
-  if (checking && !checkingNow(t.id) && !(S.followOnly && (stage === "tests" || stage === "check"))) throw new Error(`${CHECKING_TEXT(t.id)}; try again in a moment`);
+  const handOver2 = (stage === "tests" || stage === "check") && await anotherDrives($);
+  if (checking && !checkingNow(t.id) && !handOver2) throw new Error(`${CHECKING_TEXT(t.id)}; try again in a moment`);
   if (stage !== "work" && t.status === "doing" && !checking && t.live?.phase !== "checker") throw new Error(`${t.id}'s worker is still running; move it to work, or wait until it hands back`);
   if (stage !== "work") {
     if (workflowOf(t).end !== "merge") throw new Error(`${t.id} is an investigation: it has no work to check, test or review`);
@@ -65946,7 +66177,7 @@ async function moveStage($, id, word2) {
     if (!await branchExists($, taskBranch(t), repoOf(t))) throw new Error(`${t.id} has no branch yet (no worker has made work for it); move it to work instead`);
     if (!await taskGitReady($, await load($), t)) throw new Error(`${t.id} can't be moved to ${stage} now: ${projectGone(t) || gitNote(gitStateOfTask(t)) || projectNotes() || gitNote(S.gitState)}`);
   }
-  if (S.followOnly && (stage === "tests" || stage === "check")) return sendToDriver($, { action: "move", id: t.id, stage });
+  if (handOver2) return sendToDriver($, { action: "move", id: t.id, stage });
   const why2 = `moved to ${stage} by the lead`;
   let said = false;
   let queued = false;
@@ -66195,13 +66426,13 @@ async function changeTool($, id, a) {
     const lines = [...leadLines(changeLines(t, p, false, answer2), t.id), ...leadLines([["note", noteSteeredLine(note2)]], t.id)];
     return patchTask(x, t.id, { ...p, timeline: withTimeline(cur2.timeline, now(), ...lines) }, now(), S.N.dir);
   };
-  if (S.followOnly && steerable && noteOnly) {
+  const runningAgents = steerable ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : [];
+  if (steerable && noteOnly && !runningAgents.length && await anotherDrives($)) {
     return sendToDriver($, { action: "send", id: t.id, text: "note", note: note2 }, (x) => {
       const cur2 = find(x, t.id);
       return cur2?.status === "doing" && cur2.attempts === t.attempts ? steerPatch(x) : null;
     });
   }
-  const runningAgents = steerable ? [...workers].filter(([, w]) => w.task === t.id).map(([agentId]) => agentId) : [];
   if (runningAgents.length && noteOnly) {
     try {
       for (const agentId of runningAgents) await $.agents.send(agentId, STEER_TEXT(note2));
@@ -66370,12 +66601,11 @@ async function runNowTool($, id, anyway) {
   if (!canRunNow(t)) return runNowRefusal(t);
   if (mergingNow(t.id, t)) return MERGING_TEXT(t.id);
   if (checkingNow(t.id, t)) return `${CHECKING_TEXT(t.id)}; run it now again when that ends`;
-  if (!S.driving && !S.followOnly) return `${t.id} didn't start: another window drives this board${S.driver?.name ? `: "${S.driver.name}"` : ""}, so run it now from there`;
   if (inPlan(S.plan)) return runNowPlanText(t.id);
   const b = await load($);
   const waits = runNowWaits(b, t);
   if (waits.length && !anyway) return `${runNowQuestion(t.id, waits)} Nothing started. To start it without waiting: ${S.N.name} run with anyway: true (the owner: /${S.N.name}-task ${t.id} run anyway).`;
-  if (S.followOnly) return sendToDriver($, { action: "run", id: t.id, ...anyway ? { anyway: true } : {} });
+  if (!S.driving) return sendToDriver($, { action: "run", id: t.id, ...anyway ? { anyway: true } : {} });
   if (workspaceNow() && !isProjectName(t.project ?? "") && workflowOf(t).end === "merge") return `${noProjectText({ ...b, tasks: [t] })}; nothing started`;
   if (projectGone(t)) return `${t.id} didn't start: ${projectGone(t)}`;
   if (S.gitState === "no-git" || !plainTask(t) && !await taskGitReady($, b, t)) return `${t.id} didn't start: git isn't set up ${t.project ? `in ${t.project}` : "here"} yet`;
@@ -66406,23 +66636,44 @@ async function runNowTool($, id, anyway) {
 // ../../engine/app/driver-requests.ts
 var label2 = (r) => r.action === "scout" ? `scout ${r.id}: run` : `${r.id}: ${r.action === "run" ? "run now" : r.action === "move" ? `move to ${r.stage}` : r.action === "send" ? r.text === "wrap-up" ? '"time is up" for its running worker' : "note for its running worker" : r.action}`;
 var sameRequest = (r, req) => r.action === req.action && r.id === req.id && (req.action !== "send" || req.text !== "note" && r.text === req.text);
-async function driverRuns(host) {
-  return Date.now() - (parseLead(await readLeadText(host))?.heartbeat ?? 0) < LEAD_STALE_MS;
+var MCP_APP = "MCP server";
+var REQUEST_STALE_MS = 10 * 6e4;
+var REPLY_KEEP_MS = 60 * 6e4;
+var requestClock = { now: () => Date.now() };
+function askerWords(r) {
+  const f = r.from;
+  if (!f) return "through the MCP server";
+  if (f.app === MCP_APP) return "through the MCP server";
+  return `by ${f.app}${f.name ? ` "${f.name}"` : ""} (session ${f.session.slice(0, 8)})`;
 }
-async function sendToDriver(host, req, also) {
-  if (!await driverRuns(host)) return `${label2(req)} was not sent: no \`symcc serve\` is running here, so nothing runs; start it with \`symcc serve\` and ask again.`;
+async function liveLead(host) {
+  const l = parseLead(await readLeadText(host));
+  return l && Date.now() - l.heartbeat < LEAD_STALE_MS ? l : null;
+}
+async function anotherDrives(host) {
+  if (S.followOnly) return true;
+  if (S.driving) return false;
+  const l = await liveLead(host);
+  return !!l && l.session !== S.me;
+}
+var driverWords = (l) => l.name ? `the driving window "${l.name}" (session ${l.session.slice(0, 8)})` : S.followOnly ? "symcc serve" : `the driving window (session ${l.session.slice(0, 8)})`;
+async function sendToDriver(host, req0, also) {
+  const name = S.followOnly ? void 0 : await host.session.name?.().catch(() => void 0);
+  const req = { ...req0, from: { session: S.me, app: S.followOnly ? MCP_APP : S.W.app, ...name ? { name } : {} }, at: requestClock.now() };
+  const lead = await liveLead(host);
+  if (!lead) return S.followOnly ? `${label2(req)} was not sent: nothing drives this board (no \`symcc serve\` is running here), so nothing runs; start it with \`symcc serve\` and ask again.` : `${label2(req)} was not sent: nothing drives this board (no window drives it now), so nothing was asked; run /${S.N.name}-drive here and ask again.`;
   const sent = await change(host, (x0) => {
     const x = also ? also(x0) : x0;
     if (!x) return [x0, false];
     return [{ ...x, driver_requests: [...(x.driver_requests ?? []).filter((r) => !sameRequest(r, req)), req] }, true];
   });
-  return sent ? `${label2(req)} sent to symcc serve; see news` : `${label2(req)} was not sent: ${req.id} changed meanwhile; nothing was written`;
+  return sent ? `${label2(req)} sent to ${driverWords(lead)}; see news` : `${label2(req)} was not sent: ${req.id} changed meanwhile; nothing was written`;
 }
 async function runSend(host, r) {
   const t = find(await load(host), r.id);
   const agents = t?.status === "doing" && !handedBack(t) && t.live?.phase !== "checker" ? [...workers].filter(([, w]) => w.task === r.id).map(([a]) => a) : [];
   const text3 = r.text === "wrap-up" ? WRAP_UP_TEXT : STEER_TEXT(r.note ?? "");
-  let why2 = agents.length ? "" : "symcc serve has no running worker for it";
+  let why2 = agents.length ? "" : "the driver has no running worker for it";
   if (agents.length) {
     try {
       for (const a of agents) await host.agents.send(a, text3);
@@ -66469,12 +66720,22 @@ async function takeDriverRequests(host) {
     return [rest, driver_requests];
   });
   for (const r of mine) {
-    void runRequest(host, r).catch((err) => `failed: ${err.message}`).then(async (out) => {
+    const age = r.at === void 0 ? 0 : requestClock.now() - r.at;
+    const run2 = age > REQUEST_STALE_MS ? Promise.resolve(`dropped: asked ${Math.round(age / 6e4)} min ago`) : runRequest(host, r);
+    void run2.catch((err) => `failed: ${err.message}`).then(async (out) => {
+      const line = `${label2(r)} (asked ${askerWords(r)}): ${out}`;
+      await replyTo(host, r, line);
       const t = r.action === "scout" ? void 0 : find(await load(host), r.id);
       if (t && isFinished(t) && t.status === "done") return;
-      tellLead(host, `${label2(r)} (asked through the MCP server): ${out}`);
+      tellLead(host, line);
     }).catch(() => void 0);
   }
+}
+async function replyTo(host, r, text3) {
+  const to = r.from?.session;
+  if (!to || to === S.me || r.from?.app === MCP_APP) return;
+  const at3 = requestClock.now();
+  await change(host, (x) => ({ ...x, driver_replies: [...(x.driver_replies ?? []).filter((y) => at3 - y.at < REPLY_KEEP_MS), { to, text: text3, at: at3 }] }));
 }
 function checkStopWhy(t, merging) {
   if (!t) return "";
@@ -67796,9 +68057,9 @@ async function queueScout(host, s, misses = 0, byHand2 = false) {
   if (!st) return `no scout named ${s.name}`;
   if (!st.running) await pausedNow(host, st);
   const b = await load(host);
-  const why2 = scoutWhyNot(st, { driving: S.driving || S.followOnly && byHand2, gitOk: S.gitState === "ok" || S.followOnly, mode: modeOf(b), on: onHere(b), plan: inPlan(S.plan), newerData: S.newerData }, S.N.name);
+  const why2 = scoutWhyNot(st, { driving: S.driving || byHand2, gitOk: S.gitState === "ok" || !S.driving, mode: modeOf(b), on: onHere(b), plan: inPlan(S.plan), newerData: S.newerData }, S.N.name);
   if (why2) return why2;
-  if (S.followOnly) return sendToDriver(host, { action: "scout", id: s.name });
+  if (!S.driving) return sendToDriver(host, { action: "scout", id: s.name });
   const badProject = scoutProjectsError(s.projects ?? [], S.projects);
   if (badProject) return `scout ${s.name} didn't start: ${badProject}`;
   const lastRun = st.last_run;
@@ -68054,7 +68315,6 @@ async function scheduleScouts(host) {
     if (s.agents) st.agents = s.agents;
     if (s.model) st.model = s.model;
     if (s.summary) st.summary = s.summary;
-    if (s.findings) st.findings = s.findings;
     if (s.projects?.length) st.projects = s.projects;
     if (s.warning) st.warning = s.warning;
     if (old?.last_report !== void 0) st.last_report = old.last_report;
@@ -68137,6 +68397,176 @@ var TASK_BRANCH_MAIN = 40;
 var TASK_BRANCH_COMMITS = 100;
 var SHA = 7;
 var OWN_GAP = SHA + 2;
+var branchTime = (ms3, nowMs) => {
+  const t = timelineTime(new Date(ms3).toISOString(), nowMs);
+  return t.replace(/^(\w{3} \d{1,2}) \d\d:\d\d$/, "$1");
+};
+function taskBranchTitle(f) {
+  const own = f.commits.filter((c) => !c.catchUp).length;
+  const state = f.merged ? `merged into ${f.into}` : f.behind ? `${f.behind} behind ${f.into}` : "up to date";
+  return `Branch  ${f.branch} \xB7 ${plural(own, "commit")} \xB7 ${state}`;
+}
+function cellSegs(cells) {
+  const out = [];
+  for (const c of cells) {
+    const last = out[out.length - 1];
+    if (last && last.color === c.color) last.text += c.ch;
+    else out.push({ text: c.ch, color: c.color });
+  }
+  return out;
+}
+function taskBranchLines(t, f, nowMs, width) {
+  const inner = liveInner(width);
+  const dim = t.status === "failed" || t.status === "dropped";
+  const evs = branchEvents(t, f);
+  const ownAll = evs.filter((e) => e.kind === "own");
+  const name = cutTitle(f.into, 12);
+  const indent = Math.max(4, textWidth(name)) + 3;
+  const mergedLabels = f.merged ? [` merged ${branchTime(f.merged.at, nowMs)} (${f.merged.sha.slice(0, SHA)})`, ` merged (${f.merged.sha.slice(0, SHA)})`, " merged"] : [];
+  const place3 = (step, keep, cut3) => {
+    let list2 = evs;
+    if (cut3 > 0) {
+      const first = evs.indexOf(ownAll[cut3]);
+      list2 = evs.slice(first);
+    }
+    const kept = [];
+    let run2 = [];
+    const flush = () => (kept.push(...run2.slice(Math.max(0, run2.length - keep))), run2 = []);
+    for (const e of list2) {
+      if (e.kind === "main") run2.push(e);
+      else flush(), kept.push(e);
+    }
+    flush();
+    const placed2 = [];
+    let x = 0;
+    let lastOwn = -Infinity;
+    for (const e of kept) {
+      x += step;
+      if (e.kind === "own") x = Math.max(x, lastOwn + OWN_GAP), lastOwn = x;
+      placed2.push({ ...e, x });
+    }
+    const end3 = placed2.length ? placed2[placed2.length - 1].x : 0;
+    const m = placed2.find((p) => p.kind === "merged");
+    const need = indent + Math.max(lastOwn + SHA, m ? m.x + 1 + textWidth(mergedLabels[0]) : 0, step + 2 + textWidth(" no commits yet"));
+    return { placed: placed2, need, mainNeed: indent + end3 + 1 };
+  };
+  const rightW = textWidth(`   ${f.tip.sha.slice(0, SHA)} \xB7 ${agoText(nowMs - f.tip.at)}`);
+  let pick2;
+  let last;
+  for (let cut3 = 0; cut3 < Math.max(1, ownAll.length) && !pick2; cut3++)
+    for (const keep of [Infinity, 6, 3, 1, 0]) {
+      for (const extra of [rightW, 0]) {
+        for (const step of [4, 3, 2]) {
+          const p = place3(step, keep, cut3);
+          last = { placed: p.placed, cut: cut3 };
+          if (p.need <= inner && p.mainNeed + extra <= inner) {
+            pick2 = last;
+            break;
+          }
+        }
+        if (pick2) break;
+      }
+      if (pick2) break;
+    }
+  const { placed, cut: cut2 } = pick2 ?? last;
+  const cutStart = cut2 > 0;
+  const end2 = placed.length ? placed[placed.length - 1].x : 0;
+  const branchEvs = placed.filter((p) => p.kind !== "main");
+  const branchEnd = branchEvs.length ? branchEvs[branchEvs.length - 1].x : 0;
+  const line = LIVE_TONE.dim;
+  const bTone = (color) => dim ? LIVE_TONE.dim : color;
+  const cells = (n) => Array.from({ length: n }, () => ({ ch: " ", color: "text" }));
+  const lead = () => ({ text: LIVE_INDENT + " ".repeat(indent), color: "text" });
+  const mainCells = cells(end2 + 1).map(() => ({ ch: "\u2500", color: line }));
+  mainCells[0] = cutStart ? { ch: "\u2504", color: line } : { ch: "\u25CF", color: LIVE_TONE.bar };
+  for (const p of placed) if (p.kind === "main" || p.kind === "merged") mainCells[p.x] = { ch: "\u25CF", color: LIVE_TONE.bar };
+  const tipSha = f.tip.sha.slice(0, SHA);
+  const room = inner - indent - (end2 + 1);
+  const right = [`   ${tipSha} \xB7 ${agoText(nowMs - f.tip.at)}`, `  ${tipSha}`, ""].find((s) => textWidth(s) <= room) ?? "";
+  const mainLine = [{ text: LIVE_INDENT + padWidth(name, indent), color: LIVE_TONE.title }, ...cellSegs(mainCells), ...right ? [{ text: right, color: LIVE_TONE.dim }] : []];
+  const marks = [];
+  marks.push(cutStart ? { x: 0, ch: "\u250A", color: line, labels: [""], labelColor: LIVE_TONE.dim } : { x: 0, ch: "\u2502", color: line, labels: f.fork ? [` ${branchTime(f.fork.at, nowMs)}`, ""] : [""], labelColor: LIVE_TONE.dim });
+  for (const p of placed) {
+    if (p.kind === "catch") marks.push({ x: p.x, ch: "\u21E3", color: bTone(LIVE_TONE.bar), labels: [` caught up ${branchTime(p.at, nowMs)}`, ` ${branchTime(p.at, nowMs)}`, ""], labelColor: LIVE_TONE.dim });
+    if (p.kind === "merged") marks.push({ x: p.x, ch: "\u2502", color: bTone(LIVE_TONE.passed), labels: [""], labelColor: LIVE_TONE.dim });
+  }
+  const midSegs = [];
+  let at3 = 0;
+  marks.forEach((m, i) => {
+    const limit = (marks[i + 1]?.x ?? inner - indent + 1) - 1;
+    if (m.x > at3) midSegs.push({ text: " ".repeat(m.x - at3), color: "text" });
+    midSegs.push({ text: m.ch, color: m.color });
+    const label3 = m.labels.find((l) => m.x + 1 + textWidth(l) <= limit || !l) ?? "";
+    if (label3) midSegs.push({ text: label3, color: m.labelColor });
+    at3 = m.x + 1 + textWidth(label3);
+  });
+  const midLine = [lead(), ...midSegs];
+  const bCells = cells(branchEnd + 1).map(() => ({ ch: "\u2500", color: bTone(line) }));
+  bCells[0] = { ch: cutStart ? "\u2504" : "\u2570", color: bTone(line) };
+  for (const p of branchEvs) bCells[p.x] = p.kind === "own" ? { ch: "\u25CF", color: bTone(LIVE_TONE.current) } : p.kind === "catch" ? { ch: "\u2534", color: bTone(line) } : { ch: "\u256F", color: bTone(LIVE_TONE.passed) };
+  const mergedRoom = inner - indent - (branchEnd + 1);
+  const mergedLabel = mergedLabels.find((l) => textWidth(l) <= mergedRoom) ?? "";
+  const branchLine2 = [
+    lead(),
+    ...cellSegs(branchEvs.length ? bCells : [...bCells, { ch: "\u2500", color: bTone(line) }]),
+    ...mergedLabel ? [{ text: mergedLabel, color: bTone(LIVE_TONE.passed) }] : [],
+    ...!branchEvs.length ? [{ text: " no commits yet", color: LIVE_TONE.dim }] : []
+  ];
+  const own = placed.filter((p) => p.kind === "own");
+  const under = (text3, color) => {
+    const parts = [];
+    let pos = 0;
+    for (const p of own) {
+      const s = text3(p);
+      if (!s) continue;
+      if (p.x > pos) parts.push({ text: " ".repeat(p.x - pos), color: "text" });
+      parts.push({ text: s, color: bTone(color) });
+      pos = p.x + textWidth(s);
+    }
+    return parts.length ? [lead(), ...parts] : null;
+  };
+  const shas = under((p) => p.sha.slice(0, SHA), LIVE_TONE.text);
+  const tryLine2 = under((p) => p.try ? `try ${p.try}` : "", LIVE_TONE.dim);
+  const earlier = cut2 > 0 ? [lead(), { text: `\u2026 ${cut2} earlier`, color: LIVE_TONE.dim }] : null;
+  return [mainLine, midLine, branchLine2, ...[shas, tryLine2, earlier].filter((x) => !!x)].map((l) => fitSegs(l, Math.max(1, Math.floor(width))));
+}
+function branchEvents(t, f) {
+  const tries = new Map(taskCommits(t).filter((c) => c.try !== void 0).map((c) => [c.sha, c.try]));
+  const taskShas = new Set(f.commits.map((c) => c.sha));
+  const evs = [
+    ...f.main.filter((c) => !taskShas.has(c.sha)).map((c) => ({ kind: "main", at: c.at, sha: c.sha })),
+    ...f.commits.filter((c) => !(f.merged && c.catchUp && c.sha === f.merged.sha)).map((c) => ({ kind: c.catchUp ? "catch" : "own", at: c.at, sha: c.sha, ...tries.get(c.sha) ?? c.try ? { try: tries.get(c.sha) ?? c.try } : {} }))
+  ];
+  const order = { main: 0, catch: 1, own: 2, merged: 3 };
+  evs.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]);
+  if (f.merged) evs.push({ kind: "merged", at: Math.max(f.merged.at, evs[evs.length - 1]?.at ?? -Infinity), sha: f.merged.sha });
+  const mergedAt = evs.findIndex((e) => e.kind === "merged");
+  if (mergedAt >= 0) {
+    const late = evs.filter((e, i) => i < mergedAt && e.kind === "main" && f.merged && e.at > f.merged.at);
+    if (late.length) {
+      const rest = evs.filter((e) => !late.includes(e));
+      evs.splice(0, evs.length, ...rest, ...late);
+    }
+  }
+  return evs;
+}
+function taskBranchGraph(t, f, nowMs) {
+  const evs = branchEvents(t, f);
+  const points = evs.map((e) => {
+    const sha = e.sha.slice(0, SHA);
+    if (e.kind === "catch") return { kind: e.kind, sha, label: `caught up ${branchTime(e.at, nowMs)}` };
+    if (e.kind === "merged") return { kind: e.kind, sha, label: `merged ${branchTime(f.merged.at, nowMs)} (${sha})` };
+    return { kind: e.kind, sha, ...e.kind === "own" && e.try ? { try: `try ${e.try}` } : {} };
+  });
+  return {
+    into: f.into,
+    tip: `${f.tip.sha.slice(0, SHA)} \xB7 ${agoText(nowMs - f.tip.at)}`,
+    ...f.fork ? { fork: branchTime(f.fork.at, nowMs) } : {},
+    points,
+    dim: t.status === "failed" || t.status === "dropped",
+    ...evs.some((e) => e.kind !== "main") ? {} : { empty: "no commits yet" }
+  };
+}
 
 // ../../engine/app/branches.ts
 var BRANCH_CACHE_MS = 3e4;
@@ -68553,6 +68983,22 @@ async function followBoard(host) {
   S.boardMtime = m;
   const b = await load(host).catch(() => null);
   if (b) await publish(host, b).catch(() => void 0);
+  if (b?.driver_replies?.some((r) => r.to === S.me)) await takeReplies(host).catch(() => void 0);
+}
+async function takeReplies(host) {
+  const mine = await change(host, (x) => {
+    const all = x.driver_replies ?? [];
+    const here = all.filter((r) => r.to === S.me);
+    if (!here.length) return [x, []];
+    const rest = all.filter((r) => r.to !== S.me);
+    const { driver_replies: _, ...y } = x;
+    return [rest.length ? { ...y, driver_replies: rest } : y, here.map((r) => r.text)];
+  });
+  for (const text3 of mine) {
+    host.ui.toast(S.N.toast(text3));
+    tellLead(host, text3);
+  }
+  return mine;
 }
 async function startHere(host) {
   S.offHere = false;
@@ -68740,7 +69186,7 @@ async function publishView(host, b) {
   const branches = branchFacts(host, b, own || "main").facts;
   const team = todayTeam(host, [...scoutState.keys()]).team;
   const task_branches = taskBranchesView(host, b).facts;
-  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), scout_findings: b.scout_findings, tests_with_changes: b.tests_with_changes, checker: b.checker, ...b.container ? { container: b.container } : {}, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving || S.claiming, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
+  const v = { tasks: b.tasks, working, scouts: [...scoutState.values()].map((s) => s.running && [...scoutRuns.values()].includes(s.name) ? { ...s, started: true } : s), mode: modeOf(b), ...b.projects && Object.keys(b.projects).length ? { projects: b.projects } : {}, ...b.test_sets?.length ? { test_sets: b.test_sets } : {}, home_branch: own, ...S.newerVersion ? { newer_version: S.newerVersion } : {}, ...b.name ? { board_name: b.name } : {}, ...branch !== own ? { branch_line: branch } : {}, max_parallel: b.max_parallel, max_minutes: b.max_minutes, auto_retries: b.auto_retries, test_minutes: testMinutesOf(b), archive_days: b.archive_days, ...b.archived ? { archived: b.archived } : {}, ...b.archived_done?.length ? { archived_done: b.archived_done } : {}, open_on_start: openOnStart(b), notify_now: notifyOf(b, can), tests_with_changes: b.tests_with_changes, checker: b.checker, ...b.container ? { container: b.container } : {}, notify_choices: notifyChoices(can), on_here: onHere(b), ...!S.driving && S.driver ? { driver: S.driver } : {}, ...S.offHere ? { off_here: "off" } : S.fresh ? { off_here: "new" } : {}, driving: S.driving || S.claiming, branch_note, ...size_note ? { size_note } : {}, git_state: S.gitState, ...S.gitInstall ? { git_install: S.gitInstall } : {}, plan_mode: inPlan(S.plan), ...branches ? { branches } : {}, ...team ? { today_team: team } : {}, ...Object.keys(task_branches).length ? { task_branches } : {}, ...openQuestions(b).length ? { questions: openQuestions(b) } : {} };
   const fit = fitView(host, v);
   if (fit.note) sizeNotes.set("the board view", fit.note);
   else sizeNotes.delete("the board view");
@@ -69460,11 +69906,6 @@ async function readScoutFile(host, scout) {
   const file = path(rel);
   return await host.fs.exists(file).catch(() => false) ? await host.fs.read(file).catch(() => null) : null;
 }
-var findingsOf = (v) => scoutFindingsChoice(v) ?? "";
-async function scoutFindingsFor(host, name) {
-  const text3 = await readScoutFile(host, name);
-  return text3 === null ? void 0 : parseScout(name, text3)?.findings;
-}
 var leadEvery = (v) => typeof v === "number" ? Number.isSafeInteger(v) && v >= 0 ? v : null : typeof v === "string" ? everyMinutesOf(v) : null;
 async function leadScouts(host, a) {
   const action = typeof a.action === "string" && a.action.trim() ? a.action.trim().toLowerCase() : "list";
@@ -69516,8 +69957,6 @@ async function leadScouts(host, a) {
   if (!prompt.trim()) return "prompt is missing: say in plain words what the scout looks for";
   const agents = typeof a.agents === "string" ? cleanAgents(a.agents) ?? "" : def?.agents ?? "";
   const model = typeof a.model === "string" ? a.model.trim() : def?.model ?? "";
-  if (a.findings !== void 0 && a.findings !== null && !/^(auto|backlog|default|)$/i.test(String(a.findings).trim())) return "findings must be auto, backlog or default (default: follow the board setting)";
-  const findings = a.findings === void 0 || a.findings === null ? def?.findings ?? "" : findingsOf(String(a.findings));
   const given = a.projects === void 0 || a.projects === null ? void 0 : scoutProjectNames(Array.isArray(a.projects) ? a.projects.join(" ") : String(a.projects)).filter((n) => n.toLowerCase() !== "none");
   const projects = given ?? def?.projects ?? [];
   if (given?.length) {
@@ -69525,17 +69964,186 @@ async function leadScouts(host, a) {
     if (bad) return `projects refused: ${bad}`;
   }
   await host.run(["mkdir", "-p", path(S.N.scouts)]);
-  await host.fs.write(path(file), scoutText(old, { every_minutes: every, cron: cronGiven ? cron : void 0, agents, model, findings, projects }, prompt));
+  await host.fs.write(path(file), scoutText(old, { every_minutes: every, cron: cronGiven ? cron : void 0, agents, model, projects }, prompt));
   await scheduleScouts(host);
   await publish(host, await load(host));
   host.ui.refresh();
-  return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every, cron)}${agents ? `, agents ${agents}` : ""}${model ? `, model ${model}` : ""}${findings ? `, findings \u2192 ${findings}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
+  return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every, cron)}${agents ? `, agents ${agents}` : ""}${model ? `, model ${model}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
 }
 
 // ../../engine/core/task-sections.ts
+function resolveReport(t, pick2) {
+  const lastId2 = (n, kind) => {
+    const r2 = t.runs?.[n - 1];
+    return r2 ? agentRows(r2).filter((a) => a.kind === kind).at(-1)?.id : void 0;
+  };
+  if (pick2?.kind === "checker") {
+    const c = checkerReportOf(t, pick2.try);
+    if (c) {
+      const id2 = pick2.id ?? lastId2(pick2.try, "checker");
+      return { try: pick2.try, kind: "checker", file: c.file, ...id2 ? { id: id2 } : {} };
+    }
+  }
+  const reports = taskReports(t);
+  const r = (pick2?.kind === "worker" ? reports.find((x) => x.try === pick2.try) : void 0) ?? reports.at(-1);
+  if (!r) return null;
+  const id = (pick2?.kind === "worker" && pick2.try === r.try ? pick2.id : void 0) ?? lastId2(r.try, "worker");
+  return { try: r.try, kind: "worker", file: r.file, ...id ? { id } : {} };
+}
+var reportPath = (file, root) => root && !file.startsWith("/") ? `${root.replace(/\/+$/, "")}/${file}` : file;
+var textOf = (f, file) => file ? f.texts?.[file] ?? null : null;
+function indented(text3, color, width, key) {
+  return text3.split("\n").flatMap(
+    (l, i) => l.trim() ? wrapSegs([{ text: l, color }], Math.max(12, width - 2)).map((w, j) => ({ segs: [{ text: "  ", color: "text" }, ...w], key: `${key}-${i}-${j}` })) : [{ segs: [], key: `${key}-${i}` }]
+  );
+}
+var plainLine = (text3, color, extra = {}) => {
+  const { bold, ...rest } = extra;
+  return { segs: (typeof text3 === "string" ? [text3] : text3).map((x) => ({ text: x, color, ...bold ? { bold } : {} })), plain: true, ...rest };
+};
+function richSegs(text3, base = "text") {
+  const parts = text3.split(/(\bT-\d+\b|`[^`\n]+`|(?:[\w.-]+\/)+[\w.-]+|\b[\w-]+\.(?:md|ts|tsx|js|json|py|txt|csv|yml|yaml)\b)/g);
+  return parts.flatMap(
+    (p, i) => !p ? [] : i % 2 === 0 ? [{ text: p, color: base }] : /^T-\d+$/.test(p) ? [{ text: p, color: "claude", bold: true }] : p.startsWith("`") ? [{ text: p.slice(1, -1), color: "ide" }] : [{ text: p, color: "autoAccept" }]
+  );
+}
+function detailsLines(text3, width) {
+  const w = Math.max(12, width);
+  return text3.split("\n").flatMap((line, i) => {
+    if (!line.trim()) return [{ segs: [] }];
+    const head = /^\s*#{1,6}\s+(.*)$/.exec(line);
+    if (head) return wrapSegs([{ text: head[1], color: "claude", bold: true }], w).map((segs2) => ({ segs: segs2 }));
+    const li = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/.exec(line);
+    const kv2 = li ? null : /^(\s*)([A-Z][\w ]{1,30}):\s+(.*)$/.exec(line);
+    const front = li ? [{ text: li[1], color: "text" }, { text: /\d/.test(li[2]) ? li[2] : "\u2022", color: "claude" }, { text: " ", color: "text" }] : kv2 ? [{ text: kv2[1], color: "text" }, { text: `${kv2[2]}:`, color: "text", bold: true }, { text: " ", color: "text" }] : [];
+    const rest = li ? li[3] : kv2 ? kv2[3] : line;
+    const lead = front.map((s) => s.text).join("").length;
+    return wrapSegs(richSegs(rest), Math.max(8, w - lead)).map((segs2, j) => ({ segs: j ? [{ text: " ".repeat(lead), color: "text" }, ...segs2] : [...front.filter((s) => s.text), ...segs2], key: `what-${i}-${j}` }));
+  });
+}
+var changesTitle = (files, target) => `Changes (${files.length} ${files.length === 1 ? "file" : "files"}, against ${target})${files.some((f) => f.edited) ? ` ${YOUR_EDITS}` : ""}`;
+var mergedChangesTitle = (files, merged) => `Changes (${files.length} ${files.length === 1 ? "file" : "files"}, merged ${merged.slice(0, 7)})`;
+function changedFileSegs(f, width) {
+  return [
+    { text: f.file.padEnd(width), color: "autoAccept" },
+    ...f.binary ? [{ text: "  binary", color: "inactive" }] : [{ text: "  ", color: "text" }, { text: `+${f.added}`, color: "success" }, { text: " ", color: "text" }, { text: `-${f.removed}`, color: "error" }],
+    ...f.edited ? [{ text: "  edited by you", color: "warning" }] : []
+  ];
+}
+function timelineLines(t, width, nowMs) {
+  const events = [...t.timeline].reverse().map(timelineEvent);
+  return events.flatMap((e, i) => {
+    const last = i === events.length - 1;
+    const at3 = timelineTime(e.at, nowMs);
+    const words = [
+      ...at3 ? [{ text: `${at3} `, color: "inactive" }] : [],
+      ...e.by ? [{ text: `${e.by}: `, color: "inactive" }] : [],
+      ...e.label ? [{ text: `${e.label}: `, color: "text", bold: true }] : [],
+      { text: e.said, color: e.tone === "bad" && !e.result ? "error" : "inactive" },
+      ...e.result ? [{ text: ` \u2192 ${e.result}`, color: e.tone === "good" || e.tone === "bad" ? TIMELINE_COLOR[e.tone] : "text" }] : []
+    ];
+    return [
+      ...wrapSegs(words, Math.max(12, width - 2)).map((w, j) => ({ segs: [j ? { text: last ? "  " : "\u2502 ", color: "inactive" } : { text: `${e.mark} `, color: TIMELINE_COLOR[e.tone], bold: true }, ...w], key: `timeline-${i}-${j}` })),
+      ...last ? [] : [{ segs: [{ text: "\u2502", color: "inactive" }], key: `timeline-${i}-line` }]
+    ];
+  });
+}
 function checkerReportOf(t, tryNo2) {
   const e = t.timeline.findLast((h) => h.report && h.try === tryNo2 && (h.kind === "checker-ok" || h.kind === "checker-problems"));
   return e?.report ? { try: tryNo2, file: e.report, agent: e.agent ?? "", ok: e.kind === "checker-ok" } : null;
+}
+function runLines(t, r, i, nowMs, shown) {
+  const n = i + 1;
+  const rows = agentRows(r, nowMs);
+  const files = { worker: taskReports(t).some((x) => x.try === n), checker: !!checkerReportOf(t, n) };
+  const on = (kind, id) => !!shown && shown.try === n && shown.kind === kind && shown.id === id;
+  const tryPick = rows.length === 0 && files.worker;
+  const mark = tryPick && on("worker");
+  const head = plainLine(`${mark ? "  \u25CF " : "  "}${fmtRun(r, i, nowMs)}`, r.ended ? "inactive" : "success", { key: `run-${i}`, ...tryPick ? { pick: { try: n, kind: "worker" }, shown: mark } : {} });
+  const tests = testsOf(r);
+  return [
+    head,
+    ...tests ? [plainLine(`    ${testsLine(tests)}`, "inactive", { key: `run-${i}-tests` })] : [],
+    ...rows.map((a, k) => {
+      const pressable = files[a.kind];
+      const here = pressable && on(a.kind, a.id);
+      return plainLine(`${here ? "  \u25CF " : "    "}${a.text}`, "inactive", { key: `run-${i}-agent-${k}`, ...pressable ? { pick: { try: n, kind: a.kind, id: a.id }, shown: here } : {} });
+    })
+  ];
+}
+function taskSections(t, f) {
+  const bt = t;
+  const width = f.width;
+  const out = [];
+  const reports = taskReports(t);
+  const latest = reports[reports.length - 1];
+  const doneText = bt.done?.trim();
+  if (doneText) out.push({ id: "done", title: doneHeading(t.status), lines: indented(doneText, "text", width, "done") });
+  if (t.status === "failed") {
+    const body = latest && latest.try === t.attempts ? textOf(f, latest.file) : null;
+    const asks = failAsks(body ?? t.timeline.at(-1)?.text ?? "");
+    const under = (text3, color, key) => wrapSegs([{ text: text3, color }], Math.max(12, width - 2)).map((w, j) => ({ segs: [{ text: "  ", color: "text" }, ...w], key: `${key}-${j}` }));
+    out.push({ id: "why", title: "Why it failed", lines: [...under(whyFailed(t), "text", "why"), ...asks ? under(asks, "warning", "why-asks") : [], ...under(`Next: ${failNext(t)}`, "inactive", "why-next")] });
+  }
+  const answerShown = showsAnswer(bt);
+  if (answerShown) {
+    const answer = answerText(bt, textOf(f, latest?.file)).trimEnd();
+    out.push({
+      id: "answer",
+      title: latest ? `Answer (try ${latest.try})` : "Answer",
+      lines: [
+        ...reports.map((r) => plainLine(["  ", reportPath(r.file, f.root)], "inactive", { open: reportPath(r.file, f.root), key: `answer-file-${r.try}` })),
+        ...answer ? indented(answer, "text", width, "answer") : [plainLine("  (no answer saved)", "inactive")]
+      ]
+    });
+  }
+  out.push({ id: "details", title: "Details", lines: detailRows(t, { ...f.detail, nowMs: f.nowMs }).flatMap((r, i) => detailRowLines(r, width).map((segs2, j) => ({ segs: segs2, key: `row-${i}-${j}` }))) });
+  if (f.branch) out.push({ id: "branch", title: cutTitle(taskBranchTitle(f.branch), Math.max(1, width - 1)), lines: taskBranchLines(t, f.branch, f.nowMs, width).map((segs2, i) => ({ segs: segs2, key: `branch-${i}` })), graph: taskBranchGraph(t, f.branch, f.nowMs) });
+  const doneChanges = hasMergedChanges(bt) && !!f.changes;
+  if ((doneChanges || t.status === "review" && !isAnswered(bt)) && f.changes) {
+    const files = f.changes.files;
+    const fileWidth = Math.max(4, ...files.map((x) => x.file.length));
+    out.push({
+      id: "changes",
+      title: doneChanges ? mergedChangesTitle(files, bt.merged) : changesTitle(files, f.target ?? "main"),
+      lines: [
+        ...doneChanges ? [] : [plainLine(["  folder: ", f.dataDir ?? ".symcc", "/worktrees/", t.id, " \xB7 edit files there, then approve (the tests run again)"], "inactive")],
+        ...f.changes.error ? [plainLine(`  Could not read the changes: ${f.changes.error}`, "error")] : [],
+        ...!f.changes.error && !files.length ? [plainLine("  no changes", "inactive")] : [],
+        ...files.map((x) => ({ segs: changedFileSegs(x, fileWidth), action: { diff: x.file }, key: `file:${x.file}` })),
+        plainLine(f.changesHint ?? "  Enter on a file shows its diff \xB7 d all files", "inactive")
+      ]
+    });
+  }
+  out.push({ id: "what", title: "What to do", lines: t.details.trim() ? detailsLines(t.details.trimEnd(), width) : [plainLine("(no details)", "inactive")] });
+  if (t.timeline.length) out.push({ id: "timeline", title: `Timeline (${t.timeline.length}, newest first)`, lines: timelineLines(t, width, f.nowMs) });
+  const shown = resolveReport(t, f.shown);
+  const summary = t.runs?.length ? runsSummary(t.runs, f.nowMs, usualTokens(f.detail.all)) : "";
+  if (t.runs?.length)
+    out.push({
+      id: "runs",
+      // T-774: the heading sums this task's own tries ("3 tries · 21m · 10.1M tokens (3.6× the usual task) · checkers 2.4M"),
+      // and each try has one dim line per agent (worker or checker) under it
+      title: `Runs   ${summary}`,
+      summary,
+      lines: [...t.runs.flatMap((r, i) => runLines(t, r, i, f.nowMs, shown)), plainLine(`  total: ${fmtTotal(sumRuns(t.runs, f.nowMs))}`, "text", { bold: true })]
+    });
+  if ((reports.length > 0 || t.attempts > 0 || shown) && !(answerShown && latest && reports.length === 1 && shown?.kind !== "checker")) {
+    const body = shown ? textOf(f, shown.file) : null;
+    const read = shown ? f.texts?.[shown.file] !== void 0 : false;
+    out.push({
+      id: "report",
+      title: shown ? `Report \xB7 try ${shown.try} \xB7 ${shown.kind}${shown.id ? ` ${shortAgentId(shown.id)}` : ""}` : "Report",
+      lines: [
+        ...!shown ? [plainLine("  no saved report", "inactive")] : [answerShown ? plainLine(["  ", reportPath(shown.file, f.root)], "inactive", { open: reportPath(shown.file, f.root) }) : plainLine(["  ", shown.file], "inactive")],
+        ...shown && !read ? [plainLine("  (reading the report\u2026)", "inactive")] : [],
+        ...shown && read && body === null ? [plainLine(`  Could not read the ${shown.kind === "checker" ? "checker " : ""}report file.`, "error")] : [],
+        ...body !== null ? indented(body.trimEnd(), "text", width, "report") : []
+      ],
+      ...reports.length > 1 ? { tries: reports.map((r) => ({ try: r.try, shown: r.try === shown?.try && shown.kind === "worker", ...r.try <= 9 && !f.numberKeysTaken ? { key: String(r.try) } : {} })) } : {}
+    });
+  }
+  return out;
 }
 
 // ../../engine/core/page-header.ts
@@ -70345,8 +70953,6 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
   /${S.N.name}-scout NAME agents A  set its agent SDK (cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; none, inherit or default clears it)
   /${S.N.name}-scout NAME model M  set its model (none clears it)
   /${S.N.name}-scout NAME prompt TEXT  change what it does
-  /${S.N.name}-scout NAME findings auto|backlog|default  where its findings go: auto (the lead decides),
-                       backlog (they wait for you), default (the scout_findings setting)
   /${S.N.name}-scout NAME projects a,b  the projects it looks at (none: every project)
   /${S.N.name}-scout NAME new TEXT make a new scout that does TEXT
   /${S.N.name}-settings mode paused|review|auto  set the board mode
@@ -70399,7 +71005,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
                        when this session ends, unless keep (also on a running one); stop stops it
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 c settings \xB7 m switch approve merge / auto merge.
-In the settings view: Enter on a row changes it: on/off flips, mode, notify, scout_findings and
+In the settings view: Enter on a row changes it: on/off flips, mode, notify and
   tests_with_changes open a pick list (notify shows only what this machine can play), numbers and test_sets an edit box
   \xB7 Cancel (x) or Enter on an empty box leaves it \xB7 b back to the tasks.
 In the panel nothing needs Esc: Enter on an empty text box cancels it (on the search it clears the
@@ -70473,9 +71079,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   asks you something, say "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project's name first), or play a chime
   from sound set 1 to 7, so you can tell projects apart (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso);
   only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; picking a sound plays its chime; a choice this machine can't play
-  is refused), scout_findings (the default for scouts without their own findings choice; auto, the default:
-  the lead decides and a scout finding it adds goes to todo and runs; backlog: every task
-  added from a scout finding goes to the backlog and waits for you), tests_with_changes (a change
+  is refused), tests_with_changes (a change
   task whose commit edits code but no test file: ask, the default, merges it and tells the lead
   "T-3 changed code but no test"; review makes it wait for your review; off does nothing; docs-only
   changes are never flagged), checker (off by default; on: before a change joins the merge queue,
@@ -70624,7 +71228,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - The owner can pause one scout (p on its page, or /${S.N.name}-scout <name> pause): a paused scout doesn't run on its timer until the owner resumes it, but "run now" (the owner's, or your scouts run) still runs it once and it stays paused. Only the owner pauses or resumes scouts; you can't.
 - When ${S.N.name} stats (or a scout's "Results" line) shows a scout whose findings rarely merge for the tokens it uses, mention it to the owner once, as a suggestion, e.g. "secrets: 6M tokens, 1 task this week \u2014 pause it or run it weekly?". Never pause or slow a scout yourself.
 - To stop work: ${S.N.name} pause pauses one task (its worker is stopped; ${S.N.name} resume continues it later, with a fresh worker). ${S.N.name} settings mode "paused" stops every worker and scout; mode "review" or "auto" starts work again.
-- Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. Each scout can have its own findings choice (${S.N.name} scouts, findings: auto, backlog or default); it wins over the board. A scout set to "backlog" puts every task you add with origin_by that scout in the backlog, whatever you ask (the answer says "<scout>'s findings go to the backlog"); a scout set to "auto" lets you decide even when the board is on backlog. A scout with no choice (or default) follows the scout_findings setting (${S.N.name} settings), the board's default for scouts: "auto" (the default) lets you decide where a scout finding goes; "backlog" puts every task you add with origin_by scout in the backlog, whatever you ask (the answer says "scout_findings is backlog: added to the backlog"). A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). With backlog, still tell the owner what the scout found, so they can decide. ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
+- Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
 ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts: every task you add goes to the backlog (the answer says "plan mode: ... added to the backlog"), and no new worker or scout starts; workers already running keep going. When plan mode ends you are told once which tasks were added to the backlog during it: ask the owner which to move to todo; don't move them yourself.
 ` : ""}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
 - When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it).
@@ -70734,8 +71338,8 @@ var TOOLS = () => [
   { name: "run", description: `Run a task now, only on the owner's word ("run T-5 now"): a worker starts on it at once instead of waiting for its turn. Only for a task that is to do; any other task is refused with a short reason (retry it or move it to todo first). It starts even when every agent slot (max_parallel) is busy (one over the limit; nothing else starts until the count is back under) and on a paused board (only this task starts; the rest stays paused). When it waits on tasks that aren't done (after), nothing starts and the reply asks "T-5 waits on T-3 (running). Start anyway?": ask the owner, and only on their yes call it again with anyway: true (it then starts without waiting; its after list is kept). Its timeline says "started now by the owner", and the health check doesn't count it as pushing others back. Everything after the start is as always (checker, tests, merge; in mode review it still waits for review).`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, anyway: { type: "boolean", description: 'true: the owner said "Start anyway": start it without waiting for the unfinished tasks of its after list.' } } } },
   {
     name: "scouts",
-    description: `List, add, edit, remove or run the ${S.N.name} scouts (files in ${S.N.dir}/scouts/). action "list" (the default): every scout with how often it runs (e.g. "every 2 days", "on demand"), paused or not, running or not, its next and last run and the first lines of its last report; with name, that one scout in full (its prompt, whole last report and its last few runs: when, outcome, findings, tasks made from it and its report file). "add" / "edit": writes ${S.N.dir}/scouts/<name>.md (name: lowercase letters, digits and dashes; every_minutes: 0 = only on demand; optional cron: 5 fields in local time, e.g. "0 9 * * 1-5" = weekdays at 9:00, alone or with every_minutes as the gap since the last run, "" removes it; optional agents SDK/provider; optional model; optional findings: auto = you decide where its tasks go, backlog = every task from its findings goes to the backlog, default (or left out) = follow the board's scout_findings setting; prompt = what it looks for); edit keeps what you leave out. "remove" deletes the scout's file (confirm with the owner first). "run": runs it now, like the owner's "run now" (a paused scout runs too, once, and stays paused; refused with the reason when it is already running, or git isn't set up). The board shows every change at once. Pause and resume are for the owner only.`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "remove", "run"], description: "What to do; list when left out." }, name: { type: "string", description: "The scout, e.g. docs-check (lowercase letters, digits and dashes)." }, every_minutes: { type: "number", description: "For add / edit: how often it runs, in minutes (60 = every hour, 2880 = every 2 days); 0 = only on demand." }, cron: { type: "string", description: `For add / edit: optional cron, 5 fields in the machine's local time (minute hour day-of-month month day-of-week), e.g. "0 9 * * 1-5" = weekdays at 9:00. Alone: it runs at those times. With every_minutes: it runs at those times only when at least that many minutes have passed since its last run. An empty text removes it; left out keeps it.` }, agents: { type: "string", description: 'For add / edit: optional agent SDK, cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; an empty text, "default" or "inherit" removes it.' }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, projects: { type: "string", description: 'For add / edit, on a board with projects: the project names the scout looks at, e.g. "api, web" (front matter projects:); left out keeps them, "none" or empty means every project.' }, findings: { type: "string", enum: ["auto", "backlog", "default"], description: "For add / edit: where the tasks from this scout's findings go: auto (you decide), backlog (always the backlog), or default (follow the board's scout_findings setting)." }, prompt: { type: "string", description: "For add / edit: what the scout looks for, in plain words." } } }
+    description: `List, add, edit, remove or run the ${S.N.name} scouts (files in ${S.N.dir}/scouts/). action "list" (the default): every scout with how often it runs (e.g. "every 2 days", "on demand"), paused or not, running or not, its next and last run and the first lines of its last report; with name, that one scout in full (its prompt, whole last report and its last few runs: when, outcome, findings, tasks made from it and its report file). "add" / "edit": writes ${S.N.dir}/scouts/<name>.md (name: lowercase letters, digits and dashes; every_minutes: 0 = only on demand; optional cron: 5 fields in local time, e.g. "0 9 * * 1-5" = weekdays at 9:00, alone or with every_minutes as the gap since the last run, "" removes it; optional agents SDK/provider; optional model; prompt = what it looks for); edit keeps what you leave out. "remove" deletes the scout's file (confirm with the owner first). "run": runs it now, like the owner's "run now" (a paused scout runs too, once, and stays paused; refused with the reason when it is already running, or git isn't set up). The board shows every change at once. Pause and resume are for the owner only.`,
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "remove", "run"], description: "What to do; list when left out." }, name: { type: "string", description: "The scout, e.g. docs-check (lowercase letters, digits and dashes)." }, every_minutes: { type: "number", description: "For add / edit: how often it runs, in minutes (60 = every hour, 2880 = every 2 days); 0 = only on demand." }, cron: { type: "string", description: `For add / edit: optional cron, 5 fields in the machine's local time (minute hour day-of-month month day-of-week), e.g. "0 9 * * 1-5" = weekdays at 9:00. Alone: it runs at those times. With every_minutes: it runs at those times only when at least that many minutes have passed since its last run. An empty text removes it; left out keeps it.` }, agents: { type: "string", description: 'For add / edit: optional agent SDK, cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; an empty text, "default" or "inherit" removes it.' }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, projects: { type: "string", description: 'For add / edit, on a board with projects: the project names the scout looks at, e.g. "api, web" (front matter projects:); left out keeps them, "none" or empty means every project.' }, prompt: { type: "string", description: "For add / edit: what the scout looks for, in plain words." } } }
   },
   {
     name: "roles",
@@ -70760,8 +71364,8 @@ var TOOLS = () => [
   },
   {
     name: "settings",
-    description: 'Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Scouts, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_sets (a list of sets {name, when, commands}: commands has the shell commands that must pass before merging, up to 5; when is a list of file patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; a set runs before merging when the task changed at least one matching file, a set with no when always runs; sets run in their order and a command in two sets runs once; default none; [] clears them), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a number past the limits is rounded and cut to them, and the answer says so; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify (' + joinWords(NOTIFY_CHOICES.map((c) => `"${c}"`), "or") + ': what plays when a task is merged or a question from a worker waits for the owner: "voice" says "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project name first), "sound N" a short chime from sound set N, each set with its own "done" and "needs you" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), scout_findings ("auto", the default: you decide, and a scout finding you add goes to todo and runs; "backlog": every task added with origin_by scout goes to the backlog, whatever you ask, and starts only when the owner moves it to todo), tests_with_changes ("ask", the default: a change task whose commit edits code but no test file still merges and you are told "T-3 changed code but no test"; "review": such a task waits for the owner to review it instead of merging; "off": not checked; docs-only changes are never flagged), checker ("off", the default, or "on": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode ("paused": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; "review": work runs and every finished task that passes waits for the owner to approve or reject it; "auto", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).',
-    inputSchema: { type: "object", properties: { project: { type: "string", description: "A project name: with test_sets, sets that project's own test sets (a task of that project merges with them instead of the board's); with path, adds the project (a repo's top folder anywhere on disk; test_sets may come in the same call) or moves it; with remove, takes it out. Add, move and remove only after the owner said yes." }, path: { type: "string", description: "The full path of the repo (~ allowed). Without project, adds it named after its folder (a taken name is refused with a <parent>-<name> suggestion; an already added path answers with its name). With project: a new name adds the project; an existing one moves it (only while none of its open tasks has a copy or branch)." }, remove: { type: "boolean", description: "With project: true removes the project (refused while open tasks use it)." }, test_sets: { type: "array", items: { type: "object", properties: { name: { type: "string" }, when: { type: "array", items: { type: "string" }, description: 'File patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; empty or missing = always.' }, commands: { type: "array", items: { type: "string" } } }, required: ["name", "commands"] }, description: "Named sets of test commands that run when a changed file matches their when; a set with no when always runs (with project: that project's own sets, replacing the board's); [] for none." }, test_minutes: { type: "number", description: "Minutes each test command may run before merging: a whole number 1-120 (default 10)." }, max_parallel: { type: "number" }, max_minutes: { type: "number" }, auto_retries: { type: "number" }, archive_days: { type: "number", description: "Done and dropped tasks older than this many days move to archive.json; 0 = never." }, open_on_start: { type: "boolean" }, notify: { type: "string", enum: [...NOTIFY_CHOICES] }, scout_findings: { type: "string", enum: [...SCOUT_FINDINGS_CHOICES], description: "auto (default): you decide where a scout finding goes; backlog: every task added with origin_by scout goes to the backlog." }, tests_with_changes: { type: "string", enum: [...TESTS_WITH_CHANGES_CHOICES], description: "A change task that edits code but no test file: ask (default) merges and tells you; review waits for the owner; off does nothing." }, checker: { type: "string", enum: ["off", "on"], description: "on: a fresh checker tries to break each change before it joins the merge queue, where its tests run; off (default): no checker." }, mode: { type: "string", enum: [...MODES] } } }
+    description: 'Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_sets (a list of sets {name, when, commands}: commands has the shell commands that must pass before merging, up to 5; when is a list of file patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; a set runs before merging when the task changed at least one matching file, a set with no when always runs; sets run in their order and a command in two sets runs once; default none; [] clears them), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a number past the limits is rounded and cut to them, and the answer says so; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify (' + joinWords(NOTIFY_CHOICES.map((c) => `"${c}"`), "or") + ': what plays when a task is merged or a question from a worker waits for the owner: "voice" says "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project name first), "sound N" a short chime from sound set N, each set with its own "done" and "needs you" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), tests_with_changes ("ask", the default: a change task whose commit edits code but no test file still merges and you are told "T-3 changed code but no test"; "review": such a task waits for the owner to review it instead of merging; "off": not checked; docs-only changes are never flagged), checker ("off", the default, or "on": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode ("paused": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; "review": work runs and every finished task that passes waits for the owner to approve or reject it; "auto", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).',
+    inputSchema: { type: "object", properties: { project: { type: "string", description: "A project name: with test_sets, sets that project's own test sets (a task of that project merges with them instead of the board's); with path, adds the project (a repo's top folder anywhere on disk; test_sets may come in the same call) or moves it; with remove, takes it out. Add, move and remove only after the owner said yes." }, path: { type: "string", description: "The full path of the repo (~ allowed). Without project, adds it named after its folder (a taken name is refused with a <parent>-<name> suggestion; an already added path answers with its name). With project: a new name adds the project; an existing one moves it (only while none of its open tasks has a copy or branch)." }, remove: { type: "boolean", description: "With project: true removes the project (refused while open tasks use it)." }, test_sets: { type: "array", items: { type: "object", properties: { name: { type: "string" }, when: { type: "array", items: { type: "string" }, description: 'File patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; empty or missing = always.' }, commands: { type: "array", items: { type: "string" } } }, required: ["name", "commands"] }, description: "Named sets of test commands that run when a changed file matches their when; a set with no when always runs (with project: that project's own sets, replacing the board's); [] for none." }, test_minutes: { type: "number", description: "Minutes each test command may run before merging: a whole number 1-120 (default 10)." }, max_parallel: { type: "number" }, max_minutes: { type: "number" }, auto_retries: { type: "number" }, archive_days: { type: "number", description: "Done and dropped tasks older than this many days move to archive.json; 0 = never." }, open_on_start: { type: "boolean" }, notify: { type: "string", enum: [...NOTIFY_CHOICES] }, tests_with_changes: { type: "string", enum: [...TESTS_WITH_CHANGES_CHOICES], description: "A change task that edits code but no test file: ask (default) merges and tells you; review waits for the owner; off does nothing." }, checker: { type: "string", enum: ["off", "on"], description: "on: a fresh checker tries to break each change before it joins the merge queue, where its tests run; off (default): no checker." }, mode: { type: "string", enum: [...MODES] } } }
   },
   {
     name: "doctor",
@@ -70880,17 +71484,14 @@ async function runTool($, name, a) {
       if (scout && !await isKnownScout($, scout)) throw new Error(unknownScoutText(scout, known));
       const said = { by: a.origin_by, scout: scout || a.scout, task: a.from_task, how: a.how, request: a.request, why: a.why };
       const merge_into = await homeBranch($, repoOf(project ? { project } : void 0));
-      let forced = false;
-      const own = scout && a.origin_by === "scout" ? await scoutFindingsFor($, scout) : void 0;
       let reviewMode = false;
       let again = false;
       const [t, all] = await change($, (b) => {
         reviewMode = modeOf(b) === "review";
         const o = makeOrigin(said, now(), b);
-        forced = findingToBacklog(b, a.origin_by, own) && a.backlog !== true;
         const badDeps = badAfter(b, a.after, `T-${b.next_id}`);
         if (badDeps.length) throw new Error(badAfterText(badDeps, "added"));
-        const [y, added] = addTask(b, { title: str(a.title) ?? "", details: str(a.details), files: a.files, after: a.after, priority: priorityIn(a), needs_review: a.needs_review === true, backlog: planBacklog(a.backlog === true || forced, S.plan), role, kind, workflow: flow.name, origin: { ...said, evidence: evidenceText(o, heard) }, merge_into, project }, now(), S.N.dir);
+        const [y, added] = addTask(b, { title: str(a.title) ?? "", details: str(a.details), files: a.files, after: a.after, priority: priorityIn(a), needs_review: a.needs_review === true, backlog: planBacklog(a.backlog === true, S.plan), role, kind, workflow: flow.name, origin: { ...said, evidence: evidenceText(o, heard) }, merge_into, project }, now(), S.N.dir);
         const first = b.tasks.find((x) => x.status !== "dropped" && x.status !== "done" && Date.parse(now()) - Date.parse(x.created_at) < ADD_AGAIN_MS && x.title === added.title && x.details === added.details && sameJson(x.files, added.files) && sameJson(x.after, added.after) && x.priority === added.priority && x.status === "backlog" === (added.status === "backlog") && (x.needs_review ?? false) === (added.needs_review ?? false) && (x.role ?? "") === (added.role ?? "") && (x.kind ?? "") === (added.kind ?? "") && x.merge_into === added.merge_into && (x.project ?? "") === (added.project ?? "") && sameJson({ ...x.origin, evidence: void 0, at: void 0 }, { ...added.origin, evidence: void 0, at: void 0 }));
         if (first) {
           again = true;
@@ -70908,7 +71509,6 @@ Note: ${n}.`).join("") + (reviewMode ? REVIEW_ADD_REMINDER : "");
         return planAddText(t.id, t.title) + notes;
       }
       void pump($);
-      if (forced && t.status === "backlog") return `${own === "backlog" ? `${scout}'s findings go to the backlog` : "scout_findings is backlog"}: added to the backlog: ${t.id} ${t.title} (it starts only when the owner moves it to todo; still tell the owner what the scout found)${notes}`;
       return `added ${t.id} ${t.title}${t.status === "backlog" ? " (in the backlog; it starts only when moved to todo)" : ""}${notes}`;
     }
     case "change":
@@ -72041,7 +72641,7 @@ function COMMANDS(features = ALL_FEATURES) {
   return [
     { name: S.N.name, description: (features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board")`) + `; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`, argumentHint: "[tasks|status|html]" },
     { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, analyze (an answered investigation: Analyze by leader), note (an answered investigation: Keep as a note in repo), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: "<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]]" },
-    { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|inherit> (only the VS Code/Cursor extension uses it), model <model|none>, findings auto|backlog|default, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: "[<name> [pause|resume|every N|cron CRON|agents A|model M|findings auto|backlog|default|projects NAMES|prompt TEXT|new TEXT]]" },
+    { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|inherit> (only the VS Code/Cursor extension uses it), model <model|none>, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: "[<name> [pause|resume|every N|cron CRON|agents A|model M|projects NAMES|prompt TEXT|new TEXT]]" },
     { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: "[name value | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | git setup]" },
     { name: `${S.N.name}-stats`, description: `Show ${S.N.name} time and token stats: the whole team (lead, workers, scouts), totals, averages per task and per try, time per stage, outcomes, by role, origin and day, with bar charts; inside (with a day range) counts only the work inside it; html writes them as a web page with charts and opens it: /${S.N.name}-stats [full|html] [7d [inside]|T-100..T-130]`, argumentHint: "[full|html] [7d [inside]|T-1..T-9]" },
     { name: `${S.N.name}-doctor`, description: `Check ${S.N.dir}/ and git: old migration backups, task branches already merged, leftover task folders, files near the 4 MB limit, a stuck board; lists them with sizes and cleans up only with /${S.N.name}-doctor fix (all) or fix b-T-5 m-1101-1000 (the items with those ids); for a dropped task, fix also deletes its folder with unsaved changes and its unmerged branch (they can't be got back); for other tasks such work is only listed`, argumentHint: "[fix [all|id ...]]" },
@@ -72177,7 +72777,7 @@ ${skipped}` : "") };
     case "scout-pause":
       return say(await setScoutPaused(host, cmd.name, cmd.paused));
     case "scout-edit": {
-      const part = cmd.field === "every" ? { every_minutes: cmd.value } : cmd.field === "cron" ? { cron: cmd.value } : cmd.field === "agents" ? { agents: cmd.value } : cmd.field === "model" ? { model: cmd.value } : cmd.field === "findings" ? { findings: cmd.value } : cmd.field === "projects" ? { projects: cmd.value } : { prompt: cmd.value };
+      const part = cmd.field === "every" ? { every_minutes: cmd.value } : cmd.field === "cron" ? { cron: cmd.value } : cmd.field === "agents" ? { agents: cmd.value } : cmd.field === "model" ? { model: cmd.value } : cmd.field === "projects" ? { projects: cmd.value } : { prompt: cmd.value };
       return say(await leadScouts(host, { action: "edit", name: cmd.name, ...part }));
     }
     case "scout-new": {
@@ -72608,12 +73208,44 @@ async function startSteps(host, o) {
   taskBranchesView(host, b);
   return b;
 }
+var BOARD_WATCH_MS = 2e3;
+var boardWatch = null;
+var watchSeen = null;
+var watchBusy = false;
+async function boardWatchTick(host) {
+  if (watchBusy || !S.driving || S.followOnly || S.guardOnly || !S.startupDone) return;
+  watchBusy = true;
+  try {
+    const m = await boardMtime(host);
+    if (m === null || m === watchSeen) return;
+    watchSeen = m;
+    const text3 = await host.fs.read(path(S.N.boardFile)).catch(() => "");
+    const reqs = (() => {
+      try {
+        return JSON.parse(text3).driver_requests;
+      } catch {
+        return void 0;
+      }
+    })();
+    if (Array.isArray(reqs) && reqs.length) await pump(host);
+  } catch {
+  } finally {
+    watchBusy = false;
+  }
+}
 function startTimers(host) {
   S.watchdog?.cancel();
   S.watchdog = host.clock.every(2 * 6e4, () => watchdogTick(host));
   S.beat?.cancel();
   S.beat = host.clock.every(LEAD_BEAT_MS, () => leadBeat(host));
+  startBoardWatch(host);
   startLagTimer(host);
+}
+function startBoardWatch(host) {
+  boardWatch?.cancel();
+  watchSeen = null;
+  watchBusy = false;
+  boardWatch = everyMs(host, BOARD_WATCH_MS, () => void boardWatchTick(host));
 }
 async function createBoardIn(host, dir) {
   try {
@@ -73953,13 +74585,11 @@ var ms2 = (iso) => {
   const n = typeof iso === "string" ? Date.parse(iso) : NaN;
   return Number.isFinite(n) ? n : void 0;
 };
-function reportStart(report) {
-  const line = String(report ?? "").split("\n").map((l) => l.trim()).find((l) => l && !/^#{1,6}\s/.test(l)) ?? "";
-  const num5 = line.match(/^(\*\*|__)?\d{1,2}[.):]\s+/);
-  let t = num5 ? line.slice(num5[0].length) : line;
-  if (num5?.[1] && t.endsWith(num5[1])) t = t.slice(0, -num5[1].length);
-  return t.replace(/\*\*(\S(?:.*?\S)?)\*\*/g, "$1").replace(/__(\S(?:.*?\S)?)__/g, "$1").replace(/\*(\S(?:.*?\S)?)\*/g, "$1").replace(/`([^`]+)`/g, "$1");
-}
+var foundBadge = (last, tone) => {
+  if (tone !== "warning") return "";
+  const n = /found (\d+)$/.exec(last)?.[1];
+  return n ? `${n} finding${n === "1" ? "" : "s"}` : last.replace(/^last: /, "");
+};
 async function panelScoutRuns(host, v) {
   const out = {};
   for (const sc of v.scouts ?? []) {
@@ -73984,7 +74614,7 @@ function panelAction(x) {
   if (!PANEL_ACTIONS.has(x.id)) return null;
   const id = x.id;
   const label3 = id === "reject" || id === "ask-more" ? `${x.label}\u2026` : x.label;
-  return { id, label: label3, ...x.group === "main" ? { primary: true } : {}, ...ASKS[id] ? { ask: ASKS[id] } : {} };
+  return { id, label: label3, group: x.group, ...x.group === "main" ? { primary: true } : {}, ...ASKS[id] ? { ask: ASKS[id] } : {} };
 }
 var actionsOf = (t) => taskActions(t).map(panelAction).filter((a) => !!a);
 function statusWord(t, nowMs) {
@@ -74103,15 +74733,44 @@ function taskDeps(t, deps) {
     ...blocks?.length ? { blocks } : {}
   };
 }
-function panelTask(t, nowMs, checkers = {}, deps) {
+var PAGE_COLS = 400;
+function taskPage(t, nowMs, board) {
+  const p = board.page;
+  if (!p) return {};
+  const detail = { roles: S.roles, kinds: S.kinds, all: p.all, when, nowMs, board: { mode: board.mode, checker: board.checker }, driving: p.driving ?? false, ...p.archivedDone ? { archivedDone: p.archivedDone } : {} };
+  const full = { ...t, files: t.files ?? [], after: t.after ?? [], details: t.details ?? "" };
+  const rows = detailRows(full, detail).map((r) => ({ label: r.label, segs: r.segs.map((s) => ({ text: s.text, color: s.color, ...s.bold ? { bold: true } : {}, ...s.italic ? { italic: true } : {} })) }));
+  const facts = p.branches?.[t.id];
+  const section3 = facts ? taskSections(full, { width: PAGE_COLS, nowMs, detail, branch: facts }).find((s) => s.id === "branch") : void 0;
+  const branch = section3?.graph ? { title: section3.title, ...section3.graph } : void 0;
+  return { rows, ...branch ? { branch } : {} };
+}
+function rowStateOf(t, nowMs, board) {
+  const queued = board.runningLanes?.find((l) => l.id === t.id && l.station === "queue" && l.place);
+  if (queued) return laneRight(queued, nowMs);
+  if (shownStatus(t, nowMs) !== "doing") return "";
+  return rowCell(t, nowMs, board.working?.find((w) => w.task === t.id)?.since).trim();
+}
+function taskTrack(t, board) {
+  const review = t.status === "review" || modeOf(board) !== "auto" || t.needs_review === true;
+  const stations = workflowOf(t).end !== "merge" ? ["work", "done"] : STAGE_IDS.filter((s) => (s !== "check" || board.checker === true) && (s !== "you" || review));
+  const why2 = t.status === "failed" ? whyFailed(t) : "";
+  const station = t.status === "done" ? "done" : t.status === "review" ? "you" : why2.startsWith("The tests failed") ? "tests" : why2.startsWith("The checker found problems") ? "check" : STAGE_FALLBACK;
+  const at3 = stations.indexOf(station);
+  return { stations, at: at3 >= 0 ? at3 : t.status === "review" ? stations.length - 1 : 0 };
+}
+function panelTask(t, nowMs, checkers = {}, deps, board = {}) {
   const size = sizeSegs(t);
   const checker = panelChecker(t, checkers);
   const reportResult = reportResultOf(t);
+  const rowState = rowStateOf(t, nowMs, board);
+  const asks = taskAsks(t, board.maxMinutes);
   return {
     id: t.id,
     title: t.title,
     status: t.status,
     word: statusWord(t, nowMs),
+    ...rowState ? { rowState } : {},
     kind: kindWord(t),
     role: roleOf(t),
     attempts: Number(t.attempts) || 0,
@@ -74123,13 +74782,16 @@ function panelTask(t, nowMs, checkers = {}, deps) {
     ...reportResult ? { reportResult } : {},
     ...taskDeps(t, deps),
     ...size ? { size: sizePieces(size) } : {},
+    ...taskPage(t, nowMs, board),
     ...t.timeline?.length ? { timeline: panelTimeline(t, nowMs), timelineCount: t.timeline.length } : {},
     ...checker ? { checker } : {},
     // T-1845: an investigation's report files, every try's, for their Open (or, on the web board, View) links
     ...showsAnswer(t) && taskReports(t).length ? { reports: taskReports(t) } : {},
     needsYou: needsYou(t, nowMs),
     actions: actionsOf(t),
-    sessions: taskSessions(t)
+    ...asks ? { asks: { text: asks.text, choices: asks.choices } } : {},
+    sessions: taskSessions(t),
+    track: taskTrack(t, board)
   };
 }
 var NEWS_KINDS = /* @__PURE__ */ new Set(["created", "merged", "done", "failed", "checker-problems", "rejected", "approve-failed", "stopped"]);
@@ -74167,6 +74829,8 @@ function panelLane(l, t, nowMs, trains = []) {
   const now2 = t ? taskSessions(t).find((x) => x.running) : void 0;
   const reportResult = reportResultOf(t);
   const meta2 = panelSegs(laneLines(l, liveLayout([l], l.stations, META_WIDTH), { nowMs, frame: 0, steady: true, ...l.done ? { noTime: true } : {} })[1]);
+  const runs = !l.done && l.station !== "you" && l.station !== "done" && (l.agent || l.station === "tests" || l.station === "queue" && !l.place);
+  const running2 = runs ? LANE_STAGES.find((s) => s.id === l.station)?.label : void 0;
   const waiting2 = l.done ? [] : trainRows(trains, META_WIDTH).map((r) => ({ ...r.id ? { id: r.id } : {}, depth: r.depth, segs: panelSegs(r.segs) }));
   return {
     id: l.id,
@@ -74183,6 +74847,7 @@ function panelLane(l, t, nowMs, trains = []) {
     ...meta2.length ? { meta: meta2 } : {},
     ...waiting2.length ? { waiting: waiting2 } : {},
     agent: l.agent,
+    ...running2 ? { running: running2 } : {},
     ...now2 ? { agentId: now2.agent } : {},
     ...l.done ? { doneMs: l.done.atMs } : {},
     ...l.done && l.size ? { size: laneSize(l.size) } : {},
@@ -74278,16 +74943,18 @@ function panelView(v, o) {
   );
   const next = tasks.filter((t) => t.status === "todo").sort(byRunOrder);
   const deps = depIndex(tasks, open, v.archived_done ?? []);
-  const doneDays = sections.doneDays.map((day) => ({ day: day.day, label: day.label, tasks: day.tasks.map((t) => panelTask(t, nowMs, o.checkers, deps)) }));
+  const rowBoard = { ...typeof v.max_minutes === "number" ? { maxMinutes: v.max_minutes } : {}, checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map((x) => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...v.archived_done ? { archivedDone: v.archived_done } : {}, ...v.task_branches ? { branches: v.task_branches } : {} } };
+  const doneDays = sections.doneDays.map((day) => ({ day: day.day, label: day.label, tasks: day.tasks.map((t) => panelTask(t, nowMs, o.checkers, deps, rowBoard)) }));
   const rawScouts = sortScouts(v.scouts ?? []);
-  const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0, scoutFindingsOf(v));
+  const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0);
   const allRuns = o.scoutRuns ?? v.scout_runs ?? {};
   const scouts = rawScouts.map(
     (s, i) => {
       const r = rows[i];
       const last = r.last.trim();
-      const start2 = last && !s.running && !isNothing(s.last_report) ? reportStart(s.last_report) : "";
       const state = r.state.trim();
+      const found = foundBadge(last, r.lastTone);
+      const row2 = { mark: r.icon, every: r.every.trim(), state, ...found ? { found } : {} };
       const runs = panelRuns(Array.isArray(allRuns[s.name]) ? allRuns[s.name] : void 0, nowMs);
       const problem = s.running ? "" : scoutLastRunProblem([...allRuns[s.name] ?? []].reverse().map((x) => x.run));
       return {
@@ -74303,11 +74970,10 @@ function panelView(v, o) {
         everyMinutes: onDemand(s) ? 0 : s.every_minutes,
         ...s.cron ? { cron: s.cron } : {},
         ...s.model ? { model: s.model } : {},
-        ...s.findings ? { findings: s.findings } : {},
         ...s.projects?.length ? { projects: [...s.projects] } : {},
         file: scoutFile(s.name, o.name ?? DEFAULT_NAME),
         ...last ? { last, lastTone: r.lastTone } : {},
-        ...start2 ? { start: start2 } : {},
+        row: row2,
         ...r.stateTone === "warning" && state ? { bad: state } : {},
         ...s.prompt?.trim() ? { prompt: s.prompt.trim() } : {},
         ...runs.length ? { runs } : {},
@@ -74328,9 +74994,9 @@ function panelView(v, o) {
     lanes,
     stages: PANEL_STAGES,
     laneColumns: liveColumns(runningLanes, v.checker === true),
-    next: next.map((t) => panelTask(t, nowMs, o.checkers, deps)),
-    tasks: open.map((t) => panelTask(t, nowMs, o.checkers, deps)),
-    doneToday: sections.doneToday.map((t) => panelTask(t, nowMs, o.checkers, deps)),
+    next: next.map((t) => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
+    tasks: open.map((t) => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
+    doneToday: sections.doneToday.map((t) => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
     doneDays,
     news: newsOf(tasks, nowMs),
     scouts,
@@ -75173,7 +75839,7 @@ async function reviewDiffs(host, tasks, changes) {
   await Promise.all(reads);
 }
 var DEF_ACTIONS2 = ["add", "save", "on", "off", "reset", "remove"];
-var SCOUT_FIELDS = ["pause", "resume", "every", "cron", "agents", "model", "findings", "projects"];
+var SCOUT_FIELDS = ["pause", "resume", "every", "cron", "agents", "model", "projects"];
 function defInput(noun, name, f, now2 = []) {
   const given = (k, as = k) => f[k] !== void 0 ? { [as]: f[k] } : {};
   if (noun === "kind") return { ...given("description"), ...given("body"), ...canPickWorkflow(name) ? given("workflow") : {} };
@@ -75199,7 +75865,6 @@ function scoutHolds(st, field2, value) {
     return (st.agents ?? "") === want;
   }
   if (field2 === "model") return (st.model ?? "") === (value.toLowerCase() === "none" ? "" : value);
-  if (field2 === "findings") return /^(auto|backlog|default|)$/i.test(value) && (st.findings ?? "default") === (value.toLowerCase() || "default");
   return (st.projects ?? []).join(" ") === scoutProjectNames(value).filter((n) => n.toLowerCase() !== "none").join(" ");
 }
 function answerText2(tool, r) {
@@ -75541,7 +76206,7 @@ async function openCursorSession(o) {
       if (!SCOUT_FIELDS.includes(field2)) return { ok: false, text: `a scout's ${String(field2)} can't be set: set ${SCOUT_FIELDS.join(", ")}` };
       if (!SCOUT_FILE_NAME.test(name)) return { ok: false, text: scoutFileNameError(name) };
       const v = String(value ?? "").trim();
-      const none = field2 === "agents" || field2 === "model" || field2 === "projects" || field2 === "cron" ? "none" : field2 === "findings" ? "default" : "";
+      const none = field2 === "agents" || field2 === "model" || field2 === "projects" || field2 === "cron" ? "none" : "";
       const args = field2 === "pause" || field2 === "resume" ? `${name} ${field2}` : `${name} ${field2} ${v || none}`.trim();
       const asked = parseCommand(`${S.N.name}-scout`, args, S.N.name);
       if (asked?.kind === "bad") return { ok: false, text: asked.message };
