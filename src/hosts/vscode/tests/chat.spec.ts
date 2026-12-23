@@ -4048,6 +4048,31 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
   })
 })
 
+type Group = { heading: string; open: boolean; className: string; badge: string; rows: string[]; groups: Group[] }
+/** The folding groups the Board draws, nested as drawn: each with its heading, open state, badge and own task rows. */
+const groupsOf = (node: Renderable): Group[] => {
+  const out: Group[] = []
+  const walk = (n: Renderable, into: Group[], at: Group | null) => {
+    if (n == null || typeof n !== 'object') return
+    if (Array.isArray(n)) return n.forEach(c => walk(c, into, at))
+    if (!('type' in n)) return
+    if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props), into, at)
+    const cls = String(n.props.className ?? '')
+    if (n.type === 'section' && /\bview\b/.test(cls)) {
+      const g: Group = { heading: String(n.props.heading), open: !!n.props.open, className: cls, badge: '', rows: [], groups: [] }
+      into.push(g)
+      return walk(n.props.children as Renderable, g.groups, g)
+    }
+    if (at && n.props.slot === 'decorations') at.badge = renderToHtml(n.props.children as Renderable)
+    if (at && n.type === 'li' && /\btask\b/.test(cls)) {
+      at.rows.push(String(renderToHtml(n).match(/<span class="task-ref">([^<]+)<\/span>/)?.[1]))
+      return
+    }
+    walk(n.props.children as Renderable, into, at)
+  }
+  walk(node, out, null)
+  return out
+}
 
 describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group", () => {
   const mkTask = (id: string, title = `Task ${id}`): PanelTask => ({ id, title, status: 'done', word: 'done', kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
@@ -4080,31 +4105,6 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
     orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
   } as unknown as PanelView
 
-  type Group = { heading: string; open: boolean; className: string; badge: string; rows: string[]; groups: Group[] }
-  /** The folding groups the Board draws, nested as drawn: each with its heading, open state, badge and own task rows. */
-  const groupsOf = (node: Renderable): Group[] => {
-    const out: Group[] = []
-    const walk = (n: Renderable, into: Group[], at: Group | null) => {
-      if (n == null || typeof n !== 'object') return
-      if (Array.isArray(n)) return n.forEach(c => walk(c, into, at))
-      if (!('type' in n)) return
-      if (typeof n.type === 'function') return walk((n.type as (p: Record<string, unknown>) => Renderable)(n.props), into, at)
-      const cls = String(n.props.className ?? '')
-      if (n.type === 'section' && /\bview\b/.test(cls)) {
-        const g: Group = { heading: String(n.props.heading), open: !!n.props.open, className: cls, badge: '', rows: [], groups: [] }
-        into.push(g)
-        return walk(n.props.children as Renderable, g.groups, g)
-      }
-      if (at && n.props.slot === 'decorations') at.badge = renderToHtml(n.props.children as Renderable)
-      if (at && n.type === 'li' && /\btask\b/.test(cls)) {
-        at.rows.push(String(renderToHtml(n).match(/<span class="task-ref">([^<]+)<\/span>/)?.[1]))
-        return
-      }
-      walk(n.props.children as Renderable, into, at)
-    }
-    walk(node, out, null)
-    return out
-  }
   const draw = async (filter: string, focus: { id: string; seq?: number } | null) => {
     const { pages } = await loadViews()
     hookSlots = [filter]
@@ -4118,7 +4118,8 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
 
   test('one folded Done group counts every done task and holds the older days, newest first, folded', async () => {
     const groups = await draw('', null)
-    expect(groups.map(g => g.heading)).toEqual(['Running', 'Done'])
+    expect(groups.map(g => g.heading)).toEqual(['Active', 'Done'])
+    expect(groups[0]!.groups.map(g => [g.heading, g.rows])).toEqual([['Running', ['T-9']]])
     expect(groups.some(g => /^Done /.test(g.heading))).toBe(false)
     const done = groups.find(g => g.heading === 'Done')!
     expect(done.open).toBe(false)
@@ -4260,6 +4261,53 @@ describe('T-1881: a Tasks tab group the owner opened or closed keeps that over n
     tree = b.draw(changed)
     expect(b.isOpen(tree, 'Up next')).toBe(false)
     expect(b.isOpen(tree, 'Backlog')).toBe(false)
+  })
+
+  test('T-1898: Running and Up next are folding subsections of one Active section, like Claude Code; each closes on its own, keeps that over a new view, and the filter reaches both', async () => {
+    const b = await board()
+    const active = viewOf([mkTask('T-3', 'doing', 'Login screen'), mkTask('T-4', 'doing', 'Other run'), mkTask('T-6', 'todo', 'Fix the login'), mkTask('T-8', 'todo', 'Other next'), mkTask('T-5', 'backlog')])
+    const activeChanged = viewOf([mkTask('T-3', 'doing', 'Login screen'), mkTask('T-6', 'todo', 'Fix the login'), mkTask('T-8', 'todo', 'Renamed'), mkTask('T-5', 'backlog')])
+    const shape = (tree: Renderable) => groupsOf(tree).filter(g => g.heading !== 'Done').map(g => [g.heading, g.badge, g.open, g.rows, g.groups.map(s => [s.heading, s.badge, s.open, s.rows])])
+    let tree = b.draw(active)
+    expect(shape(tree)).toEqual([
+      ['Active', '4', true, [], [['Running', '2', true, ['T-3', 'T-4']], ['Up next', '2', true, ['T-6', 'T-8']]]],
+      ['Backlog', '1', false, ['T-5'], []],
+    ])
+    // closing Running leaves Up next open, and the reverse
+    b.click(tree, 'Running')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false, true])
+    b.click(tree, 'Running')
+    b.click(tree, 'Up next')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false])
+    // a new board view keeps both choices, and closing Active keeps them under it
+    b.click(tree, 'Running')
+    tree = b.draw(activeChanged)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false, false])
+    b.click(tree, 'Active')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([false, false, false])
+    b.click(tree, 'Active')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false, false])
+    // the filter opens and filters both subsections; a subsection with no match is left out
+    b.setFilter('login')
+    tree = b.draw(active)
+    expect(shape(tree)).toEqual([['Active', '2', true, [], [['Running', '1', true, ['T-3']], ['Up next', '1', true, ['T-6']]]]])
+    b.setFilter('other')
+    tree = b.draw(active)
+    expect(shape(tree)).toEqual([['Active', '2', true, [], [['Running', '1', true, ['T-4']], ['Up next', '1', true, ['T-8']]]]])
+    b.setFilter('other next')
+    tree = b.draw(active)
+    expect(shape(tree)).toEqual([['Active', '1', true, [], [['Up next', '1', true, ['T-8']]]]])
+    b.setFilter('')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false, false])
+    // Back from a task's page opens its section and subsection only
+    b.openAndBack(active, 'T-8')
+    tree = b.draw(active)
+    expect([b.isOpen(tree, 'Active'), b.isOpen(tree, 'Running'), b.isOpen(tree, 'Up next')]).toEqual([true, false, true])
   })
 
   test("Done's day sections keep what the owner opened or closed", async () => {
