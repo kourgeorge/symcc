@@ -4084,6 +4084,115 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
   })
 })
 
+describe('T-1881: a Tasks tab group the owner opened or closed keeps that over new board views', () => {
+  const mkTask = (id: string, status: PanelTask['status'], title = `Task ${id}`): PanelTask => ({ id, title, status, word: status, kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
+  const viewOf = (tasks: PanelTask[]): PanelView => {
+    const done = tasks.filter(t => t.status === 'done')
+    return {
+      on: true,
+      project: 'demo',
+      branch: 'main',
+      dir: '.symcc',
+      mode: 'review',
+      modes: [],
+      maxParallel: 3,
+      nowMs: Date.now(),
+      counts: { needs: 0, running: 0, next: 0, doneToday: done.length, backlog: 0 },
+      idle: { kind: 'done', text: 'All done', next: [], more: 0 },
+      upNext: { tasks: [], more: 0 },
+      needs: [],
+      lanes: [],
+      next: [],
+      tasks,
+      doneToday: done,
+      doneDays: [
+        { day: '2026-12-16', label: 'Yesterday', tasks: [mkTask('T-2', 'done')] },
+        { day: '2026-12-15', label: 'Tue 15 Dec', tasks: [mkTask('T-4', 'done', 'Older fix')] },
+      ],
+      news: [],
+      scouts: [],
+      orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
+    } as unknown as PanelView
+  }
+  const first = viewOf([mkTask('T-5', 'backlog'), mkTask('T-6', 'todo'), mkTask('T-1', 'done')])
+  // a task changed: a new board view arrives
+  const changed = viewOf([mkTask('T-5', 'backlog'), mkTask('T-6', 'todo', 'Renamed'), mkTask('T-7', 'backlog'), mkTask('T-1', 'done')])
+
+  /** Draws the Board keeping its own state (filter, what was opened) between draws, like React does. */
+  const board = async () => {
+    const { pages } = await loadViews()
+    let slots: unknown[] = []
+    const draw = (view: PanelView, focus: { id: string; seq?: number } | null = null) => {
+      // only the Board's own state carries over; the rows below it start fresh
+      hookSlots = slots = slots.slice(0, 2)
+      hookIndex = 0
+      try {
+        return pages.Board({ view, steps: {}, focus, onSay: () => undefined, onTask: () => undefined })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const group = (tree: Renderable, heading: string) => findVNode(tree, v => v.type === 'section' && v.props.heading === heading)
+    /** The owner clicks a group's heading: the folding group flips itself and tells the page. */
+    const click = (tree: Renderable, heading: string) => {
+      const g = group(tree, heading)!
+      hookSlots = slots
+      try {
+        ;(g.props.onVscCollapsibleToggle as ((e: unknown) => void) | undefined)?.({ detail: { open: !g.props.open } })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const isOpen = (tree: Renderable, heading: string) => !!group(tree, heading)?.props.open
+    const setFilter = (text: string) => void (slots[0] = text)
+    return { draw, click, isOpen, setFilter }
+  }
+
+  test('Backlog opened stays open and Up next closed stays closed when a task changes', async () => {
+    const b = await board()
+    let tree = b.draw(first)
+    expect([b.isOpen(tree, 'Backlog'), b.isOpen(tree, 'Up next'), b.isOpen(tree, 'Done')]).toEqual([false, true, false])
+    b.click(tree, 'Backlog')
+    b.click(tree, 'Up next')
+    tree = b.draw(changed)
+    expect(b.isOpen(tree, 'Backlog')).toBe(true)
+    expect(b.isOpen(tree, 'Up next')).toBe(false)
+    expect(b.isOpen(tree, 'Done')).toBe(false)
+    tree = b.draw(first)
+    expect([b.isOpen(tree, 'Backlog'), b.isOpen(tree, 'Up next')]).toEqual([true, false])
+  })
+
+  test("a filter still opens the matching group, and clearing it brings back what the owner chose", async () => {
+    const b = await board()
+    let tree = b.draw(first)
+    b.click(tree, 'Up next')
+    b.setFilter('renamed')
+    tree = b.draw(changed)
+    expect(b.isOpen(tree, 'Up next')).toBe(true)
+    // a click while the filter holds the group open is not kept as the owner's choice
+    b.click(tree, 'Up next')
+    b.setFilter('')
+    tree = b.draw(changed)
+    expect(b.isOpen(tree, 'Up next')).toBe(false)
+    expect(b.isOpen(tree, 'Backlog')).toBe(false)
+  })
+
+  test("Done's day sections keep what the owner opened or closed", async () => {
+    const b = await board()
+    let tree = b.draw(first)
+    b.click(tree, 'Done')
+    b.click(tree, 'Yesterday')
+    tree = b.draw(changed)
+    expect([b.isOpen(tree, 'Done'), b.isOpen(tree, 'Yesterday'), b.isOpen(tree, 'Tue 15 Dec')]).toEqual([true, true, false])
+    b.click(tree, 'Yesterday')
+    tree = b.draw(first)
+    expect([b.isOpen(tree, 'Done'), b.isOpen(tree, 'Yesterday')]).toEqual([true, false])
+    // focusing an older task opens its day without forgetting the owner's choice for the others
+    tree = b.draw(first, { id: 'T-4', seq: 1 })
+    expect([b.isOpen(tree, 'Yesterday'), b.isOpen(tree, 'Tue 15 Dec')]).toEqual([false, true])
+  })
+})
+
 describe("T-1789: a running lane's second line and its queue place", () => {
   const META = [
     { text: 'try 2/3', tone: 'dim' },
