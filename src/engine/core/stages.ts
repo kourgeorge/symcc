@@ -10,7 +10,7 @@ export type Stage = { id: StageId; label: string; short: readonly [string, strin
 
 /** Every stage, in order. 'you' (the owner reads and approves) sits before 'done' on a task that needs review; 'done' ends
  *  every lane, an investigation's too (work → done). */
-export const STAGES: readonly Stage[] = [
+export const LANE_STAGES: readonly Stage[] = [
   { id: 'work', label: 'work', short: ['wrk', 'w'], agent: true },
   { id: 'check', label: 'check', short: ['chk', 'c'], agent: true },
   { id: 'queue', label: 'queue', short: ['que', 'q'], agent: false },
@@ -19,16 +19,16 @@ export const STAGES: readonly Stage[] = [
   { id: 'done', label: 'done', short: ['done', 'd'], agent: false },
 ]
 /** The stage ids in order. */
-export const STAGE_IDS: readonly StageId[] = STAGES.map(s => s.id)
+export const STAGE_IDS: readonly StageId[] = LANE_STAGES.map(s => s.id)
 /** The mark after a stage's word where an agent works (work✧, check✧): those stages need an agent slot. */
 export const STAGE_AGENT_MARK = '✧'
 /** Each stage's word ("work", "check", "queue", "tests", "you", "done"). */
-export const STAGE_LABEL = Object.fromEntries(STAGES.map(s => [s.id, s.label])) as Record<StageId, string>
+export const LANE_STAGE_LABEL = Object.fromEntries(LANE_STAGES.map(s => [s.id, s.label])) as Record<StageId, string>
 /** The stage a doing task is shown at when it can't be known. */
 export const STAGE_FALLBACK: StageId = 'work'
 
 const labelSet = (form: (s: Stage) => string, marked: boolean) =>
-  Object.fromEntries(STAGES.map(s => [s.id, form(s) + (marked && s.agent ? STAGE_AGENT_MARK : '')])) as Record<StageId, string>
+  Object.fromEntries(LANE_STAGES.map(s => [s.id, form(s) + (marked && s.agent ? STAGE_AGENT_MARK : '')])) as Record<StageId, string>
 /** The stage names over the lanes, widest first: "work✧", "wrk✧", "w✧", then "w" without the agent mark. */
 export const STAGE_LABEL_SETS: readonly Record<StageId, string>[] = [
   labelSet(s => s.label, true),

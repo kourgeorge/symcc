@@ -75,6 +75,7 @@ import * as m_core_scout_settings from '../engine/core/scout-settings'
 import * as m_core_scouts from '../engine/core/scouts'
 import * as m_core_search_parts from '../engine/core/search-parts'
 import * as m_core_setting_notes from '../engine/core/setting-notes'
+import * as m_core_stages from '../engine/core/stages'
 import * as m_core_stats from '../engine/core/stats'
 import * as m_core_stats_text from '../engine/core/stats-text'
 import * as m_core_task_sections from '../engine/core/task-sections'
@@ -162,6 +163,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./core/scouts', m_core_scouts],
   ['./core/search-parts', m_core_search_parts],
   ['./core/setting-notes', m_core_setting_notes],
+  ['./core/stages', m_core_stages],
   ['./core/stats', m_core_stats],
   ['./core/stats-text', m_core_stats_text],
   ['./core/task-sections', m_core_task_sections],

@@ -7,7 +7,7 @@ import { rowDuration, rowMark } from './panel'
 import { idNumber } from './board-file'
 import { plural } from './text'
 import { type LiveStation, type LiveView, liveFinishedLanes, liveLanes, liveTrains } from './live'
-import { STAGE_FALLBACK, STAGE_LABEL } from './stages'
+import { STAGE_FALLBACK, LANE_STAGE_LABEL } from './stages'
 import { type LiveTone, type LiveSeg, LIVE_SECTIONS, liveInner, liveHeading, segText, fitText } from './live-seg'
 
 // ---------------- T-727: the Branches section under the lanes ----------------
@@ -69,8 +69,8 @@ type BranchItem = { id: string; kind: 'branch' | 'merged' | 'new'; fig?: BranchF
  *  mark ("‖", "✗", "?", "◆", or a running task's stage icon "▶", "⊛", ...) and a short word ("paused", "in review"). */
 export type BranchState = { mark: string; word: string; tone: LiveTone }
 /** The short word of each state a branch row shows (BRANCH_STATUSES); T-1889: a running task shows its lane's stage
- *  instead (work, check, queue, tests: STAGE_LABEL, the lane stepper's words), "work" (STAGE_FALLBACK) when it has no lane. */
-export const BRANCH_STATE_WORD: Record<string, string> = { doing: STAGE_LABEL[STAGE_FALLBACK], review: 'in review', waiting: 'waiting', failed: 'failed', paused: 'paused' }
+ *  instead (work, check, queue, tests: LANE_STAGE_LABEL, the lane stepper's words), "work" (STAGE_FALLBACK) when it has no lane. */
+export const BRANCH_STATE_WORD: Record<string, string> = { doing: LANE_STAGE_LABEL[STAGE_FALLBACK], review: 'in review', waiting: 'waiting', failed: 'failed', paused: 'paused' }
 const BRANCH_STATE_TONE: Record<string, LiveTone> = { doing: 'bar', review: 'warning', waiting: 'warning', failed: 'failed', paused: 'paused' }
 
 /** T-913: the state a branch row shows for task `t` at `nowMs`: a task shown as doing (shownStatus: also one in review or
@@ -78,7 +78,7 @@ const BRANCH_STATE_TONE: Record<string, LiveTone> = { doing: 'bar', review: 'war
  *  "⊛ tests", "▶ work"; "work" when unknown), the others their status. */
 export function branchState(t: LiveView['tasks'][number], nowMs: number, station?: LiveStation): BranchState {
   const shown = shownStatus(t as BoardTask, nowMs)
-  const word = shown === 'doing' && station ? STAGE_LABEL[station] : BRANCH_STATE_WORD[shown] ?? shown
+  const word = shown === 'doing' && station ? LANE_STAGE_LABEL[station] : BRANCH_STATE_WORD[shown] ?? shown
   return { mark: rowMark(t as BoardTask, nowMs), word, tone: BRANCH_STATE_TONE[shown] ?? 'dim' }
 }
 
