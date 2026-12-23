@@ -148,7 +148,10 @@ The board shows every task, what it is doing now and what it did. This page cove
   row: an icon (`◉` running, `◎` waiting for its next run, `○` paused), its name, how often
   it runs, when it runs next, what its last run found (`last: found 2`, `last: nothing` or
   `never ran`) and its model. On a narrow panel the model column goes first, then the
-  `last:` one; the name is never cut. Enter opens a scout: its state, its file, its
+  `last:` one; the name is never cut. The scouts are in one order on every board (and in the
+  lead's list): active ones first, paused ones after, each group by name (A to Z, case
+  ignored); a running scout keeps its place and shows `◉`. A scout's page's `‹ ›` (`k`/`j`)
+  go through them in that order. Enter opens a scout: its state, its file, its
   instructions, its recent runs, and buttons to run it now, edit it, or pause or resume it.
   Back (`b`) goes back to the Scouts list, and the Scouts list's Back to the Tasks list.
 - The Settings view (`c`, or `/symcc-settings`) has one row per setting: a plain label
@@ -611,7 +614,7 @@ words as bold headings with the same spacing):
 
     main   ●───●───●───●───●───●───●   c11a736 · 2 min ago
            │       │           │   ╰─◀ T-724  merged 3m ago (c11a736)
-           │       │           ╰─────○ T-721 ▶ running · +3 commits · 1 behind
+           │       │           ╰─────○ T-721 ▶ work · +3 commits · 1 behind
            │       ╰─────────────────○ T-725 ◆ in review · +0 commits · 4 behind
            ╰─────────────────────────○ T-726  not started
   ```
@@ -625,7 +628,7 @@ words as bold headings with the same spacing):
   hangs from the commit its branch started from (at the left edge when that commit is older than
   the ones shown). After the task's id the row says its state, with the same mark and colour as
   the board list: `‖ paused`, `✗ failed`, `? waiting`, `◆ in review`, or for a running task the
-  step it is in (`▶ running`, `⊛ test`, `⧗ queue`, ...). So a paused task's row explains itself even
+  stage its lane is at, in the lanes' own words (`▶ work`, `⌕ check`, `⧗ queue`, `⊛ tests`; `work` when it can't be told). So a paused task's row explains itself even
   when the Tasks section says nothing is running. Then come `+N commits` (on the branch, not yet in
   main) and `N behind` (on main, not yet in the branch; in the warning colour past 5). Up to 3 next-up tasks that have no branch yet
   say `not started`. A task merged in the last 10 minutes keeps its row, drawn dim, joining the

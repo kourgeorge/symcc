@@ -70,9 +70,26 @@ test('T-913: each branch row says its task\'s state after the id, in the board\'
     }
   }
   expect(liveBranches(v, T0, 40)!.rows.map(r => segText(r.label))).toEqual([' T-5 ✗ +1 · 155 behind', ' T-6 ? +1 · 155 behind', ' T-7 ◆ +1 · 155 behind', ' T-8 ⊛ +1 · 155 behind', ' T-47 ‖ +1 ↓155'])
-  // a running task without a check step: "▶ running"
+  // a running task without a check step: "▶ work"
   const worker = { ...v, tasks: branchStateTasks(T0).map(t => (t.id === 'T-8' ? { ...t, live: undefined, runs: [{ started: new Date(T0 - 60_000).toISOString() }] } : t)) as never[] }
-  expect(segText(liveBranches(worker, T0, 100)!.rows.find(r => r.id === 'T-8')!.label)).toBe(' T-8 ▶ running · +1 commit · 155 behind')
+  expect(segText(liveBranches(worker, T0, 100)!.rows.find(r => r.id === 'T-8')!.label)).toBe(' T-8 ▶ work · +1 commit · 155 behind')
+})
+
+test('T-1889: a doing task\'s branch row says the station its lane is at (work, check, queue, tests), never "running"', () => {
+  const at = new Date(T0 - 30_000).toISOString()
+  const ran = { runs: [{ started: new Date(T0 - 600_000).toISOString(), ended: new Date(T0 - 120_000).toISOString() }] }
+  const base = branchStateTasks(T0)[3]!
+  const doing = (id: string, x: Record<string, unknown>) => ({ ...base, id, branch: `symcc/${id}`, live: undefined, ...x })
+  const tasks = [
+    doing('T-11', { runs: [{ started: new Date(T0 - 60_000).toISOString() }] }),
+    doing('T-12', { ...ran, live: { checking: { step: 'checker', at } } }),
+    doing('T-13', { ...ran, live: { checking: { step: 'queue', at, place: 2 } } }),
+    doing('T-14', { ...ran, live: { checking: { step: 'testing', at } } }),
+  ]
+  const v = { tasks: tasks as never[], checker: true, branches: { ...branchFactsAt(T0), tasks: Object.fromEntries(tasks.map(t => [t.id, { ahead: 1, behind: 0, base: sha('c1') }])) } }
+  const words = liveBranches(v, T0, 100)!.rows.map(r => segText(r.label))
+  expect(words).toEqual([' T-11 ▶ work · +1 commit · 0 behind', ' T-12 ⌕ check · +1 commit · 0 behind', ' T-13 ⧗ queue · +1 commit · 0 behind', ' T-14 ⊛ tests · +1 commit · 0 behind'])
+  expect(words.some(w => w.includes('running'))).toBe(false)
 })
 
 /** A fake git for the sample: main's log, and each branch's counts and fork point; T-725's count fails. */
@@ -203,7 +220,7 @@ for (const bodyColumns of [40, 64, 100])
     const inner = liveInner(bodyColumns)
     const cell = Number((await row('live-br-main-row-id'))?.props.width)
     expect(cell).toBeGreaterThanOrEqual(5)
-    const figs = [['live-br-main-text', 'c1c1c1c · 2 min ago'], ['live-br-note:T-721', '▶ running · +3 commits · 1 behind'], ['live-br-note:T-726', 'not started']] as const
+    const figs = [['live-br-main-text', 'c1c1c1c · 2 min ago'], ['live-br-note:T-721', '▶ work · +3 commits · 1 behind'], ['live-br-note:T-726', 'not started']] as const
     for (const [k, want] of figs) {
       const t = String((await row(k))?.text)
       expect(t.length + cell + 1).toBeLessThanOrEqual(inner)

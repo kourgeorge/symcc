@@ -27,7 +27,7 @@ import { askCall, checkEdit, inOwnFolder } from '../engine/app/ask'
 import { tellLead, noteForLead, meanwhileText, takeBoardUpdate, START_LINE_END } from '../engine/app/tell'
 import { saidNeedsYou, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../engine/app/voice'
 import { check } from '../engine/app/watch'
-import { workflowOf } from '../engine/board'
+import { workflowOf, goneBranchQuestion, goneBranchOptions } from '../engine/board'
 import { testsLine, testsOf, withRunTests, testParts } from '../engine/core/run-tests'
 import { testPlan, hasTestSets } from '../engine/core/test-sets'
 import { checkerTestsText } from '../engine/core/checker'
@@ -2317,6 +2317,60 @@ test('T-440: a target branch deleted while an approve runs its tests: the task w
   const out = await runTool(w.$, 'approve', { task: 'T-1' })
   expect(String(out)).toMatch(/is gone; it now waits for your answer/)
   waitsForGoneMain(w, find(await load(w.$), 'T-1')!)
+})
+
+/** T-1893: a world whose fake git has only the branch main; T-1 is saved with `extra` (status todo unless given). */
+async function onlyMainWorld(extra: Partial<BoardTask> = {}) {
+  const w = world({
+    answer: args => {
+      const s = args.join(' ')
+      if (s === 'for-each-ref --format=%(refname:short) refs/heads') return ok('main\n')
+      if (s.startsWith('rev-parse --verify -q refs/heads/')) return s === 'rev-parse --verify -q refs/heads/main' ? ok('x') : fail('', 1)
+      return undefined
+    },
+  })
+  const [b] = boardWith('auto', [], { status: 'todo', ...extra })
+  await saveBoard(w.$, b)
+  return w
+}
+
+/** T-1893: T-1 waits with the question waitIfBranchGone asks when its branch feature-x is gone. */
+const waitsForGoneFeature = (): Partial<BoardTask> => {
+  const q = goneBranchQuestion('feature-x', 'main')
+  return { status: 'waiting', merge_into: 'feature-x', note: 'waiting for you', ask: makeAsk('symcc', q, ISO, { options: goneBranchOptions('feature-x', 'main') }) }
+}
+
+test('T-1893: answering yes to the branch-gone question moves the task to the offered branch', async () => {
+  const w = await onlyMainWorld(waitsForGoneFeature())
+  const out = await runTool(w.$, 'change', { task: 'T-1', answer: 'Yes, merge into main' })
+  expect(String(out)).toMatch(/merges into main/)
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status).toBe('todo')
+  expect(t.merge_into).toBe('main')
+})
+
+test('T-1893: answering no to the branch-gone question keeps the gone branch as merge_into', async () => {
+  const w = await onlyMainWorld(waitsForGoneFeature())
+  await runTool(w.$, 'change', { task: 'T-1', answer: "No, I'll bring back feature-x" })
+  expect(find(await load(w.$), 'T-1')!.merge_into).toBe('feature-x')
+})
+
+test('T-1893: change with merge_into a branch that does not exist is refused, listing the branches, and changes nothing', async () => {
+  const w = await onlyMainWorld()
+  const before = find(await load(w.$), 'T-1')!
+  const out = await runTool(w.$, 'change', { task: 'T-1', merge_into: 'nope' }).then(() => '', (e: Error) => e.message)
+  expect(out).toMatch(/'nope' is not a branch in this project/)
+  expect(out).toMatch(/e\.g\. main/)
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.merge_into).toBe(before.merge_into)
+  expect(t.status).toBe('todo')
+  expect(t.timeline.length).toBe(before.timeline.length)
+})
+
+test('T-1893: change with merge_into an existing branch saves it', async () => {
+  const w = await onlyMainWorld()
+  await runTool(w.$, 'change', { task: 'T-1', merge_into: 'main' })
+  expect(find(await load(w.$), 'T-1')!.merge_into).toBe('main')
 })
 
 test('a drop seen only after the merge keeps the task done, with a line saying the drop came too late', async () => {

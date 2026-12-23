@@ -19,7 +19,7 @@ import { readOld, stillOld } from './old-data-fixture'
 import { upgradeArchiveTask } from '../engine/core/old-data'
 import { rowEndBoard, ROW_END, LEAD_BEFORE, ROW_END_NOW } from './row-end-cases'
 import { DEFAULT_NAME, ICON, ICON_ART, cleanName, namesFor } from '../engine/name'
-import { lastRunOf, addScoutRunRecord, parseScoutRuns, scoutRunsText, SCOUT_RUNS_KEPT, STEP_WORD, asChecking, shownNote, STEP_NOTE, inLineNote, PREP_NOTE, everyText, scoutStateText, scoutRanText, scoutRow, scoutOrder, sortScouts, scoutFile, scoutHowTo, scoutPrompt, recentClosed, SCOUT_CLOSED_SHOWN, scoutLeadMessage, boardSections, dayLabel, groupLabel, taskDay, bannerLines, bannerRule, bannerText, startBranch, goneBranchQuestion, goneBranchOptions, parseGoneBranch, saysMergeInstead, crossBranchNotes, intoOf, branchesToDelete, worktreesToRemove, cleanupText, gitStateOf, gitNote, noGitText, setupAskText, gitignoreBase, gitignoreWith, isSecretName, parseLsTree, riskyFiles, ignoreLineFor, setupDoneText, BIG_FILE_BYTES, folderName, shortHome, boardTitle, statusLine, openOnStart, spokenDone, notifyOf, notifyChoices, notifyRefusal, unplayableNote, bestNotify, startRun, endRun, sumRuns, fmtDuration, fmtCost, fmtTokens, fmtTotal, fmtRun, workerName, workerDescription, scoutAgentName, scoutDescription, AGENT_DESCRIPTION_CHARS, DEFAULT_AUTO_RETRIES, TEST_OUTPUT_CHARS, onTestFail, testTail, MAX_NOT_READY, onNotReady, liveDriver, ownedHere, resetDoing, relabelSession, isFresh, backToTodo, statusCounts, STATUS_WORD, LEAD_STALE_MS, LOCK_STALE_MS, addTask, leadText, parseLead, whoDrives, boardText, emptyBoard, isLockStale, lockText, outOfScope, outOfScopeText, needFilesQuestion, parseAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, pathAliases, resolvePath, parseLock, parseBoard, parseScout, scoutText, scoutNameError, everyMinutesOf, scoutDraftError, patchTask, ready, needsReview, rejectTask, reviewTask, setMode, modeOf, modeLabel, MODE_LABEL, MODE_NAME, modeButton, nextMode, parseDiffStat, parseNumstat, statCount, statText, cutDiff, diffKinds, DIFF_COLOR, parseCommand, commandNames, modeText, needsYouFirst, stashTask, promoteTask, backlogMoreLabel, BACKLOG_SHOWN, panelSections, foldedRow, crewParts, withCrew, statusRoom, STATUS_WIDTH, nextScoutText, statusCell, rowExtra, fileWaitText, fitRow, hintLines, hintLineText, hintText, packRows, listKeys, diffKeys, scoutKeys, scoutListKeys, scoutIcon, scoutTone, scoutLastText, countFindings, scoutListRows, scoutListText, scoutPausedText, scoutWhyNot, OPEN, SETTINGS, applySettings, parseSettingValue, settingSetText, settingValue, settingsText, skippedRoleNote, roleMark, roleChoices, mergeRoles, findRole, checkRole, roleOf, tryLabel, rolesLeadText, BUILT_IN_ROLES, WEB_SAFETY_LINE, leftoverTmpFiles, tmpName, normId, dayOf, runMs, isNothing, agentSafeName, onDemand, readBoard } from '../engine/board'
+import { lastRunOf, addScoutRunRecord, parseScoutRuns, scoutRunsText, SCOUT_RUNS_KEPT, STEP_WORD, asChecking, shownNote, STEP_NOTE, inLineNote, PREP_NOTE, everyText, scoutStateText, scoutRanText, scoutRow, scoutOrder, sortScouts, leadScoutsText, scoutFile, scoutHowTo, scoutPrompt, recentClosed, SCOUT_CLOSED_SHOWN, scoutLeadMessage, boardSections, dayLabel, groupLabel, taskDay, bannerLines, bannerRule, bannerText, startBranch, goneBranchQuestion, goneBranchOptions, parseGoneBranch, saysMergeInstead, crossBranchNotes, intoOf, branchesToDelete, worktreesToRemove, cleanupText, gitStateOf, gitNote, noGitText, setupAskText, gitignoreBase, gitignoreWith, isSecretName, parseLsTree, riskyFiles, ignoreLineFor, setupDoneText, BIG_FILE_BYTES, folderName, shortHome, boardTitle, statusLine, openOnStart, spokenDone, notifyOf, notifyChoices, notifyRefusal, unplayableNote, bestNotify, startRun, endRun, sumRuns, fmtDuration, fmtCost, fmtTokens, fmtTotal, fmtRun, workerName, workerDescription, scoutAgentName, scoutDescription, AGENT_DESCRIPTION_CHARS, DEFAULT_AUTO_RETRIES, TEST_OUTPUT_CHARS, onTestFail, testTail, MAX_NOT_READY, onNotReady, liveDriver, ownedHere, resetDoing, relabelSession, isFresh, backToTodo, statusCounts, STATUS_WORD, LEAD_STALE_MS, LOCK_STALE_MS, addTask, leadText, parseLead, whoDrives, boardText, emptyBoard, isLockStale, lockText, outOfScope, outOfScopeText, needFilesQuestion, parseAsk, blockedEdit, blockedEditText, editOutsideFolder, outsideFolderText, pathAliases, resolvePath, parseLock, parseBoard, parseScout, scoutText, scoutNameError, everyMinutesOf, scoutDraftError, patchTask, ready, needsReview, rejectTask, reviewTask, setMode, modeOf, modeLabel, MODE_LABEL, MODE_NAME, modeButton, nextMode, parseDiffStat, parseNumstat, statCount, statText, cutDiff, diffKinds, DIFF_COLOR, parseCommand, commandNames, modeText, needsYouFirst, stashTask, promoteTask, backlogMoreLabel, BACKLOG_SHOWN, panelSections, foldedRow, crewParts, withCrew, statusRoom, STATUS_WIDTH, nextScoutText, statusCell, rowExtra, fileWaitText, fitRow, hintLines, hintLineText, hintText, packRows, listKeys, diffKeys, scoutKeys, scoutListKeys, scoutIcon, scoutTone, scoutLastText, countFindings, scoutListRows, scoutListText, scoutPausedText, scoutWhyNot, OPEN, SETTINGS, applySettings, parseSettingValue, settingSetText, settingValue, settingsText, skippedRoleNote, roleMark, roleChoices, mergeRoles, findRole, checkRole, roleOf, tryLabel, rolesLeadText, BUILT_IN_ROLES, WEB_SAFETY_LINE, leftoverTmpFiles, tmpName, normId, dayOf, runMs, isNothing, agentSafeName, onDemand, readBoard } from '../engine/board'
 import { usageTokens } from '../hosts/claude/usage'
 import { EXTRA_TOOLS, ROLE_TOOL_MAP, claudeRoleTools, BASE_WORKER_TOOLS, workerTypeFor, workerTypeSuffix, workerAgentTypes, isWorkerType, claudeNames } from '../hosts/claude/agent-types'
 import { type AgentInfo, hostAgent, isNotReady } from '../hosts/claude/agents'
@@ -798,11 +798,13 @@ test('scout lead message: carries the report (reports are muted); NOTHING gives 
   expect(scoutLeadMessage('deps', '')).toBeNull()
 })
 
-test('scouts are sorted running first, then by their next run', async () => {
-  const s = (name: string, running: boolean, next_run?: string) => ({ name, every_minutes: 30, last_run: null, running, ...(next_run ? { next_run } : {}) })
-  const sorted = sortScouts([s('late', false, '2026-11-09T13:00:00.000Z'), s('none', false), s('soon', false, '2026-11-09T12:05:00.000Z'), s('busy', true, '2026-11-09T14:00:00.000Z'), s('also', true)])
-  expect(sorted.map(x => x.name)).toEqual(['busy', 'also', 'soon', 'late', 'none'])
-  expect(scoutOrder(s('a', false), s('b', false))).toBeLessThan(0)
+test('scouts are sorted active first, paused second, each by name; running and next run do not move them', async () => {
+  const s = (name: string, extra: Partial<SymccScout> = {}): SymccScout => ({ name, every_minutes: 30, last_run: null, running: false, ...extra })
+  const four = [s('b'), s('a', { paused: true }), s('c', { next_run: '2026-11-09T12:05:00.000Z' }), s('d', { paused: true, running: true })]
+  expect(sortScouts(four).map(x => x.name)).toEqual(['b', 'c', 'a', 'd'])
+  expect(sortScouts([s('late', { next_run: '2026-11-09T13:00:00.000Z' }), s('Busy', { running: true }), s('also'), s('soon', { next_run: '2026-11-09T12:05:00.000Z' })]).map(x => x.name)).toEqual(['also', 'Busy', 'late', 'soon'])
+  expect(scoutOrder(s('a'), s('b'))).toBeLessThan(0)
+  expect(leadScoutsText(four, Date.parse('2026-11-09T12:00:00.000Z'), '.symcc/scouts').split('\n').filter(l => /^\S/.test(l)).map(l => l.split(":")[0])).toEqual(['b', 'c', 'a', 'd'])
 })
 
 test('a spawn that fails because the worker type is not registered yet is "not ready", other errors are real', async () => {
@@ -2899,7 +2901,7 @@ test('scout list: icons, "last:" and the order with paused ones last', () => {
   const s = (name: string, extra: Partial<SymccScout> = {}): SymccScout => ({ name, every_minutes: 60, last_run: null, running: false, ...extra })
   const at = Date.parse('2026-11-12T10:00:00.000Z')
   const iso = (m: number) => new Date(at + m * 60_000).toISOString()
-  expect(sortScouts([s('z', { paused: true, next_run: iso(1) }), s('b', { next_run: iso(50) }), s('a', { running: true, paused: true })]).map(x => x.name)).toEqual(['a', 'b', 'z'])
+  expect(sortScouts([s('z', { paused: true, next_run: iso(1) }), s('b', { next_run: iso(50) }), s('a', { running: true, paused: true })]).map(x => x.name)).toEqual(['b', 'a', 'z'])
 })
 
 /** The example list from the task: one running, three waiting, one paused. */
@@ -2918,8 +2920,8 @@ test('scout list rows: aligned columns; on a narrow panel the model goes first, 
   const at = Date.parse('2026-11-12T10:00:00.000Z')
   const text = (w: number) => scoutListRows(sortScouts(exampleScouts(at)), at, w).map(r => scoutListText(r))
   expect(text(90)).toEqual([
-    '  ◉ recent-changes  every 90 min    running now…                   board: auto',
     '  ◎ gaps-bot        every hour      next in 59m     last: found 1  board: auto',
+    '  ◉ recent-changes  every 90 min    running now…                   board: auto',
     '  ◎ secrets         every 4 hours   next in 3h 59m  last: nothing  board: auto',
     '  ◎ test-gaps       every 4 hours   next in 3h 59m  never ran      board: auto  sonnet',
     '  ○ simplify        every 10 hours  paused          never ran      board: auto  sonnet',
@@ -2931,15 +2933,15 @@ test('scout list rows: aligned columns; on a narrow panel the model goes first, 
   expect(text(66)[3]).toBe('  ◎ test-gaps       every 4 hours   next in 3h 59m  board: auto')
   // 50 columns: no model and no "last:"
   expect(text(50)).toEqual([
-    '  ◉ recent-changes  every 90 min    running now…',
     '  ◎ gaps-bot        every hour      next in 59m',
+    '  ◉ recent-changes  every 90 min    running now…',
     '  ◎ secrets         every 4 hours   next in 3h 59m',
     '  ◎ test-gaps       every 4 hours   next in 3h 59m',
     '  ○ simplify        every 10 hours  paused',
   ])
   // very narrow: the name stays whole
   for (const line of text(20)) expect(line).toMatch(/^  [◉◎○] [a-z-]+/)
-  expect(text(20)[0]).toBe('  ◉ recent-changes')
+  expect(text(20)[1]).toBe('  ◉ recent-changes')
   const long = 'a-very-long-scout-name-that-is-wider-than-the-panel'
   expect(scoutListText(scoutListRows([{ name: long, every_minutes: 30, last_run: null, running: false }], at, 30)[0]!)).toBe(`  ◎ ${long}`)
 })

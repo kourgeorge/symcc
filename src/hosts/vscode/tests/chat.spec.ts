@@ -2691,7 +2691,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     await loadChat()
     const { BranchesView } = await import('../extension/webview/now-branches')
     const row = (id: string, kind: 'branch' | 'new', text: string) => ({ id, kind, segs: [{ text: id, tone: 'id' }, { text, tone: 'text' }] })
-    const blocks = [{ name: 'main', commits: 7, right: '7ec3026 · 3 h ago', rows: [row('T-1774', 'branch', ' ⊛ test · +1 commit · 0 behind'), row('T-1775', 'branch', ' ⧗ queue · +1 commit · 0 behind'), row('T-1777', 'new', ' ▶ running · +0 commits · 0 behind'), { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }] as PanelView['branches']
+    const blocks = [{ name: 'main', commits: 7, right: '7ec3026 · 3 h ago', rows: [row('T-1774', 'branch', ' ⊛ tests · +1 commit · 0 behind'), row('T-1775', 'branch', ' ⧗ queue · +1 commit · 0 behind'), row('T-1777', 'new', ' ▶ work · +0 commits · 0 behind'), { kind: 'more', segs: [{ text: '+2 more', tone: 'dim' }] }] }] as PanelView['branches']
     const opened: string[] = []
     const tree = BranchesView({ blocks, onTask: id => opened.push(id) })
     const html = renderToHtml(tree)
@@ -4484,7 +4484,9 @@ describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a sc
   const plain = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 
   test("the panel data has each scout's list facts and its runs, newest first", () => {
-    const [tests, deps, fresh] = view(runs).scouts
+    // T-1891: the Scouts list's order: active ones by name, then the paused one
+    const [fresh, tests, deps] = view(runs).scouts
+    expect([fresh, tests, deps].map(s => s!.name)).toEqual(['fresh', 'missing-tests', 'deps'])
     expect([tests!.last, tests!.lastTone, tests!.start]).toEqual(['last: found 2', 'warning', 'No test for parseArgs in src/cli.ts'])
     expect([deps!.last, deps!.start]).toEqual(['last: nothing', undefined])
     expect(fresh!.last).toBe('never ran')
@@ -4501,10 +4503,11 @@ describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a sc
     const rows = html.match(/<li class="scout-row"[\s\S]*?<\/li>/g) ?? []
     expect(rows.length).toBe(3)
     expect(html).not.toContain('cards-list')
-    expect(plain(rows[0]!)).toContain('missing-tests every day next in 3h last: found 2 : No test for parseArgs in src/cli.ts')
-    expect(plain(rows[1]!)).toContain('deps every hour paused last: nothing')
-    expect(plain(rows[2]!)).toContain('fresh on demand')
-    expect(plain(rows[2]!)).toContain('never ran')
+    // drawn as given: the panel view's order (T-1891)
+    expect(plain(rows[0]!)).toContain('fresh on demand')
+    expect(plain(rows[0]!)).toContain('never ran')
+    expect(plain(rows[1]!)).toContain('missing-tests every day next in 3h last: found 2 : No test for parseArgs in src/cli.ts')
+    expect(plain(rows[2]!)).toContain('deps every hour paused last: nothing')
     // no report text and no runs on the list
     expect(html).not.toContain('scout-run')
   })
@@ -4527,6 +4530,19 @@ describe("T-1803: the Scouts page as Claude Code's: one line per scout, and a sc
     expect(plain(await draw(failed, 'missing-tests'))).toContain('Its last run ended on an API error, so nothing was reported.')
     // a scout without runs says so
     expect(await draw(view(runs).scouts, 'deps')).toContain('(no runs yet)')
+  })
+
+  test("T-1890: a scout's page shows its instructions open under an Instructions heading, not in a fold, before Runs", async () => {
+    const html = await draw(view(runs).scouts, 'missing-tests')
+    const head = '<h4 class="scout-runs-head">Instructions</h4>'
+    expect(html).toContain(head)
+    const at = html.indexOf(head)
+    const text = html.indexOf('Look for code without tests.')
+    expect(text).toBeGreaterThan(at)
+    expect(html.indexOf('<h4 class="scout-runs-head">Runs</h4>')).toBeGreaterThan(text)
+    // no fold opens before the instructions (Last report keeps its own fold, after Runs)
+    expect(html.slice(0, text)).not.toContain('<details')
+    expect(html).toContain('Last report')
   })
 })
 

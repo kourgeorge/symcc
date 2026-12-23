@@ -5,7 +5,7 @@
 // VS Code (OpenCode's are in src/hosts/opencode/tests/opencode-tui.spec.ts).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { PANE, T0 } from './board-fixture'
+import { PANE, T0, BOARD_VIEW, seedBoard } from './board-fixture'
 import { RICH_TASKS, seedRich } from './task-page-fixture'
 import { SCOUTS, seedScouts } from './scouts-settings-fixture'
 import { taskActions, type BoardTask } from '../engine/board'
@@ -40,7 +40,7 @@ test('core: placeIn goes round at the ends; the where line shortens when narrow;
   expect(LIST.slice(0, 3)).toEqual(['T-510', 'T-501', 'T-511'])
   expect(LIST.at(-1)).toBe('T-509')
   expect(taskListIds(RICH_TASKS as never, T0, 'status:failed')).toEqual(['T-502'])
-  expect(scoutListNames(SCOUTS as never)[0]).toBe('dependency-updates')
+  expect(scoutListNames(SCOUTS as never)).toEqual(['broken', 'dependency-updates', 'on-demand-check', 'security-advisories-for-node-packages', 'docs-drift'])
 })
 
 test('core: the title wraps under itself; the state groups say status, step, time, kind, role, try and origin; they wrap between groups', () => {
@@ -277,5 +277,44 @@ for (const surface of ['terminal', 'desktop', 'mobile', 'vscode'] as const)
       await ui.redraw()
     }
     expect(textOf(await ui.find({ key: vs ? 'vs-head' : 'hdr-title' })).startsWith(place.next)).toBe(true)
+    await ui.unmount()
+  })
+
+// T-1891: one order of scouts on every board: active first, paused second, each by name; the scout page's prev/next follow it
+const ORDER_SCOUTS = [
+  { name: 'b', every_minutes: 60, last_run: null, running: false },
+  { name: 'a', every_minutes: 60, last_run: null, running: false, paused: true },
+  { name: 'c', every_minutes: 60, last_run: null, running: false, next_run: new Date(T0 + 5 * 60_000).toISOString() },
+  { name: 'd', every_minutes: 60, last_run: null, running: true, paused: true },
+]
+const scoutKeysIn = (n: unknown, out: string[] = []): string[] => {
+  if (Array.isArray(n)) n.forEach(c => scoutKeysIn(c, out))
+  else if (n && typeof n === 'object') {
+    const k = keyOf(n as Node)
+    if (k && /^scout:[a-d]$/.test(k) && !out.includes(k)) out.push(k)
+    scoutKeysIn((n as Node).children ?? [], out)
+  }
+  return out
+}
+for (const surface of ['terminal', 'vscode'] as const)
+  test(`T-1891: the Scouts list on ${surface} is b, c (active) then a, d (paused)`, async ($, on) => {
+    seedBoard(on, { view: { ...BOARD_VIEW, value: { ...BOARD_VIEW.value, scouts: ORDER_SCOUTS } }, tab: 'scouts' })
+    on('ui.toast', () => ({ value: undefined }))
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect(scoutKeysIn(await ui.drawn())).toEqual(['scout:b', 'scout:c', 'scout:a', 'scout:d'])
+    await ui.unmount()
+  })
+for (const surface of ['terminal', 'vscode'] as const)
+  test(`T-1891: on ${surface} the scout page's next goes c, a, d, b: the Scouts list's order`, async ($, on) => {
+    seedBoard(on, { view: { ...BOARD_VIEW, value: { ...BOARD_VIEW.value, scouts: ORDER_SCOUTS } }, tab: 'scouts', scout: 'c' })
+    on('ui.toast', () => ({ value: undefined }))
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const seen: string[] = []
+    for (let i = 0; i < 4; i++) {
+      seen.push(textOf(await ui.find({ key: surface === 'vscode' ? 'vs-head' : 'hdr-title' })).trim().slice(0, 1))
+      await ui.press({ key: surface === 'vscode' ? 'next' : 'next-key' })
+      await ui.redraw()
+    }
+    expect(seen).toEqual(['c', 'a', 'd', 'b'])
     await ui.unmount()
   })

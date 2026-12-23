@@ -82,13 +82,13 @@ export const BRANCH_LINES_100 = [
   `─── ❯ BRANCHES ${'─'.repeat(85)}`,
   '  main   ●───●───●───●───●───●───●   c1c1c1c · 2 min ago',
   '         │       │           │   ╰─◀ T-724  merged 3m ago (c1c1c1c)',
-  '         │       │           ╰─────○ T-721 ▶ running · +3 commits · 1 behind',
+  '         │       │           ╰─────○ T-721 ▶ work · +3 commits · 1 behind',
   '         │       ╰─────────────────○ T-725 ◆ in review · +0 commits · 4 behind',
   '         ╰─────────────────────────○ T-726  not started',
 ]
 
 // T-913: a branch row per state a branch row is drawn for (BRANCH_STATUSES): T-5 failed, T-6 waiting, T-7 in review,
-// T-8 running (in its test step), T-47 paused; each 1 ahead and 155 behind, forked at the newest commit.
+// T-8 doing (in its tests step), T-47 paused; each 1 ahead and 155 behind, forked at the newest commit.
 /** The state sample's tasks at `now` (ms). */
 export function branchStateTasks(now: number) {
   const iso = (sec: number) => new Date(now - sec * 1000).toISOString()
@@ -111,6 +111,6 @@ export const BRANCH_STATE_ROWS_100 = [
   '                                 ├─○ T-5 ✗ failed · +1 commit · 155 behind',
   '                                 ├─○ T-6 ? waiting · +1 commit · 155 behind',
   '                                 ├─○ T-7 ◆ in review · +1 commit · 155 behind',
-  '                                 ├─○ T-8 ⊛ test · +1 commit · 155 behind',
+  '                                 ├─○ T-8 ⊛ tests · +1 commit · 155 behind',
   '                                 ╰─○ T-47 ‖ paused · +1 commit · 155 behind',
 ]
