@@ -13,7 +13,7 @@ import { dropTool, changeTool } from '../engine/app/change-tool'
 import { markMerged } from '../engine/app/merged'
 import { endCheck, stopAsked } from '../engine/app/limits'
 import { setBoardMode } from '../engine/app/board-mode'
-import { runNowTool } from '../engine/app/task-tools'
+import { runNowTool, pauseTool, askTool } from '../engine/app/task-tools'
 import { pump } from '../engine/app/workers'
 import { takeReplies, claimLead, publish } from '../engine/app/lead'
 import { S, scoutState, scoutRuns, timers, leadQueue, approving, workers, queuedWorkers, beats } from '../engine/app/state'
@@ -935,7 +935,7 @@ test('T-1925: "merged outside the board" in a window that follows marks a runnin
   doingThere(w)
   const out = await markMerged(w.host, 'T-1', 'the owner')
   expect(out).toContain('T-1 done: its work is already in main')
-  expect(out).toContain('the driving window stops its worker within a few seconds and removes its folder')
+  expect(out).toContain('the driving window stops its worker within a few seconds and removes its folder (a folder with uncommitted changes is kept)')
   expect(taskOf(w.files, 'T-1').status).toBe('done')
   expect(gone).toEqual({ folders: [], refs: [] })
   expect(w.files.has(`${WT1}/.git`)).toBe(true)
@@ -966,3 +966,46 @@ for (const [what, status] of [
     expect(taskOf(w.files, 'T-1').status).toBe('done')
   })
 }
+
+// T-1927: the driving window stops a worker within seconds when another window drops or pauses its task, through its
+// board watch, not at the next 30 s heartbeat.
+for (const status of ['dropped', 'paused'] as const) {
+  test(`T-1927: another window writes the running T-1 as ${status}: the driving window's board watch stops its worker within 3 s`, async () => {
+    const w = world()
+    const gone = mergedGit(w)
+    doingBoard(w, { session: 'b-session' })
+    w.files.set(`${WT1}/.git`, 'gitdir')
+    S.me = 'b-session'
+    asDriver(w)
+    S.startupDone = true
+    workers.set('ag1', { task: 'T-1', worktree: WT1, branch: 'symcc/T-1', since: Date.now() })
+    const c = watchClock(w)
+    startBoardWatch(w.host)
+    await c.pass(3000)
+    expect(workers.has('ag1')).toBe(true)
+    const b = JSON.parse(w.files.get(BOARD)!) as Board
+    c.byOther(JSON.stringify({ ...b, tasks: b.tasks.map(t => ({ ...t, status })) }))
+    await c.pass(3000)
+    for (let i = 0; i < 100 && workers.has('ag1'); i++) await sleep(5)
+    expect(workers.has('ag1')).toBe(false)
+    expect(w.sent.map(x => x.to)).toContain('ag1')
+    expect(gone.folders).toEqual(status === 'dropped' ? [WT1] : [])
+    expect(taskOf(w.files, 'T-1').status).toBe(status)
+    for (const t of [...beats]) t.cancel()
+  })
+}
+
+test('T-1927: Pause in a window that follows while another drives says the driving window stops the worker, not that it was stopped', async () => {
+  const w = world()
+  doingThere(w)
+  const out = await pauseTool(w.host, 'T-1', {})
+  expect(out).not.toContain('its worker was stopped')
+  expect(out).toContain('the driving window stops its worker within a few seconds')
+  expect(taskOf(w.files, 'T-1').status).toBe('paused')
+})
+
+test('T-1927: Ask in a window that follows while another drives says the driving window stops the work', async () => {
+  const w = world()
+  doingThere(w)
+  expect(await askTool(w.host, 'T-1', { question: 'which way?' })).toBe('T-1 now waits for the owner; the driving window stops its work within a few seconds')
+})

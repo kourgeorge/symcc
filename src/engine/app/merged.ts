@@ -120,7 +120,7 @@ export async function markMerged($: Host, id: string, by: string): Promise<strin
   const head = `${t.id} done: its work is already in ${into} (${shortSha(found.sha)}), merged outside the board; nothing was merged or tested`
   if (remote) {
     void pump($)
-    return `${head}; ${S.followOnly ? 'symcc serve' : 'the driving window'} stops its worker within a few seconds and removes its folder`
+    return `${head}; ${S.followOnly ? 'symcc serve' : 'the driving window'} stops its worker within a few seconds and removes its folder (a folder with uncommitted changes is kept)`
   }
   // cleaned up like after a merge; a folder with uncommitted changes is kept (and so its branch, checked out there)
   const kept = await cleanMergedWork($, t, found.rebased)
