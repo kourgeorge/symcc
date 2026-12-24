@@ -124,7 +124,6 @@ type TimelineExports = {
   stageShortLabel: (task: PanelTask, lane?: PanelLane) => string
   taskConversationRefs: (taskId: string, chat: readonly ChatItem[]) => { key: string; who: ChatItem['who']; whoLabel: string; atMs: number; excerpt: string }[]
   timelineEventsOf: (task: PanelTask, news?: readonly PanelNews[]) => PanelTimeline[]
-  TaskStatusStrip: (props: { view: PanelView; selectedTaskId: string | null; onSelectTask: (id: string) => void }) => Renderable
   TaskTimelinePanel: (props: {
     view: PanelView
     chat: readonly ChatItem[]
@@ -544,7 +543,6 @@ describe('extension chat visual distinction', () => {
     expect(builtCss).toContain('--chat-owner-bg')
     expect(builtCss).toContain('.msg-avatar')
     expect(builtCss).toContain('.note-who')
-    expect(builtCss).toContain('.task-strip')
     expect(builtCss).toContain('.stage-stepper')
     expect(builtCss).toContain('.vtimeline')
     expect(builtJs).toContain('data-role')
@@ -571,6 +569,50 @@ function findVNode(node: Renderable, match: (v: VNode) => boolean): VNode | unde
   if (typeof node.type === 'function') return findVNode((node.type as (p: Record<string, unknown>) => Renderable)(node.props), match)
   return findVNode(node.props.children as Renderable, match)
 }
+
+describe('T-1932: the Chat tab has no Tasks strip above the chat', () => {
+  test('a running task shows in the agents strip above the prompt, and no "Active task progress" strip is drawn', async () => {
+    const { pages } = await loadViews()
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
+    Object.defineProperty(globalThis, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    })
+    const lane: PanelLane = { id: 'T-7', title: 'Title of T-7', kind: 'feature', stations: ['work', 'check', 'queue', 'tests', 'done'], at: 0, skipped: [], sinceMs: Date.now() - 60_000, tryNo: 1, tries: 3, agent: true, running: 'work' }
+    const view: PanelView = {
+      on: true, project: 'project', branch: 'branch', mode: 'review', modes: [], maxParallel: 1,
+      needs: [], lanes: [lane], next: [], tasks: [sampleTask('T-7', 'doing', 'running', { title: 'Title of T-7' })], news: [], scouts: [],
+      counts: { needs: 0, running: 1, next: 0, doneToday: 0, backlog: 0 },
+      idle: { kind: 'done', text: 'idle', next: [], more: 0 },
+      upNext: { tasks: [], more: 0 },
+      orgMem: { file: '', max: 0, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
+      dir: '', nowMs: Date.now(),
+    }
+    try {
+      const html = renderToHtml(pages.Now({
+        view, chat: [], busy: false, steps: {},
+        lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
+        ready: true, focus: null, draft: '', onDraftChange: () => undefined,
+        selectedTask: null, onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+        onSay: () => undefined, onTask: () => undefined,
+      }))
+      expect(html).not.toContain('Active task progress')
+      expect(html).not.toContain('task-strip')
+      expect(html).toContain('aria-label="Running agents"')
+      expect(html).toMatch(/class="agents-strip"[^]*data-task="T-7"/)
+    } finally {
+      if (originalMatchMedia) Object.defineProperty(globalThis, 'matchMedia', originalMatchMedia)
+      else Reflect.deleteProperty(globalThis, 'matchMedia')
+    }
+  })
+
+  test('the agents strip has a thin full-width line above it, in the theme border colour', async () => {
+    const css = await webviewCss('chat.css')
+    const rule = /\n\.agents-strip \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(rule).toContain('border-top: 1px solid var(--vscode-contrastBorder, var(--line))')
+    expect(rule).not.toContain('max-width')
+  })
+})
 
 describe('Now work pane resizing', () => {
   test('drags and keyboard-resizes the work pane, but omits the divider when stacked', async () => {
@@ -1252,8 +1294,8 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(timelineEventsOf(noTimeline, [])[0]?.said).toContain('Current status: running')
   })
 
-  test('renders accessible TaskStatusStrip, TaskStageStepper, TaskTimelineList, and TaskTimelinePanel with Board handoff and conversation context', async () => {
-    const { TaskStatusStrip, TaskTimelinePanel } = await loadTimeline()
+  test('renders accessible TaskStageStepper, TaskTimelineList, and TaskTimelinePanel with Board handoff and conversation context', async () => {
+    const { TaskTimelinePanel } = await loadTimeline()
     const t45 = sampleTask('T-45', 'doing', 'running', {
       title: 'Webhook retry backoff',
       attempts: 2,
@@ -1294,12 +1336,6 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     const steps: Record<string, PanelStep[]> = {
       'cursor-2-b': [{ atMs: Date.now() - 5000, kind: 'tool', tool: 'shell', status: 'running', text: 'npm test -- webhooks' }],
     }
-
-    const stripHtml = renderToHtml(TaskStatusStrip({ view, selectedTaskId: 'T-45', onSelectTask: () => undefined }))
-    expect(stripHtml).toContain('<nav class="task-strip" aria-label="Active task progress">')
-    expect(stripHtml).toContain('data-task-chip="T-45"')
-    expect(stripHtml).toContain('aria-pressed="true"')
-    expect(stripHtml).toContain('data-task-chip="T-39"')
 
     const openedOnBoard: string[] = []
     const jumpedToChat: string[] = []
@@ -1499,7 +1535,7 @@ describe('extension task timeline, stage stepper, conversation context, and acce
   test('timeline styles follow DESIGN.md theme tokens and high-contrast border conventions', async () => {
     const css = await webviewCss('timeline.css')
     expect(unThemedColourLiterals(css)).toEqual([])
-    expect(css).toContain('.task-strip')
+    expect(css).not.toContain('.task-strip')
     expect(css).toContain('.stage-stepper')
     expect(css).toContain('.vtimeline')
     expect(css).toContain('var(--vscode-contrastBorder,')
@@ -4152,7 +4188,6 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
   })
 
   for (const [where, pick] of [
-    ['the progress strip', (v: VNode) => v.type === 'button' && v.props['data-task-chip'] === 'T-2'],
     ['the Running row', (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && 'aria-pressed' in v.props],
     ['the Up next row', (v: VNode) => v.type === 'button' && v.props.title === 'T-5 Next work'],
   ] as const) {

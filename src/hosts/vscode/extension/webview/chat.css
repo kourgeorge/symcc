@@ -479,11 +479,12 @@
 
 /* ---------- T-1896: the agents running now, a strip just above the prompt box ---------- */
 
+/* T-1932: a thin full-width line above it parts it from the chat; the rows stay in the prompt's 860px column */
 .agents-strip {
   width: 100%;
-  max-width: 860px;
-  margin: 0 auto;
-  padding: 4px 20px 0;
+  margin: 0;
+  padding: 4px max(20px, calc((100% - 860px) / 2 + 20px)) 0;
+  border-top: 1px solid var(--vscode-contrastBorder, var(--line));
   list-style: none;
   display: flex;
   flex-direction: column;

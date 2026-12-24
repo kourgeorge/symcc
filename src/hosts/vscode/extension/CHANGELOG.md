@@ -6,6 +6,8 @@
   for you (a question, a review, a failure); with nothing waiting it is not drawn.
 - **Needs you**: an open need shows its whole question, wrapped over as many lines as it needs (long paths too),
   with its options and buttons below it; before, a long question was cut off on one line.
+- **Chat tab**: the Tasks strip of task chips above the chat is gone, and the strip of running agents above the
+  prompt has a thin line above it that parts it from the chat.
 
 ## 0.7.23
 
