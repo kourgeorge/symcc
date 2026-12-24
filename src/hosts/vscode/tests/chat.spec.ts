@@ -623,12 +623,12 @@ describe('Now work pane resizing', () => {
       const rootRef = tree.props.ref as { current: unknown }
       rootRef.current = { getBoundingClientRect: () => ({ width: rootWidth, right: rootWidth }) }
       const aside = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-views') as VNode
-      // T-1909: the right pane is called Now: its label, its title at the top and its resize handle
+      // T-1909: the right pane is called Now: its label and its resize handle
       expect(aside.props['aria-label']).toBe('Now')
-      const title = (aside.props.children as Renderable[])[0] as VNode
-      expect(title.type).toBe('h2')
-      expect(title.props.className).toBe('now-title')
-      expect(title.props.children).toBe('Now')
+      // T-1931: no "Now" title is drawn above the views; the pane holds only WorkViews
+      const asideKids = ([] as Renderable[]).concat(aside.props.children as Renderable).filter(node => typeof node === 'object' && node !== null)
+      expect(asideKids.length).toBe(1)
+      expect(asideKids.some(node => !Array.isArray(node) && ((node as VNode).type === 'h2' || (node as VNode).props.className === 'now-title'))).toBe(false)
       expect(divider.props['aria-label']).toBe('Resize Now pane')
       const lead = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-chat') as VNode
       expect(lead.props['aria-label']).toBe('The lead')
@@ -2814,7 +2814,18 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const { WorkViews } = await import('../extension/webview/now')
     const html = renderToHtml(WorkViews({ view: view(), steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
     const headings = [...html.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
-    expect(headings.slice(0, 4)).toEqual(['Needs you', 'Running', 'Branches', 'Today'])
+    // T-1931: with nothing waiting for the owner, Needs you is not drawn at all
+    expect(headings.slice(0, 3)).toEqual(['Running', 'Branches', 'Today'])
+    expect(headings).not.toContain('Needs you')
+    expect(html).not.toContain('Nothing needs you')
+    // ...and with one need it comes first, open, with its count and the need's row
+    const need: PanelNeed = { id: 'T-2', kind: 'question', title: 'Which format?', meta: 'T-2 · asks', choices: [], actions: [] }
+    const withNeed = renderToHtml(WorkViews({ view: { ...view(), needs: [need], counts: { ...view().counts, needs: 1 } }, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const needHeadings = [...withNeed.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
+    expect(needHeadings.slice(0, 4)).toEqual(['Needs you', 'Running', 'Branches', 'Today'])
+    const needsSection = withNeed.slice(withNeed.indexOf('<section heading="Needs you"'), withNeed.indexOf('<section heading="Running"'))
+    expect(needsSection).toContain('is-needs')
+    expect(needsSection).toContain('Which format?')
     for (const gone of ['Paused', 'Backlog', 'Task timeline']) expect(headings).not.toContain(gone)
     expect(html).not.toContain('Resting one')
     expect(html).not.toContain('Someday one')

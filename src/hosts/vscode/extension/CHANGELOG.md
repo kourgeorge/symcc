@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Chat tab**: the Now pane has no "Now" title any more, and its Needs you section shows only when something waits
+  for you (a question, a review, a failure); with nothing waiting it is not drawn.
+
 ## 0.7.23
 
 - Carries symcc 0.7.23 (see symcc's CHANGELOG).
