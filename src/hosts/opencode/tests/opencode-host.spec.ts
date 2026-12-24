@@ -1355,10 +1355,12 @@ test('every lead tool and ask_owner is added as a normal tool (codemode false) w
   try {
     // (T-515) ses_old's ended try is kept on T-2's runs, as the engine keeps every ended try's agent (T-479): the
     // board names it as T-2's agent only until the engine starts T-2's new worker on its own, which on a busy machine
-    // came before the stopped-agent check below (the call was then let through as the lead's)
+    // came before the stopped-agent check below (the call was then let through as the lead's).
+    // (T-1939) T-2 waits in the backlog and the task added below goes there too, so the pump starts no worker for
+    // either: each start made a git worktree, which took most of this test's time and timed it out on a loaded machine
     const at = '2026-11-18T00:00:00.000Z'
     const b0 = JSON.parse(await readFile(`${p.main}/.symcc/board.json`, 'utf8'))
-    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify(patchTask(b0, 'T-2', { runs: [{ started: at, ended: at, agents: [{ id: 'ses_old', kind: 'worker' as const, started: at, ended: at }] }] }, at)))
+    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify(patchTask(b0, 'T-2', { status: 'backlog', runs: [{ started: at, ended: at, agents: [{ id: 'ses_old', kind: 'worker' as const, started: at, ended: at }] }] }, at)))
     const f = fakeSessions()
     let host: Host | undefined
     const plugin = symccServer({ engine: SYMCC_ENGINE, host: o => (host = opencodeHost(o)), hostOptions: { say: () => undefined, sessionId: 'opencode-tools' } })
@@ -1385,7 +1387,7 @@ test('every lead tool and ask_owner is added as a normal tool (codemode false) w
     const board = await call('symcc_board', lead, { task: 'T-1' })
     expect(board).toEqual({ ok: ((await toolCall(host!, 'symcc_board', undefined, { task: 'T-1' })) as { result: string }).result })
     expect(String((board as { ok: string }).ok)).toContain('T-1')
-    const added = await call('symcc_add', lead, { title: 'From OpenCode', details: 'Done when: a test shows it.', why: 'a test', origin_by: 'owner' })
+    const added = await call('symcc_add', lead, { title: 'From OpenCode', details: 'Done when: a test shows it.', why: 'a test', origin_by: 'owner', backlog: true })
     expect(String((added as { ok: string }).ok)).toContain('T-3')
     expect((await load(host!)).tasks.map(t => t.title)).toContain('From OpenCode')
     // a scout may only read the board: add is refused with symcc's reason; board and stats run
@@ -1408,7 +1410,8 @@ test('every lead tool and ask_owner is added as a normal tool (codemode false) w
     // a lead tool is refused, its question is taken
     // (T-515) through the engine's own one-at-a-time board write (change), not a plain file write: the add above makes
     // the engine start T-2's and T-3's workers, and on a busy machine their board write could land between a load
-    // and a writeFile here and undo this patch (the question was then refused: the board no longer named ses_w2)
+    // and a writeFile here and undo this patch (the question was then refused: the board no longer named ses_w2); T-1939
+    // keeps those starts out of this test, but a board write here still goes through change
     await change(host!, b => patchTask(b, 'T-1', { status: 'doing', runs: withAgentStart(find(b, 'T-1')?.runs?.length ? find(b, 'T-1')!.runs : [{ started: at }], 'worker', 'ses_w2', at), live: { session: S.me } }, at))
     workers.set('ses_w2', { task: 'T-1', worktree: p.wt, branch: 'symcc/T-1', since: Date.now() })
     expect(await call('symcc_add', 'ses_w2', { title: 'x', details: 'y', why: 'z', origin_by: 'owner' })).toEqual({ refused: workerToolRefusal('add') })
@@ -1422,11 +1425,13 @@ test('every lead tool and ask_owner is added as a normal tool (codemode false) w
     for (const t of TOOLS()) expect(await call(`symcc_${t.name}`, 'ses_gone', { task: 'T-1', title: 'x', details: 'y', why: 'z', origin_by: 'owner' })).toEqual({ refused: notLeadText(t.name) })
     expect('ok' in (await call('symcc_board', lead))).toBe(true)
     expect((await load(host!)).tasks.length).toBe(3)
+    // (T-1939) no worker session was made: T-2 and T-3 are in the backlog, T-1's worker is the test's own ses_w2
+    expect(f.calls.filter(x => x.startsWith('create '))).toEqual([])
     // the question's own follow-ups (the board published, the lead told) settle before the copy ends
     await settle()
     workers.clear()
+    // finish(p) below waits for the ended copy's last board writes
     await end!()
-    await settle()
   } finally {
     await finish(p)
   }
