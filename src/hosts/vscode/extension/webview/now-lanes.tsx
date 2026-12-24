@@ -117,7 +117,8 @@ export function LaneRow({ lane, step, task, stages, columns, selected = false, o
     <li className={`lane${done ? ' merged' : ' lane-divided'}${selected ? ' selected' : ''}${!done && lane.waiting?.length ? ' has-waiting' : ''}`}>
       <div className="row-line">
         <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${tracked && what ? ` · ${what}` : ''}${facts ? ` · ${facts}` : ''}`}>
-          <Icon name={done ? 'check' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
+          {/* T-1942: one play mark for every active lane, as Claude Code's Live tab's "▶"; the track shows the stage */}
+          <Icon name={done ? 'check' : 'play'} />
           <span className="task-ref">{lane.id}</span>
           <span className="title"><Linked text={lane.title} /></span>
           {!done && task && <LaneTrack task={task} lane={lane} stages={stages} columns={columns} />}

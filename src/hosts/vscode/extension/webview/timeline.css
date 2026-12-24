@@ -19,7 +19,7 @@
 }
 
 /* T-1888: stage progress as a dot track, as Claude Code's Live tab draws it. Done stages: a filled green dot and a thick
-   green line to the next; the current one: a larger blue ring that pulses; the ones to come: small hollow grey dots on
+   green line to the next; the current one: a larger blue ring whose centre blinks; the ones to come: small hollow grey dots on
    a thin grey line; a task waiting for you: an orange ring at the stage it waits in. Theme colours only. */
 .track-stop {
   --track-todo: var(--vscode-disabledForeground, var(--vscode-descriptionForeground, var(--dim)));
@@ -79,30 +79,42 @@
   height: 11px;
   border-width: 2px;
   border-color: var(--track-now);
+  color: var(--track-now);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .track-stop.is-waiting .track-dot,
 .track-stop.is-paused .track-dot {
   border-color: var(--track-wait);
+  color: var(--track-wait);
 }
 .track-stop.is-failed .track-dot {
   border-color: var(--vscode-testing-iconFailed, var(--bad));
+  color: var(--vscode-testing-iconFailed, var(--bad));
 }
 .track-stop.is-skipped .track-dot {
   border-style: dashed;
   opacity: 0.7;
 }
+/* T-1942: the current stage is a ring with a filled centre (◉); while it runs or waits for you the centre blinks
+   on and off about once a second (◉/◎), as Claude Code's liveBlink; with reduced motion it stays a steady ◉. */
+.track-dot-core {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .track-stop.is-active .track-dot {
-    animation: trackPulse 1.8s ease-in-out infinite;
+  .track-stop.is-active .track-dot-core,
+  .track-stop.is-waiting .track-dot-core {
+    animation: trackBlink 1s step-end infinite;
   }
 }
-@keyframes trackPulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--track-now) 55%, transparent);
-  }
+@keyframes trackBlink {
   50% {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--track-now) 0%, transparent);
+    opacity: 0;
   }
 }
 

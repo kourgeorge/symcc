@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Now pane**: each active running lane starts with one ▶ play mark, as Claude Code's Live tab, in place of the
+  stage icon (clock, beaker, bell, spinner): the stage track already shows the stage. A merged lane keeps its ✓.
+  The track's current stage is a ring whose centre blinks on and off about once a second (◉/◎), blue while it runs
+  and orange while it waits for you; with reduced motion it stays a steady ◉. The task page's stepper does the same.
+
 - **Now pane**: a running lane no longer repeats its stage and minutes ("work 3m") at the right of its stage track,
   nor "waits for you": the track and the line under it already show them, and the row's tooltip still says them.
   A lane in the merge queue still shows its place there ("#2").
