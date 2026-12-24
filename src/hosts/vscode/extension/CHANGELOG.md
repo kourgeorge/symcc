@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Now pane**: the tasks waiting on a running task hang from it as a small, neat tree: thin lines (like VS Code's
+  tree indent guides) run down from under the running task's icon and turn into each waiting row, stopping at the
+  last one; the rows are smaller, with a small ◇ before the id, in place of the big "└─◇" text.
+
 - **Chat tab**: the Now pane has no "Now" title any more, and its Needs you section shows only when something waits
   for you (a question, a review, a failure); with nothing waiting it is not drawn.
 - **Needs you**: an open need shows its whole question, wrapped over as many lines as it needs (long paths too),

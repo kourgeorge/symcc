@@ -1,5 +1,5 @@
-import { useState, type CSSProperties } from 'react'
-import type { PanelAction, PanelActionId, PanelLane, PanelStage, PanelStation, PanelStep, PanelTask, PanelView } from '../../protocol'
+import { useState } from 'react'
+import type { PanelAction, PanelActionId, PanelLane, PanelSeg, PanelStage, PanelStation, PanelStep, PanelTask, PanelTrain, PanelView } from '../../protocol'
 import type { Say } from './App'
 import { ask } from './bridge'
 import { Segs, segsText } from './now-segs'
@@ -110,7 +110,7 @@ export function LaneRow({ lane, step, task, stages, columns, selected = false, o
       .finally(() => setSending(null))
   }
   return (
-    <li className={`lane${done ? ' merged' : ' lane-divided'}${selected ? ' selected' : ''}`}>
+    <li className={`lane${done ? ' merged' : ' lane-divided'}${selected ? ' selected' : ''}${!done && lane.waiting?.length ? ' has-waiting' : ''}`}>
       <div className="row-line">
         <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${facts ? ` · ${facts}` : ''}`}>
           <Icon name={done ? 'check' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
@@ -183,21 +183,70 @@ export function LaneRow({ lane, step, task, stages, columns, selected = false, o
       )}
       {!done && !!lane.waiting?.length && (
         <ul className="rows lane-waiting" aria-label={`Waiting on ${lane.id}`}>
-          {lane.waiting.map((w, i) => (
-            <li key={w.id ?? `more-${i}`} style={{ '--train-depth': w.depth } as CSSProperties}>
-              {w.id ? (
-                <button type="button" className="row train" onClick={() => onTask(w.id!)} aria-label={segsText(w.segs)}>
-                  <span>
-                    <Segs segs={w.segs} />
+          {lane.waiting.map((w, i, rows) => {
+            const last = !hasNextSibling(rows, i, w.depth)
+            const guides = <TreeGuides rows={rows} at={i} />
+            return (
+              <li key={w.id ?? `more-${i}`} className={last ? 'train-last' : undefined} data-depth={w.depth}>
+                {w.id ? (
+                  <button type="button" className="row train" onClick={() => onTask(w.id!)} aria-label={segsText(w.segs)}>
+                    {guides}
+                    <span className="train-node" aria-hidden="true">
+                      ◇
+                    </span>
+                    <span>
+                      <Segs segs={withoutTreeGlyph(w.segs)} />
+                    </span>
+                  </button>
+                ) : (
+                  <span className="row train more dim" aria-label={segsText(w.segs)}>
+                    {guides}
+                    <span>{segsText(withoutTreeGlyph(w.segs))}</span>
                   </span>
-                </button>
-              ) : (
-                <span className="row train more dim">{segsText(w.segs)}</span>
-              )}
-            </li>
-          ))}
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
     </li>
   )
+}
+
+/** T-1934: is there a later row at `depth` under the same parent as row `at` (only deeper rows between)? */
+function hasNextSibling(rows: readonly PanelTrain[], at: number, depth: number): boolean {
+  for (let j = at + 1; j < rows.length; j++) {
+    if (rows[j]!.depth < depth) return false
+    if (rows[j]!.depth === depth) return true
+  }
+  return false
+}
+
+/**
+ * T-1934: a waiting row's tree lines, drawn in CSS like VS Code's indent guides instead of core's "└─" text: one cell per
+ * level; an ancestor level whose line still runs on is a pipe, the row's own level turns right into it (a tee, or an
+ * elbow on the last sibling, where the line stops). Level 1 hangs from under the running lane's icon.
+ */
+function TreeGuides({ rows, at }: { rows: readonly PanelTrain[]; at: number }) {
+  const depth = rows[at]!.depth
+  const cells: string[] = []
+  for (let k = 1; k <= depth; k++) {
+    const runsOn = hasNextSibling(rows, at, k)
+    cells.push(k < depth ? (runsOn ? 'pipe' : 'blank') : runsOn ? 'tee' : 'elbow')
+  }
+  return (
+    <span className="tree-guides" aria-hidden="true">
+      {cells.map((c, k) => (
+        <span key={k} className={`tree-guide tree-${c}`} />
+      ))}
+    </span>
+  )
+}
+
+/** T-1934: core's row lead ("  └─◇ " or "  └─ ") is not drawn; the guides and the ◇ node stand for it. */
+function withoutTreeGlyph(segs: readonly PanelSeg[]): PanelSeg[] {
+  const [first, ...rest] = segs
+  if (!first) return []
+  const text = first.text.replace(/^\s*└─◇?\s*/, '')
+  return text ? [{ ...first, text }, ...rest] : rest
 }

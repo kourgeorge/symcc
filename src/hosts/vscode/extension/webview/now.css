@@ -406,14 +406,90 @@ vscode-collapsible.view > [slot='decorations'] {
   color: var(--dim);
 }
 /* T-1792: the tasks waiting on a running lane, hung under it as the Live tab's "└─◇ T-713 …  waits" rows, one step in per depth */
-.lane-waiting > li > .train {
-  padding-left: calc(16px + (var(--train-depth, 1) - 1) * 14px);
-  font-size: 12px;
+/* T-1934: the tasks waiting on a running lane hang from it as a small tree: thin guide lines (as VS Code's tree
+   indent guides) down from under the lane's icon, turning right into each row; 12px per level, line 7px into it. */
+.lane.has-waiting {
+  --guide: var(--vscode-tree-indentGuidesStroke, var(--dim));
+  --guide-x: 23px;
 }
-.lane-waiting > li > .train > span {
+.lane.has-waiting > .row-line,
+.lane.has-waiting > .row-sub,
+.lane.has-waiting > .row-confirm {
+  position: relative;
+}
+.lane.has-waiting > .row-confirm::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--guide-x) - 37px);
+  top: -3px;
+  bottom: -9px;
+  border-left: 1px solid var(--guide);
+  pointer-events: none;
+}
+.lane.has-waiting > .row-line::after,
+.lane.has-waiting > .row-sub::after {
+  content: '';
+  position: absolute;
+  left: var(--guide-x);
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--guide);
+  pointer-events: none;
+}
+.lane.has-waiting > .row-line::after {
+  top: calc(50% + 8px);
+}
+.lane-waiting {
+  padding-bottom: 2px;
+}
+.lane-waiting > li > .train {
+  min-height: 18px;
+  gap: 4px;
+  padding-left: 16px;
+  font-size: 11px;
+}
+.lane-waiting > li > .train > span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
+}
+.tree-guides {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+}
+.tree-guide {
+  position: relative;
+  width: 12px;
+}
+.tree-guide::before,
+.tree-guide::after {
+  content: '';
+  position: absolute;
+  left: 7px;
+  pointer-events: none;
+}
+.tree-pipe::before,
+.tree-tee::before {
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--guide);
+}
+.tree-elbow::before {
+  top: 0;
+  height: 50%;
+  border-left: 1px solid var(--guide);
+}
+.tree-tee::after,
+.tree-elbow::after {
+  top: 50%;
+  right: -2px;
+  border-top: 1px solid var(--guide);
+}
+.train-node {
+  flex: none;
+  color: var(--dim);
+  font-size: 10px;
 }
 
 .need .row > .codicon:not(.codicon-chevron-right, .codicon-chevron-down) {
