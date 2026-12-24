@@ -5,7 +5,6 @@ import type { Focus, Lead, Say, Steps } from './App'
 import { LeadChat } from './chat'
 import { IdleNote } from './parts'
 import { latestStep, type SessionRequest } from './session'
-import { TaskStatusStrip } from './timeline'
 import { Badge, Collapsible } from './ui'
 import { TodayView } from './now-today'
 import { BranchesView } from './now-branches'
@@ -109,7 +108,6 @@ export function Now({
   return (
     <div className={`now${resizing ? ' is-resizing' : ''}`} ref={nowRef} style={workWidth === null ? undefined : { '--now-views-width': `${workWidth}px` } as CSSProperties}>
       <section className="now-chat" aria-label="The lead" ref={chatRef}>
-        <TaskStatusStrip view={view} selectedTaskId={selectedTask} onSelectTask={onTask} />
         <LeadChat
           chat={chat}
           news={view.news}

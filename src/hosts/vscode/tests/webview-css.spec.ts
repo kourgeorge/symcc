@@ -44,7 +44,7 @@ test('styles.css keeps only the shared parts; each section sits in its page file
     'now.css': '---------- Chat: the chat in the main area',
     'chat.css': '---------- the composer, like Cursor\'s ----------',
     'board.css': '---------- Board ----------',
-    'timeline.css': '---------- Chat task progress strip, stage stepper, and vertical timeline ----------',
+    'timeline.css': '---------- Stage stepper and vertical timeline ----------',
     'scouts.css': '---------- Scouts and Memory ----------',
     'worktrees.css': '---------- Worktrees ----------',
     'sidebar.css': '---------- the sidebar in the activity bar ----------',
