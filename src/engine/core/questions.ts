@@ -280,6 +280,17 @@ function answerWords(kind: string, text: string): string {
   return /answered[^:]*: “(.*)”$/s.exec(text)?.[1] ?? text
 }
 
+/**
+ * Whether an owner's answer line of kind `kind` closes the asked question `title`: a files line only a file request
+ * (the lead's change can widen files, and writes that line before its "answer" line), a git line only a git request.
+ */
+function answers(title: string, kind: string): boolean {
+  if (!OWNER_ANSWER_KINDS.includes(kind)) return false
+  if (kind.startsWith('files-')) return /^(worker asked )?for more files\b/.test(title)
+  if (kind.startsWith('git-')) return /^(worker asked )?to run a git command\b/.test(title)
+  return true
+}
+
 const msOf = (s: string | undefined) => {
   const n = s ? Date.parse(s) : NaN
   return Number.isFinite(n) ? n : undefined
@@ -305,9 +316,9 @@ export function closedAsks(v: {
       const askedMs = msOf(e.at)
       if (title === undefined || askedMs === undefined) return
       const rest = lines.slice(i + 1)
-      const end = rest.findIndex(x => askedTitle(x) !== undefined || OWNER_ANSWER_KINDS.includes(x.kind))
+      const end = rest.findIndex(x => askedTitle(x) !== undefined || answers(title, x.kind))
       const a = end < 0 ? undefined : rest[end]!
-      if (!a || !OWNER_ANSWER_KINDS.includes(a.kind)) return
+      if (!a || !answers(title, a.kind)) return
       const closedMs = msOf(a.at)
       out.push({ id: t.id, title, askedMs, ...(closedMs !== undefined ? { closedMs } : {}), said: `answered: ${answerWords(a.kind, a.text)}` })
     })

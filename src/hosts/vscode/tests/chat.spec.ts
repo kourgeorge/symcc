@@ -5387,6 +5387,8 @@ describe('T-1930: every question for the owner is a card in the chat, answered a
     ]
     const rows = chat.streamMessages(items, [], [], false, [], nowMs, 0, undefined, v.asks).map(m => (m.metadata!.custom as { kind: string }).kind)
     expect(rows).toEqual(['chat', 'ask', 'chat'])
+    // a /clear after it was asked leaves the open question in the chat
+    expect(chat.streamMessages([], [], [], false, [], nowMs, todayAt(14, 30, nowMs), undefined, v.asks).map(m => (m.metadata!.custom as { kind: string }).kind)).toEqual(['ask'])
     try {
       const card = drawn(() => chat.AskCard({ ask: v.asks![0]! }))
       expect(optionButtons(card.tree(), ['Red', 'Green', 'Blue'])).toEqual(['Red', 'Green', 'Blue'])
@@ -5490,6 +5492,31 @@ describe('T-1930: every question for the owner is a card in the chat, answered a
       ['T-8', 'Keep the old name?', 'answered: Yes'],
       ['T-9', 'Split it?', 'answered: No'],
       ['T-9', 'Ship it?', 'answered: Yes'],
+    ])
+  })
+
+  test('files widened by a change close only a file request: an answer in the same change is the answer, and a files-only change answers no question', () => {
+    const task = (id: string, timeline: Record<string, unknown>[]) => ({ id, title: 'x', status: 'todo', role: 'general', created_at: iso(10), updated_at: iso(14), files: [], after: [], attempts: 1, note: '', timeline })
+    const v = viewOf({
+      tasks: [
+        task('T-10', [
+          { at: iso(10), kind: 'asked', text: 'try 1: worker asked: Use foo or bar?', by: 'worker' },
+          { at: iso(10, 30), kind: 'files-widened', text: 'files widened: + a.ts' },
+          { at: iso(10, 30), kind: 'answer', text: 'the owner answered: “Use bar”' },
+        ]),
+        task('T-11', [
+          { at: iso(11), kind: 'asked', text: 'try 1: worker asked: Keep it?', by: 'worker' },
+          { at: iso(11, 30), kind: 'files-widened', text: 'files widened: + b.ts' },
+        ]),
+        task('T-12', [
+          { at: iso(12), kind: 'asked', text: 'try 1: worker asked for more files: c.ts', by: 'worker' },
+          { at: iso(12, 30), kind: 'files-widened', text: 'the owner allowed files: + c.ts', from: 'board' },
+        ]),
+      ],
+    })
+    expect(v.asks?.map(a => [a.need.id, a.said])).toEqual([
+      ['T-10', 'answered: Use bar'],
+      ['T-12', 'answered: Allow'],
     ])
   })
 })

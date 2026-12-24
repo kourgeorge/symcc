@@ -122,7 +122,7 @@ export type LeadChatProps = {
  *  running turn comes last while it is busy, with `turn`, the steps of that turn only (turnSteps). Board news from
  *  before `clearedMs` (when /clear last emptied the chat) is left out. T-1928: with `only`, just the messages tagged with
  *  that task (their `tasks`, worked out by serve), and no running turn. T-1930: `asks`, the questions for the owner,
- *  come in at their asked time as cards (those from before `clearedMs` left out, like news). */
+ *  come in at their asked time as cards (closed ones from before `clearedMs` left out, like news; an open one stays). */
 export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs = 0, only?: string, asks: readonly PanelChatAsk[] = []): ThreadMessageLike[] {
   const about = (tasks: readonly string[] | undefined) => !only || !!tasks?.includes(only)
   const lines: { m: ThreadMessageLike; atMs: number; row: Row }[] = [
@@ -132,7 +132,7 @@ export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNe
       atMs: n.atMs,
       row: { kind: 'news', news: n, ...(n.kind === 'merged' ? { lane: lanes.find(x => x.id === n.task && x.doneMs !== undefined) } : {}) } as Row,
     })),
-    ...asks.filter(a => a.atMs > clearedMs && about(a.tasks)).map(a => ({
+    ...asks.filter(a => (a.said === undefined || a.atMs > clearedMs) && about(a.tasks)).map(a => ({
       m: { id: a.key, role: 'system' as const, content: [{ type: 'text' as const, text: a.need.title }], createdAt: new Date(a.atMs) },
       atMs: a.atMs,
       row: { kind: 'ask', ask: a } as Row,
