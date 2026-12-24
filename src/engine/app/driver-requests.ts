@@ -12,7 +12,7 @@ import { S, workers, queuedWorkers, finishing, approving, scoutRuns, onHere } fr
 import { haltWorkers, haltScouts, backToTodo, stopWorker, unclaimIfQueued } from './board-mode'
 import { haltChecker } from './checker'
 import { stopAsked } from './limits'
-import { removeWorktree, worktreeDir } from './worktree'
+import { removeWorktree, worktreeDir, cleanMergedWork } from './worktree'
 import { stopChecks, pump } from './workers'
 import { change, load, now } from './store'
 import { readLeadText } from './lead'
@@ -195,7 +195,8 @@ export const notePausedHere = (paused: boolean) => { wasPaused = paused }
  * T-1723: the driving session lines its own agents up with the board. A follow-only session (the MCP server) pauses,
  * drops, asks, restarts or changes the board's mode, but the agents live here, so nothing it wrote stopped them. Every
  * worker whose task is no longer "doing", or whose try changed, is stopped; so is every check or merge
- * of a dropped or paused task (the check ends with no verdict; a dropped task's folder is removed then). A paused board
+ * of a dropped or paused task (the check ends with no verdict; a dropped task's folder is removed then; T-1925: so is
+ * the folder, and the branch when merged, of a task marked as merged outside the board while its worker ran here). A paused board
  * or a disabled symcc stops every worker, scout and check (a merge the owner approved goes on). The board is already
  * as the other session wrote it, so only the agents are stopped, except that a paused or disabled board puts the stopped
  * tasks back to "todo", as the local actions do.
@@ -226,7 +227,13 @@ export async function reconcileOwn(host: Host, b: Board): Promise<void> {
   }
   if (stale.size) {
     await haltWorkers(host, 'the task was changed on the board', w => stale.has(w.task))
-    for (const id of stale) if (find(b, id)?.status === 'dropped') await removeWorktree(host, id, worktreeDir(id)).catch(() => undefined)
+    for (const id of stale) {
+      const t = find(b, id)
+      if (t?.status === 'dropped') await removeWorktree(host, id, worktreeDir(id)).catch(() => undefined)
+      // T-1925: done while its worker ran here (a window that follows marked it merged outside the board): cleaned up
+      // here, as markMerged would (a folder with changes is kept; deleteMergedBranch keeps a branch not all in its target)
+      else if (t?.status === 'done') await cleanMergedWork(host, t).catch(() => undefined)
+    }
   }
   for (const [ids, merging] of [[finishing, false], [approving, true]] as const) {
     for (const id of [...ids]) {

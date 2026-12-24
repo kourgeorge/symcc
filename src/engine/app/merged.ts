@@ -6,9 +6,10 @@ import { S } from './state'
 import { type Host } from '../host'
 import { load, change, now } from './store'
 import { git, taskGitReady, gitStateOfTask, projectNotes, projectGone, branchExists, repoOf } from './git'
-import { taskBranch, worktreeDir, removeWorktree, deleteMergedBranch } from './worktree'
+import { taskBranch, cleanMergedWork } from './worktree'
 import { pump, checkingNow, mergingNow, CHECKING_TEXT, MERGING_TEXT } from './workers'
 import { stopWorker } from './board-mode'
+import { anotherDrives } from './driver-requests'
 
 /** What git found: the commit on the target that holds the work (`sha`) and the task's own commits (`commits`, oldest first). */
 export type MergedFound = { sha: string; commits: string[]; rebased?: boolean }
@@ -90,7 +91,8 @@ export async function findMerged($: Host, t: BoardTask): Promise<MergedFound> {
  * Marks task `id` done because its work is already merged into the branch it merges into, outside the board (checked
  * with git, see findMerged). `by` is who did it ("the owner", "the lead"), said in its timeline. A running task is
  * stopped first. Nothing is merged or tested; its folder and branch are cleaned up like after a merge, and tasks
- * waiting on it can start. Throws a plain reason when it can't.
+ * waiting on it can start. T-1925: a running task while another session drives is only marked here; the driver stops
+ * its worker and cleans up (reconcileOwn). Throws a plain reason when it can't.
  */
 export async function markMerged($: Host, id: string, by: string): Promise<string> {
   const b = await load($)
@@ -105,26 +107,23 @@ export async function markMerged($: Host, id: string, by: string): Promise<strin
   const found = await findMerged($, t)
   const into = intoOf(t)
   const wasDoing = t.status === 'doing'
-  if (wasDoing) await stopWorker($, t.id, 'its work was merged outside the board')
+  // T-1925: a running task's worker lives in the driving session when another one drives: only the board is changed
+  // here; the driver's next pump (reconcileOwn) stops that worker and cleans up its folder and branch
+  const remote = wasDoing && (await anotherDrives($))
+  if (wasDoing && !remote) await stopWorker($, t.id, 'its work was merged outside the board')
   const marked = await change($, x => {
     const cur = find(x, t.id)
     if (!cur || cur.status === 'done') return [x, false] as [typeof x, boolean]
     return [putTask(x, mergedOutside(cur, found.sha, by, found.commits, now())), true] as [typeof x, boolean]
   })
   if (!marked) return `${t.id} is already done`
+  const head = `${t.id} done: its work is already in ${into} (${shortSha(found.sha)}), merged outside the board; nothing was merged or tested`
+  if (remote) {
+    void pump($)
+    return `${head}; ${S.followOnly ? 'symcc serve' : 'the driving window'} stops its worker within a few seconds and removes its folder`
+  }
   // cleaned up like after a merge; a folder with uncommitted changes is kept (and so its branch, checked out there)
-  const dir = worktreeDir(t.id)
-  let kept = ''
-  if (await $.fs.exists(`${dir}/.git`)) {
-    const st = await git($, ['status', '--porcelain'], dir)
-    if (st.exitCode !== 0 || st.stdout.trim()) kept = `; its folder ${S.N.dir}/worktrees/${t.id} has uncommitted changes, so it and its branch were kept`
-    else if (!(await removeWorktree($, t.id, dir).catch(() => false))) kept = '; its folder is still in use, so it was kept for now'
-  }
-  const branch = taskBranch(t)
-  if (!kept && (await branchExists($, branch, repoOf(t)))) {
-    if (found.rebased) kept = `; its branch ${branch} was kept (its commits are in ${into} as equal changes, not as they are); delete it by hand when you like`
-    else if (!(await deleteMergedBranch($, branch, into, repoOf(t)).catch(() => false))) kept = `; its branch ${branch} was kept (it could not be deleted now)`
-  }
+  const kept = await cleanMergedWork($, t, found.rebased)
   void pump($)
-  return `${t.id} done: its work is already in ${into} (${shortSha(found.sha)}), merged outside the board; nothing was merged or tested${wasDoing ? '; its worker was stopped' : ''}${kept}`
+  return `${head}${wasDoing ? '; its worker was stopped' : ''}${kept}`
 }

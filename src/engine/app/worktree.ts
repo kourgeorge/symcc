@@ -1,6 +1,6 @@
 import { renameIfOld } from './board-name'
 import type { SymccTask } from '../../types'
-import { isFinished, liveWorkersFor, type Board, intoOf, find, worktreesToRemove, branchesToDelete, cleanupText, namedReports, latestReportPattern, latestReportOf, allReportsOf, isKeepNoteTask, noteSafe, SCRATCH_DIR, SCRATCH_EXCLUDE, commitMessage, createdWithLine, isSha, isTaskCommit } from '../board'
+import { isFinished, liveWorkersFor, type Board, type BoardTask, intoOf, find, worktreesToRemove, branchesToDelete, cleanupText, namedReports, latestReportPattern, latestReportOf, allReportsOf, isKeepNoteTask, noteSafe, SCRATCH_DIR, SCRATCH_EXCLUDE, commitMessage, createdWithLine, isSha, isTaskCommit } from '../board'
 import { S, workers, starting, finishing, approving, keptDirty, scratchUse } from './state'
 import { type Host, agentState } from '../host'
 import { load, path } from './store'
@@ -362,6 +362,29 @@ export async function deleteMergedBranch($: Host, branch: string, into: string, 
   const list = await git($, ['worktree', 'list', '--porcelain'], repo)
   if (list.exitCode !== 0 || list.stdout.split('\n').some(l => l.trim() === `branch ${ref}`)) return false
   return (await git($, ['update-ref', '-d', ref, sha], repo)).exitCode === 0
+}
+
+/**
+ * T-514/T-1925: cleans up after task `t`'s work was merged outside the board, like after a merge: its folder is removed
+ * unless it has uncommitted changes (then it and its branch are kept), and its branch is deleted when all of it is in
+ * the branch it merged into (`rebased`: its commits are there only as equal changes, so it is kept). Returns what was
+ * kept, in words ('' when all went).
+ */
+export async function cleanMergedWork($: Host, t: BoardTask, rebased = false): Promise<string> {
+  const dir = worktreeDir(t.id)
+  const into = intoOf(t)
+  let kept = ''
+  if (await $.fs.exists(`${dir}/.git`)) {
+    const st = await git($, ['status', '--porcelain'], dir)
+    if (st.exitCode !== 0 || st.stdout.trim()) kept = `; its folder ${S.N.dir}/worktrees/${t.id} has uncommitted changes, so it and its branch were kept`
+    else if (!(await removeWorktree($, t.id, dir).catch(() => false))) kept = '; its folder is still in use, so it was kept for now'
+  }
+  const branch = taskBranch(t)
+  if (!kept && (await branchExists($, branch, repoOf(t)))) {
+    if (rebased) kept = `; its branch ${branch} was kept (its commits are in ${into} as equal changes, not as they are); delete it by hand when you like`
+    else if (!(await deleteMergedBranch($, branch, into, repoOf(t)).catch(() => false))) kept = `; its branch ${branch} was kept (it could not be deleted now)`
+  }
+  return kept
 }
 
 /**

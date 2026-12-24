@@ -388,8 +388,10 @@ export async function dropTool($: Host, id: string, a: In): Promise<string> {
   await change($, x => patchTask(x, t.id, { status: 'dropped', note: str(a.reason) ?? 'dropped', ...(failedOnClash(t) ? { merge_main: true } : {}), ...endedBy(find(x, t.id), now(), 'stopped', 'dropped') }, now()))
   if (checking) await haltChecker($, t.id, 'the task was dropped')
   // T-1723: a follow-only session (the MCP server) never removes the folder: the driver uses it; it removes it once it has stopped the task's agents
-  if (!checking && !S.followOnly) await removeWorktree($, t.id, worktreeDir(t.id)).catch(() => undefined)
+  // T-1925: nor does a window that follows while another drives, for a running task (its worker runs in the driver)
+  const remote = S.followOnly || (t.status === 'doing' && (await anotherDrives($)))
+  if (!checking && !remote) await removeWorktree($, t.id, worktreeDir(t.id)).catch(() => undefined)
   void pump($)
-  if (S.followOnly && t.status === 'doing') return `${t.id} dropped; symcc serve stops its work within a few seconds and removes its folder` // T-1723
+  if (remote && t.status === 'doing') return `${t.id} dropped; ${S.followOnly ? 'symcc serve' : 'the driving window'} stops its work within a few seconds and removes its folder` // T-1723
   return checking ? `${t.id} dropped; ${CHECKING_TEXT(t.id)}, so that stops before the merge (if the merge already happened, it stays done)` : `${t.id} dropped`
 }

@@ -10,6 +10,7 @@ import { approve } from '../engine/app/approve'
 import { runScoutNow, scheduleScouts } from '../engine/app/scouts'
 import { takeDriverRequests, sendToDriver, reconcileOwn } from '../engine/app/driver-requests'
 import { dropTool, changeTool } from '../engine/app/change-tool'
+import { markMerged } from '../engine/app/merged'
 import { endCheck, stopAsked } from '../engine/app/limits'
 import { setBoardMode } from '../engine/app/board-mode'
 import { runNowTool } from '../engine/app/task-tools'
@@ -863,4 +864,85 @@ test("T-1914: the driving window's own board write starts no pump from the board
   await withStarts(w.host, pump(w.host))
   expect(await spawned(w)).toBe(1)
   for (const t of [...beats]) t.cancel()
+})
+
+// T-1925: Drop and "merged outside the board" in a window that follows never remove a running task's folder (the driving
+// window's worker runs in it); the driving window's next pump stops that worker and cleans up.
+const WT1 = `${ROOT}/.symcc/worktrees/T-1`
+/** git as both windows see it: T-1's branch tip is in main (merged by hand); records the folders removed and branches deleted. */
+const mergedGit = (w: ReturnType<typeof world>) => {
+  const gone = { folders: [] as string[], refs: [] as string[] }
+  const [TIP, MAIN, BASE] = ['c2', 'e1', 'a0'].map(x => x.repeat(20)) as [string, string, string]
+  const ok = (stdout = '') => ({ exitCode: 0, stdout, stderr: '' })
+  const run = w.host.run
+  w.host.run = async (argv, o) => {
+    if (argv[0] !== 'git') return run(argv, o)
+    const a = argv.slice(1)
+    if (a.includes('--is-inside-work-tree')) return ok('true\n')
+    if (a.includes('--show-cdup')) return ok()
+    if (a[0] === 'rev-parse' && a.at(-1) === 'refs/heads/main') return ok(MAIN)
+    if (a[0] === 'rev-parse' && a.at(-1)!.startsWith('refs/heads/')) return gone.refs.length ? { exitCode: 1, stdout: '', stderr: '' } : ok(TIP)
+    if (a[0] === 'log') return ok(`${TIP}\x1fT-1: x (try 1)\n\nSymcc-Task: T-1\nSymcc-Try: 1\n\x1e`)
+    if (a[0] === 'merge-base') return ok()
+    if (a[0] === 'rev-list') return ok(`${MAIN} ${BASE} ${TIP}\n`)
+    if (a[0] === 'status') return ok()
+    if (a[0] === 'worktree' && a[1] === 'list') return ok(`worktree ${ROOT}\nbranch refs/heads/main\n`)
+    if (a[0] === 'worktree' && a[1] === 'remove') {
+      gone.folders.push(a.at(-1)!)
+      w.files.delete(`${a.at(-1)!}/.git`)
+      return ok()
+    }
+    if (a[0] === 'update-ref' && a[1] === '-d') {
+      gone.refs.push(a[2]!)
+      return ok()
+    }
+    return run(argv, o)
+  }
+  return gone
+}
+/** T-1 runs in the driving window (session b-session), its folder there; this window follows. */
+const doingThere = (w: ReturnType<typeof world>) => {
+  doingBoard(w, { session: 'b-session' })
+  w.files.set(`${WT1}/.git`, 'gitdir')
+  asWindowFollower(w)
+}
+/** The driving window (b-session), where T-1's worker runs, pumps: it lines its agents up with the board. */
+const driverPump = async (w: ReturnType<typeof world>) => {
+  S.me = 'b-session'
+  asDriver(w)
+  workers.set('ag1', { task: 'T-1', worktree: WT1, branch: 'symcc/T-1', since: Date.now() })
+  await reconcileOwn(w.host, parseBoard(w.files.get(BOARD)!))
+}
+
+test("T-1925: Drop in a window that follows keeps a running task's folder and says the driving window cleans up; its pump stops the worker and removes it", async () => {
+  const w = world()
+  const gone = mergedGit(w)
+  doingThere(w)
+  expect(await dropTool(w.host, 'T-1', {})).toBe('T-1 dropped; the driving window stops its work within a few seconds and removes its folder')
+  expect(taskOf(w.files, 'T-1').status).toBe('dropped')
+  expect(gone.folders).toEqual([])
+  expect(w.files.has(`${WT1}/.git`)).toBe(true)
+  await driverPump(w)
+  expect(workers.has('ag1')).toBe(false)
+  expect(w.sent.map(x => x.to)).toContain('ag1')
+  expect(gone.folders).toEqual([WT1])
+})
+
+test('T-1925: "merged outside the board" in a window that follows marks a running task done but keeps its folder and branch; the driving window stops the worker and cleans up', async () => {
+  const w = world()
+  const gone = mergedGit(w)
+  doingThere(w)
+  const out = await markMerged(w.host, 'T-1', 'the owner')
+  expect(out).toContain('T-1 done: its work is already in main')
+  expect(out).toContain('the driving window stops its worker within a few seconds and removes its folder')
+  expect(taskOf(w.files, 'T-1').status).toBe('done')
+  expect(gone).toEqual({ folders: [], refs: [] })
+  expect(w.files.has(`${WT1}/.git`)).toBe(true)
+  await driverPump(w)
+  expect(workers.has('ag1')).toBe(false)
+  expect(w.sent.map(x => x.to)).toContain('ag1')
+  expect(gone.folders).toEqual([WT1])
+  expect(gone.refs.length).toBe(1)
+  expect(gone.refs[0]).toContain('T-1')
+  expect(taskOf(w.files, 'T-1').status).toBe('done')
 })
