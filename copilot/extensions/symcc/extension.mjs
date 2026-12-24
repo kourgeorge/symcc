@@ -14923,6 +14923,26 @@ async function deleteMergedBranch($, branch, into, repo = S.root) {
     return false;
   return (await git($, ["update-ref", "-d", ref, sha], repo)).exitCode === 0;
 }
+async function cleanMergedWork($, t, rebased = false) {
+  const dir = worktreeDir(t.id);
+  const into = intoOf(t);
+  let kept = "";
+  if (await $.fs.exists(`${dir}/.git`)) {
+    const st = await git($, ["status", "--porcelain"], dir);
+    if (st.exitCode !== 0 || st.stdout.trim())
+      kept = `; its folder ${S.N.dir}/worktrees/${t.id} has uncommitted changes, so it and its branch were kept`;
+    else if (!await removeWorktree($, t.id, dir).catch(() => false))
+      kept = "; its folder is still in use, so it was kept for now";
+  }
+  const branch = taskBranch(t);
+  if (!kept && await branchExists($, branch, repoOf(t))) {
+    if (rebased)
+      kept = `; its branch ${branch} was kept (its commits are in ${into} as equal changes, not as they are); delete it by hand when you like`;
+    else if (!await deleteMergedBranch($, branch, into, repoOf(t)).catch(() => false))
+      kept = `; its branch ${branch} was kept (it could not be deleted now)`;
+  }
+  return kept;
+}
 async function cleanupMerged($, b) {
   const agents2 = await agentsNow($);
   if (!agents2)
@@ -16998,6 +17018,9 @@ async function setBoardMode(host, m, who) {
     const checks = stoppedChecksText(await stopChecks(host, "the board was paused"));
     if (checks)
       extra.push(checks);
+    const there = await driverStopsText(host).catch(() => "");
+    if (there)
+      extra.push(there);
     await publish(host, await load(host));
   } else {
     const inReview = b.tasks.filter((t) => t.status === "review").length;
@@ -17046,7 +17069,9 @@ async function setSymcc(host, on) {
     dropLeadUpdates();
     await publish(host, await load(host));
     const stopped2 = `${ids.length ? ` Stopped ${ids.join(", ")}.` : ""}${checks ? ` ${checks[0].toUpperCase()}${checks.slice(1)}.` : ""}`;
-    return `${S.N.name} is ${before ? "now " : "already "}disabled: ${S.W.assistant} works as normal from your next message. The board, tasks and scouts are kept.${stopped2} Turn it back on with /${S.N.name}-enable.`;
+    const thereText = await driverStopsText(host).catch(() => "");
+    const there = thereText ? ` ${thereText[0].toUpperCase()}${thereText.slice(1)}.` : "";
+    return `${S.N.name} is ${before ? "now " : "already "}disabled: ${S.W.assistant} works as normal from your next message. The board, tasks and scouts are kept.${stopped2}${there} Turn it back on with /${S.N.name}-enable.`;
   }
   await publish(host, b);
   pump(host);
@@ -17804,13 +17829,14 @@ async function dropTool($, id, a) {
   await change($, (x) => patchTask(x, t.id, { status: "dropped", note: str(a.reason) ?? "dropped", ...failedOnClash(t) ? { merge_main: true } : {}, ...endedBy(find(x, t.id), now(), "stopped", "dropped") }, now()));
   if (checking)
     await haltChecker($, t.id, "the task was dropped");
-  if (!checking && !S.followOnly)
+  const remote = S.followOnly || t.status === "doing" && await anotherDrives($);
+  if (!checking && !remote)
     await removeWorktree($, t.id, worktreeDir(t.id)).catch(() => {
       return;
     });
   pump($);
-  if (S.followOnly && t.status === "doing")
-    return `${t.id} dropped; symcc serve stops its work within a few seconds and removes its folder`;
+  if (remote && t.status === "doing")
+    return `${t.id} dropped; ${S.followOnly ? "symcc serve" : "the driving window"} stops its work within a few seconds and removes its folder`;
   return checking ? `${t.id} dropped; ${CHECKING_TEXT(t.id)}, so that stops before the merge (if the merge already happened, it stays done)` : `${t.id} dropped`;
 }
 
@@ -17862,7 +17888,8 @@ async function askTool($, id, a) {
   const line = asked ? leadLine([stopped2[0], stoppedLine(t, askedLine), stopped2[2]]) : t.status === "todo" || queued ? ["asked", askedLine, { by: "lead" }] : null;
   await change($, (x0) => stopTask(x0, t.id, queued, "the lead asked the owner a question", (x) => ({ status: "waiting", ask: fileAsk ? { ...fileAsk, for_lead: undefined, lead: { text: question } } : makeAsk("lead", question, now()), note: "waiting for you", ...failedOnClash(t) ? { merge_main: true } : {}, ...line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {} })));
   await haltChecker($, t.id, "the task was sent to the owner");
-  return `${t.id} now waits for the owner${S.followOnly && t.status === "doing" ? "; symcc serve stops its work within a few seconds" : ""}`;
+  const remote = t.status === "doing" && !queued && await anotherDrives($);
+  return `${t.id} now waits for the owner${remote ? `; ${S.followOnly ? "symcc serve" : "the driving window"} stops its work within a few seconds` : ""}`;
 }
 async function pauseTool($, id, a) {
   const t = await taskOrThrow($, id);
@@ -17884,7 +17911,8 @@ async function pauseTool($, id, a) {
   const line = wasDoing && !queued ? stoppedEntry(t, paused) : t.status === "todo" || queued ? ["stopped", paused, waitsForOwner(paused) ? { owner: true } : {}] : null;
   await change($, (x0) => stopTask(x0, t.id, queued, paused, (x) => ({ status: "paused", note: paused, ...failedOnClash(t) ? { merge_main: true } : {}, ...line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {} })));
   pump($);
-  return `${t.id} paused${wasDoing && !queued ? S.followOnly ? " (symcc serve stops its worker within a few seconds)" : " (its worker was stopped)" : ""}; ${S.N.name} resume ${t.id} continues it`;
+  const stopped2 = !wasDoing || queued ? "" : S.followOnly ? " (symcc serve stops its worker within a few seconds)" : await anotherDrives($) ? " (the driving window stops its worker within a few seconds)" : " (its worker was stopped)";
+  return `${t.id} paused${stopped2}; ${S.N.name} resume ${t.id} continues it`;
 }
 async function resumeTool($, id) {
   const t = await taskOrThrow($, id);
@@ -17986,6 +18014,12 @@ async function anotherDrives(host) {
   return !!l && l.session !== S.me;
 }
 var driverWords = (l) => l.name ? `the driving window "${l.name}" (session ${l.session.slice(0, 8)})` : S.followOnly ? "symcc serve" : `the driving window (session ${l.session.slice(0, 8)})`;
+async function driverStopsText(host) {
+  if (!await anotherDrives(host))
+    return "";
+  const l = await liveLead(host);
+  return l && l.session !== S.me ? `${driverWords(l)} stops its work within a few seconds` : "";
+}
 async function sendToDriver(host, req0, also) {
   const name = S.followOnly ? undefined : await host.session.name?.().catch(() => {
     return;
@@ -18132,11 +18166,17 @@ async function reconcileOwn(host, b) {
   }
   if (stale.size) {
     await haltWorkers(host, "the task was changed on the board", (w) => stale.has(w.task));
-    for (const id of stale)
-      if (find(b, id)?.status === "dropped")
+    for (const id of stale) {
+      const t = find(b, id);
+      if (t?.status === "dropped")
         await removeWorktree(host, id, worktreeDir(id)).catch(() => {
           return;
         });
+      else if (t?.status === "done")
+        await cleanMergedWork(host, t).catch(() => {
+          return;
+        });
+    }
   }
   for (const [ids, merging] of [[finishing, false], [approving, true]]) {
     for (const id of [...ids]) {
@@ -20564,6 +20604,10 @@ async function driveHere(host) {
   return `${head}; it will within 30 s, and this session drives the board within 30 s after that.${restart} If it doesn't answer within a few minutes, this session takes over anyway.`;
 }
 async function followBoard(host) {
+  if (replyTake)
+    await replyTake.catch(() => {
+      return;
+    });
   const m = await boardMtime(host).catch(() => null);
   if (m === null || m === S.boardMtime)
     return;
@@ -20574,9 +20618,15 @@ async function followBoard(host) {
       return;
     });
   if (b?.driver_replies?.some((r) => r.to === S.me))
-    await takeReplies(host).catch(() => {
+    await deliverReplies(host).catch(() => {
       return;
     });
+}
+var replyTake = null;
+function deliverReplies(host) {
+  if (!replyTake)
+    replyTake = takeReplies(host).finally(() => void (replyTake = null));
+  return replyTake;
 }
 async function takeReplies(host) {
   const mine = await change(host, (x) => {
@@ -20757,7 +20807,8 @@ async function readTodayTeam(host, scouts2, nowMs) {
   }
   let scoutTok = 0;
   let scoutMs = 0;
-  for (const s of new Set(scouts2)) {
+  const names = new Set([...scouts2, ...await knownScouts(host).catch(() => [])]);
+  for (const s of names) {
     if (safeScoutFile(s, S.N.name) === null)
       continue;
     const runs2 = parseScoutRuns(await host.fs.read(path(scoutRunsFile(s, S.N.name))).catch(() => null));
@@ -20811,6 +20862,10 @@ function publish(host, b) {
 }
 async function publishView(host, b) {
   S.boardMtime = S.readMtime;
+  if (b.driver_replies?.some((r) => r.to === S.me))
+    deliverReplies(host).catch(() => {
+      return;
+    });
   const working = [...workers.values()].map((w) => ({ task: w.task, since: w.since }));
   const own = S.gitState === "ok" && S.gitRoot === "ok" ? await homeBranch(host) : "";
   const branch = await branchLine(host, b, own);
@@ -22436,7 +22491,8 @@ async function markMerged($, id, by) {
   const found = await findMerged($, t);
   const into = intoOf(t);
   const wasDoing = t.status === "doing";
-  if (wasDoing)
+  const remote = wasDoing && await anotherDrives($);
+  if (wasDoing && !remote)
     await stopWorker($, t.id, "its work was merged outside the board");
   const marked = await change($, (x) => {
     const cur = find(x, t.id);
@@ -22446,24 +22502,14 @@ async function markMerged($, id, by) {
   });
   if (!marked)
     return `${t.id} is already done`;
-  const dir = worktreeDir(t.id);
-  let kept = "";
-  if (await $.fs.exists(`${dir}/.git`)) {
-    const st = await git($, ["status", "--porcelain"], dir);
-    if (st.exitCode !== 0 || st.stdout.trim())
-      kept = `; its folder ${S.N.dir}/worktrees/${t.id} has uncommitted changes, so it and its branch were kept`;
-    else if (!await removeWorktree($, t.id, dir).catch(() => false))
-      kept = "; its folder is still in use, so it was kept for now";
+  const head = `${t.id} done: its work is already in ${into} (${shortSha(found.sha)}), merged outside the board; nothing was merged or tested`;
+  if (remote) {
+    pump($);
+    return `${head}; ${S.followOnly ? "symcc serve" : "the driving window"} stops its worker within a few seconds and removes its folder (a folder with uncommitted changes is kept)`;
   }
-  const branch = taskBranch(t);
-  if (!kept && await branchExists($, branch, repoOf(t))) {
-    if (found.rebased)
-      kept = `; its branch ${branch} was kept (its commits are in ${into} as equal changes, not as they are); delete it by hand when you like`;
-    else if (!await deleteMergedBranch($, branch, into, repoOf(t)).catch(() => false))
-      kept = `; its branch ${branch} was kept (it could not be deleted now)`;
-  }
+  const kept = await cleanMergedWork($, t, found.rebased);
   pump($);
-  return `${t.id} done: its work is already in ${into} (${shortSha(found.sha)}), merged outside the board; nothing was merged or tested${wasDoing ? "; its worker was stopped" : ""}${kept}`;
+  return `${head}${wasDoing ? "; its worker was stopped" : ""}${kept}`;
 }
 
 // src/engine/core/task-list.ts
@@ -25270,6 +25316,10 @@ var BOARD_WATCH_MS = 2000;
 var boardWatch = null;
 var watchSeen = null;
 var watchBusy = false;
+var watchDoing = new Map;
+var watchStatus = new Map;
+var watchMode = null;
+var watchOn = null;
 async function boardWatchTick(host) {
   if (watchBusy || !S.driving || S.followOnly || S.guardOnly || !S.startupDone)
     return;
@@ -25280,18 +25330,61 @@ async function boardWatchTick(host) {
       return;
     watchSeen = m;
     const text = await host.fs.read(path(S.N.boardFile)).catch(() => "");
-    const reqs = (() => {
+    const raw = (() => {
       try {
-        return JSON.parse(text).driver_requests;
+        const v = JSON.parse(text);
+        return v && typeof v === "object" ? v : undefined;
       } catch {
         return;
       }
     })();
-    if (Array.isArray(reqs) && reqs.length)
+    const reqs = raw?.driver_requests;
+    const gone = workerGone(raw?.tasks);
+    const stopped2 = (raw ? boardStopped(raw) : false) && runsAnything();
+    if (Array.isArray(reqs) && reqs.length || gone || stopped2)
       await pump(host);
   } catch {} finally {
     watchBusy = false;
   }
+}
+var runsAnything = () => workers.size > 0 || queuedWorkers.size > 0 || finishing.size > 0 || approving.size > 0 || scoutRuns.size > 0;
+function boardStopped(raw) {
+  const mode = modeOf(raw);
+  const on = onHere(raw);
+  const turned = mode === "paused" && watchMode !== null && watchMode !== "paused" || !on && watchOn === true;
+  watchMode = mode;
+  watchOn = on;
+  return turned;
+}
+function workerGone(tasks) {
+  if (!Array.isArray(tasks))
+    return false;
+  const before = watchDoing;
+  const now2 = new Map;
+  const was = watchStatus;
+  const status = new Map;
+  for (const t of tasks) {
+    if (!t || typeof t.id !== "string")
+      continue;
+    status.set(t.id, String(t.status));
+    if (t.status === "doing")
+      now2.set(t.id, workerIdOf(t));
+  }
+  watchDoing = now2;
+  watchStatus = status;
+  const moved = (task2) => was.has(task2) && status.has(task2) && was.get(task2) !== status.get(task2);
+  const left = (task2) => !now2.has(task2) && (before.has(task2) || moved(task2));
+  for (const [agentId, w] of workers) {
+    if (left(w.task))
+      return true;
+    const other = now2.get(w.task);
+    if (before.has(w.task) && other && other !== agentId)
+      return true;
+  }
+  for (const w of queuedWorkers.values())
+    if (left(w.task))
+      return true;
+  return false;
 }
 function startTimers(host) {
   S.watchdog?.cancel();
@@ -25305,6 +25398,10 @@ function startBoardWatch(host) {
   boardWatch?.cancel();
   watchSeen = null;
   watchBusy = false;
+  watchDoing = new Map;
+  watchStatus = new Map;
+  watchMode = null;
+  watchOn = null;
   boardWatch = everyMs(host, BOARD_WATCH_MS, () => void boardWatchTick(host));
 }
 async function createBoardIn(host, dir) {

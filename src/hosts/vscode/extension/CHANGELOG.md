@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.7.24
 
+- Carries symcc 0.7.24 (see symcc's CHANGELOG).
+- **Chat tab**: each message shows the tasks it's about as chips; click one to open the task, or its filter button to
+  show only the messages about that task. Every open question for you shows as a card in the chat, with its options
+  as buttons, answered as on the board.
+- **Today**: scouts' tokens and time count even when this window hasn't loaded the scouts.
 - **Task page**: under the title, the header shows the task's state line as on Claude Code's task page
   ("▶ doing · test · ⏱ 11m   change · general · try 1/3   ♟ from you"), in core's colours, and under it a dim line
   with what it is doing now ("running the tests"); the separate kind tag is gone, the state line has the kind.

@@ -2,6 +2,35 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## 0.7.24 (2026-12-24)
+
+The board's data shape stays 4; nothing is migrated. No change since 0.7.23 touches the fields of `board.json`.
+
+### Changed
+- A window that doesn't drive the board, when it drops a running task or marks it "merged outside the board", writes
+  only the board change and leaves the worker's folder and branch to the driving window (T-1925). The driving window's
+  2 s board watch stops that task's worker within seconds when another window drops, pauses, asks about, changes or
+  merges it (T-1927), and stops all workers, scouts and checks when another window pauses the board or turns symcc off
+  (T-1938).
+- VS Code/Cursor chat: each message shows the tasks it's about as chips (open the task, or filter the chat to it)
+  (T-1928); every open question for you shows as a card in the chat at the time it was asked, its options as buttons
+  (T-1930); the Tasks strip above the chat is gone and a thin line parts the running-agents strip from the chat
+  (T-1932).
+- VS Code/Cursor Now pane: no "Now" title, and Needs you shows only when something waits for you (T-1931); a need
+  shows its whole question, wrapped (T-1933); tasks waiting on a running task hang from it as a small tree (T-1934);
+  a running lane no longer repeats its stage and minutes right of its track (T-1935); each running lane starts with a
+  ▶ play mark and the track's current stage blinks inside its ring (T-1942).
+- VS Code/Cursor task page: the header steps between tasks with ‹ and › around "N of M", as on Claude Code (T-1937),
+  and shows core's state line ("▶ doing · test · ⏱ 11m …") with a dim line of what the task is doing now (T-1945).
+- VS Code/Cursor Today: scouts' tokens and time count even in a window where scouts aren't loaded (T-1929).
+- Guide: the VS Code task page's ‹ and › steps (T-1944).
+
+### Fixed
+- A window's own redraw no longer hides a driving window's reply to it until another write (T-1922).
+
+### Internal
+- Tests and test fixes with no user change: T-1923, T-1924, T-1926, T-1939, T-1940, T-1941, T-1943; rebuilt bundles.
+
 ## 0.7.23 (2026-12-24)
 
 The board's data shape stays 4; nothing is migrated. `board.json` loses `scout_findings` and gains optional

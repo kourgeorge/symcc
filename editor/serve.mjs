@@ -52208,6 +52208,54 @@ function questionsText(b, recent = 5) {
   if (closed.length) L.push("", "Closed lately (newest first):", ...closed.map((q) => `- ${q.id} ${q.text}: ${closedText(q)}`));
   return L.join("\n");
 }
+function answerWords(kind, text3) {
+  if (kind === "files-widened" || kind === "git-allowed") return "Allow";
+  if (kind === "files-refused" || kind === "git-refused") return "Don't allow";
+  return /answered[^:]*: “(.*)”$/s.exec(text3)?.[1] ?? text3;
+}
+function answers(title, kind) {
+  if (!OWNER_ANSWER_KINDS.includes(kind)) return false;
+  if (kind.startsWith("files-")) return /^(worker asked )?for more files\b/.test(title);
+  if (kind.startsWith("git-")) return /^(worker asked )?to run a git command\b/.test(title);
+  return true;
+}
+var msOf = (s) => {
+  const n = s ? Date.parse(s) : NaN;
+  return Number.isFinite(n) ? n : void 0;
+};
+function closedAsks(v) {
+  const out = [];
+  for (const q of v.questions ?? []) {
+    const askedMs = msOf(q.asked_at);
+    if (isOpenQuestion(q) || askedMs === void 0) continue;
+    const closedMs = msOf(q.answered_at);
+    const said = q.dropped ? "dropped" : `answered: ${q.notice ? q.answer || NOTICE_CHOICE : q.answer ?? ""}`;
+    out.push({ id: q.id, title: q.text, askedMs, ...closedMs !== void 0 ? { closedMs } : {}, said });
+  }
+  for (const t of v.tasks ?? []) {
+    const lines = t.timeline ?? [];
+    lines.forEach((e, i) => {
+      const title = askedTitle(e);
+      const askedMs = msOf(e.at);
+      if (title === void 0 || askedMs === void 0) return;
+      const rest = lines.slice(i + 1);
+      const end2 = rest.findIndex((x) => askedTitle(x) !== void 0 || answers(title, x.kind));
+      const a = end2 < 0 ? void 0 : rest[end2];
+      if (!a || !answers(title, a.kind)) return;
+      const closedMs = msOf(a.at);
+      out.push({ id: t.id, title, askedMs, ...closedMs !== void 0 ? { closedMs } : {}, said: `answered: ${answerWords(a.kind, a.text)}` });
+    });
+  }
+  return out.sort((a, b) => a.askedMs - b.askedMs);
+}
+function askedTitle(e) {
+  const body = e.text.replace(/^try \d+: /, "").replace(/^stopped: /, "");
+  const lead = /^the lead asked: “(.*)”$/s.exec(body)?.[1];
+  if ((e.kind === "asked" || e.kind === "stopped" && e.by === "lead") && lead !== void 0) return lead;
+  if (e.kind !== "asked" || e.by === "you" || /^the owner asked\b/.test(body)) return void 0;
+  if (e.by !== "worker" && !/^worker asked\b/.test(body)) return void 0;
+  return body.replace(/^worker asked: /, "");
+}
 
 // ../../engine/core/workflows.ts
 var WORKFLOWS = {
@@ -52642,6 +52690,14 @@ var normId = (id) => {
   const m = /^(?:t-?)?0*(\d+)$/i.exec(String(id ?? "").trim());
   return m ? `T-${m[1]}` : String(id ?? "").trim();
 };
+function messageTasks(text3, ownTask, known) {
+  const out = ownTask ? [normId(ownTask)] : [];
+  for (const m of String(text3 ?? "").matchAll(/\bT-(\d+)\b/g)) {
+    const id = normId(m[0]);
+    if (known.has(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
 var find = (b, id) => b.tasks.find((t) => t.id === normId(id));
 function cleanFiles(files, dir = DATA_DIR, outside = false) {
   if (!Array.isArray(files)) return [];
@@ -64069,6 +64125,22 @@ async function deleteMergedBranch($, branch, into, repo = S.root) {
   if (list2.exitCode !== 0 || list2.stdout.split("\n").some((l) => l.trim() === `branch ${ref}`)) return false;
   return (await git($, ["update-ref", "-d", ref, sha], repo)).exitCode === 0;
 }
+async function cleanMergedWork($, t, rebased = false) {
+  const dir = worktreeDir(t.id);
+  const into = intoOf(t);
+  let kept = "";
+  if (await $.fs.exists(`${dir}/.git`)) {
+    const st = await git($, ["status", "--porcelain"], dir);
+    if (st.exitCode !== 0 || st.stdout.trim()) kept = `; its folder ${S.N.dir}/worktrees/${t.id} has uncommitted changes, so it and its branch were kept`;
+    else if (!await removeWorktree($, t.id, dir).catch(() => false)) kept = "; its folder is still in use, so it was kept for now";
+  }
+  const branch = taskBranch(t);
+  if (!kept && await branchExists($, branch, repoOf(t))) {
+    if (rebased) kept = `; its branch ${branch} was kept (its commits are in ${into} as equal changes, not as they are); delete it by hand when you like`;
+    else if (!await deleteMergedBranch($, branch, into, repoOf(t)).catch(() => false)) kept = `; its branch ${branch} was kept (it could not be deleted now)`;
+  }
+  return kept;
+}
 async function cleanupMerged($, b) {
   const agents = await agentsNow($);
   if (!agents) return;
@@ -65814,6 +65886,8 @@ async function setBoardMode(host, m, who) {
     if (ids.length) extra.push(`stopped ${ids.join(", ")}`);
     const checks = stoppedChecksText(await stopChecks(host, "the board was paused"));
     if (checks) extra.push(checks);
+    const there = await driverStopsText(host).catch(() => "");
+    if (there) extra.push(there);
     await publish(host, await load(host));
   } else {
     const inReview = b.tasks.filter((t) => t.status === "review").length;
@@ -65860,7 +65934,9 @@ async function setSymcc(host, on) {
     dropLeadUpdates();
     await publish(host, await load(host));
     const stopped2 = `${ids.length ? ` Stopped ${ids.join(", ")}.` : ""}${checks ? ` ${checks[0].toUpperCase()}${checks.slice(1)}.` : ""}`;
-    return `${S.N.name} is ${before ? "now " : "already "}disabled: ${S.W.assistant} works as normal from your next message. The board, tasks and scouts are kept.${stopped2} Turn it back on with /${S.N.name}-enable.`;
+    const thereText = await driverStopsText(host).catch(() => "");
+    const there = thereText ? ` ${thereText[0].toUpperCase()}${thereText.slice(1)}.` : "";
+    return `${S.N.name} is ${before ? "now " : "already "}disabled: ${S.W.assistant} works as normal from your next message. The board, tasks and scouts are kept.${stopped2}${there} Turn it back on with /${S.N.name}-enable.`;
   }
   await publish(host, b);
   void pump(host);
@@ -66509,9 +66585,10 @@ async function dropTool($, id, a) {
   else if (t.status === "doing") await stopWorker($, t.id, "dropped");
   await change($, (x) => patchTask(x, t.id, { status: "dropped", note: str(a.reason) ?? "dropped", ...failedOnClash(t) ? { merge_main: true } : {}, ...endedBy(find(x, t.id), now(), "stopped", "dropped") }, now()));
   if (checking) await haltChecker($, t.id, "the task was dropped");
-  if (!checking && !S.followOnly) await removeWorktree($, t.id, worktreeDir(t.id)).catch(() => void 0);
+  const remote = S.followOnly || t.status === "doing" && await anotherDrives($);
+  if (!checking && !remote) await removeWorktree($, t.id, worktreeDir(t.id)).catch(() => void 0);
   void pump($);
-  if (S.followOnly && t.status === "doing") return `${t.id} dropped; symcc serve stops its work within a few seconds and removes its folder`;
+  if (remote && t.status === "doing") return `${t.id} dropped; ${S.followOnly ? "symcc serve" : "the driving window"} stops its work within a few seconds and removes its folder`;
   return checking ? `${t.id} dropped; ${CHECKING_TEXT(t.id)}, so that stops before the merge (if the merge already happened, it stays done)` : `${t.id} dropped`;
 }
 
@@ -66553,7 +66630,8 @@ async function askTool($, id, a) {
   const line = asked ? leadLine([stopped2[0], stoppedLine(t, askedLine), stopped2[2]]) : t.status === "todo" || queued ? ["asked", askedLine, { by: "lead" }] : null;
   await change($, (x0) => stopTask(x0, t.id, queued, "the lead asked the owner a question", (x) => ({ status: "waiting", ask: fileAsk ? { ...fileAsk, for_lead: void 0, lead: { text: question } } : makeAsk("lead", question, now()), note: "waiting for you", ...failedOnClash(t) ? { merge_main: true } : {}, ...line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {} })));
   await haltChecker($, t.id, "the task was sent to the owner");
-  return `${t.id} now waits for the owner${S.followOnly && t.status === "doing" ? "; symcc serve stops its work within a few seconds" : ""}`;
+  const remote = t.status === "doing" && !queued && await anotherDrives($);
+  return `${t.id} now waits for the owner${remote ? `; ${S.followOnly ? "symcc serve" : "the driving window"} stops its work within a few seconds` : ""}`;
 }
 async function pauseTool($, id, a) {
   const t = await taskOrThrow($, id);
@@ -66573,7 +66651,8 @@ async function pauseTool($, id, a) {
   const line = wasDoing && !queued ? stoppedEntry(t, paused) : t.status === "todo" || queued ? ["stopped", paused, waitsForOwner(paused) ? { owner: true } : {}] : null;
   await change($, (x0) => stopTask(x0, t.id, queued, paused, (x) => ({ status: "paused", note: paused, ...failedOnClash(t) ? { merge_main: true } : {}, ...line ? { timeline: withTimeline((find(x, t.id) ?? t).timeline, now(), line) } : {} })));
   void pump($);
-  return `${t.id} paused${wasDoing && !queued ? S.followOnly ? " (symcc serve stops its worker within a few seconds)" : " (its worker was stopped)" : ""}; ${S.N.name} resume ${t.id} continues it`;
+  const stopped2 = !wasDoing || queued ? "" : S.followOnly ? " (symcc serve stops its worker within a few seconds)" : await anotherDrives($) ? " (the driving window stops its worker within a few seconds)" : " (its worker was stopped)";
+  return `${t.id} paused${stopped2}; ${S.N.name} resume ${t.id} continues it`;
 }
 async function resumeTool($, id) {
   const t = await taskOrThrow($, id);
@@ -66657,6 +66736,11 @@ async function anotherDrives(host) {
   return !!l && l.session !== S.me;
 }
 var driverWords = (l) => l.name ? `the driving window "${l.name}" (session ${l.session.slice(0, 8)})` : S.followOnly ? "symcc serve" : `the driving window (session ${l.session.slice(0, 8)})`;
+async function driverStopsText(host) {
+  if (!await anotherDrives(host)) return "";
+  const l = await liveLead(host);
+  return l && l.session !== S.me ? `${driverWords(l)} stops its work within a few seconds` : "";
+}
 async function sendToDriver(host, req0, also) {
   const name = S.followOnly ? void 0 : await host.session.name?.().catch(() => void 0);
   const req = { ...req0, from: { session: S.me, app: S.followOnly ? MCP_APP : S.W.app, ...name ? { name } : {} }, at: requestClock.now() };
@@ -66773,7 +66857,11 @@ async function reconcileOwn(host, b) {
   }
   if (stale.size) {
     await haltWorkers(host, "the task was changed on the board", (w) => stale.has(w.task));
-    for (const id of stale) if (find(b, id)?.status === "dropped") await removeWorktree(host, id, worktreeDir(id)).catch(() => void 0);
+    for (const id of stale) {
+      const t = find(b, id);
+      if (t?.status === "dropped") await removeWorktree(host, id, worktreeDir(id)).catch(() => void 0);
+      else if (t?.status === "done") await cleanMergedWork(host, t).catch(() => void 0);
+    }
   }
   for (const [ids, merging] of [[finishing, false], [approving, true]]) {
     for (const id of [...ids]) {
@@ -68978,12 +69066,18 @@ async function driveHere(host) {
   return `${head}; it will within 30 s, and this session drives the board within 30 s after that.${restart} If it doesn't answer within a few minutes, this session takes over anyway.`;
 }
 async function followBoard(host) {
+  if (replyTake) await replyTake.catch(() => void 0);
   const m = await boardMtime(host).catch(() => null);
   if (m === null || m === S.boardMtime) return;
   S.boardMtime = m;
   const b = await load(host).catch(() => null);
   if (b) await publish(host, b).catch(() => void 0);
-  if (b?.driver_replies?.some((r) => r.to === S.me)) await takeReplies(host).catch(() => void 0);
+  if (b?.driver_replies?.some((r) => r.to === S.me)) await deliverReplies(host).catch(() => void 0);
+}
+var replyTake = null;
+function deliverReplies(host) {
+  if (!replyTake) replyTake = takeReplies(host).finally(() => void (replyTake = null));
+  return replyTake;
 }
 async function takeReplies(host) {
   const mine = await change(host, (x) => {
@@ -69133,7 +69227,8 @@ async function readTodayTeam(host, scouts, nowMs) {
   }
   let scoutTok = 0;
   let scoutMs = 0;
-  for (const s of new Set(scouts)) {
+  const names2 = /* @__PURE__ */ new Set([...scouts, ...await knownScouts(host).catch(() => [])]);
+  for (const s of names2) {
     if (safeScoutFile(s, S.N.name) === null) continue;
     const runs = parseScoutRuns(await host.fs.read(path(scoutRunsFile(s, S.N.name))).catch(() => null));
     for (const r of runs) {
@@ -69176,6 +69271,7 @@ function publish(host, b) {
 }
 async function publishView(host, b) {
   S.boardMtime = S.readMtime;
+  if (b.driver_replies?.some((r) => r.to === S.me)) void deliverReplies(host).catch(() => void 0);
   const working = [...workers.values()].map((w) => ({ task: w.task, since: w.since }));
   const own = S.gitState === "ok" && S.gitRoot === "ok" ? await homeBranch(host) : "";
   const branch = await branchLine(host, b, own);
@@ -70147,7 +70243,58 @@ function taskSections(t, f) {
 }
 
 // ../../engine/core/page-header.ts
+var FROM_WORD = { tasks: "Tasks", live: "Live", scouts: "Scouts", roles: "Roles", settings: "Settings", testsets: "Test sets" };
+var backText = (from) => FROM_WORD[from];
+var BACK_ARROW = "\u2039 ";
+function whereLine(from, label3, place3, width) {
+  const left = [{ text: BACK_ARROW }, { text: `[${backText(from)}]`, go: "back" }];
+  const moves = !!place3 && place3.of > 1;
+  const nav = moves ? [{ text: "\u2039", go: "prev" }, { text: ` ${place3.n} of ${place3.of} ` }, { text: "\u203A", go: "next" }] : [];
+  const long = moves ? [{ text: `${label3} \xB7 ` }, ...nav] : [{ text: label3 }];
+  const len = (xs) => xs.reduce((n, x) => n + x.text.length, 0);
+  const w = Math.max(1, Math.floor(width));
+  const right = len(left) + 1 + len(long) <= w ? long : moves ? nav : long;
+  return { left, right, pad: Math.max(1, w - len(left) - len(right)) };
+}
+function taskColor(t, nowMs, merging = false) {
+  if (t.status === "review" && workflowOf(t).end !== "merge" && !merging) return "success";
+  return STATUS_BADGE[taskPhase(t, nowMs, void 0, { merging }).shown];
+}
+function originShort(t) {
+  const o = originOf(t);
+  if (!o) return null;
+  if (o.by === "owner") return { text: "\u265F from you", color: "claude" };
+  if (o.by === "scout") return { text: `\u2315 scout ${o.scout || "?"}`, color: "suggestion" };
+  if (o.by === "worker") return { text: `\u25B8 from ${o.task || "?"}`, color: "inactive" };
+  if (o.how && o.task) return { text: `\u21B3 from ${o.task}`, color: "inactive" };
+  return { text: "\u25C6 lead", color: "success" };
+}
+function tryText(t, autoRetries = DEFAULT_AUTO_RETRIES) {
+  const n = Number(t.attempts) || 0;
+  if (n < 1) return "";
+  const auto = Number(t.test_tries ?? 0) || 0;
+  return `try ${n}/${Math.max(n, n - auto + autoRetries)}`;
+}
 var dot = () => ({ text: " \xB7 ", color: "inactive" });
+function taskStateGroups(t, o) {
+  const merging = !!o.merging;
+  const p = taskPhase(t, o.nowMs, void 0, { merging });
+  const color = taskColor(t, o.nowMs, merging);
+  const answered2 = t.status === "review" && workflowOf(t).end !== "merge" && !merging;
+  const status = [{ text: answered2 ? `${statusMark(t)} answered: read it` : `${p.shown === t.status ? statusMark(t) : STATUS_MARK[p.shown]} ${p.shown === t.status ? statusWordOf(t) : STATUS_WORD[p.shown]}`, color, bold: true }];
+  if (p.shown === "doing") {
+    const step = stageStep(p.stage);
+    status.push(dot(), { text: step ? `${STEP_WORD[step]}${p.stage === "queue" && p.place ? ` (${p.place})` : ""}` : "worker", color: "text" });
+    const time = rowTime(t, o.nowMs);
+    if (time) status.push(dot(), { text: `\u23F1 ${time}`, color: "inactive" });
+  }
+  const what = [{ text: kindOf(t), color: "suggestion" }, dot(), { text: roleOf(t), color: "ide" }];
+  const tries = tryText(t, o.autoRetries);
+  if (tries) what.push(dot(), { text: tries, color: (Number(t.attempts) || 0) > 2 ? "warning" : "inactive" });
+  const from = originShort(t);
+  const note2 = o.note?.trim();
+  return [status, what, ...from ? [[from]] : [], ...note2 ? [[{ text: note2, color: "inactive", italic: true }]] : []];
+}
 function sizeSegs(t) {
   const z = t.size;
   if (!z) return null;
@@ -70764,27 +70911,22 @@ async function markMerged($, id, by) {
   const found = await findMerged($, t);
   const into = intoOf(t);
   const wasDoing = t.status === "doing";
-  if (wasDoing) await stopWorker($, t.id, "its work was merged outside the board");
+  const remote = wasDoing && await anotherDrives($);
+  if (wasDoing && !remote) await stopWorker($, t.id, "its work was merged outside the board");
   const marked = await change($, (x) => {
     const cur2 = find(x, t.id);
     if (!cur2 || cur2.status === "done") return [x, false];
     return [putTask(x, mergedOutside(cur2, found.sha, by, found.commits, now())), true];
   });
   if (!marked) return `${t.id} is already done`;
-  const dir = worktreeDir(t.id);
-  let kept = "";
-  if (await $.fs.exists(`${dir}/.git`)) {
-    const st = await git($, ["status", "--porcelain"], dir);
-    if (st.exitCode !== 0 || st.stdout.trim()) kept = `; its folder ${S.N.dir}/worktrees/${t.id} has uncommitted changes, so it and its branch were kept`;
-    else if (!await removeWorktree($, t.id, dir).catch(() => false)) kept = "; its folder is still in use, so it was kept for now";
+  const head = `${t.id} done: its work is already in ${into} (${shortSha(found.sha)}), merged outside the board; nothing was merged or tested`;
+  if (remote) {
+    void pump($);
+    return `${head}; ${S.followOnly ? "symcc serve" : "the driving window"} stops its worker within a few seconds and removes its folder (a folder with uncommitted changes is kept)`;
   }
-  const branch = taskBranch(t);
-  if (!kept && await branchExists($, branch, repoOf(t))) {
-    if (found.rebased) kept = `; its branch ${branch} was kept (its commits are in ${into} as equal changes, not as they are); delete it by hand when you like`;
-    else if (!await deleteMergedBranch($, branch, into, repoOf(t)).catch(() => false)) kept = `; its branch ${branch} was kept (it could not be deleted now)`;
-  }
+  const kept = await cleanMergedWork($, t, found.rebased);
   void pump($);
-  return `${t.id} done: its work is already in ${into} (${shortSha(found.sha)}), merged outside the board; nothing was merged or tested${wasDoing ? "; its worker was stopped" : ""}${kept}`;
+  return `${head}${wasDoing ? "; its worker was stopped" : ""}${kept}`;
 }
 
 // ../../engine/core/task-list.ts
@@ -70847,7 +70989,7 @@ function tasksListText(b, nowMs, name = DEFAULT_NAME, width = 80, offsetMin = lo
 
 // ../../engine/core/live-text.ts
 var statusHint = (name = DEFAULT_NAME) => `/${name} opens the board \xB7 /${name} tasks lists the tasks`;
-var tryText = (n) => n > 1 ? ` \u21BA${n}` : "";
+var tryText2 = (n) => n > 1 ? ` \u21BA${n}` : "";
 function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width = 80, offsetMin = localOffset(nowMs)) {
   const w = Math.max(20, Math.floor(width));
   const inner = liveInner(w);
@@ -70866,13 +71008,13 @@ function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width = 80, off
   if (!running2.length) for (const x of liveIdle(view, nowMs, inner)) out.push(LIVE_INDENT + x);
   if (!running2.length && lanes.length) out.push("");
   if (lanes.length) {
-    const room = Math.max(0, ...lanes.map((l) => l.done ? 0 : tryText(l.tryNo).length));
+    const room = Math.max(0, ...lanes.map((l) => l.done ? 0 : tryText2(l.tryNo).length));
     const layout = liveLayout(lanes, liveColumns(lanes, view.checker === true), Math.max(1, inner - room));
     const trains = liveTrains(view, nowMs, lanes);
     under(liveLabelSegs(layout));
     for (const l of lanes) {
       const [first, second] = laneLines(l, layout, { nowMs, frame: 0, steady: true });
-      out.push((LIVE_INDENT + segText(first) + (l.done ? "" : tryText(l.tryNo))).trimEnd());
+      out.push((LIVE_INDENT + segText(first) + (l.done ? "" : tryText2(l.tryNo))).trimEnd());
       under(second);
       for (const r of trainRows(trains.lanes[l.id] ?? [], inner)) under(r.segs);
     }
@@ -72289,7 +72431,7 @@ var ANSWER_MS = 1e4;
 var SCRIPT = 'echo $$ > "$1"; f=$2; shift 2; if [ -n "$f" ]; then exec "$@" < "$f"; else exec "$@" < /dev/null; fi';
 var KNOWN_ENV = ["HOME", "NODE_EXTRA_CA_CERTS"];
 function hostProcessSystem(host, dir) {
-  const answers = /* @__PURE__ */ new Map();
+  const answers2 = /* @__PURE__ */ new Map();
   const env = /* @__PURE__ */ new Map();
   let missing = [];
   let n = 0;
@@ -72362,7 +72504,7 @@ function hostProcessSystem(host, dir) {
     // no sync look at processes: a recorded process is never counted as alive (a leftover's container is removed by label instead)
     alive: () => false,
     run(argv, cwd) {
-      const a = answers.get(keyOf(argv, cwd));
+      const a = answers2.get(keyOf(argv, cwd));
       if (a && Date.now() - a.at < ANSWER_MS) return { status: a.status, stdout: a.stdout };
       missing.push({ argv, cwd });
       return { status: null, stdout: "" };
@@ -72380,7 +72522,7 @@ function hostProcessSystem(host, dir) {
         if (!missing.length) return r;
         for (const m of missing) {
           const got = await host().run(m.argv, { ...m.cwd ? { cwd: m.cwd } : {}, timeoutMs: 3e4 }).catch(() => void 0);
-          answers.set(keyOf(m.argv, m.cwd), { at: Date.now(), status: got ? got.exitCode : null, stdout: got?.stdout ?? "" });
+          answers2.set(keyOf(m.argv, m.cwd), { at: Date.now(), status: got ? got.exitCode : null, stdout: got?.stdout ?? "" });
         }
       }
       missing = [];
@@ -73212,6 +73354,10 @@ var BOARD_WATCH_MS = 2e3;
 var boardWatch = null;
 var watchSeen = null;
 var watchBusy = false;
+var watchDoing = /* @__PURE__ */ new Map();
+var watchStatus = /* @__PURE__ */ new Map();
+var watchMode = null;
+var watchOn = null;
 async function boardWatchTick(host) {
   if (watchBusy || !S.driving || S.followOnly || S.guardOnly || !S.startupDone) return;
   watchBusy = true;
@@ -73220,18 +73366,54 @@ async function boardWatchTick(host) {
     if (m === null || m === watchSeen) return;
     watchSeen = m;
     const text3 = await host.fs.read(path(S.N.boardFile)).catch(() => "");
-    const reqs = (() => {
+    const raw = (() => {
       try {
-        return JSON.parse(text3).driver_requests;
+        const v = JSON.parse(text3);
+        return v && typeof v === "object" ? v : void 0;
       } catch {
         return void 0;
       }
     })();
-    if (Array.isArray(reqs) && reqs.length) await pump(host);
+    const reqs = raw?.driver_requests;
+    const gone = workerGone(raw?.tasks);
+    const stopped2 = (raw ? boardStopped(raw) : false) && runsAnything();
+    if (Array.isArray(reqs) && reqs.length || gone || stopped2) await pump(host);
   } catch {
   } finally {
     watchBusy = false;
   }
+}
+var runsAnything = () => workers.size > 0 || queuedWorkers.size > 0 || finishing.size > 0 || approving.size > 0 || scoutRuns.size > 0;
+function boardStopped(raw) {
+  const mode = modeOf(raw);
+  const on = onHere(raw);
+  const turned = mode === "paused" && watchMode !== null && watchMode !== "paused" || !on && watchOn === true;
+  watchMode = mode;
+  watchOn = on;
+  return turned;
+}
+function workerGone(tasks) {
+  if (!Array.isArray(tasks)) return false;
+  const before = watchDoing;
+  const now2 = /* @__PURE__ */ new Map();
+  const was = watchStatus;
+  const status = /* @__PURE__ */ new Map();
+  for (const t of tasks) {
+    if (!t || typeof t.id !== "string") continue;
+    status.set(t.id, String(t.status));
+    if (t.status === "doing") now2.set(t.id, workerIdOf(t));
+  }
+  watchDoing = now2;
+  watchStatus = status;
+  const moved = (task) => was.has(task) && status.has(task) && was.get(task) !== status.get(task);
+  const left = (task) => !now2.has(task) && (before.has(task) || moved(task));
+  for (const [agentId, w] of workers) {
+    if (left(w.task)) return true;
+    const other = now2.get(w.task);
+    if (before.has(w.task) && other && other !== agentId) return true;
+  }
+  for (const w of queuedWorkers.values()) if (left(w.task)) return true;
+  return false;
 }
 function startTimers(host) {
   S.watchdog?.cancel();
@@ -73245,6 +73427,10 @@ function startBoardWatch(host) {
   boardWatch?.cancel();
   watchSeen = null;
   watchBusy = false;
+  watchDoing = /* @__PURE__ */ new Map();
+  watchStatus = /* @__PURE__ */ new Map();
+  watchMode = null;
+  watchOn = null;
   boardWatch = everyMs(host, BOARD_WATCH_MS, () => void boardWatchTick(host));
 }
 async function createBoardIn(host, dir) {
@@ -74660,6 +74846,18 @@ function taskNeed(t, v, changes) {
     sinceMs: ms2(t.ask?.asked_at) ?? ms2(t.updated_at)
   };
 }
+function chatAsks(needs, v, tasks, nowMs) {
+  const isQ = (id) => /^Q-\d+$/.test(id);
+  const about = (id) => isQ(id) ? {} : { tasks: [id] };
+  const key = (id, atMs) => isQ(id) ? `ask-${id}` : `ask-${id}-${atMs}`;
+  const open = needs.filter((n) => n.kind !== "failed").map((need) => {
+    const atMs = need.sinceMs ?? nowMs;
+    return { key: key(need.id, atMs), atMs, need, ...about(need.id) };
+  });
+  const openQs = new Set(needs.filter((n) => isQ(n.id)).map((n) => n.id));
+  const closed = closedAsks({ questions: v.questions ?? [], tasks }).filter((c) => !openQs.has(c.id)).map((c) => ({ key: key(c.id, c.askedMs), atMs: c.askedMs, need: { id: c.id, kind: isQ(c.id) ? "question" : "asks", title: c.title, meta: c.id, choices: [], actions: [], sinceMs: c.askedMs }, said: c.said, ...about(c.id) }));
+  return [...open, ...closed].sort((a, b) => a.atMs - b.atMs);
+}
 function taskSessions(t) {
   const out = [];
   (t.runs ?? []).forEach((r, i) => {
@@ -74739,11 +74937,14 @@ function taskPage(t, nowMs, board) {
   if (!p) return {};
   const detail = { roles: S.roles, kinds: S.kinds, all: p.all, when, nowMs, board: { mode: board.mode, checker: board.checker }, driving: p.driving ?? false, ...p.archivedDone ? { archivedDone: p.archivedDone } : {} };
   const full = { ...t, files: t.files ?? [], after: t.after ?? [], details: t.details ?? "" };
-  const rows = detailRows(full, detail).map((r) => ({ label: r.label, segs: r.segs.map((s) => ({ text: s.text, color: s.color, ...s.bold ? { bold: true } : {}, ...s.italic ? { italic: true } : {} })) }));
+  const seg = (s) => ({ text: s.text, color: s.color, ...s.bold ? { bold: true } : {}, ...s.italic ? { italic: true } : {} });
+  const rows = detailRows(full, detail).map((r) => ({ label: r.label, segs: r.segs.map(seg) }));
+  const state = taskStateGroups(full, { nowMs, ...p.autoRetries !== void 0 ? { autoRetries: p.autoRetries } : {} }).map((g) => g.map(seg));
+  const phase = sessionNote(full, p.driving ?? false, nowMs).trim();
   const facts = p.branches?.[t.id];
   const section3 = facts ? taskSections(full, { width: PAGE_COLS, nowMs, detail, branch: facts }).find((s) => s.id === "branch") : void 0;
   const branch = section3?.graph ? { title: section3.title, ...section3.graph } : void 0;
-  return { rows, ...branch ? { branch } : {} };
+  return { rows, state, ...phase ? { phase } : {}, ...branch ? { branch } : {} };
 }
 function rowStateOf(t, nowMs, board) {
   const queued = board.runningLanes?.find((l) => l.id === t.id && l.station === "queue" && l.place);
@@ -74798,7 +74999,7 @@ var NEWS_KINDS = /* @__PURE__ */ new Set(["created", "merged", "done", "failed",
 var OUTCOME_NEWS_KINDS = /* @__PURE__ */ new Set(["merged", "done", "failed", "rejected", "approve-failed"]);
 var NEWS_DAYS = 3;
 var NEWS_MAX = 80;
-function newsOf(tasks, nowMs) {
+function newsOf(tasks, nowMs, known) {
   const from = nowMs - NEWS_DAYS * 864e5;
   const out = [];
   for (const t of tasks) {
@@ -74818,7 +75019,8 @@ function newsOf(tasks, nowMs) {
         text: h.text,
         atMs: at3,
         ...why2 ? { why: why2 } : {},
-        ...reportResult && OUTCOME_NEWS_KINDS.has(h.kind) ? { reportResult } : {}
+        ...reportResult && OUTCOME_NEWS_KINDS.has(h.kind) ? { reportResult } : {},
+        tasks: messageTasks(`${t.title} ${why2 ?? ""}`, t.id, known)
       });
     });
   }
@@ -74916,15 +75118,26 @@ function backlogNewestFirst(tasks) {
   let i = 0;
   return tasks.map((t) => t.status === "backlog" ? backlog[i++] : t);
 }
+function pageNav() {
+  const [prev, place3, next] = whereLine("tasks", "", { n: 1, of: 2, prev: "", next: "" }, 0).right;
+  return {
+    prev: prev.text,
+    next: next.text,
+    place: place3.text.trim().replace(/^1(?!\d)/, "{n}").replace(/(?<!\d)2$/, "{of}")
+  };
+}
+var PAGE_NAV = pageNav();
 function panelView(v, o) {
   const nowMs = o.nowMs;
   const follows = followsOf(v, o.name ?? DEFAULT_NAME, nowMs);
   const tasks = v.tasks ?? [];
+  const taskIds = [.../* @__PURE__ */ new Set([...tasks.map((t) => t.id), ...v.archived_done ?? []])];
   const questions = (v.questions ?? []).filter((q) => isOpenQuestion(q));
   const needs = [
     ...questions.map((q) => ({ id: q.id, kind: "question", title: q.text, meta: meta(q.id, q.notice ? "notice from the lead" : "question from the lead", isMultiPick(q) ? "pick one or more" : void 0), choices: q.notice ? [...q.options] : [...q.options, "Answer\u2026"], ...isMultiPick(q) ? { multiSelect: true } : {}, actions: [], ...ms2(q.asked_at) !== void 0 ? { sinceMs: ms2(q.asked_at) } : {} })),
     ...tasks.filter((t) => needsYou(t, nowMs)).sort(newestFirst).map((t) => taskNeed(t, v, o.changes ?? {}))
   ];
+  const asks = chatAsks(needs, v, tasks, nowMs);
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...v.archived_done ? { archived_done: v.archived_done } : {} };
   const byId2 = new Map(tasks.map((t) => [t.id, t]));
   const runningLanes = liveLanes(view, nowMs);
@@ -74943,7 +75156,7 @@ function panelView(v, o) {
   );
   const next = tasks.filter((t) => t.status === "todo").sort(byRunOrder);
   const deps = depIndex(tasks, open, v.archived_done ?? []);
-  const rowBoard = { ...typeof v.max_minutes === "number" ? { maxMinutes: v.max_minutes } : {}, checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map((x) => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...v.archived_done ? { archivedDone: v.archived_done } : {}, ...v.task_branches ? { branches: v.task_branches } : {} } };
+  const rowBoard = { ...typeof v.max_minutes === "number" ? { maxMinutes: v.max_minutes } : {}, checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map((x) => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...typeof v.auto_retries === "number" ? { autoRetries: v.auto_retries } : {}, ...v.archived_done ? { archivedDone: v.archived_done } : {}, ...v.task_branches ? { branches: v.task_branches } : {} } };
   const doneDays = sections.doneDays.map((day) => ({ day: day.day, label: day.label, tasks: day.tasks.map((t) => panelTask(t, nowMs, o.checkers, deps, rowBoard)) }));
   const rawScouts = sortScouts(v.scouts ?? []);
   const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0);
@@ -74991,6 +75204,7 @@ function panelView(v, o) {
     modes: ["paused", "review", "auto"].map((m) => ({ mode: m, name: MODE_NAME[m], meaning: MODE_MEANING[m] })),
     maxParallel: v.max_parallel ?? 0,
     needs,
+    asks,
     lanes,
     stages: PANEL_STAGES,
     laneColumns: liveColumns(runningLanes, v.checker === true),
@@ -74998,7 +75212,7 @@ function panelView(v, o) {
     tasks: open.map((t) => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
     doneToday: sections.doneToday.map((t) => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
     doneDays,
-    news: newsOf(tasks, nowMs),
+    news: newsOf(tasks, nowMs, new Set(taskIds)),
     scouts,
     counts: {
       needs: needs.length,
@@ -75010,10 +75224,12 @@ function panelView(v, o) {
     idle: panelIdle(view, nowMs),
     upNext: panelUpNext(trains, runningLanes, next),
     now: panelNow(view, runningLanes, v.scouts ?? [], nowMs),
+    pageNav: PAGE_NAV,
     ...branches.length ? { branches } : {},
     today,
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),
     ...v.branch_note ? { note: v.branch_note } : {},
+    taskIds,
     ...follows ? { follows } : {},
     dir: o.dir,
     nowMs
@@ -77171,10 +77387,17 @@ var MODES2 = ["paused", "review", "auto"];
 function savedChat(chat) {
   let withSteps = 0;
   return chat.slice().reverse().map((c) => {
-    const { images, steps, ...rest } = c;
+    const { images, steps, tasks: _tasks, ...rest } = c;
     const keep = steps && withSteps++ < ANSWERS_WITH_STEPS;
     return { ...rest, ...images?.length ? { pictures: images.length } : {}, ...keep ? { steps } : {} };
   }).reverse();
+}
+function taggedChat(chat, known) {
+  return chat.map((c) => {
+    const { tasks: _old, ...rest } = c;
+    const tasks = messageTasks(c.text, void 0, known);
+    return tasks.length ? { ...rest, tasks } : rest;
+  });
 }
 function statusOf(v) {
   if (!v.on) return { do: "status", text: "symcc: off", tooltip: v.off ?? "symcc is off in this project", needs: 0 };
@@ -77200,13 +77423,14 @@ function openBoard(o) {
   let network = null;
   let steps = {};
   let view;
+  let known = /* @__PURE__ */ new Set();
   let status = "";
   const seenNeeds = /* @__PURE__ */ new Set();
   let firstView = true;
   let nextConfirm = 1;
   const confirms = /* @__PURE__ */ new Map();
   const post = (m, surface) => o.toWebview(m, surface);
-  const postChat = (surface) => post({ type: "chat", items: chat, busy: busy2, ...clearedMs ? { clearedMs } : {} }, surface);
+  const postChat = (surface) => post({ type: "chat", items: taggedChat(chat, known), busy: busy2, ...clearedMs ? { clearedMs } : {} }, surface);
   let writing = Promise.resolve();
   const keep = (file, data) => {
     if (!o.stateDir) return;
@@ -77292,8 +77516,13 @@ function openBoard(o) {
     const text3 = fresh.length === 1 ? `${first.id} needs you: ${first.title}` : `${fresh.length} things need you, first ${first.id}: ${first.title}`;
     o.editor({ do: "notify", text: text3, board: { page: "now" } });
   };
-  const onView = (v) => {
+  const onView = (full) => {
+    const { taskIds, ...v } = full;
     view = v;
+    const ids = new Set(taskIds ?? []);
+    const changed = ids.size !== known.size || [...ids].some((id) => !known.has(id));
+    known = ids;
+    if (changed && !firstView) postChat();
     notifyNew(v);
     firstView = false;
     const st = statusOf(v);
@@ -77335,12 +77564,12 @@ function openBoard(o) {
     return "";
   };
   const listModels = () => {
-    const known = o.modelsKnown?.() ?? true;
+    const known2 = o.modelsKnown?.() ?? true;
     return s().models().then(
       (list2) => {
         models = list2;
         post({ type: "models", models });
-        if (known && lead.model && models.length && !models.some((m) => m.id === lead.model.id)) setLead({ mode: lead.mode });
+        if (known2 && lead.model && models.length && !models.some((m) => m.id === lead.model.id)) setLead({ mode: lead.mode });
       },
       (err) => o.log?.(`couldn't list the models: ${err.message}`)
     );
