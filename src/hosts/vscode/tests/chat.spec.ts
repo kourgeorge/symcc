@@ -2071,7 +2071,7 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
     expect(html).toContain('need is-asks open')
     expect(html).toContain('The end.')
     expect(html).toContain(`<span class="title">${question}</span>`)
-    expect(html.indexOf('The end.')).toBeLessThan(html.indexOf('>Yes<'))
+    expect(html.indexOf('>Yes<')).toBeGreaterThan(html.indexOf('The end.'))
 
     const css = (await webviewCss('now.css')).replace(/\/\*[\s\S]*?\*\//g, '')
     const rule = css.match(/\.need\.open > \.row \.title \{([^}]*)\}/)?.[1] ?? ''
