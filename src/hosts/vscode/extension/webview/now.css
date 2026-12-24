@@ -453,6 +453,25 @@ vscode-collapsible.view > [slot='decorations'] {
   text-overflow: ellipsis;
   white-space: pre;
 }
+/* T-1956: a waiting task's title takes the room left, cut only at the panel's edge; core's state words sit at the right */
+.lane-waiting > li > .train > .task-ref {
+  flex: none;
+}
+.lane-waiting > li > .train > .train-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lane-waiting > li > .train > .train-state {
+  flex: none;
+  margin-left: auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
 .tree-guides {
   display: flex;
   flex: none;

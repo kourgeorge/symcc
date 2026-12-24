@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Now pane**: a task waiting under a running lane shows its whole title, cut only at the panel's edge (hover for
+  all of it), and its state ("waits", "+ also T-690") sits at the row's right edge, under the lane's right column.
+
 ## 0.7.24
 
 - Carries symcc 0.7.24 (see symcc's CHANGELOG).

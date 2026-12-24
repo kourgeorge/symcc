@@ -3108,8 +3108,8 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const running = runningOf(renderToHtml(tree))
     const text = running.replace(/<[^>]+>/g, '')
     // T-1934: the "└─" is drawn as CSS tree lines, not text; the row's accessible label keeps core's whole line
-    expect(text).toContain('◇T-2 First waiter  waits')
-    expect(text).toContain('◇T-3 Second waiter  waits')
+    expect(text).toContain('◇T-2First waiterwaits')
+    expect(text).toContain('◇T-3Second waiterwaits')
     expect(text).not.toContain('└─')
     expect(running).toContain('└─◇ T-2 First waiter  waits"')
     expect(running).toContain('└─◇ T-3 Second waiter  waits"')
@@ -3133,6 +3133,42 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(moreRow.replace(/<[^>]+>/g, '')).not.toContain('└─')
     expect(html4).not.toContain('Wait D')
     expect(html4).not.toContain('>Up next<')
+  })
+
+  test('T-1956: a waiting row shows its whole title in a title span (the panel cuts it) and core\'s state words in a right-aligned span', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
+    const long = 'VS Code dependency graph: draw every waiting task with its full title'
+    const tasks = [
+      t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] }),
+      t('T-7', 'Other busy', 'doing', { attempts: 1, runs: [{ started: iso(4) }] }),
+      t('T-2', long, 'todo', { after: ['T-1'] }),
+      t('T-3', 'Also waits on two', 'todo', { after: ['T-1', 'T-7'] }),
+    ]
+    const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const all = v.lanes.flatMap(l => l.waiting ?? [])
+    const two = all.find(w => w.id === 'T-2')!
+    const three = all.find(w => w.id === 'T-3')!
+    // the view carries the title uncut (core's line cuts it) and core's words after it
+    expect(two.title).toBe(long)
+    expect(two.segs.map(s => s.text).join('')).not.toContain(long)
+    expect(two.state?.map(s => s.text).join('')).toBe('waits')
+    expect(three.title).toBe('Also waits on two')
+    expect(three.state?.map(s => s.text).join('')).toMatch(/^waits {2}\+ also T-\d+$/)
+    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const list = html.split('<li').filter(r => r.includes('class="row train"')).join('<li')
+    const row = ('<li' + list).split('<li').find(r => r.includes('>T-2<'))!
+    expect(row).toContain(`<span class="train-title" title="${long}">${long}</span>`)
+    expect(row).toMatch(/<span class="train-title"[^>]*>[^<]*<\/span><span class="train-state"><span[^>]*>waits<\/span><\/span>/)
+    expect(list.split('<li').find(r => r.includes('>T-3<'))).toMatch(/<span class="train-state">.*\+ also <span class="task-ref">T-\d+/)
+    // the "+N more waiting" row and the aria label keep core's line
+    expect(row).toContain(`aria-label="└─◇ T-2 ${two.segs.find(s => s.tone === 'wait')!.text.trim()}  waits"`)
+    const css = await readFile(join(dirname(fileURLToPath(import.meta.url)), '../extension/webview/now.css'), 'utf8')
+    expect(css).toMatch(/\.train-title \{[^}]*flex: 1 1 auto;[^}]*text-overflow: ellipsis;/)
+    expect(css).toMatch(/\.train-state \{[^}]*margin-left: auto;/)
   })
 
   test('T-1934: waiting rows hang from the lane as CSS tree lines, depth carried through, the last sibling ending its line', async () => {
@@ -5189,7 +5225,7 @@ describe('T-1885: every task id in the panel has the one id look (.task-ref), it
     const v = panelView({ tasks: [t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] }), t('T-2', 'First waiter', 'todo', { after: ['T-1'] })], mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
     const now = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
     const running = now.slice(now.indexOf('<section heading="Running"'), now.indexOf('</section>', now.indexOf('<section heading="Running"')))
-    expect(running.replace(/<[^>]+>/g, '')).toContain('◇T-2 First waiter')
+    expect(running.replace(/<[^>]+>/g, '')).toContain('◇T-2First waiter')
     expect(styledIds(running).sort()).toEqual(['T-1', 'T-2'])
     for (const title of ['Busy one', 'First waiter']) expect(titleStyled(running, title)).toBe(false)
 

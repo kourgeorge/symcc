@@ -199,9 +199,23 @@ export function LaneRow({ lane, step, task, stages, columns, selected = false, o
                     <span className="train-node" aria-hidden="true">
                       ◇
                     </span>
-                    <span>
-                      <Segs segs={withoutTreeGlyph(w.segs)} />
-                    </span>
+                    {w.title !== undefined ? (
+                      <>
+                        <span className="task-ref">{w.id}</span>
+                        <span className="train-title" title={w.title}>
+                          {w.title}
+                        </span>
+                        {!!w.state?.length && (
+                          <span className="train-state">
+                            <Segs segs={w.state} />
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span>
+                        <Segs segs={withoutTreeGlyph(w.segs)} />
+                      </span>
+                    )}
                   </button>
                 ) : (
                   <span className="row train more dim" aria-label={segsText(w.segs)}>
