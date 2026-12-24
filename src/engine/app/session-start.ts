@@ -185,13 +185,15 @@ export const BOARD_WATCH_MS = 2000
 let boardWatch: { cancel(): void } | null = null
 let watchSeen: number | null = null
 let watchBusy = false
+/** T-1927: the tasks "doing" at the watch's last look, with their worker ids. */
+let watchDoing = new Map<string, string | undefined>()
 
 /**
  * T-1914: the driver's 2 s look at board.json. Only when its mtime changed since the last look is the file read, and
  * only when it holds driver_requests does the driver pump, so a request from another window starts within seconds,
  * not at the next 30 s heartbeat. T-1927: it pumps too when a task it runs a worker for left "doing" (or names another
- * worker), so a drop, pause, ask, change or "merged" in another window stops that worker within seconds. The driver's
- * own writes carry no requests (it only takes them off) and match its workers, so they pump
+ * worker) since the last look, so a drop, pause, ask, change or "merged" in another window stops that worker within
+ * seconds. The driver's own writes carry no requests (it only takes them off) and match its workers, so they pump
  * nothing; the file is read as text, so the session's own load and publish state are untouched.
  */
 export async function boardWatchTick(host: Host): Promise<void> {
@@ -210,7 +212,8 @@ export async function boardWatchTick(host: Host): Promise<void> {
       }
     })()
     const reqs = raw?.driver_requests
-    if ((Array.isArray(reqs) && reqs.length) || (raw && workerGone(raw.tasks))) await pump(host)
+    const gone = workerGone(raw?.tasks)
+    if ((Array.isArray(reqs) && reqs.length) || gone) await pump(host)
   } catch {
     // a failed look waits for the next one
   } finally {
@@ -219,24 +222,23 @@ export async function boardWatchTick(host: Host): Promise<void> {
 }
 
 /**
- * T-1927: true when a task this window runs (or queued) a worker for is no longer "doing" in `tasks` (board.json as
- * read), or names another live worker: another window dropped, paused, asked, changed or marked it merged, and the
- * pump (reconcileOwn) stops that worker. The same rule as reconcileOwn's, so the driver's own writes match and pump nothing.
+ * T-1927: true when a task this window runs (or queued) a worker for was "doing" at the watch's last look and now
+ * is not in `tasks` (board.json as read), or names another live worker: another window dropped, paused, asked,
+ * changed or marked it merged, and the pump (reconcileOwn) stops that worker. Only such a change counts, so the
+ * driver's own writes pump nothing, nor does a worker on a task that never was "doing" here (a test's, say).
  */
 function workerGone(tasks: unknown): boolean {
-  if (!Array.isArray(tasks) || (!workers.size && !queuedWorkers.size)) return false
-  const byId = new Map<string, BoardTask>()
-  for (const t of tasks as BoardTask[]) if (t && typeof t.id === 'string') byId.set(t.id, t)
+  if (!Array.isArray(tasks)) return false
+  const before = watchDoing
+  const now = new Map<string, string | undefined>()
+  for (const t of tasks as BoardTask[]) if (t && typeof t.id === 'string' && t.status === 'doing') now.set(t.id, workerIdOf(t))
+  watchDoing = now
   for (const [agentId, w] of workers) {
-    const t = byId.get(w.task)
-    if (!t) continue
-    const other = workerIdOf(t)
-    if (t.status !== 'doing' || (other && other !== agentId)) return true
+    if (!before.has(w.task)) continue
+    const other = now.get(w.task)
+    if (!now.has(w.task) || (other && other !== agentId)) return true
   }
-  for (const w of queuedWorkers.values()) {
-    const t = byId.get(w.task)
-    if (t && t.status !== 'doing') return true
-  }
+  for (const w of queuedWorkers.values()) if (before.has(w.task) && !now.has(w.task)) return true
   return false
 }
 
@@ -255,6 +257,7 @@ export function startBoardWatch(host: Host) {
   boardWatch?.cancel()
   watchSeen = null
   watchBusy = false
+  watchDoing = new Map()
   boardWatch = everyMs(host, BOARD_WATCH_MS, () => void boardWatchTick(host))
 }
 
