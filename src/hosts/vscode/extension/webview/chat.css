@@ -186,6 +186,37 @@
 .note-body .md {
   font-size: 12px;
 }
+/* T-1930: a question for the owner in the stream; open, the accent edge and the Needs you body (now.css .need-body) */
+.msg.ask-card {
+  margin: 6px 0;
+}
+.ask-line {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 4px;
+  background: var(--side);
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  border-left: 2px solid var(--vscode-focusBorder);
+  font-size: 12px;
+}
+.ask-card.closed .ask-line {
+  border-left-color: var(--dim);
+  color: var(--dim);
+}
+.ask-title {
+  margin: 0;
+  padding-left: 20px;
+  font-weight: 600;
+}
+.ask-said {
+  margin: 0;
+  padding-left: 20px;
+}
+.ask-line .need-body {
+  padding-left: 20px;
+}
 .msg.error .note-line {
   border-left-color: var(--bad);
   color: var(--fg);
