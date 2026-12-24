@@ -1055,6 +1055,32 @@ for (const [what, patch] of [
   })
 }
 
+for (const [what, act] of [
+  ['pause', (w: ReturnType<typeof world>) => setBoardMode(w.host, 'paused', 'the owner')],
+  ['disable', (w: ReturnType<typeof world>) => setSymcc(w.host, false)],
+] as const) {
+  test(`T-1938: the driving window's own ${what} (its work already stopped) starts no pump from the board watch`, async () => {
+    const w = world()
+    mergedGit(w)
+    const c = await drivingWatch(w)
+    await act(w)
+    expect(workers.size).toBe(0)
+    const read = w.host.fs.read
+    let reads = 0
+    w.host.fs.read = async p => {
+      if (p === BOARD) reads++
+      return read(p)
+    }
+    // the board as the driver's own write left it, with the new mtime a real file gets
+    c.byOther(w.files.get(BOARD)!)
+    await c.pass(3000)
+    for (let i = 0; i < 20; i++) await sleep(5)
+    for (const t of [...beats]) t.cancel()
+    // the watch's own look reads board.json once; a pump would load it again
+    expect(reads).toBe(1)
+  })
+}
+
 test('T-1938: a task dropped before the board watch saw it doing still has its worker stopped within 3 s', async () => {
   const w = world()
   const gone = mergedGit(w)

@@ -13,7 +13,7 @@ import { claimLead, carryDriver, publish, handOver, releaseLead, startHere, offH
 import { loadRoles } from './roles'
 import { loadKinds } from './kinds'
 import { scheduleScouts, seedExampleScouts } from './scouts'
-import { S, onHere, loadVersion, timers, beats, workers, queuedWorkers } from './state'
+import { S, onHere, loadVersion, timers, beats, workers, queuedWorkers, finishing, approving, scoutRuns } from './state'
 import { startLagTimer } from './slow-log'
 import { path, load, saveMigrated, startWait, boardMtime } from './store'
 import { everyMs } from './limits'
@@ -199,7 +199,7 @@ let watchOn: boolean | null = null
  * worker) since the last look, so a drop, pause, ask, change or "merged" in another window stops that worker within
  * seconds. T-1938: and when the board turned paused or symcc disabled since the last look, so the pump (reconcileOwn)
  * stops every worker, scout and check. The driver's own writes carry no requests (it only takes them off) and match
- * its workers, so they pump nothing (its own pause or disable pumps once, with nothing left to stop); the file is read
+ * its workers, so they pump nothing (its own pause or disable leaves nothing running here, so it pumps nothing); the file is read
  * as text, so the session's own load and publish state are untouched.
  */
 export async function boardWatchTick(host: Host): Promise<void> {
@@ -220,7 +220,8 @@ export async function boardWatchTick(host: Host): Promise<void> {
     })()
     const reqs = raw?.driver_requests
     const gone = workerGone(raw?.tasks)
-    const stopped = raw ? boardStopped(raw) : false
+    // only with something of its own still running: the driver's own pause or disable already stopped everything
+    const stopped = (raw ? boardStopped(raw) : false) && runsAnything()
     if ((Array.isArray(reqs) && reqs.length) || gone || stopped) await pump(host)
   } catch {
     // a failed look waits for the next one
@@ -228,6 +229,8 @@ export async function boardWatchTick(host: Host): Promise<void> {
     watchBusy = false
   }
 }
+
+const runsAnything = () => workers.size > 0 || queuedWorkers.size > 0 || finishing.size > 0 || approving.size > 0 || scoutRuns.size > 0
 
 /** T-1938: true when board.json (as read) turned paused, or turned symcc off here, since the watch's last look. */
 function boardStopped(raw: { mode?: unknown; enabled?: boolean }): boolean {
