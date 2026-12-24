@@ -288,7 +288,7 @@ const msOf = (s: string | undefined) => {
 /** T-1930: the closed questions of view `v` (see ClosedAsk), oldest asked first. */
 export function closedAsks(v: {
   questions?: readonly Pick<OwnerQuestion, 'id' | 'text' | 'asked_at' | 'answer' | 'answered_at' | 'dropped' | 'notice'>[]
-  tasks?: readonly { id: string; timeline?: readonly { at?: string; kind: string; text: string }[] }[]
+  tasks?: readonly { id: string; timeline?: readonly { at?: string; kind: string; text: string; by?: string }[] }[]
 }): ClosedAsk[] {
   const out: ClosedAsk[] = []
   for (const q of v.questions ?? []) {
@@ -301,16 +301,30 @@ export function closedAsks(v: {
   for (const t of v.tasks ?? []) {
     const lines = t.timeline ?? []
     lines.forEach((e, i) => {
-      if (e.kind !== 'asked') return
+      const title = askedTitle(e)
       const askedMs = msOf(e.at)
-      if (askedMs === undefined) return
+      if (title === undefined || askedMs === undefined) return
       const rest = lines.slice(i + 1)
-      const end = rest.findIndex(x => x.kind === 'asked' || OWNER_ANSWER_KINDS.includes(x.kind))
+      const end = rest.findIndex(x => askedTitle(x) !== undefined || OWNER_ANSWER_KINDS.includes(x.kind))
       const a = end < 0 ? undefined : rest[end]!
-      if (!a || a.kind === 'asked') return
+      if (!a || !OWNER_ANSWER_KINDS.includes(a.kind)) return
       const closedMs = msOf(a.at)
-      out.push({ id: t.id, title: e.text.replace(/^try \d+: /, '').replace(/^worker asked: /, ''), askedMs, ...(closedMs !== undefined ? { closedMs } : {}), said: `answered: ${answerWords(a.kind, a.text)}` })
+      out.push({ id: t.id, title, askedMs, ...(closedMs !== undefined ? { closedMs } : {}), said: `answered: ${answerWords(a.kind, a.text)}` })
     })
   }
   return out.sort((a, b) => a.askedMs - b.askedMs)
+}
+
+/**
+ * The question a task's timeline line `e` put to the owner, or undefined when it asked none: a worker's "asked" line
+ * (its question, file or git request), and the lead's "the lead asked: “…”" (an "asked" line, or the "stopped" line
+ * when it stopped a running worker to ask). The owner's own "asked more" line is kind "asked" too, but asks no one.
+ */
+function askedTitle(e: { kind: string; text: string; by?: string }): string | undefined {
+  const body = e.text.replace(/^try \d+: /, '').replace(/^stopped: /, '')
+  const lead = /^the lead asked: “(.*)”$/s.exec(body)?.[1]
+  if ((e.kind === 'asked' || (e.kind === 'stopped' && e.by === 'lead')) && lead !== undefined) return lead
+  if (e.kind !== 'asked' || e.by === 'you' || /^the owner asked\b/.test(body)) return undefined
+  if (e.by !== 'worker' && !/^worker asked\b/.test(body)) return undefined
+  return body.replace(/^worker asked: /, '')
 }

@@ -5464,4 +5464,32 @@ describe('T-1930: every question for the owner is a card in the chat, answered a
       expect(html).toContain('data-closed="true"')
     }
   })
+
+  test("the owner's own \"asked more\" line is no question; the lead's question on a task is one, also when it stopped the worker", () => {
+    const task = (id: string, timeline: Record<string, unknown>[]) => ({ id, title: 'x', status: 'todo', role: 'general', created_at: iso(10), updated_at: iso(14), files: [], after: [], attempts: 2, note: '', timeline })
+    const v = viewOf({
+      tasks: [
+        task('T-7', [
+          { at: iso(10), kind: 'asked', text: 'try 1: the owner asked more: also do Y', try: 1 },
+          { at: iso(10, 30), kind: 'answer', text: 'the owner answered: “later”' },
+        ]),
+        task('T-8', [
+          { at: iso(11), kind: 'asked', text: 'try 1: worker asked: Keep the old name?', by: 'worker' },
+          { at: iso(11, 10), kind: 'asked', text: 'try 1: the owner asked more: and the tests', try: 1 },
+          { at: iso(11, 20), kind: 'answer', text: 'the owner answered: “Yes”', from: 'board' },
+        ]),
+        task('T-9', [
+          { at: iso(12), kind: 'stopped', text: 'try 2: stopped: the lead asked: “Split it?”', by: 'lead' },
+          { at: iso(12, 5), kind: 'answer', text: 'the owner answered: “No”' },
+          { at: iso(12, 30), kind: 'asked', text: 'the lead asked: “Ship it?”', by: 'lead' },
+          { at: iso(12, 40), kind: 'answer', text: 'the owner answered: “Yes”' },
+        ]),
+      ],
+    })
+    expect(v.asks?.map(a => [a.need.id, a.need.title, a.said])).toEqual([
+      ['T-8', 'Keep the old name?', 'answered: Yes'],
+      ['T-9', 'Split it?', 'answered: No'],
+      ['T-9', 'Ship it?', 'answered: Yes'],
+    ])
+  })
 })
