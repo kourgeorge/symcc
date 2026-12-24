@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { PanelAction, PanelChecker, PanelDoneDay, PanelLane, PanelNews, PanelTask, PanelView } from '../../protocol'
+import type { PanelAction, PanelChecker, PanelDoneDay, PanelLane, PanelNews, PanelPageNav, PanelTask, PanelView } from '../../protocol'
 import { TASK_TAB_GROUPS, type TaskTabGroup } from '../../../../engine/core/task-tab'
 import type { Focus, Say, Steps } from './App'
 import { ask, tell, webBoard } from './bridge'
@@ -98,7 +98,7 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
     }
     // a task link on the page opens that task's page here, keeping the filter; one not on the board goes the usual way
     const onLink = (id: string) => (all.some(t => t.id === id) ? openPage(id) : onTask(id))
-    return <TaskPage id={page} task={task} order={order} tasks={view.tasks} lane={view.lanes.find(l => l.id === page)} stages={view.stages} news={view.news} steps={steps} onSay={onSay} onTask={onLink} onOpen={openPage} onBack={goBack} onOpenSession={onOpenSession} />
+    return <TaskPage id={page} task={task} order={order} nav={view.pageNav} tasks={view.tasks} lane={view.lanes.find(l => l.id === page)} stages={view.stages} news={view.news} steps={steps} onSay={onSay} onTask={onLink} onOpen={openPage} onBack={goBack} onOpenSession={onOpenSession} />
   }
   const row = (t: PanelTask) => <TaskRow key={t.id} task={t} focus={rowFocus} onOpen={openPage} />
   const group = (s: Shown): ReactNode => {
@@ -215,11 +215,12 @@ const typing = (target: EventTarget | null): boolean => {
 
 /**
  * A task's page (T-1882): it takes the Tasks list's place, as Claude Code's task page does. The header: "‹ Tasks"
- * back to the list, where the task sits in the list's order and [ ] for the one before and after it; then its id,
+ * back to the list, then core's ‹ and › (view.pageNav, as Claude Code's "‹ 4 of 194 ›") on either side of where the
+ * task sits in the list's order, for the one before and after it; then its id,
  * title and status, and the task's sections. Keys: [ and ] step, b or Escape go back. It reads the task from each new
  * board view, so it updates in place; a task gone from the board (archived) says so.
  */
-export function TaskPage({ id, task, order, tasks, lane, stages, news, steps, onSay, onTask, onOpen, onBack, onOpenSession }: { id: string; task: PanelTask | undefined; order: readonly string[]; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpen: (id: string) => void; onBack: () => void; onOpenSession?: (req: SessionRequest) => void }) {
+export function TaskPage({ id, task, order, nav, tasks, lane, stages, news, steps, onSay, onTask, onOpen, onBack, onOpenSession }: { id: string; task: PanelTask | undefined; order: readonly string[]; nav?: PanelPageNav; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpen: (id: string) => void; onBack: () => void; onOpenSession?: (req: SessionRequest) => void }) {
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => afterDrawn(root.current, el => el.contains(document.activeElement) || el.focus({ preventScroll: true })), [id])
   const at = order.indexOf(id)
@@ -240,17 +241,17 @@ export function TaskPage({ id, task, order, tasks, lane, stages, news, steps, on
           ‹ Tasks
         </button>
         <span className="gap" />
-        {at >= 0 && (
-          <span className="dim">
-            {at + 1} of {order.length}
-          </span>
+        {at >= 0 && nav && (
+          <>
+            <button type="button" className="icon-btn" data-action="task-prev" title="Previous task ([)" aria-label="Previous task" disabled={!prev} onClick={() => prev && onOpen(prev)}>
+              {nav.prev}
+            </button>
+            <span className="dim">{nav.place.replace('{n}', String(at + 1)).replace('{of}', String(order.length))}</span>
+            <button type="button" className="icon-btn" data-action="task-next" title="Next task (])" aria-label="Next task" disabled={!next} onClick={() => next && onOpen(next)}>
+              {nav.next}
+            </button>
+          </>
         )}
-        <button type="button" className="icon-btn" data-action="task-prev" title={prev ? `Previous task: ${prev} ([)` : 'No previous task'} aria-label="Previous task" disabled={!prev} onClick={() => prev && onOpen(prev)}>
-          [
-        </button>
-        <button type="button" className="icon-btn" data-action="task-next" title={next ? `Next task: ${next} (])` : 'No next task'} aria-label="Next task" disabled={!next} onClick={() => next && onOpen(next)}>
-          ]
-        </button>
       </div>
       {task ? (
         <>

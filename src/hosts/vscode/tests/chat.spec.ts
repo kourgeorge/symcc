@@ -11,7 +11,7 @@ import { createWebviewStateStore, normalizeWebviewState } from '../extension/web
 // input-history.ts has no React, so its tests import it directly, without the React mocks loadChat sets up
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
 import { TURN_START, addStep, turnSteps } from '../steps'
-import { panelView } from '../view'
+import { pageNav, panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
 import { LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
@@ -4589,6 +4589,7 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
       news: [],
       scouts: [],
       orgMem: { file: '.symcc/org-mem.md', max: 60, title: 'Organizational memory', subtitle: '', about: '', empty: 'No notes yet.', topics: [], notes: [] },
+      pageNav: pageNav(),
     }) as unknown as PanelView
   // the list's order: Running T-3, Up next T-6 then T-8, Backlog T-5 then T-7, Done T-1
   const tasks = [mkTask('T-5', 'backlog', 'Docs fix'), { ...mkTask('T-6', 'todo', 'Fix the login'), details: 'Make **login** work.', actions: [{ id: 'start', label: 'Start now' }] }, mkTask('T-3', 'doing', 'Login screen'), mkTask('T-7', 'backlog', 'Login help'), mkTask('T-8', 'todo', 'Other'), mkTask('T-1', 'done', 'Login base')] as PanelTask[]
@@ -4646,8 +4647,11 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     const head = renderToHtml(findVNode(tree, v => String(v.props.className).includes('task-page-head'))!)
     expect(head).toMatch(/data-action="tasks-back"[^>]*>‹ Tasks<\/button>/)
     expect(head).toContain('2 of 6')
-    expect(head).toMatch(/data-action="task-prev"[^>]*>\[<\/button>/)
-    expect(head).toMatch(/data-action="task-next"[^>]*>\]<\/button>/)
+    // T-1937: core's ‹ and › on either side of the place, as Claude Code's "‹ 2 of 6 ›"; no [ ] labels
+    expect(head).toMatch(/data-action="task-prev"[^>]*>‹<\/button><span class="dim">2 of 6<\/span><button[^>]*data-action="task-next"[^>]*>›<\/button>/)
+    expect(head).not.toMatch(/>\s*[[\]]\s*<\/button>/)
+    expect(head).toContain('title="Previous task ([)"')
+    expect(head).toContain('title="Next task (])"')
     expect(html).toContain('<h2 class="task-page-title is-todo"><span class="task-ref">T-6</span> <span class="title">Fix the login</span></h2>')
     expect(html).toMatch(/<p class="task-page-state is-todo">.*<b class="word">todo<\/b>/)
     // the same sections the unfolded row had, in the same order
@@ -4709,6 +4713,26 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     // a key typed into a box is the box's
     expect(b.key(tree, ']', { tagName: 'VSCODE-TEXTAREA' })).toBe(false)
     expect(b.pageOf(renderToHtml(b.draw()))).toBe('T-3')
+  })
+
+  test('T-1937: the header reads "‹ 50 of 207 ›" in core words from view.ts; ‹ › and [ ] open the task before and after', async () => {
+    await loadViews()
+    const { TaskPage } = await import('../extension/webview/board-page')
+    const nav = panelView({ ...emptyBoard(), mode: 'review' } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() }).pageNav
+    expect(nav).toEqual({ prev: '‹', next: '›', place: '{n} of {of}' })
+    const order = Array.from({ length: 207 }, (_, i) => `T-${i + 1}`)
+    const opened: string[] = []
+    const tree = TaskPage({ id: 'T-50', task: mkTask('T-50', 'todo'), order, nav, steps: {}, onSay: () => undefined, onTask: () => undefined, onOpen: id => void opened.push(id), onBack: () => undefined })
+    const head = renderToHtml(findVNode(tree, v => String(v.props.className).includes('task-page-head'))!)
+    expect(head).toMatch(/data-action="task-prev"[^>]*>‹<\/button><span class="dim">50 of 207<\/span><button[^>]*data-action="task-next"[^>]*>›<\/button>/)
+    expect(head).not.toMatch(/>\s*[[\]]\s*<\/button>/)
+    const press = (name: string) => (findVNode(tree, v => v.props['data-action'] === name)!.props.onClick as () => void)()
+    press('task-prev')
+    press('task-next')
+    const key = (k: string) => (findVNode(tree, v => typeof v.props.onKeyDown === 'function')!.props.onKeyDown as (e: unknown) => void)({ key: k, target: { tagName: 'DIV' }, preventDefault: () => undefined })
+    key('[')
+    key(']')
+    expect(opened).toEqual(['T-49', 'T-51', 'T-49', 'T-51'])
   })
 
   test('a task opened from elsewhere opens its page directly, and Back brings its row into view', async () => {
