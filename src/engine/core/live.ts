@@ -709,7 +709,7 @@ export function laneLines(lane: LiveLane, l: LiveLayout, o: { nowMs: number; fra
 // of the running task it waits for, or under the train of the todo task it waits for (a chain), down to a lane:
 //                  work   check  queue  tests  done
 // ▶ T-712 Scout or… ●━━━━━━◉──────○──────○──────○  2m
-//   bug try 1/3 · ⏱ 2m · ⌀ 1.1M (0.3× median) · <worker 1.1M>
+//   bug try 1/3 · ⏱ 2m · ⌀ 1.1M (0.3× median)
 //   └─◇ T-713 Task files: no si…  waits
 //      └─◇ T-714 Help: /symcc-h…  waits
 //   └─◇ T-716 Live deps…  waits  + also T-690
