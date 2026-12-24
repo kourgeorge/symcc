@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Task page**: under the title, the header shows the task's state line as on Claude Code's task page
+  ("▶ doing · test · ⏱ 11m   change · general · try 1/3   ♟ from you"), in core's colours, and under it a dim line
+  with what it is doing now ("running the tests"); the separate kind tag is gone, the state line has the kind.
 - **Now pane**: the tasks waiting on a running task hang from it as a small, neat tree: thin lines (like VS Code's
   tree indent guides) run down from under the running task's icon and turn into each waiting row, stopping at the
   last one; the rows are smaller, with a small ◇ before the id, in place of the big "└─◇" text.

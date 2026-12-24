@@ -147,6 +147,11 @@ export type PanelTask = {
   kind: string
   role: string
   attempts: number
+  /** T-1945: its page's state line, core's taskStateGroups as Claude Code's task page has it: groups of pieces in core's
+   *  colour names ("▶ doing · test · ⏱ 11m", "change · general · try 1/3", "♟ from you"), drawn with a gap between groups */
+  state?: PanelDetailSeg[][]
+  /** T-1945: what it does now, core's sessionNote ("running the tests"), on its own dim line under the state line */
+  phase?: string
   updatedMs?: number
   note?: string
   details?: string

@@ -5304,6 +5304,31 @@ describe("T-1916: a Tasks row shows how long its task has run, in Claude Code's 
   })
 })
 
+describe("T-1945: the task page's state line and phase line are core's, as on Claude Code's task page", () => {
+  const nowMs = Date.now()
+  const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+  const testing = { id: 'T-9', title: 'Drop the stage text', status: 'doing', kind: 'change', role: 'general', origin: { by: 'owner', why: 'w' }, created_at: iso(30), updated_at: iso(1), files: ['src/'], attempts: 1, timeline: [], runs: [{ started: iso(11) }], live: { checking: { step: 'testing', at: iso(1) } } }
+  const page = async () => {
+    await loadChat()
+    const { TaskPage } = await import('../extension/webview/board-page')
+    const v = panelView({ ...emptyBoard(), auto_retries: 2, tasks: [testing] } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const task = v.tasks.find(x => x.id === 'T-9')!
+    return { task, html: renderToHtml(TaskPage({ id: 'T-9', task, order: ['T-9'], tasks: v.tasks, stages: v.stages, news: v.news, steps: {}, onSay: () => undefined, onTask: () => undefined, onOpen: () => undefined, onBack: () => undefined })) }
+  }
+  const text = (html: string) => html.replace(/<[^>]+>/g, '')
+
+  test('a doing task in its tests shows its stage, time, kind · role · try and origin in groups, then "running the tests"', async () => {
+    const { task, html } = await page()
+    expect(task.state?.map(g => g.map(s => s.text).join(''))).toEqual(['▶ doing · test · ⏱ 11m', 'change · general · try 1/3', '♟ from you'])
+    const state = html.match(/<p class="task-page-state[^"]*">([^]*?)<\/p>/)![1]!
+    expect([...state.matchAll(/<span class="state-group">([^]*?)<\/span><\/span>/g)].map(m => text(m[1]! + '</span>'))).toEqual(['▶ doing · test · ⏱ 11m', 'change · general · try 1/3', '♟ from you'])
+    expect(state).toContain('<span class="dseg-ide is-bold">▶ doing</span>')
+    expect(state).toContain('<span class="dseg-claude">♟ from you</span>')
+    expect(state).not.toContain('class="tag"')
+    expect(html).toMatch(/<\/p><p class="task-page-phase dim">running the tests<\/p>/)
+  })
+})
+
 describe("T-1918: the task page's buttons are in its header, as on Claude Code's task page", () => {
   const nowMs = Date.now()
   const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()

@@ -3,7 +3,7 @@
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns, LiveLane } from '../../engine/engine'
 import { laneRight, scoutListRows, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S, detailRows, taskSections, when } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf, messageTasks, closedAsks, whereLine } from '../../engine/engine'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf, messageTasks, closedAsks, whereLine, taskStateGroups, sessionNote } from '../../engine/engine'
 import type { PanelAction, PanelActionId, PanelBranches, PanelChatAsk, PanelChecker, PanelDepRef, PanelDetailRow, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelTrack, PanelView, PanelPageNav } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
@@ -236,7 +236,7 @@ function taskDeps(t: BoardTask, deps: DepIndex | undefined): Pick<PanelTask, 'af
 
 type TrackBoard = { maxMinutes?: number; checker?: unknown; mode?: unknown; working?: readonly { task: string; since?: number | string }[]; runningLanes?: readonly LiveLane[]; page?: TaskPageFacts }
 /** T-1917: what the task page's Details rows and Branch section are worked out from (as Claude Code's task page has them). */
-type TaskPageFacts = { all: BoardTask[]; archivedDone?: string[]; driving?: boolean; branches?: PaneView['task_branches'] }
+type TaskPageFacts = { all: BoardTask[]; archivedDone?: string[]; driving?: boolean; branches?: PaneView['task_branches']; autoRetries?: number }
 
 /** Wide enough that core cuts no Branch title (the webview wraps its own lines). */
 const PAGE_COLS = 400
@@ -245,16 +245,20 @@ const PAGE_COLS = 400
  * T-1917: task `t`'s Details rows and Branch section, core's own: the rows of Claude Code's task page (detailRows, in its
  * order and words) and its Branch section's title and picture (taskSections, from the branch facts the view has).
  */
-function taskPage(t: BoardTask, nowMs: number, board: TrackBoard): Pick<PanelTask, 'rows' | 'branch'> {
+function taskPage(t: BoardTask, nowMs: number, board: TrackBoard): Pick<PanelTask, 'rows' | 'branch' | 'state' | 'phase'> {
   const p = board.page
   if (!p) return {}
   const detail = { roles: S.roles, kinds: S.kinds, all: p.all, when, nowMs, board: { mode: board.mode, checker: board.checker }, driving: p.driving ?? false, ...(p.archivedDone ? { archivedDone: p.archivedDone } : {}) }
   const full: BoardTask = { ...t, files: t.files ?? [], after: t.after ?? [], details: t.details ?? '' }
-  const rows: PanelDetailRow[] = detailRows(full, detail).map(r => ({ label: r.label, segs: r.segs.map(s => ({ text: s.text, color: s.color, ...(s.bold ? { bold: true } : {}), ...(s.italic ? { italic: true } : {}) })) }))
+  const seg = (s: Seg) => ({ text: s.text, color: s.color, ...(s.bold ? { bold: true } : {}), ...(s.italic ? { italic: true } : {}) })
+  const rows: PanelDetailRow[] = detailRows(full, detail).map(r => ({ label: r.label, segs: r.segs.map(seg) }))
+  // T-1945: the state line of Claude Code's task page (core's taskStateGroups); its note (sessionNote) goes on a line of its own
+  const state = taskStateGroups(full, { nowMs, ...(p.autoRetries !== undefined ? { autoRetries: p.autoRetries } : {}) }).map(g => g.map(seg))
+  const phase = sessionNote(full, p.driving ?? false, nowMs).trim()
   const facts = p.branches?.[t.id]
   const section = facts ? taskSections(full, { width: PAGE_COLS, nowMs, detail, branch: facts }).find(s => s.id === 'branch') : undefined
   const branch: PanelTaskBranch | undefined = section?.graph ? { title: section.title, ...section.graph } : undefined
-  return { rows, ...(branch ? { branch } : {}) }
+  return { rows, state, ...(phase ? { phase } : {}), ...(branch ? { branch } : {}) }
 }
 
 /**
@@ -549,7 +553,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   )
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const deps = depIndex(tasks, open, v.archived_done ?? [])
-  const rowBoard: TrackBoard = { ...(typeof v.max_minutes === 'number' ? { maxMinutes: v.max_minutes } : {}), checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map(x => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...(v.archived_done ? { archivedDone: v.archived_done } : {}), ...(v.task_branches ? { branches: v.task_branches } : {}) } }
+  const rowBoard: TrackBoard = { ...(typeof v.max_minutes === 'number' ? { maxMinutes: v.max_minutes } : {}), checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map(x => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...(typeof v.auto_retries === 'number' ? { autoRetries: v.auto_retries } : {}), ...(v.archived_done ? { archivedDone: v.archived_done } : {}), ...(v.task_branches ? { branches: v.task_branches } : {}) } }
   const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, tasks: day.tasks.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)) }))
   const rawScouts = sortScouts(v.scouts ?? [])
   const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0)

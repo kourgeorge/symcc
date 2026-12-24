@@ -259,9 +259,26 @@ export function TaskPage({ id, task, order, nav, tasks, lane, stages, news, step
             <span className="task-ref">{task.id}</span> <span className="title"><Linked text={task.title} onTask={onTask} /></span>
           </h2>
           <p className={`task-page-state is-${task.status}${task.needsYou ? ' needs' : ''}`}>
-            <Icon name={STATUS_ICON[task.status]} /> <b className="word">{task.word}</b>
-            {task.kind && <span className="tag">{task.kind}</span>}
+            <Icon name={STATUS_ICON[task.status]} />{' '}
+            {task.state?.length ? (
+              // T-1945: core's state line (taskStateGroups), its groups apart as on Claude Code's task page
+              task.state.map((g, i) => (
+                <span key={i} className="state-group">
+                  {g.map((s, j) => (
+                    <span key={j} className={`dseg-${s.color}${s.bold ? ' is-bold' : ''}${s.italic ? ' is-italic' : ''}`}>
+                      {s.text}
+                    </span>
+                  ))}
+                </span>
+              ))
+            ) : (
+              <>
+                <b className="word">{task.word}</b>
+                {task.kind && <span className="tag">{task.kind}</span>}
+              </>
+            )}
           </p>
+          {task.phase && <p className="task-page-phase dim">{task.phase}</p>}
           <TaskHeadActions key={`${task.id}-actions`} task={task} onSay={onSay} onTask={onTask} />
           <TaskBody key={task.id} task={task} tasks={tasks} lane={lane} stages={stages} news={news} steps={steps} onTask={onTask} onOpenSession={onOpenSession} />
         </>

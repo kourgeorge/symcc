@@ -92,6 +92,22 @@
 .task-page-state.is-failed .codicon {
   color: var(--bad);
 }
+/* T-1945: core's state line, its groups a wide gap apart (Claude Code's three spaces); the phase on a dim line under it */
+.task-page-state .state-group {
+  white-space: pre-wrap;
+}
+.task-page-state .state-group + .state-group {
+  margin-left: 1em;
+}
+.task-page-state .is-bold {
+  font-weight: 600;
+}
+.task-page-state .is-italic {
+  font-style: italic;
+}
+.task-page-phase {
+  margin-top: 2px;
+}
 /* T-1918: the task's buttons in the page header, core's groups set apart by a wider gap; they wrap on a narrow pane */
 .task-page-actions {
   display: flex;

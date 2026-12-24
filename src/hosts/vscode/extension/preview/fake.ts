@@ -377,6 +377,12 @@ function busyView(): PanelView {
         after: ['T-31'],
         blocks: ['T-46', 'T-47'],
         afterInfo: { 'T-31': { status: 'done', title: 'Sketch CSV ideas' } },
+        state: [
+          [{ text: '▶ doing', color: 'ide', bold: true }, { text: ' · ', color: 'inactive' }, { text: 'worker', color: 'text' }, { text: ' · ', color: 'inactive' }, { text: '⏱ 4m', color: 'inactive' }],
+          [{ text: 'change', color: 'suggestion' }, { text: ' · ', color: 'inactive' }, { text: 'general', color: 'ide' }, { text: ' · ', color: 'inactive' }, { text: 'try 1/3', color: 'inactive' }],
+          [{ text: '♟ from you', color: 'claude' }],
+        ],
+        phase: 'worker on it',
         timelineCount: 3,
         timeline: [
           { mark: '●', tone: 'step', at: hm(m(3.7)), who: 'worker', label: 'try 1', said: 'asked owner for issued_at date format' },
@@ -397,7 +403,16 @@ function busyView(): PanelView {
             }),
           ]
         : [task('T-41', 'Migrate billing webhooks to v2', 'todo', 'up next', { blocks: ['T-48'] })]),
-      task('T-43', 'Fix the flaky date test', 'doing', 'running', { kind: 'bug', details: 'The date test fails around midnight UTC because it builds “today” from the local clock.' }),
+      task('T-43', 'Fix the flaky date test', 'doing', 'running', {
+        kind: 'bug',
+        details: 'The date test fails around midnight UTC because it builds “today” from the local clock.',
+        state: [
+          [{ text: '▶ doing', color: 'ide', bold: true }, { text: ' · ', color: 'inactive' }, { text: 'test', color: 'text' }, { text: ' · ', color: 'inactive' }, { text: '⏱ 11m', color: 'inactive' }],
+          [{ text: 'bug', color: 'suggestion' }, { text: ' · ', color: 'inactive' }, { text: 'general', color: 'ide' }, { text: ' · ', color: 'inactive' }, { text: 'try 1/3', color: 'inactive' }],
+          [{ text: '◆ lead', color: 'success' }],
+        ],
+        phase: 'running the tests',
+      }),
       task('T-45', 'Webhook retry backoff', 'doing', 'running', {
         attempts: 2,
         reportResult: 'partial',
