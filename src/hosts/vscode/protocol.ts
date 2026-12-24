@@ -338,6 +338,10 @@ export type PanelSettings = {
  * 2 waiting: T-3 waits for T-2"); when all is done, `hint` says what to do next and `next` holds the first backlog
  * items, with `more` the rest.
  */
+/** T-1937: a page's place in its list: `prev` and `next` the marks of its buttons ("‹", "›"), `place` the words
+ *  between them with `{n}` and `{of}` for the numbers ("{n} of {of}"). */
+export type PanelPageNav = { prev: string; next: string; place: string }
+
 export type PanelIdle = { kind: 'fresh' | 'paused' | 'waiting' | 'done'; text: string; hint?: string; next: { id: string; title: string }[]; more: number }
 
 /**
@@ -437,6 +441,8 @@ export type PanelView = {
   upNext: PanelUpNext
   /** the Now line: agents busy and the running or next scout */
   now?: PanelNow
+  /** T-1937: the task page's prev/next marks and place words, core's (whereLine, "‹ 50 of 207 ›" as Claude Code shows) */
+  pageNav?: PanelPageNav
   /** the Branches section as Claude Code's Live tab shows it; absent or empty when git has no task branch to show */
   branches?: PanelBranches[]
   /** the Today section for each range (today, yesterday, 7 days, all), in that order */
