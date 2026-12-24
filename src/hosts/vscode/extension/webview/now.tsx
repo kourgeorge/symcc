@@ -113,6 +113,7 @@ export function Now({
         <LeadChat
           chat={chat}
           news={view.news}
+          asks={view.asks}
           clearedMs={clearedMs}
           lanes={view.lanes}
           busy={busy}

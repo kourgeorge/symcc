@@ -4,6 +4,7 @@
 // and it stays in the file as timeline.
 import type { SymccAsk } from '../../types'
 import { clean, isObj, squash, plural } from './text'
+import { OWNER_ANSWER_KINDS } from './timeline'
 
 /**
  * One question for the owner: the one Ask record (see SymccAsk in types) with an id. `by` is 'lead'. `answer` and
@@ -262,4 +263,54 @@ export function questionsText(b: WithQuestions, recent = 5): string {
   const L = [open.length ? `Open questions for the owner (${open.length}):` : 'No open questions for the owner.', ...open.map(q => `- ${questionLine(q)}`)]
   if (closed.length) L.push('', 'Closed lately (newest first):', ...closed.map(q => `- ${q.id} ${q.text}: ${closedText(q)}`))
   return L.join('\n')
+}
+
+/**
+ * T-1930: a question for the owner that is closed now, as the VS Code chat shows it where it was asked: its `id` (Q-3,
+ * or the task's T-n), the question, when it was asked and closed, and `said`, how it ended ("answered: Yes",
+ * "dropped"). Read only from what the board keeps: the lead's closed questions (board.questions), and a task's
+ * timeline, where an "asked" line is closed by the owner's answer line after it (OWNER_ANSWER_KINDS).
+ */
+export type ClosedAsk = { id: string; title: string; askedMs: number; closedMs?: number; said: string }
+
+/** The words of an owner's answer line of kind `kind` with text `text` ('the owner answered: “Yes”' → 'Yes'). */
+function answerWords(kind: string, text: string): string {
+  if (kind === 'files-widened' || kind === 'git-allowed') return 'Allow'
+  if (kind === 'files-refused' || kind === 'git-refused') return "Don't allow"
+  return /answered[^:]*: “(.*)”$/s.exec(text)?.[1] ?? text
+}
+
+const msOf = (s: string | undefined) => {
+  const n = s ? Date.parse(s) : NaN
+  return Number.isFinite(n) ? n : undefined
+}
+
+/** T-1930: the closed questions of view `v` (see ClosedAsk), oldest asked first. */
+export function closedAsks(v: {
+  questions?: readonly Pick<OwnerQuestion, 'id' | 'text' | 'asked_at' | 'answer' | 'answered_at' | 'dropped' | 'notice'>[]
+  tasks?: readonly { id: string; timeline?: readonly { at?: string; kind: string; text: string }[] }[]
+}): ClosedAsk[] {
+  const out: ClosedAsk[] = []
+  for (const q of v.questions ?? []) {
+    const askedMs = msOf(q.asked_at)
+    if (isOpenQuestion(q) || askedMs === undefined) continue
+    const closedMs = msOf(q.answered_at)
+    const said = q.dropped ? 'dropped' : `answered: ${q.notice ? q.answer || NOTICE_CHOICE : (q.answer ?? '')}`
+    out.push({ id: q.id, title: q.text, askedMs, ...(closedMs !== undefined ? { closedMs } : {}), said })
+  }
+  for (const t of v.tasks ?? []) {
+    const lines = t.timeline ?? []
+    lines.forEach((e, i) => {
+      if (e.kind !== 'asked') return
+      const askedMs = msOf(e.at)
+      if (askedMs === undefined) return
+      const rest = lines.slice(i + 1)
+      const end = rest.findIndex(x => x.kind === 'asked' || OWNER_ANSWER_KINDS.includes(x.kind))
+      const a = end < 0 ? undefined : rest[end]!
+      if (!a || a.kind === 'asked') return
+      const closedMs = msOf(a.at)
+      out.push({ id: t.id, title: e.text.replace(/^try \d+: /, '').replace(/^worker asked: /, ''), askedMs, ...(closedMs !== undefined ? { closedMs } : {}), said: `answered: ${answerWords(a.kind, a.text)}` })
+    })
+  }
+  return out.sort((a, b) => a.askedMs - b.askedMs)
 }
