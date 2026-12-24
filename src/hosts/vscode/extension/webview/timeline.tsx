@@ -336,56 +336,6 @@ export function TaskTimelineList({ task, news = [], defaultChronological = false
   )
 }
 
-const STRIP_MAX = 8
-
-/** Compact, clickable task progress bar at the top of the Now chat so task status is visible alongside the conversation. */
-export function TaskStatusStrip({
-  view,
-  selectedTaskId,
-  onSelectTask,
-}: {
-  view: PanelView
-  selectedTaskId: string | null
-  onSelectTask: (id: string) => void
-}) {
-  const active = prioritizedTasks(view)
-    .filter(t => t.status === 'doing' || t.needsYou || view.lanes.some(l => l.id === t.id))
-    .slice(0, STRIP_MAX)
-  if (!active.length) return null
-  return (
-    <nav className="task-strip" aria-label="Active task progress">
-      <span className="task-strip-label">
-        <Icon name="pulse" />
-        <span>Tasks</span>
-      </span>
-      <ul className="task-strip-list">
-        {active.map(t => {
-          const lane = view.lanes.find(l => l.id === t.id)
-          const selected = selectedTaskId === t.id
-          const stage = stageShortLabel(t, lane, view.stages)
-          const tone = t.status === 'failed' ? 'bad' : t.needsYou ? 'ask' : t.status === 'done' || lane?.doneMs !== undefined ? 'good' : 'run'
-          return (
-            <li key={t.id}>
-              <button
-                type="button"
-                className={`task-chip is-${tone}${selected ? ' selected' : ''}`}
-                data-task-chip={t.id}
-                aria-pressed={selected}
-                onClick={() => onSelectTask(t.id)}
-                title={`${t.id} ${t.title} — ${stage}. Click to open it on the Tasks tab`}
-              >
-                <Icon name={lane?.doneMs !== undefined ? 'git-merge' : TASK_STATUS_ICON[t.status]} />
-                <span className="task-ref">{t.id}</span>
-                <span className="task-chip-stage">{stage}</span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </nav>
-  )
-}
-
 /**
  * Inline Task Timeline inspector rendered inside Now's side panel so the owner can inspect stage progress, live steps,
  * events, checker report, and related conversation turns without leaving the chat, with a direct link to the Board.
