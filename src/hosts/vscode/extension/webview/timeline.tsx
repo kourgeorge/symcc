@@ -216,7 +216,7 @@ function TrackStop({ state, lineIn, lineOut }: { state?: StageState; lineIn?: 'd
   return (
     <>
       <span className={`track-line${lineIn ? ` is-${lineIn}` : ' is-none'}`} />
-      {state ? <span className="track-dot" /> : <span className="track-gap" />}
+      {state ? <span className="track-dot">{isCurrentState(state) && <span className="track-dot-core" />}</span> : <span className="track-gap" />}
       <span className={`track-line${lineOut ? ` is-${lineOut}` : ' is-none'}`} />
     </>
   )

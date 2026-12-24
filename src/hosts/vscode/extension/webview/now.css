@@ -396,7 +396,7 @@ vscode-collapsible.view > [slot='decorations'] {
   grid-column: 3;
   padding: 2px 12px 4px 20px;
 }
-.lane .row > .codicon-loading {
+.lane .row > .codicon-play {
   color: var(--run);
 }
 .lane.merged .row > .codicon {

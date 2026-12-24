@@ -100,6 +100,10 @@ export function LaneRow({ lane, step, task, stages, columns, selected = false, o
   // T-1792: a merged lane says when, as the Live tab's: "merged 3m ago" ("merged just now" in its first minute)
   const mergedAgo = done ? (ago(lane.doneMs, now) === 'now' ? 'merged just now' : `merged ${ago(lane.doneMs, now)} ago`) : ''
   const what = done ? '' : station === 'you' ? 'waits for you' : station === 'queue' && lane.place ? `#${lane.place}` : `${stageWord(station!, stages)}${lane.sinceMs !== undefined ? ` ${duration(now - lane.sinceMs)}` : ''}`
+  // T-1935: with its track drawn, the track shows the stage (and "you" as waiting) and the meta line the time, so the
+  // right end keeps only the queue place "#2", which nothing else shows; the stage and time move to the row's tooltip
+  const tracked = !done && !!task
+  const end = tracked ? (station === 'queue' && lane.place ? `#${lane.place}` : '') : what
   const facts = [lane.tries > 1 ? `try ${lane.tryNo} of ${lane.tries}` : '', lane.tokens ? `${tokensWord(lane.tokens)} tokens` : ''].filter(Boolean).join(' · ')
   const pause = done ? undefined : task?.actions.find(a => a.id === 'pause')
   const drop = done ? undefined : task?.actions.find(a => a.id === 'drop')
@@ -112,12 +116,13 @@ export function LaneRow({ lane, step, task, stages, columns, selected = false, o
   return (
     <li className={`lane${done ? ' merged' : ' lane-divided'}${selected ? ' selected' : ''}${!done && lane.waiting?.length ? ' has-waiting' : ''}`}>
       <div className="row-line">
-        <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${facts ? ` · ${facts}` : ''}`}>
-          <Icon name={done ? 'check' : lane.agent ? 'loading' : (LANE_ICON[station!] ?? 'circle-large-outline')} />
+        <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${tracked && what ? ` · ${what}` : ''}${facts ? ` · ${facts}` : ''}`}>
+          {/* T-1942: one play mark for every active lane, as Claude Code's Live tab's "▶"; the track shows the stage */}
+          <Icon name={done ? 'check' : 'play'} />
           <span className="task-ref">{lane.id}</span>
           <span className="title"><Linked text={lane.title} /></span>
           {!done && task && <LaneTrack task={task} lane={lane} stages={stages} columns={columns} />}
-          {(what || !done) && <span className="row-end">{what}</span>}
+          {(end || !done) && <span className="row-end">{end}</span>}
         </button>
         {(pause || drop || !done) && (
           <span className="row-actions">

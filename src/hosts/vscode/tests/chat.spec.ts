@@ -4896,15 +4896,56 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(html).toContain('aria-label="Stop and drop T-5"')
   })
 
+  test('T-1935: a lane with its track has no stage and minutes at its right end, only in its title; the queue keeps "#2"', async () => {
+    const html = await draw(lane({ at: 0 }))
+    const start = html.indexOf('<div class="row-line">')
+    const row = html.slice(start, html.indexOf('</button>', start))
+    expect(row).toContain('class="lane-track"')
+    expect(row).toContain('<span class="row-end"></span>')
+    expect(row).not.toMatch(/class="row-end">[^<]/)
+    expect(row).toMatch(/<button[^>]* title="T-5 Fix it · work 1m( \ds)? · try 2 of 3"/)
+    const you = await draw(lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false }))
+    expect(you).toContain('<span class="row-end"></span>')
+    expect(you).toContain('title="T-5 Fix it · waits for you')
+    expect(await draw(lane({ at: 2, place: 2, agent: false }))).toContain('<span class="row-end">#2</span>')
+  })
+
   test('a lane waiting for you marks the stage it waits in as waiting', async () => {
     expect(stops(await draw(lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false })))).toEqual(['passed', 'passed', 'passed', 'passed', 'waiting', 'pending'])
     expect(stops(await draw(lane({ at: 0 }), 'waiting'))).toEqual(['waiting', 'pending', 'pending', 'pending', 'blank', 'pending'])
   })
 
-  test('the colours are theme colours, the pulse stops for reduced motion, the lanes have a divider', async () => {
+  test('T-1942: an active lane starts with one play mark, never a stage icon; a merged lane keeps its check', async () => {
+    const icons = (html: string) => {
+      const start = html.indexOf('<div class="row-line">')
+      return [...html.slice(start, html.indexOf('</button>', start)).matchAll(/codicon-([a-z-]+)/g)].map(m => m[1])
+    }
+    for (const l of [lane(), lane({ agent: false }), lane({ at: 2, agent: false }), lane({ at: 3, agent: false }), lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false })]) {
+      const found = icons(await draw(l))
+      expect(found).toEqual(['play'])
+      for (const old of ['loading', 'clock', 'beaker', 'bell-dot', 'circle-large-outline']) expect(found).not.toContain(old)
+    }
+    expect(icons(await draw(lane({ at: 4, doneMs: Date.now() - 1000 })))).toEqual(['check'])
+  })
+
+  test('T-1942: the current stop is a ring with an inner dot, the stops around it have none', async () => {
+    const row = await draw(lane())
+    expect(row).toMatch(/class="track-stop is-active"[^>]*><span class="track-line[^"]*"><\/span><span class="track-dot"><span class="track-dot-core"><\/span><\/span>/)
+    expect(row.match(/track-dot-core/g)?.length).toBe(1)
+    const waiting = await draw(lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false }))
+    expect(waiting.match(/track-dot-core/g)?.length).toBe(1)
+  })
+
+  test('the colours are theme colours, the inner dot blinks only without reduced motion, the lanes have a divider', async () => {
     const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
     for (const v of ['--vscode-testing-iconPassed', '--vscode-progressBar-background', '--vscode-editorWarning-foreground', '--vscode-disabledForeground']) expect(css).toContain(v)
-    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.track-stop\.is-active \.track-dot \{\s*animation:/)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.track-stop\.is-active \.track-dot-core,\s*\.track-stop\.is-waiting \.track-dot-core \{\s*animation: trackBlink /)
+    expect(css).toMatch(/@keyframes trackBlink \{[^}]*opacity: 0;/)
+    // outside that media block the centre is drawn steady (◉) and nothing animates
+    const outside = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*?\}\s*\}/g, '')
+    expect(outside).not.toMatch(/track-[a-z-]+[^{}]*\{[^}]*animation/)
+    expect(outside).toMatch(/\.track-dot-core \{[^}]*background: currentColor;/)
+    expect(css).not.toContain('trackPulse')
     expect(css).toMatch(/\.lanes-running > \.lane-divided \{[^}]*border-bottom: 1px solid var\(--vscode-panel-border/)
     expect(css).toMatch(/\.lane-head \{[^}]*white-space: nowrap;/)
     expect(css).toMatch(/@container lanes \(max-width: [0-9]+px\) \{[^@]*\.lane-head \.stage-name\.w2 \{\s*display: inline;/)
