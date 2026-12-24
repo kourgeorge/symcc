@@ -556,6 +556,13 @@ button.agent-btn:focus-visible {
   flex: none;
   font-size: 12px;
 }
+/* T-1951: the stage icon core sends (▶ ✎ ⌕ ⧗ ⊛ ⇢), one fixed cell so the ids and titles line up */
+.agent-icon {
+  flex: none;
+  width: 1.2em;
+  text-align: center;
+  color: var(--vscode-textLink-foreground, inherit);
+}
 .agent-title {
   flex: 1 1 auto;
   min-width: 0;

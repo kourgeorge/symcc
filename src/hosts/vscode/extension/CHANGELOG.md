@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Tasks tab**: the Dependencies graph hides done tasks at first; its **Done** button shows them.
+- **Running agents strip** above the prompt: each task row starts with its stage icon, as Claude Code's band does
+  (▶ worker, ✎ prep, ⌕ checker, ⧗ queue, ⊛ tests, ⇢ merging), in place of the spinner; the stage word stays at the end.
 
 ## 0.7.24
 
