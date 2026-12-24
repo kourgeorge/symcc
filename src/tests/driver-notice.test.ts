@@ -78,11 +78,111 @@ test('T-1277: Claude Code: the session name is the last customTitle in its log; 
   expect(lastTitle(log)).toBe('api-refactor')
   expect(lastTitle('{"type":"user"}')).toBe(undefined)
   let argv: string[] = []
-  const $ = { env: async (n: string) => (n === 'HOME' ? '/h' : undefined), run: async (a: string[]) => ((argv = a), done({ stdout: log })) }
-  expect(await sessionName($ as never, '/my/repo', 'abc')).toBe('api-refactor')
+  const fs = { stat: async () => ({ kind: 'file', size: log.length, mtimeMs: 0, isLink: false }) }
+  const $ = { env: async (n: string) => (n === 'HOME' ? '/h' : undefined), fs, run: async (a: string[]) => ((argv = a), done({ stdout: log })) }
+  expect(await sessionName($ as never, '/my/repo', 'abc', new Map())).toBe('api-refactor')
   expect(argv[argv.length - 1]).toBe('/h/.claude/projects/-my-repo/abc.jsonl')
-  const none = { env: $.env, run: async () => done({ exitCode: 1 }) }
-  expect(await sessionName(none as never, '/my/repo', 'abc')).toBe(undefined)
+  const none = { env: $.env, fs, run: async () => done({ exitCode: 1 }) }
+  expect(await sessionName(none as never, '/my/repo', 'abc', new Map())).toBe(undefined)
+  // no log at all: no name, and nothing is run
+  let ran = 0
+  const missing = { env: $.env, fs: { stat: async () => Promise.reject(new Error('ENOENT')) }, run: async () => (ran++, done()) }
+  expect(await sessionName(missing as never, '/my/repo', 'abc', new Map())).toBe(undefined)
+  expect(ran).toBe(0)
+})
+
+/** A session log on a fake host whose runner does `sh -c 'tail -c +N "$path" | grep "customTitle"'` on it, recording each call's argv. */
+function logHost(start: string) {
+  const at = { text: start, fail: false }
+  const calls: string[][] = []
+  const $ = {
+    env: async (n: string) => (n === 'HOME' ? '/h' : undefined),
+    fs: { stat: async () => ({ kind: 'file', size: at.text.length, mtimeMs: 0, isLink: false }) },
+    run: async (a: string[]) => {
+      calls.push(a)
+      if (at.fail) return Promise.reject(new Error('spawn failed'))
+      expect(a.slice(0, 2)).toEqual(['sh', '-c'])
+      // the path and offset are arguments: the shell text names neither
+      expect(a[2]).toBe(`tail -c "+$1" "$2" | grep -h '"customTitle"'`)
+      const from = Number(a[4]) - 1
+      const hits = at.text.slice(from).split('\n').filter(l => l.includes('"customTitle"'))
+      return hits.length ? done({ stdout: hits.join('\n') + '\n' }) : done({ exitCode: 1 })
+    },
+  }
+  return { $, at, calls, offsets: () => calls.map(c => Number(c[4]) - 1) }
+}
+
+const title = (t: string) => `{"type":"custom-title","customTitle":"${t}"}\n`
+const user = '{"type":"user","message":"hello"}\n'
+
+test('T-1947: sessionName searches only the bytes added since its last call; the newest name wins', async () => {
+  const seen = new Map()
+  const w = logHost(user + title('first') + user)
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe('first')
+  const size1 = w.at.text.length
+  expect(w.offsets()).toEqual([0])
+  // more lines, a newer name among them: only the new bytes are read
+  w.at.text += user + title('second') + user
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe('second')
+  expect(w.offsets()).toEqual([0, size1])
+  expect(w.calls[1]![w.calls[1]!.length - 1]).toBe('/h/.claude/projects/-my-repo/abc.jsonl')
+  // new lines with no name: the last name stays; nothing new: nothing is run
+  const size2 = w.at.text.length
+  w.at.text += user
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe('second')
+  expect(w.offsets()).toEqual([0, size1, size2])
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe('second')
+  expect(w.calls.length).toBe(3)
+})
+
+test('T-1947: a session log that got shorter is searched again from the start', async () => {
+  const seen = new Map()
+  const w = logHost(user + user + title('old') + user)
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe('old')
+  w.at.text = title('new')
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe('new')
+  expect(w.offsets()).toEqual([0, 0])
+  // rewritten with no name: none, as a fresh log would give
+  w.at.text = user
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe(undefined)
+  expect(w.offsets()).toEqual([0, 0, 0])
+})
+
+test('T-1947: a log with no name gives none; a search that fails keeps the name and the next call reads those bytes again', async () => {
+  const seen = new Map()
+  const w = logHost(user + user)
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe(undefined)
+  w.at.text += title('named') + user
+  const size1 = (user + user).length
+  w.at.fail = true
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe(undefined)
+  w.at.fail = false
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe('named')
+  expect(w.offsets()).toEqual([0, size1, size1])
+  // after a failure with a name known, the name stays
+  w.at.text += user
+  w.at.fail = true
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe('named')
+  w.at.fail = false
+  expect(await sessionName(w.$ as never, '/my/repo', 'abc', seen)).toBe('named')
+})
+
+test('T-1947: the heartbeat asks the session name before it takes the board lock', async () => {
+  S.root = '/repo'
+  S.me = 'a'
+  const steps: string[] = []
+  const a = world('a', 'api-refactor', steps)
+  await saveBoard(a.host, { ...emptyBoard(), tasks: [] })
+  steps.length = 0
+  expect(await claimLead(a.host, true)).toBe(true)
+  expect(parseLead(a.files.get(a.lead)!)?.name).toBe('api-refactor')
+  const lock = steps.indexOf('lock')
+  expect(lock >= 0).toBe(true)
+  expect(steps.indexOf('name') >= 0 && steps.indexOf('name') < lock).toBe(true)
+  // a later heartbeat too
+  steps.length = 0
+  expect(await claimLead(a.host)).toBe(true)
+  expect(steps.slice(0, 2)).toEqual(['name', 'lock'])
 })
 
 test('T-1277: /symcc-drive names the driving session when lead.json has a name', async () => {
@@ -119,15 +219,16 @@ test('T-952: lead.json keeps `since` across heartbeats and saves the newest `act
 })
 
 /** A fake Host on in-memory files (mv/ln/rm done on them), recording the status line. */
-function world(me: string, sessionName?: string) {
+function world(me: string, sessionName?: string, steps?: string[]) {
   const files = new Map<string, string>()
   const status: (string | undefined)[] = []
   const w = fakeHost({
-    session: { id: async () => me, repo: async () => null, root: async () => '/', usage: async () => ({}), ...(sessionName ? { name: async () => sessionName } : {}) },
+    session: { id: async () => me, repo: async () => null, root: async () => '/', usage: async () => ({}), ...(sessionName ? { name: async () => (steps?.push('name'), sessionName) } : {}) },
     fs: memoryFs(files),
     run: async argv => {
       const [cmd, ...rest] = argv
       const args = rest.filter(a => !a.startsWith('-'))
+      if (cmd === 'ln' && args[1]?.endsWith(S.N.lockFile)) steps?.push('lock')
       if (cmd === 'mv' || cmd === 'ln') {
         const [from, to] = args as [string, string]
         if (!files.has(from)) return done({ exitCode: 1, stderr: 'No such file' })

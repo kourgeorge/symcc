@@ -49,18 +49,38 @@ export function lastTitle(text: string): string | undefined {
   return title
 }
 
+/** T-1947: per session log path: how many bytes were already searched for a name, and the last name found there. */
+export type TitleCache = Map<string, { offset: number; title?: string }>
+const titlesSeen: TitleCache = new Map()
+
 /**
  * T-1277: this session's name: Claude Code writes it into the session log (~/.claude/projects/<folder>/<session>.jsonl)
  * when the owner runs /rename or starts with --name; the plugin API has no call for it. Only the lines that hold
  * "customTitle" are read (grep, so a big log is no problem). undefined when the session has no name.
+ *
+ * T-1947: the bytes already searched are remembered per log, so each call greps only what was added since (tail -c,
+ * the path and offset are arguments, never in the shell text); the last name found wins. A log that got shorter (a
+ * new or rewritten one) is searched again from the start.
  */
-export async function sessionName($: Pick<Host, 'env' | 'run'>, root: string, id: string): Promise<string | undefined> {
+export async function sessionName($: Pick<Host, 'env' | 'run' | 'fs'>, root: string, id: string, seen: TitleCache = titlesSeen): Promise<string | undefined> {
   const home = (await $.env('HOME')) || (await $.env('USERPROFILE'))
   const base = (await $.env('CLAUDE_CONFIG_DIR')) || (home ? `${home}/.claude` : '')
   if (!base || !id) return undefined
   const path = `${base}/projects/${projectFolderName(root)}/${id}.jsonl`
-  const r = await $.run(['grep', '-h', '"customTitle"', path], { cwd: path.slice(0, path.lastIndexOf('/')) || '/', timeoutMs: 10_000 }).catch(() => null)
-  return r && r.exitCode === 0 ? lastTitle(String(r.stdout ?? '')) : undefined
+  const size = (await $.fs.stat(path).catch(() => null))?.size
+  if (size === undefined) {
+    seen.delete(path)
+    return undefined
+  }
+  const old = seen.get(path)
+  const from = old && old.offset <= size ? old : { offset: 0 }
+  if (from.offset === size) return from.title
+  const r = await $.run(['sh', '-c', 'tail -c "+$1" "$2" | grep -h \'"customTitle"\'', 'sh', String(from.offset + 1), path], { cwd: path.slice(0, path.lastIndexOf('/')) || '/', timeoutMs: 10_000 }).catch(() => null)
+  // grep's 1 is "no name in the new bytes": the last one found stays; anything else is searched again next time
+  if (!r || (r.exitCode !== 0 && r.exitCode !== 1)) return from.title
+  const title = (r.exitCode === 0 ? lastTitle(String(r.stdout ?? '')) : undefined) ?? from.title
+  seen.set(path, { offset: size, ...(title ? { title } : {}) })
+  return title
 }
 
 /** The most $.fs.read takes (Claude Code refuses a bigger file). */
