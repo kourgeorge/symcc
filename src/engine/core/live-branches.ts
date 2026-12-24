@@ -46,9 +46,10 @@ export type BranchRowKind = 'branch' | 'merged' | 'new' | 'more'
 /**
  * A row of the section: its task (`id`, none on "+N more"), what it is, the commit it hangs from (`col`, 0 = the
  * leftmost shown), the columns of the rows under it whose lines pass by (`lines`), whether one of them hangs from the
- * same commit (`tee`: "├" instead of "╰"), its whole line (`segs`) and the text after its mark (`label`).
+ * same commit (`tee`: "├" instead of "╰"), its whole line (`segs`), the text after its mark (`label`) and (T-1955) the
+ * row's tone as a whole (`tone`: 'dim' for a just-merged task, drawn grey as Claude Code's Live tab does; 'text' else).
  */
-export type BranchRow = { id?: string; kind: BranchRowKind; col: number; lines: number[]; tee: boolean; /** T-1899: its graph, one cell per shown commit (branchLayout); empty on "+N more" */ cells: BranchCell[]; segs: LiveSeg[]; label: LiveSeg[] }
+export type BranchRow = { id?: string; kind: BranchRowKind; col: number; lines: number[]; tee: boolean; /** T-1899: its graph, one cell per shown commit (branchLayout); empty on "+N more" */ cells: BranchCell[]; segs: LiveSeg[]; label: LiveSeg[]; tone: 'dim' | 'text' }
 /** The section in a width: its header, the main line (`main`: its segments; `name` the branch, `commits` the shown ones
  *  oldest first, `step` the columns from one dot to the next, `indent` the columns before the first dot, `right` the
  *  newest commit's sha and age, `drops` the commits a line goes down from to the first row), and the rows. */
@@ -256,9 +257,9 @@ function branchBlock(view: LiveView, facts: Pick<BranchFacts, 'into' | 'commits'
     const leadW = textWidth(segText(lead))
     const labels = branchLabels(x, nowMs)
     const label = labels.find(l => leadW + textWidth(segText(l)) <= w) ?? fitSegs(labels[labels.length - 1]!, Math.max(0, w - leadW))
-    return { id: x.id, kind: x.kind, col, lines: below, tee, cells, segs: fitSegs([...lead, ...label], w), label }
+    return { id: x.id, kind: x.kind, col, lines: below, tee, cells, segs: fitSegs([...lead, ...label], w), label, tone: x.kind === 'merged' ? 'dim' : 'text' }
   })
-  if (hidden) rows.push({ kind: 'more', col: 0, lines: [], tee: false, cells: [], segs: [{ text: fitText(`${' '.repeat(indent)}+${hidden} more`, w), tone: 'dim' }], label: [{ text: `+${hidden} more`, tone: 'dim' }] })
+  if (hidden) rows.push({ kind: 'more', col: 0, lines: [], tee: false, cells: [], segs: [{ text: fitText(`${' '.repeat(indent)}+${hidden} more`, w), tone: 'dim' }], label: [{ text: `+${hidden} more`, tone: 'dim' }], tone: 'dim' })
   const first = layout[0]
   const drops = first ? first.cells.flatMap((c, i) => (c === 'none' || c === 'line' ? [] : [i])) : []
   return { head, main, name, commits: shown, step, indent, right: right.trim(), drops, rows }
