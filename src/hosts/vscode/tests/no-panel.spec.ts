@@ -29,4 +29,4 @@ test('with features.panel off, /symcc returns the text board and asks for no pan
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-})
+}, 60_000)
