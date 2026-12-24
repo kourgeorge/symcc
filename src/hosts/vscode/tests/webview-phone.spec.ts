@@ -36,7 +36,6 @@ test("each page's CSS has phone rules: no page wider than the screen, finger-siz
     'now.css': ['.row {', 'white-space: normal', '.row-sub', '.now-views'],
     'chat.css': ['.composer-input', 'font-size: 16px', '.send', '.chip', '.md-table'],
     'board.css': ['.fold-box > summary', '.task-body pre'],
-    'timeline.css': ['.task-chip'],
     'scouts.css': ['.scout-name', '.filter-chip'],
     'worktrees.css': ['.tree-head', '.tree-file'],
     'settings.css': ['.set-ctl > :is(p, div, dl, ul)', 'min-width: 0', '.set-layers li', '.set-choices li'],

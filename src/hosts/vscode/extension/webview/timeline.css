@@ -1,92 +1,9 @@
 /*
- * A task's progress strip, stage stepper and timeline (timeline.tsx).
+ * A task's stage stepper and timeline (timeline.tsx).
  * Bundled into webview.css after styles.css; every colour is a --vscode-* theme variable. See ../DESIGN.md.
  */
 
-/* ---------- Chat task progress strip, stage stepper, and vertical timeline ---------- */
-
-.task-strip {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 20px;
-  background: var(--side);
-  border-bottom: 1px solid var(--vscode-contrastBorder, var(--line));
-  overflow-x: auto;
-}
-.task-strip-label {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--dim);
-}
-.task-strip-label .codicon {
-  font-size: 13px;
-}
-.task-strip-list {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.task-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 4px;
-  border: 1px solid var(--vscode-contrastBorder, var(--line));
-  background: var(--vscode-editor-background, var(--input));
-  color: var(--fg);
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.task-chip:hover {
-  background: var(--hover);
-  color: var(--hover-fg);
-}
-.task-chip.selected {
-  border-color: var(--vscode-contrastActiveBorder, var(--focus));
-  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
-}
-.task-chip .codicon {
-  font-size: 13px;
-}
-.task-chip.is-run .codicon {
-  color: var(--run);
-}
-.task-chip.is-good .codicon {
-  color: var(--good);
-}
-.task-chip.is-bad .codicon {
-  color: var(--bad);
-}
-.task-chip.is-ask .codicon {
-  color: var(--ask);
-}
-.task-chip-stage {
-  color: var(--dim);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-.task-chip.is-bad .task-chip-stage {
-  color: var(--bad);
-}
-.task-chip.is-ask .task-chip-stage {
-  color: var(--ask);
-}
+/* ---------- Stage stepper and vertical timeline ---------- */
 
 @keyframes chatFlash {
   0% {
@@ -702,16 +619,4 @@
 }
 .timeline-ref:hover .timeline-ref-excerpt {
   color: inherit;
-}
-
-/* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
-
-/* the strip of task chips already scrolls on its own (overflow-x on .task-strip); its chips grow to a finger's size */
-@media (max-width: 480px) and (pointer: coarse) {
-  .task-strip {
-    padding: 4px 8px;
-  }
-  .task-chip {
-    height: 40px;
-  }
 }

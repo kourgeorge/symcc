@@ -4,6 +4,8 @@
 
 - **Chat tab**: the Now pane has no "Now" title any more, and its Needs you section shows only when something waits
   for you (a question, a review, a failure); with nothing waiting it is not drawn.
+- **Chat tab**: the Tasks strip of task chips above the chat is gone, and the strip of running agents above the
+  prompt has a thin line above it that parts it from the chat.
 
 ## 0.7.23
 
