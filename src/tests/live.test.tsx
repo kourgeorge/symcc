@@ -284,12 +284,13 @@ const T757 = [
 const t757Check = (sub: (id: string) => string, warn: (id: string) => boolean) => {
   // T-867: no bar any more
   for (const id of ['T-801', 'T-802', 'T-803', 'T-804', 'T-805', 'T-806']) expect([id, /[▕▏█░]/.test(sub(id))]).toEqual([id, false])
-  // (a) try 2 running: try 1's 4M with "+ …", 1× the median 4M
-  expect(sub('T-801')).toContain('⌀ 4M + … (1×median)')
-  // (b) handed back: the whole sum, no "+ …"; worker and checker split (the checker has no tokens yet: left out)
-  // T-931: the clock first, then ⌀, then the per-agent tokens in < > (no ⌀ inside)
-  expect(sub('T-802')).toMatch(/try 2\/\d+ · ⏱ 28m · ⌀ 5M \(1\.3×median\) · worker 5M( +\w+)?$/)
-  expect(sub('T-802')).not.toContain('+ …')
+  // (a) try 2 running: just try 1's 4M (T-1952: no "+ …"), 1× the median 4M
+  expect(sub('T-801')).toContain('⌀ 4M (1×median)')
+  expect(sub('T-801')).not.toContain('+ …')
+  // (b) handed back: the whole sum; only the worker has tokens (the checker none yet), so no split (T-1952)
+  // T-931: the clock first, then ⌀
+  expect(sub('T-802')).toMatch(/try 2\/\d+ · ⏱ 28m · ⌀ 5M \(1\.3×median\)( +\w+)?$/)
+  expect(sub('T-802')).not.toContain('worker')
   expect(sub('T-802')).not.toContain('checker')
   // (c) try 1 running
   expect(sub('T-803')).toMatch(/try 1\/\d+ · ⏱ \d+m · ⌀ at hand-back( +\w+)?$/)
@@ -375,15 +376,15 @@ test('T-867, T-931: a lane\'s second line has no bar: ⏱, ⌀, ×median, <worke
   // too narrow for both: the kind is dropped (never wrapped), the meta text stays whole
   expect(at(wFull + 7)).toBe(full)
   expect(at(wFull)).toBe(full)
-  expect(full).toMatch(/^  try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \+ … \(7\.3×median\) · worker 5\.4M · checker 1\.9M · ⌕ × 2$/)
+  expect(full).toMatch(/^  try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \(7\.3×median\) · worker 5\.4M · checker 1\.9M · ⌕ × 2$/)
   // a shorter meta text: the kind still follows after 2 spaces, dim
   const short = laneLines({ ...lane, workerTokens: 0, checkerTokens: 0, sentBack: 0 }, { ...l, width: 120 }, { nowMs: T0, frame: 0 })[1]
-  expect(segText(short)).toMatch(/^  try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \+ … \(7\.3×median\)  change$/)
+  expect(segText(short)).toMatch(/^  try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \(7\.3×median\)  change$/)
   expect([short.at(-1)?.text, short.at(-1)?.tone]).toEqual(['  change', 'dim'])
   // narrower: the parts go in order (the kind returns at the right when the shorter text leaves room)
-  expect(bare(wFull - 1)).toMatch(/^  try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \+ … \(7\.3×median\) · ⌕ × 2$/)
+  expect(bare(wFull - 1)).toMatch(/^  try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \(7\.3×median\) · ⌕ × 2$/)
   const noSplit = textWidth(bare(wFull - 1))
-  expect(bare(noSplit - 1)).toMatch(/^  try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \+ … · ⌕ × 2$/)
+  expect(bare(noSplit - 1)).toMatch(/^  try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M · ⌕ × 2$/)
   const noMedian = textWidth(bare(noSplit - 1))
   expect(bare(noMedian - 1)).toMatch(/^  try 2\/\d+ · ⏱ 41m · ⌕ × 2$/)
   const noTokens = textWidth(bare(noMedian - 1))
@@ -804,20 +805,20 @@ for (const bodyColumns of [40, 64, 100])
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns }, surface: 'vscode' })
     await ui.press({ key: 'tab-live' })
     const inner = liveInner(bodyColumns)
-    // T-690 has real tokens (worker 1.4M); the type word is its own right-hand cell (the numbers text has no kind, no time)
+    // T-690 has real tokens (1.4M, all the worker's); the type word is its own right-hand cell (the numbers text has no kind, no time)
     for (const [id, word] of [['T-712', 'bug'], ['T-690', 'feature']] as const) {
       const text = String((await ui.find({ key: `live-numbers-text:${id}` }))?.text ?? '')
       const kind = await ui.find({ key: `live-kind:${id}` })
-      // at 40 columns T-690's tokens take the room, so its type goes first (like core)
-      const dropped = bodyColumns === 40 && id === 'T-690'
-      expect([bodyColumns, id, String(kind?.text)]).toEqual([bodyColumns, id, dropped ? 'undefined' : word])
-      expect(textWidth(text) + (dropped ? 0 : 2 + textWidth(word))).toBeLessThanOrEqual(inner)
+      // T-1952: with no lone worker split the type fits at 40 columns too (the long-kind test below drops it)
+      expect([bodyColumns, id, String(kind?.text)]).toEqual([bodyColumns, id, word])
+      expect(textWidth(text) + 2 + textWidth(word)).toBeLessThanOrEqual(inner)
       expect(text).not.toContain('⏱')
       expect(text).not.toContain(word)
       expect(text).toContain('try ')
       if (id === 'T-690') {
         expect(text).toContain('1.4M')
-        if (bodyColumns >= 64) expect(text).toContain('worker 1.4M')
+        // T-1952: only the worker has tokens, so no per-agent split
+        expect(text).not.toContain('worker')
       }
     }
     const pieces = (await ui.findAll({ type: 'Text' })).filter(t => String(t.text ?? '').length > 0 && !String(t.text).trim())

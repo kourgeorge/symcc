@@ -209,7 +209,7 @@ test("T-1789: a running lane carries the Live tab's second-line facts and core's
   expect([lane.tryNo, lane.tokens, lane.place]).toEqual([2, 7_300_000, undefined])
   // the second-line facts reach the client only through meta, the text the user sees
   const text = (lane.meta ?? []).map(s => s.text).join('')
-  expect(text).toMatch(/^try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \+ … \(7\.3×median\) · worker 5\.4M · checker 1\.9M · ⌕ × 2  bug$/)
+  expect(text).toMatch(/^try 2\/\d+ · ⏱ 41m · ⌀ 7\.3M \(7\.3×median\) · worker 5\.4M · checker 1\.9M · ⌕ × 2  bug$/)
   expect(lane.meta?.find(s => s.text.includes('×median'))?.tone).toBe('warning')
   const queued = v.lanes.find(l => l.id === 'T-3')!
   expect(queued.stations[queued.at]).toBe('queue')

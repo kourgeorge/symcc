@@ -2736,7 +2736,9 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(html).toContain('heading="Dependencies"')
     expect(html).toContain('<svg')
     expect(html).toContain('dep-edge')
-    expect(html).toContain('data-dep-node="T-1"')
+    // T-1950: done T-1 is hidden by default
+    expect(html).not.toContain('data-dep-node="T-1"')
+    expect(html).toContain('data-dep-node="T-2"')
     expect(html).toContain('data-dep-node="T-3"')
     expect(html).toContain('data-dep-cue="stuck"')
     // after the task groups
@@ -2762,6 +2764,48 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(page).toContain('Cleanup legacy routes')
     expect(page).not.toContain('heading="Dependencies"')
     expect(page).not.toContain('data-dep-node')
+  })
+
+  test('T-1950: the Dependencies panel hides done tasks at first; the Done toggle shows them; all done shows the empty text', async () => {
+    await loadChat()
+    const { DependenciesPanel } = await import('../extension/webview/deps')
+    const tasks = [
+      mkTask('T-1', 'done', { title: 'Schema migration', blocks: ['T-2'] }),
+      mkTask('T-2', 'todo', { title: 'Webhook v2 worker', after: ['T-1'], afterInfo: { 'T-1': { status: 'done', title: 'Schema migration' } } }),
+    ]
+    const slots: unknown[] = []
+    const draw = (list = tasks) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return DependenciesPanel({ tasks: list, selectedTaskId: null, onSelectTask: () => undefined, onOpenBoard: () => undefined })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const first = renderToHtml(draw())
+    expect(first).not.toContain('data-dep-node="T-1"')
+    expect(first).toContain('data-dep-node="T-2"')
+    // a done prerequisite still counts as satisfied
+    expect(first).toContain('data-dep-cue="ready"')
+    expect(first).toContain('aria-pressed="false"')
+    const toggle = findVNode(draw(), v => v.type === 'button' && v.props.className === 'dep-toggle' && v.props.title === 'Show done tasks')
+    expect(toggle).toBeDefined()
+    ;(toggle!.props.onClick as () => void)()
+    const shown = renderToHtml(draw())
+    expect(shown).toContain('data-dep-node="T-1"')
+    expect(shown).toContain('data-dep-node="T-2"')
+    expect(shown).toContain('aria-pressed="true"')
+
+    // every linked task done: the open panel says so and keeps the Done toggle
+    slots.length = 0
+    const allDone = [mkTask('T-1', 'done', { blocks: ['T-2'] }), mkTask('T-2', 'done', { after: ['T-1'], afterInfo: { 'T-1': { status: 'done', title: 'x' } } })]
+    const empty = draw(allDone)
+    const emptyHtml = renderToHtml(empty)
+    expect(emptyHtml).toContain('All linked tasks are done.')
+    expect(emptyHtml).toContain('Show done tasks')
+    expect(emptyHtml).not.toContain('data-dep-node')
+    expect(findVNode(empty, v => v.props.heading === 'Dependencies')?.props.open).toBe(true)
   })
 
   test('a task page renders clickable Waits on / Blocks dependency chips and matchesTaskFilter matches dependency IDs', async () => {
