@@ -1111,3 +1111,49 @@ test('T-1938: pausing the board or disabling symcc in a window that follows says
   expect(await setBoardMode(w.host, 'paused', 'the owner')).toContain(words)
   expect(await setSymcc(w.host, false)).toContain(`${words[0]!.toUpperCase()}${words.slice(1)}.`)
 })
+
+// T-1943: a worker still in the start queue (waiting for a free slot) when another window drops or pauses its task is
+// taken out of the queue by the driving window, so it never starts in that task's folder.
+/** T-1 is claimed in the driving window (b-session), its worker queued and not started; another window wrote it as `status`. */
+const queuedThenOther = (w: ReturnType<typeof world>, status: 'dropped' | 'paused') => {
+  doingBoard(w, { session: 'b-session', phase: 'claimed' })
+  w.files.set(`${WT1}/.git`, 'gitdir')
+  S.me = 'b-session'
+  asDriver(w)
+  queuedWorkers.set('T-1', { task: 'T-1', worktree: WT1, branch: 'symcc/T-1', since: Date.now() })
+  const b = JSON.parse(w.files.get(BOARD)!) as Board
+  return JSON.stringify({ ...b, tasks: b.tasks.map(t => ({ ...t, status })) })
+}
+
+for (const status of ['dropped', 'paused'] as const) {
+  test(`T-1943: queued worker whose task another window writes as ${status}: the driving window's pump takes it out of the start queue`, async () => {
+    const w = world()
+    const gone = mergedGit(w)
+    w.files.set(BOARD, queuedThenOther(w, status))
+    expect(workers.size).toBe(0)
+    await reconcileOwn(w.host, parseBoard(w.files.get(BOARD)!))
+    expect(queuedWorkers.has('T-1')).toBe(false)
+    expect(w.sent).toEqual([])
+    expect(taskOf(w.files, 'T-1').status).toBe(status)
+    expect(gone.folders).toEqual(status === 'dropped' ? [WT1] : [])
+  })
+}
+
+test("T-1943: queued worker whose task another window drops: the driving window's board watch takes it out of the start queue and removes its folder within 3 s", async () => {
+  const w = world()
+  const gone = mergedGit(w)
+  const dropped = queuedThenOther(w, 'dropped')
+  queuedWorkers.clear()
+  S.startupDone = true
+  const c = watchClock(w)
+  startBoardWatch(w.host)
+  await c.pass(3000)
+  queuedWorkers.set('T-1', { task: 'T-1', worktree: WT1, branch: 'symcc/T-1', since: Date.now() })
+  c.byOther(dropped)
+  await c.pass(3000)
+  for (let i = 0; i < 100 && queuedWorkers.has('T-1'); i++) await sleep(5)
+  for (const t of [...beats]) t.cancel()
+  expect(queuedWorkers.has('T-1')).toBe(false)
+  expect(gone.folders).toEqual([WT1])
+  expect(taskOf(w.files, 'T-1').status).toBe('dropped')
+})
