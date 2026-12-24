@@ -3,7 +3,7 @@ import type { ChatItem, PanelTodayRange, PanelView } from '../../protocol'
 import { LEAD_AGENT } from '../../steps'
 import type { Focus, Lead, Say, Steps } from './App'
 import { LeadChat } from './chat'
-import { IdleNote, Icon } from './parts'
+import { IdleNote } from './parts'
 import { latestStep, type SessionRequest } from './session'
 import { TaskStatusStrip } from './timeline'
 import { Badge, Collapsible } from './ui'
@@ -178,7 +178,6 @@ export function Now({
         }}
       />}
       <aside className="now-views" aria-label="Now" ref={viewsRef}>
-        <h2 className="now-title">Now</h2>
         <WorkViews view={view} steps={steps} focus={focus} selectedTask={selectedTask} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
       </aside>
     </div>
@@ -227,24 +226,19 @@ export function WorkViews({
   const merged = view.lanes.filter(l => l.doneMs !== undefined)
   return (
     <div className="views">
-      <Collapsible heading="Needs you" open className="view is-needs">
-        {!!view.needs.length && (
+      {/* T-1931: Needs you shows only when something waits for the owner */}
+      {!!view.needs.length && (
+        <Collapsible heading="Needs you" open className="view is-needs">
           <Badge slot="decorations" variant="activity-bar-counter">
             {view.needs.length}
           </Badge>
-        )}
-        {view.needs.length ? (
           <ul className="rows">
             {view.needs.map((n, i) => (
               <NeedItem key={n.id} need={n} task={view.tasks.find(t => t.id === n.id)} first={i === 0} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
             ))}
           </ul>
-        ) : (
-          <p className="empty">
-            <Icon name="pass" /> Nothing needs you.
-          </p>
-        )}
-      </Collapsible>
+        </Collapsible>
+      )}
       <Collapsible heading="Running" open={!stacked} className="view">
         {!!view.counts.running && (
           <Badge slot="decorations" variant="counter">

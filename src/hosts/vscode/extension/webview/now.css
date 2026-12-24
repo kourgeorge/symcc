@@ -49,17 +49,6 @@
   background: var(--side);
   border-left: 1px solid var(--vscode-sideBar-border, var(--line));
 }
-/* T-1909: the pane's "Now" title, as a side bar's view title (EXPLORER): 35px, 11px uppercase */
-.now-title {
-  height: 35px;
-  display: flex;
-  align-items: center;
-  padding: 0 8px 0 20px;
-  color: var(--vscode-sideBarTitle-foreground, var(--vscode-foreground));
-  font-size: 11px;
-  font-weight: 400;
-  text-transform: uppercase;
-}
 /* the same width as now.tsx's STACKED, which folds Running and Up next */
 @media (max-width: 720px) {
   .now {
@@ -71,9 +60,6 @@
   }
   .now-divider {
     display: none;
-  }
-  .now-title {
-    height: 24px;
   }
   .now-views {
     order: -1;

@@ -69,10 +69,8 @@ test('the Now views are spaced apart and their headers take the theme’s sectio
   const between = rule('.now-views vscode-collapsible.view + vscode-collapsible.view')
   expect(between).toContain('margin-top: 6px;')
   expect(rule('vscode-collapsible.view + vscode-collapsible.view')).toContain('border-top: 1px solid')
-  // T-1909: the pane’s "Now" title is drawn like a side bar’s view title
-  const title = rule('.now-title')
-  expect(title).toContain('text-transform: uppercase;')
-  expect(title).toContain('font-size: 11px;')
+  // T-1931: the pane has no "Now" title any more, so its CSS is gone too
+  expect(css).not.toContain('.now-title')
   const views = rule('.now-views')
   expect(views).toContain('--row: 24px;')
   expect(views).toContain('var(--vscode-sideBarSectionHeader-background')
