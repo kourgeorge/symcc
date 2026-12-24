@@ -1092,6 +1092,18 @@ test('T-1938: a task dropped before the board watch saw it doing still has its w
   expect(taskOf(w.files, 'T-1').status).toBe('dropped')
 })
 
+test('T-1938: a worker on a task that stays "todo" across the watch\'s looks is left running', async () => {
+  const w = world()
+  mergedGit(w)
+  const c = await drivingWatch(w, 'todo')
+  c.byOther(w.files.get(BOARD)!)
+  await c.pass(3000)
+  for (let i = 0; i < 20; i++) await sleep(5)
+  for (const t of [...beats]) t.cancel()
+  expect(workers.has('ag1')).toBe(true)
+  workers.delete('ag1')
+})
+
 test('T-1938: pausing the board or disabling symcc in a window that follows says the driving window stops its work', async () => {
   const w = world()
   doingThere(w)

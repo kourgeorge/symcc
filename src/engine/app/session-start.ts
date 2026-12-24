@@ -188,6 +188,8 @@ let watchSeen: number | null = null
 let watchBusy = false
 /** T-1927: the tasks "doing" at the watch's last look, with their worker ids. */
 let watchDoing = new Map<string, string | undefined>()
+/** T-1938: every task's status at the watch's last look. */
+let watchStatus = new Map<string, string>()
 /** T-1938: the board's mode and whether symcc was on here at the watch's last look (null: no look yet). */
 let watchMode: SymccMode | null = null
 let watchOn: boolean | null = null
@@ -245,23 +247,27 @@ function boardStopped(raw: { mode?: unknown; enabled?: boolean }): boolean {
 /**
  * T-1927: true when a task this window runs (or queued) a worker for was "doing" at the watch's last look and now
  * is not in `tasks` (board.json as read), or names another live worker: another window dropped, paused, asked,
- * changed or marked it merged, and the pump (reconcileOwn) stops that worker. T-1938: a task that is on the board
- * but not "doing" counts too, even when no look saw it "doing" (dropped within 2 s of its worker starting). The
- * driver takes a worker out of its list before it writes the task's next status (a hand-back to review, say), so its
- * own writes pump nothing, nor does a worker on a task that is not on the board (a test's, say).
+ * changed or marked it merged, and the pump (reconcileOwn) stops that worker. T-1938: a task whose status changed
+ * since the last look to one that is not "doing" counts too, even when no look saw it "doing" (dropped within 2 s of
+ * its worker starting). The driver takes a worker out of its list before it writes the task's next status (a
+ * hand-back to review, say), so its own writes pump nothing, nor does a worker on a task whose status stays put or
+ * that is not on the board (a test's, say).
  */
 function workerGone(tasks: unknown): boolean {
   if (!Array.isArray(tasks)) return false
   const before = watchDoing
   const now = new Map<string, string | undefined>()
-  const listed = new Set<string>()
+  const was = watchStatus
+  const status = new Map<string, string>()
   for (const t of tasks as BoardTask[]) {
     if (!t || typeof t.id !== 'string') continue
-    listed.add(t.id)
+    status.set(t.id, String(t.status))
     if (t.status === 'doing') now.set(t.id, workerIdOf(t))
   }
   watchDoing = now
-  const left = (task: string) => !now.has(task) && (before.has(task) || listed.has(task))
+  watchStatus = status
+  const moved = (task: string) => was.has(task) && status.has(task) && was.get(task) !== status.get(task)
+  const left = (task: string) => !now.has(task) && (before.has(task) || moved(task))
   for (const [agentId, w] of workers) {
     if (left(w.task)) return true
     const other = now.get(w.task)
@@ -287,6 +293,7 @@ export function startBoardWatch(host: Host) {
   watchSeen = null
   watchBusy = false
   watchDoing = new Map()
+  watchStatus = new Map()
   watchMode = null
   watchOn = null
   boardWatch = everyMs(host, BOARD_WATCH_MS, () => void boardWatchTick(host))
