@@ -4952,27 +4952,61 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(icons(await draw(lane({ at: 4, doneMs: Date.now() - 1000 })))).toEqual(['check'])
   })
 
-  test('T-1942: the current stop is a ring with an inner dot, the stops around it have none', async () => {
+  test('T-1949: the current stop is a plain dot like the others, with no ring and no inner dot', async () => {
     const row = await draw(lane())
-    expect(row).toMatch(/class="track-stop is-active"[^>]*><span class="track-line[^"]*"><\/span><span class="track-dot"><span class="track-dot-core"><\/span><\/span>/)
-    expect(row.match(/track-dot-core/g)?.length).toBe(1)
+    expect(row).toMatch(/class="track-stop is-active"[^>]*><span class="track-line[^"]*"><\/span><span class="track-dot"><\/span>/)
+    expect(row).not.toContain('track-dot-core')
     const waiting = await draw(lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false }))
-    expect(waiting.match(/track-dot-core/g)?.length).toBe(1)
+    expect(waiting).toMatch(/class="track-stop is-waiting"[^>]*><span class="track-line[^"]*"><\/span><span class="track-dot"><\/span>/)
+    expect(waiting).not.toContain('track-dot-core')
   })
 
-  test('the colours are theme colours, the inner dot blinks only without reduced motion, the lanes have a divider', async () => {
+  test('the colours are theme colours, the current dot blinks only without reduced motion, the lanes have a divider', async () => {
     const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
     for (const v of ['--vscode-testing-iconPassed', '--vscode-progressBar-background', '--vscode-editorWarning-foreground', '--vscode-disabledForeground']) expect(css).toContain(v)
-    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.track-stop\.is-active \.track-dot-core,\s*\.track-stop\.is-waiting \.track-dot-core \{\s*animation: trackBlink /)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.track-stop\.is-active \.track-dot,\s*\.track-stop\.is-waiting \.track-dot \{\s*animation: trackBlink /)
     expect(css).toMatch(/@keyframes trackBlink \{[^}]*opacity: 0;/)
-    // outside that media block the centre is drawn steady (◉) and nothing animates
+    // outside that media block the dot is drawn steady and nothing animates
     const outside = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*?\}\s*\}/g, '')
     expect(outside).not.toMatch(/track-[a-z-]+[^{}]*\{[^}]*animation/)
-    expect(outside).toMatch(/\.track-dot-core \{[^}]*background: currentColor;/)
+    // T-1949: no big ring: the current stage is a filled dot the size of a passed one (7px), in its colour
+    expect(css).not.toContain('track-dot-core')
+    expect(css).not.toMatch(/\.track-dot \{[^}]*(width|height): 11px/)
+    expect(css).not.toMatch(/\.track-dot[^{]*\{[^}]*border-width: 2px/)
+    expect(css).toMatch(/\.track-stop\.is-active \.track-dot,\s*\.track-stop\.is-waiting \.track-dot,\s*\.track-stop\.is-paused \.track-dot,\s*\.track-stop\.is-failed \.track-dot \{[^}]*width: 7px;[^}]*height: 7px;[^}]*background: var\(--track-now\);/)
+    expect(css).toMatch(/\.track-stop\.is-waiting \.track-dot,\s*\.track-stop\.is-paused \.track-dot \{[^}]*background: var\(--track-wait\);/)
+    expect(css).toMatch(/\.track-stop\.is-failed \.track-dot \{[^}]*background: var\(--vscode-testing-iconFailed/)
     expect(css).not.toContain('trackPulse')
     expect(css).toMatch(/\.lanes-running > \.lane-divided \{[^}]*border-bottom: 1px solid var\(--vscode-panel-border/)
     expect(css).toMatch(/\.lane-head \{[^}]*white-space: nowrap;/)
     expect(css).toMatch(/@container lanes \(max-width: [0-9]+px\) \{[^@]*\.lane-head \.stage-name\.w2 \{\s*display: inline;/)
+  })
+
+  test('T-1949: the track sits at the right end, with no old 100px end column, in line with the header, and a gap after the title', async () => {
+    const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
+    const now = await readFile(join(root, 'src/hosts/vscode/extension/webview/now.css'), 'utf8')
+    const px = (s: string) => Number(s.replace('px', ''))
+    const ends = [...css.matchAll(/--lane-end: ([0-9]+px)/g)].map(m => px(m[1]!))
+    expect(ends.length).toBe(2)
+    expect(css).not.toContain('--lane-end: 100px')
+    // no place shown: no end column; a "#NN" place: a small one, set on the header and the lanes alike
+    expect(ends[0]).toBe(0)
+    expect(32 - ends[1]!).toBeGreaterThanOrEqual(0)
+    expect(css).toMatch(/\.lanes-board:has\(\.lane-track ~ \.row-end:not\(:empty\)\) :is\(\.lane-head, \.lanes-running\) \{\s*(\/\*[^*]*\*\/\s*)?--lane-end: [0-9]+px;/)
+    // the header's end is the row's end column + the row's right padding + the actions, and both use the same gap
+    expect(css).toMatch(/\.lane-head-end \{[^}]*width: calc\(var\(--lane-end\) \+ 4px \+ var\(--lane-actions\)\);/)
+    expect(css).toMatch(/\.lanes-running \.lane-track ~ \.row-end \{[^}]*width: var\(--lane-end\);/)
+    expect(css).toMatch(/\.lanes-running \.row-actions \{[^}]*width: var\(--lane-actions\);/)
+    expect(css).toMatch(/\.lanes-running \.row-line > \.row \{[^}]*padding-right: 4px;/)
+    expect(css).toMatch(/\.lane-head \{[^}]*gap: 6px;/)
+    expect(now).toMatch(/\.row \{[^}]*gap: 6px;/)
+    // the title takes the rest and is cut with …, at least 8px short of the track
+    expect(now).toMatch(/\.row \.title \{[^}]*flex: 1;[^}]*min-width: 0;[^}]*text-overflow: ellipsis;/)
+    const margin = css.match(/\.lanes-running \.row > \.title:has\(~ \.lane-track\) \{[^}]*margin-right: ([0-9]+)px;/)
+    expect(margin === null).toBe(false)
+    expect(px(margin![1]!) + 6).toBeGreaterThanOrEqual(8)
+    // the narrowest pane: the track on its own line, right-aligned, still ending over the header's end
+    expect(css).toMatch(/@container lanes \(max-width: 380px\) \{[^@]*\.lane-track \{[^}]*flex-basis: 100%;[^}]*justify-content: flex-end;[^}]*padding-right: calc\(6px \+ var\(--lane-end\)\);/)
   })
 })
 

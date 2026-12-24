@@ -19,8 +19,8 @@
 }
 
 /* T-1888: stage progress as a dot track, as Claude Code's Live tab draws it. Done stages: a filled green dot and a thick
-   green line to the next; the current one: a larger blue ring whose centre blinks; the ones to come: small hollow grey dots on
-   a thin grey line; a task waiting for you: an orange ring at the stage it waits in. Theme colours only. */
+   green line to the next; the current one: a blinking filled blue dot; the ones to come: small hollow grey dots on
+   a thin grey line; a task waiting for you: a blinking orange dot at the stage it waits in. Theme colours only. */
 .track-stop {
   --track-todo: var(--vscode-disabledForeground, var(--vscode-descriptionForeground, var(--dim)));
   --track-done: var(--vscode-testing-iconPassed, var(--good));
@@ -75,40 +75,29 @@
 .track-stop.is-waiting .track-dot,
 .track-stop.is-paused .track-dot,
 .track-stop.is-failed .track-dot {
-  width: 11px;
-  height: 11px;
-  border-width: 2px;
+  width: 7px;
+  height: 7px;
   border-color: var(--track-now);
-  color: var(--track-now);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  background: var(--track-now);
 }
 .track-stop.is-waiting .track-dot,
 .track-stop.is-paused .track-dot {
   border-color: var(--track-wait);
-  color: var(--track-wait);
+  background: var(--track-wait);
 }
 .track-stop.is-failed .track-dot {
   border-color: var(--vscode-testing-iconFailed, var(--bad));
-  color: var(--vscode-testing-iconFailed, var(--bad));
+  background: var(--vscode-testing-iconFailed, var(--bad));
 }
 .track-stop.is-skipped .track-dot {
   border-style: dashed;
   opacity: 0.7;
 }
-/* T-1942: the current stage is a ring with a filled centre (◉); while it runs or waits for you the centre blinks
-   on and off about once a second (◉/◎), as Claude Code's liveBlink; with reduced motion it stays a steady ◉. */
-.track-dot-core {
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
+/* T-1949: the current stage is a plain filled dot in its colour, the size of a passed one, no ring; while it runs or
+   waits for you it blinks about once a second, as Claude Code's liveBlink; with reduced motion it stays steady. */
 @media (prefers-reduced-motion: no-preference) {
-  .track-stop.is-active .track-dot-core,
-  .track-stop.is-waiting .track-dot-core {
+  .track-stop.is-active .track-dot,
+  .track-stop.is-waiting .track-dot {
     animation: trackBlink 1s step-end infinite;
   }
 }
@@ -160,7 +149,7 @@
 }
 
 /* T-1888: the Now lanes. One header row names each column (core's names), centred over the lanes' dots; each running
-   lane's track sits on its title row between the title (cut with …) and the stage time and Pause/Stop, all at fixed
+   lane's track sits on its title row between the title (cut with …) and the queue place and Pause/Stop, all at fixed
    widths so the dots line up with the header. The pane's width picks the names (work✧ → wrk✧ → w✧); only when even
    those don't fit does the track drop to its own line under the title, still under its names. */
 .lanes-board {
@@ -169,9 +158,14 @@
 .lane-head,
 .lanes-running {
   --stage-cell: 44px;
-  /* the stage time's column: wide enough for the longest word in the 12px font, "check 59m 59s" (~88px) */
-  --lane-end: 100px;
+  /* T-1949: the right end only shows a queue place ("#2", T-1935), so it takes no room unless a lane shows one; the
+     tracks then end right before Pause/Drop */
+  --lane-end: 0px;
   --lane-actions: 54px;
+}
+.lanes-board:has(.lane-track ~ .row-end:not(:empty)) :is(.lane-head, .lanes-running) {
+  /* room for "#NN" in the 12px tabular font */
+  --lane-end: 28px;
 }
 .lane-head {
   display: flex;
@@ -211,10 +205,14 @@
   align-items: center;
   height: 14px;
 }
-.lanes-running .row-end {
+.lanes-running .lane-track ~ .row-end {
   width: var(--lane-end);
   max-width: none;
   text-align: right;
+}
+/* T-1949: the title takes what is left and is cut with …, always 10px (this plus the row's 6px gap) short of the track */
+.lanes-running .row > .title:has(~ .lane-track) {
+  margin-right: 4px;
 }
 .lanes-running .row-actions {
   width: var(--lane-actions);
