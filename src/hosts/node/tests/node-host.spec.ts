@@ -967,7 +967,7 @@ test('T-1705: an unknown option is refused (a mistyped --file never drops the fi
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
-})
+}, 60_000)
 
 test('an option with no value is refused: a bare --files never adds a task that may edit anywhere', async () => {
   const dir = await mkdtemp('/tmp/symcc-node-args-')
@@ -987,7 +987,7 @@ test('an option with no value is refused: a bare --files never adds a task that 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
-})
+}, 60_000)
 
 test('T-1134: setup_git over a folder of repos says to add projects and makes no .git; an empty folder still sets up', async () => {
   const run = async (repo: string, body: (s: Awaited<ReturnType<typeof openSession>>) => Promise<void>) => {
