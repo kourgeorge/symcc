@@ -309,7 +309,7 @@ test('T-6: openCursorSession keeps lead on one SDK and workers on workerAgents, 
   await git('init', '-q', '-b', 'main')
   await writeFile(`${repo}/.gitignore`, '.symcc/\n')
   await git('add', '.')
-  await git('commit', '-qm', 'init')
+  await git('commit', '--no-verify', '-qm', 'init')
   const root = await realpath(repo)
 
   const closed: string[] = []

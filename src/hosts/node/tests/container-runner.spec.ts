@@ -342,7 +342,7 @@ test('T-1711: the CLI gives the container runner the project\'s top folder when 
     await git('init', '-q', '-b', 'main')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     const main = `${PLUGIN_ROOT}/src/hosts/node/main.ts`
     const cli = (cwd: string, ...args: string[]) => runCommand(['bun', main, '--root', '.', '--claude', `${PLUGIN_ROOT}/src/hosts/node/tests/fake-claude.sh`, ...args], { cwd, timeoutMs: 120_000 })
     await cli(repo, 'cmd', 'symcc-init')

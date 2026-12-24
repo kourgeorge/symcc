@@ -9,7 +9,7 @@ import type { Host } from '../host'
 import { openPane } from './open'
 import { cancelStarts } from './starts'
 import { load, change, now } from './store'
-import { notePausedHere } from './driver-requests'
+import { notePausedHere, driverStopsText } from './driver-requests'
 import { tellLead } from './tell'
 import { sayNeedsYou } from './voice'
 import { pump, stopChecks, stoppedChecksText, onPurpose, unclaimed } from './workers'
@@ -119,6 +119,9 @@ export async function setBoardMode(host: Host, m: SymccMode, who: string): Promi
     if (ids.length) extra.push(`stopped ${ids.join(', ')}`)
     const checks = stoppedChecksText(await stopChecks(host, 'the board was paused'))
     if (checks) extra.push(checks)
+    // T-1938: the workers run in the driving window, which stops them within seconds of seeing the pause
+    const there = await driverStopsText(host).catch(() => '')
+    if (there) extra.push(there)
     await publish(host, await load(host))
   } else {
     const inReview = b.tasks.filter(t => t.status === 'review').length
@@ -177,7 +180,9 @@ export async function setSymcc(host: Host, on: boolean): Promise<string> {
     dropLeadUpdates()
     await publish(host, await load(host))
     const stopped = `${ids.length ? ` Stopped ${ids.join(', ')}.` : ''}${checks ? ` ${checks[0]!.toUpperCase()}${checks.slice(1)}.` : ''}`
-    return `${S.N.name} is ${before ? 'now ' : 'already '}disabled: ${S.W.assistant} works as normal from your next message. The board, tasks and scouts are kept.${stopped} Turn it back on with /${S.N.name}-enable.`
+    const thereText = await driverStopsText(host).catch(() => '')
+    const there = thereText ? ` ${thereText[0]!.toUpperCase()}${thereText.slice(1)}.` : ''
+    return `${S.N.name} is ${before ? 'now ' : 'already '}disabled: ${S.W.assistant} works as normal from your next message. The board, tasks and scouts are kept.${stopped}${there} Turn it back on with /${S.N.name}-enable.`
   }
   await publish(host, b)
   void pump(host)

@@ -28,7 +28,7 @@ test('T-1153: a client task is tested with client\'s command and merged into cli
       await git(d, 'init', '-q', '-b', 'main')
       await writeFile(`${d}/${name}.txt`, name)
       await git(d, 'add', '.')
-      await git(d, 'commit', '-qm', 'init')
+      await git(d, 'commit', '--no-verify', '-qm', 'init')
       if (branch !== 'main') await git(d, 'checkout', '-q', '-b', branch)
     }
     const serverHead = (await git(`${board}/server`, 'rev-parse', 'HEAD')).stdout.trim()

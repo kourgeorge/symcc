@@ -23,7 +23,7 @@ test('T-1196: a project repo outside the board folder: worktree in <board>/.symc
     await git(outside, 'init', '-q', '-b', 'main')
     await writeFile(`${outside}/api.txt`, 'api')
     await git(outside, 'add', '.')
-    await git(outside, 'commit', '-qm', 'init')
+    await git(outside, 'commit', '--no-verify', '-qm', 'init')
     const MAIN = `${PLUGIN_ROOT}/src/hosts/node/main.ts`
     await runCommand(['bun', MAIN, '--root', board, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: board, timeoutMs: 120_000 })
     // the table: the project's name and its path (adding one by a tool comes in a later step)
@@ -71,7 +71,7 @@ test('T-1196: a board that is its own repo: a task with no project runs, tests a
     await writeFile(`${board}/a.txt`, 'a')
     await writeFile(`${board}/.gitignore`, '.symcc/\n')
     await git(board, 'add', '.')
-    await git(board, 'commit', '-qm', 'init')
+    await git(board, 'commit', '--no-verify', '-qm', 'init')
     const MAIN = `${PLUGIN_ROOT}/src/hosts/node/main.ts`
     await runCommand(['bun', MAIN, '--root', board, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: board, timeoutMs: 120_000 })
     const s = await openSession({ root: board, runner: claudeRunner(nodeProcessSystem, { bin: FAKE }), say: () => undefined, sessionId: 'node-t1196b' })
