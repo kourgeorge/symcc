@@ -22,7 +22,7 @@ async function scratchRepo(): Promise<string> {
   await git(repo, 'init', '-q', '-b', 'main')
   await writeFile(`${repo}/.gitignore`, '.symcc/\n')
   await git(repo, 'add', '.')
-  await git(repo, 'commit', '-qm', 'init')
+  await git(repo, 'commit', '--no-verify', '-qm', 'init')
   return repo
 }
 

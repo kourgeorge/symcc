@@ -35,7 +35,7 @@ test('T-1154: readiness, Changes, Branch facts and the doctor look at each task\
       await git(d, 'init', '-q', '-b', 'main')
       await writeFile(`${d}/${name}.txt`, name)
       await git(d, 'add', '.')
-      await git(d, 'commit', '-qm', 'init')
+      await git(d, 'commit', '--no-verify', '-qm', 'init')
       if (branch !== 'main') await git(d, 'checkout', '-q', '-b', branch)
     }
     // a project whose repo has no commit yet
@@ -67,7 +67,7 @@ test('T-1154: readiness, Changes, Branch facts and the doctor look at each task\
       const m1 = await prepareWorktree(s.host, t1, intoOf(t1))
       await writeFile(`${m1.dir}/new.txt`, 'hello\n')
       await git(m1.dir, 'add', '.')
-      await git(m1.dir, 'commit', '-qm', 'client change')
+      await git(m1.dir, 'commit', '--no-verify', '-qm', 'client change')
       const files = await changedFiles(s.host, intoOf(t1), t1)
       expect(files.map(f => f.file)).toEqual(['new.txt'])
       const facts = await readTaskBranch(s.host, { ...t1, branch: m1.branch }, intoOf(t1), Date.now())
@@ -80,7 +80,7 @@ test('T-1154: readiness, Changes, Branch facts and the doctor look at each task\
       const m2 = await prepareWorktree(s.host, t2, intoOf(t2))
       await writeFile(`${m2.dir}/s.txt`, 's\n')
       await git(m2.dir, 'add', '.')
-      await git(m2.dir, 'commit', '-qm', 'server change')
+      await git(m2.dir, 'commit', '--no-verify', '-qm', 'server change')
       await git(`${board}/server`, 'merge', '-q', '--ff-only', S.N.branch('T-2'))
       await git(`${board}/server`, 'worktree', 'remove', '--force', m2.dir)
       await change(s.host, b => patchTask(b, 'T-2', { status: 'done' }, now()))
@@ -117,7 +117,7 @@ test('T-1165: workspace git checks count only open, real tasks and never touch t
     await git(`${board}/client`, 'init', '-q', '-b', 'main')
     await writeFile(`${board}/client/c.txt`, 'c')
     await git(`${board}/client`, 'add', '.')
-    await git(`${board}/client`, 'commit', '-qm', 'init')
+    await git(`${board}/client`, 'commit', '--no-verify', '-qm', 'init')
     await mkdir(`${board}/empty`, { recursive: true })
     await git(`${board}/empty`, 'init', '-q', '-b', 'main')
     const MAIN = `${PLUGIN_ROOT}/src/hosts/node/main.ts`
@@ -173,7 +173,7 @@ test('T-1168: a backlog task keeps no project repo checked', async () => {
     await git(`${board}/client`, 'init', '-q', '-b', 'main')
     await writeFile(`${board}/client/c.txt`, 'c')
     await git(`${board}/client`, 'add', '.')
-    await git(`${board}/client`, 'commit', '-qm', 'init')
+    await git(`${board}/client`, 'commit', '--no-verify', '-qm', 'init')
     await mkdir(`${board}/empty`, { recursive: true })
     await git(`${board}/empty`, 'init', '-q', '-b', 'main')
     const MAIN = `${PLUGIN_ROOT}/src/hosts/node/main.ts`
@@ -220,7 +220,7 @@ test('T-1178: a no-project todo task does not stop a project task from starting'
     await git(`${board}/client`, 'init', '-q', '-b', 'main')
     await writeFile(`${board}/client/c.txt`, 'c')
     await git(`${board}/client`, 'add', '.')
-    await git(`${board}/client`, 'commit', '-qm', 'init')
+    await git(`${board}/client`, 'commit', '--no-verify', '-qm', 'init')
     const MAIN = `${PLUGIN_ROOT}/src/hosts/node/main.ts`
     await runCommand(['bun', MAIN, '--root', board, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: board, timeoutMs: 120_000 })
     await registerProjects(board)
@@ -260,11 +260,11 @@ test('T-1179: cleanupMerged leaves an outer repo alone; run now names only its o
     await git(`${board}/client`, 'init', '-q', '-b', 'main')
     await writeFile(`${board}/client/c.txt`, 'c')
     await git(`${board}/client`, 'add', '.')
-    await git(`${board}/client`, 'commit', '-qm', 'init')
+    await git(`${board}/client`, 'commit', '--no-verify', '-qm', 'init')
     await git(outer, 'init', '-q', '-b', 'main')
     await writeFile(`${outer}/o.txt`, 'o')
     await git(outer, 'add', 'o.txt')
-    await git(outer, 'commit', '-qm', 'init')
+    await git(outer, 'commit', '--no-verify', '-qm', 'init')
     // a stale worktree entry in the outer repo: a prune there would remove it
     await git(outer, 'worktree', 'add', '-q', `${outer}/gone`, '-b', 'gone')
     await rm(`${outer}/gone`, { recursive: true, force: true })

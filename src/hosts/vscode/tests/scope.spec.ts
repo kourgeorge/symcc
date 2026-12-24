@@ -27,7 +27,7 @@ const git = async (repo: string, ...args: string[]) => {
 
 const commitAll = async (dir: string, msg: string) => {
   await git(dir, 'add', '-A')
-  await git(dir, 'commit', '-qm', msg)
+  await git(dir, 'commit', '--no-verify', '-qm', msg)
 }
 
 /** A scratch git repo on branch `branch` holding check.sh and src/a.ts; `extra` files are committed too. */

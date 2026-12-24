@@ -1,6 +1,7 @@
 // The session's start and end, split out of symcc.ts (T-877): sessionStarting, sessionStart and the steps it shares
 // with /<name>-init (initProject), the watchdog and heartbeat timers, the guard-only start of a worker's folder, and
 // /clear and session end. symcc.ts re-exports the entry points; this file imports neither symcc.ts nor slash-commands.ts.
+import type { SymccMode } from '../../types'
 import { type Board, type BoardTask, settingShown, LEAD_BEAT_MS, openOnStart, modeText, modeOf, emptyBoard, workerIdOf } from '../board'
 import { nextIdFree } from './archive'
 import type { Host } from '../host'
@@ -12,7 +13,7 @@ import { claimLead, carryDriver, publish, handOver, releaseLead, startHere, offH
 import { loadRoles } from './roles'
 import { loadKinds } from './kinds'
 import { scheduleScouts, seedExampleScouts } from './scouts'
-import { S, onHere, loadVersion, timers, beats, workers, queuedWorkers } from './state'
+import { S, onHere, loadVersion, timers, beats, workers, queuedWorkers, finishing, approving, scoutRuns } from './state'
 import { startLagTimer } from './slow-log'
 import { path, load, saveMigrated, startWait, boardMtime } from './store'
 import { everyMs } from './limits'
@@ -187,14 +188,21 @@ let watchSeen: number | null = null
 let watchBusy = false
 /** T-1927: the tasks "doing" at the watch's last look, with their worker ids. */
 let watchDoing = new Map<string, string | undefined>()
+/** T-1938: every task's status at the watch's last look. */
+let watchStatus = new Map<string, string>()
+/** T-1938: the board's mode and whether symcc was on here at the watch's last look (null: no look yet). */
+let watchMode: SymccMode | null = null
+let watchOn: boolean | null = null
 
 /**
  * T-1914: the driver's 2 s look at board.json. Only when its mtime changed since the last look is the file read, and
  * only when it holds driver_requests does the driver pump, so a request from another window starts within seconds,
  * not at the next 30 s heartbeat. T-1927: it pumps too when a task it runs a worker for left "doing" (or names another
  * worker) since the last look, so a drop, pause, ask, change or "merged" in another window stops that worker within
- * seconds. The driver's own writes carry no requests (it only takes them off) and match its workers, so they pump
- * nothing; the file is read as text, so the session's own load and publish state are untouched.
+ * seconds. T-1938: and when the board turned paused or symcc disabled since the last look, so the pump (reconcileOwn)
+ * stops every worker, scout and check. The driver's own writes carry no requests (it only takes them off) and match
+ * its workers, so they pump nothing (its own pause or disable leaves nothing running here, so it pumps nothing); the file is read
+ * as text, so the session's own load and publish state are untouched.
  */
 export async function boardWatchTick(host: Host): Promise<void> {
   if (watchBusy || !S.driving || S.followOnly || S.guardOnly || !S.startupDone) return
@@ -206,14 +214,17 @@ export async function boardWatchTick(host: Host): Promise<void> {
     const text = await host.fs.read(path(S.N.boardFile)).catch(() => '')
     const raw = (() => {
       try {
-        return JSON.parse(text) as { driver_requests?: unknown; tasks?: unknown }
+        const v = JSON.parse(text) as { driver_requests?: unknown; tasks?: unknown; mode?: unknown; enabled?: boolean } | null
+        return v && typeof v === 'object' ? v : undefined
       } catch {
         return undefined
       }
     })()
     const reqs = raw?.driver_requests
     const gone = workerGone(raw?.tasks)
-    if ((Array.isArray(reqs) && reqs.length) || gone) await pump(host)
+    // only with something of its own still running: the driver's own pause or disable already stopped everything
+    const stopped = (raw ? boardStopped(raw) : false) && runsAnything()
+    if ((Array.isArray(reqs) && reqs.length) || gone || stopped) await pump(host)
   } catch {
     // a failed look waits for the next one
   } finally {
@@ -221,24 +232,48 @@ export async function boardWatchTick(host: Host): Promise<void> {
   }
 }
 
+const runsAnything = () => workers.size > 0 || queuedWorkers.size > 0 || finishing.size > 0 || approving.size > 0 || scoutRuns.size > 0
+
+/** T-1938: true when board.json (as read) turned paused, or turned symcc off here, since the watch's last look. */
+function boardStopped(raw: { mode?: unknown; enabled?: boolean }): boolean {
+  const mode = modeOf(raw)
+  const on = onHere(raw)
+  const turned = (mode === 'paused' && watchMode !== null && watchMode !== 'paused') || (!on && watchOn === true)
+  watchMode = mode
+  watchOn = on
+  return turned
+}
+
 /**
  * T-1927: true when a task this window runs (or queued) a worker for was "doing" at the watch's last look and now
  * is not in `tasks` (board.json as read), or names another live worker: another window dropped, paused, asked,
- * changed or marked it merged, and the pump (reconcileOwn) stops that worker. Only such a change counts, so the
- * driver's own writes pump nothing, nor does a worker on a task that never was "doing" here (a test's, say).
+ * changed or marked it merged, and the pump (reconcileOwn) stops that worker. T-1938: a task whose status changed
+ * since the last look to one that is not "doing" counts too, even when no look saw it "doing" (dropped within 2 s of
+ * its worker starting). The driver takes a worker out of its list before it writes the task's next status (a
+ * hand-back to review, say), so its own writes pump nothing, nor does a worker on a task whose status stays put or
+ * that is not on the board (a test's, say).
  */
 function workerGone(tasks: unknown): boolean {
   if (!Array.isArray(tasks)) return false
   const before = watchDoing
   const now = new Map<string, string | undefined>()
-  for (const t of tasks as BoardTask[]) if (t && typeof t.id === 'string' && t.status === 'doing') now.set(t.id, workerIdOf(t))
-  watchDoing = now
-  for (const [agentId, w] of workers) {
-    if (!before.has(w.task)) continue
-    const other = now.get(w.task)
-    if (!now.has(w.task) || (other && other !== agentId)) return true
+  const was = watchStatus
+  const status = new Map<string, string>()
+  for (const t of tasks as BoardTask[]) {
+    if (!t || typeof t.id !== 'string') continue
+    status.set(t.id, String(t.status))
+    if (t.status === 'doing') now.set(t.id, workerIdOf(t))
   }
-  for (const w of queuedWorkers.values()) if (before.has(w.task) && !now.has(w.task)) return true
+  watchDoing = now
+  watchStatus = status
+  const moved = (task: string) => was.has(task) && status.has(task) && was.get(task) !== status.get(task)
+  const left = (task: string) => !now.has(task) && (before.has(task) || moved(task))
+  for (const [agentId, w] of workers) {
+    if (left(w.task)) return true
+    const other = now.get(w.task)
+    if (before.has(w.task) && other && other !== agentId) return true
+  }
+  for (const w of queuedWorkers.values()) if (left(w.task)) return true
   return false
 }
 
@@ -258,6 +293,9 @@ export function startBoardWatch(host: Host) {
   watchSeen = null
   watchBusy = false
   watchDoing = new Map()
+  watchStatus = new Map()
+  watchMode = null
+  watchOn = null
   boardWatch = everyMs(host, BOARD_WATCH_MS, () => void boardWatchTick(host))
 }
 

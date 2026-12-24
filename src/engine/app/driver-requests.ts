@@ -65,6 +65,16 @@ export async function anotherDrives(host: Host): Promise<boolean> {
 const driverWords = (l: Lead) => (l.name ? `the driving window "${l.name}" (session ${l.session.slice(0, 8)})` : S.followOnly ? 'symcc serve' : `the driving window (session ${l.session.slice(0, 8)})`)
 
 /**
+ * T-1938: when another session drives (its board watch stops its own work within seconds of a pause or disable written
+ * here), "<driver> stops its work within a few seconds"; '' when this session drives or nothing does.
+ */
+export async function driverStopsText(host: Host): Promise<string> {
+  if (!(await anotherDrives(host))) return ''
+  const l = await liveLead(host)
+  return l && l.session !== S.me ? `${driverWords(l)} stops its work within a few seconds` : ''
+}
+
+/**
  * A session that doesn't drive (T-1911: any window, not only the follow-only MCP server) hands `req` to the driver:
  * written on the board under the normal lock (one request per action and id), answered at once. With no driver
  * running, nothing is written and the answer says so. `also` is the board change that goes with it, written in the
