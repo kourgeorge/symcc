@@ -408,3 +408,29 @@ test('T-1793: at 0 agent time a known cost keeps a Cost row, as the terminal sti
   expect(some.find(r => r.key === 'time')?.segs.map(s => s.text).join('')).toContain('≈ $4.20 this session')
   expect(some.map(r => r.key)).not.toContain('cost')
 })
+
+test("T-1948: yesterday, 7 days and all count the lead and the scouts from the team's past figures; an old-shape past adds nothing", () => {
+  const past = { yesterday: 4000, week: 9000, lead: { yesterday: 1000, week: 2000, all: 5000 }, scouts: { yesterday: 3000, week: 7000, all: 8000 }, scout_ms: { yesterday: 60_000, week: 120_000, all: 600_000 } }
+  const team: TodayTeam = { day: dayOf(T0, 0), past }
+  const tok = (m: ReturnType<typeof todayMore>, w: string) => m.who.find(x => x.who === w)?.tokens
+  for (const range of ['yesterday', 'week', 'all'] as const) {
+    const base = todayMore(TASKS as never[], undefined, T0, 0, range)
+    const m = todayMore(TASKS as never[], team, T0, 0, range)
+    expect([tok(m, 'lead'), tok(m, 'scouts')]).toEqual([past.lead[range], past.scouts[range]])
+    expect(m.workMs - base.workMs).toBe(past.scout_ms[range])
+    expect(m.teamKnown).toBe(true)
+    // the old shape (only the combined numbers): the tries only, as before
+    const old = todayMore(TASKS as never[], { day: dayOf(T0, 0), past: { yesterday: 4000, week: 9000 } }, T0, 0, range)
+    expect([old.who, old.workMs]).toEqual([base.who, base.workMs])
+    // another day's team is not read
+    expect(todayMore(TASKS as never[], { ...team, day: '2001-01-01' }, T0, 0, range).who).toEqual(base.who)
+  }
+  // the Tokens row names them, and its total is the tries plus the lead and scouts once
+  const next = T0 + 86_400_000
+  const tries = todayMore(TASKS as never[], undefined, next, 0, 'yesterday').who.reduce((s, x) => s + x.tokens, 0)
+  const row = liveTodayRows({ tasks: TASKS as never[], today_team: { ...team, day: dayOf(next, 0) } }, next, 0, 'yesterday').find(r => r.key === 'tokens')!
+  expect(row.bar?.map(b => b.who)).toEqual(['lead', 'workers', 'checkers', 'scouts'])
+  expect(row.segs[0]?.text).toBe(fmtTokens(tries + 4000))
+  // the today range still reads today's figures only
+  expect(todayMore(TASKS as never[], { ...TEAM, past }, T0, 0)).toEqual(todayMore(TASKS as never[], TEAM, T0, 0))
+})

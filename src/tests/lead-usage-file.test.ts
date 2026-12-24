@@ -63,7 +63,8 @@ test('yesterday and last 7 days include lead and scouts, match the stats, and st
   const { g, files } = world(() => calls)
   const t = await readTodayTeam(g.host, [], now)
   // yesterday: lead 1000; week: lead 1000 + 200 and the scout's 7
-  expect(t?.past).toEqual({ yesterday: 1000, week: 1207 })
+  // T-1948: the lead's and the scouts' parts apart too (all: every saved day)
+  expect(t?.past).toEqual({ yesterday: 1000, week: 1207, lead: { yesterday: 1000, week: 1200, all: 1209 }, scouts: { yesterday: 0, week: 7, all: 7 }, scout_ms: { yesterday: 0, week: 1, all: 1 } })
   expect(files.has('/repo/.symcc/lead-usage.json')).toBe(true)
   // the line: the tries' tokens (none here) plus the team's
   expect(pastDays([], now, 7, undefined, t?.past?.week).tokens).toBe(1207)
@@ -79,7 +80,7 @@ test('yesterday and last 7 days include lead and scouts, match the stats, and st
   // the host forgets its logs: the saved days stay
   calls = []
   resetTodayTeam()
-  expect((await readTodayTeam(g.host, [], now))?.past).toEqual({ yesterday: 1000, week: 1207 })
+  expect((await readTodayTeam(g.host, [], now))?.past).toEqual({ yesterday: 1000, week: 1207, lead: { yesterday: 1000, week: 1200, all: 1209 }, scouts: { yesterday: 0, week: 7, all: 7 }, scout_ms: { yesterday: 0, week: 1, all: 1 } })
 })
 
 test('a file holding the last days still gets older log history for a longer range, once', async () => {
@@ -106,7 +107,7 @@ test('a host with leadUsage off adds nothing and breaks nothing', async () => {
   S.root = '/repo'
   const { g, files } = world(() => [{ session: 's', id: 'y', atMs: YEST, tokens: { input: 1000 } }], { leadUsage: false })
   const t = await readTodayTeam(g.host, [], now)
-  expect(t?.past).toEqual({ yesterday: 0, week: 7 })
+  expect(t?.past).toEqual({ yesterday: 0, week: 7, scouts: { yesterday: 0, week: 7, all: 7 }, scout_ms: { yesterday: 0, week: 1, all: 1 } })
   expect(files.has('/repo/.symcc/lead-usage.json')).toBe(false)
 })
 
