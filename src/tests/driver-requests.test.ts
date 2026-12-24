@@ -869,8 +869,9 @@ test("T-1914: the driving window's own board write starts no pump from the board
 // T-1925: Drop and "merged outside the board" in a window that follows never remove a running task's folder (the driving
 // window's worker runs in it); the driving window's next pump stops that worker and cleans up.
 const WT1 = `${ROOT}/.symcc/worktrees/T-1`
-/** git as both windows see it: T-1's branch tip is in main (merged by hand); records the folders removed and branches deleted. */
-const mergedGit = (w: ReturnType<typeof world>) => {
+/** git as both windows see it: T-1's branch tip is in main (merged by hand); records the folders removed and branches deleted.
+ * status is what `git status --porcelain` answers (clean by default). */
+const mergedGit = (w: ReturnType<typeof world>, status: { exitCode: number; stdout: string; stderr: string } = { exitCode: 0, stdout: '', stderr: '' }) => {
   const gone = { folders: [] as string[], refs: [] as string[] }
   const [TIP, MAIN, BASE] = ['c2', 'e1', 'a0'].map(x => x.repeat(20)) as [string, string, string]
   const ok = (stdout = '') => ({ exitCode: 0, stdout, stderr: '' })
@@ -885,7 +886,7 @@ const mergedGit = (w: ReturnType<typeof world>) => {
     if (a[0] === 'log') return ok(`${TIP}\x1fT-1: x (try 1)\n\nSymcc-Task: T-1\nSymcc-Try: 1\n\x1e`)
     if (a[0] === 'merge-base') return ok()
     if (a[0] === 'rev-list') return ok(`${MAIN} ${BASE} ${TIP}\n`)
-    if (a[0] === 'status') return ok()
+    if (a[0] === 'status') return status
     if (a[0] === 'worktree' && a[1] === 'list') return ok(`worktree ${ROOT}\nbranch refs/heads/main\n`)
     if (a[0] === 'worktree' && a[1] === 'remove') {
       gone.folders.push(a.at(-1)!)
@@ -946,3 +947,22 @@ test('T-1925: "merged outside the board" in a window that follows marks a runnin
   expect(gone.refs[0]).toContain('T-1')
   expect(taskOf(w.files, 'T-1').status).toBe('done')
 })
+
+// T-1926: the driving window never deletes a stopped worker's uncommitted edits when the task was marked merged elsewhere.
+for (const [what, status] of [
+  ['has uncommitted changes', { exitCode: 0, stdout: ' M src/x.ts\n', stderr: '' }],
+  ['cannot be read (git status fails)', { exitCode: 1, stdout: '', stderr: 'fatal: x' }],
+] as const) {
+  test(`T-1926: "merged outside the board" elsewhere, folder ${what}: the driving window stops the worker but keeps the folder and branch`, async () => {
+    const w = world()
+    const gone = mergedGit(w, status)
+    doingThere(w)
+    await markMerged(w.host, 'T-1', 'the owner')
+    await driverPump(w)
+    expect(workers.has('ag1')).toBe(false)
+    expect(w.sent.map(x => x.to)).toContain('ag1')
+    expect(gone).toEqual({ folders: [], refs: [] })
+    expect(w.files.has(`${WT1}/.git`)).toBe(true)
+    expect(taskOf(w.files, 'T-1').status).toBe('done')
+  })
+}
