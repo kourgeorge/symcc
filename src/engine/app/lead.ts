@@ -1,5 +1,5 @@
 import { settingShown, testMinutesOf, openQuestions, liveWorkersFor, whoDrives, drivesAfter, driveAsk, handRequest, noHandRequest, handedText, handedOff, HANDOVER_NOTE, putTask, leadText, beatText, driverTimes, carriedText, resetDoing, find, parseLead, relabelSession, openOnStart, type Board, gitNote, modeOf, notifyOf, notifyChoices, statusLine, statusRoom, offHereAnswer, modeText, offStatusLine, driveNoticeParts, inPlan, liveDriver, backToTodo, restartsOf, type TodayTeam, dayOf, localOffset, tokenCount, safeScoutFile, parseScoutRuns, scoutRunsFile, leadDayTotals, scoutTotals, parseScoutUsage } from '../board'
-import { scoutMemoryFile } from './scouts'
+import { knownScouts, scoutMemoryFile } from './scouts'
 import { recordLeadUsage } from './lead-usage-file'
 import { homeBranch, noProjectText, openProjects, projectNotes, projectPath } from './git'
 import { S, onHere, workers, queuedWorkers, hasWorker, scoutRuns, type PaneView, scoutState, updateView, fitView, sizeNotes, MOVED_WHY, TAKEN_WHY } from './state'
@@ -476,7 +476,8 @@ export function resetTodayTeam() {
   Object.assign(teamCache, { day: '', readAt: 0, running: false, value: undefined })
 }
 
-/** Reads ▍Today's team figures now: the lead's tokens today (when the host can tell them), the scouts' runs that ended today, the session's cost. */
+/** Reads ▍Today's team figures now: the lead's tokens today (when the host can tell them), the runs that ended today of
+ *  `scouts` and of every scout in the scouts folder (loaded or not), the session's cost. */
 export async function readTodayTeam(host: Host, scouts: readonly string[], nowMs: number): Promise<TodayTeam | undefined> {
   const off = localOffset(nowMs)
   const day = dayOf(nowMs, off)
@@ -504,7 +505,10 @@ export async function readTodayTeam(host: Host, scouts: readonly string[], nowMs
   }
   let scoutTok = 0
   let scoutMs = 0
-  for (const s of new Set(scouts)) {
+  // T-1929: every scout with a file or runs file in the scouts folder too, not only the loaded ones: scoutState is
+  // filled only where scouts are scheduled (the driving window), so a window that doesn't drive would miss their tokens
+  const names = new Set([...scouts, ...(await knownScouts(host).catch(() => []))])
+  for (const s of names) {
     if (safeScoutFile(s, S.N.name) === null) continue
     const runs = parseScoutRuns(await host.fs.read(path(scoutRunsFile(s, S.N.name))).catch(() => null))
     for (const r of runs) {
