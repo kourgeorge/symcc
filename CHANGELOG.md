@@ -2,6 +2,13 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## Unreleased
+
+### Changed
+- A lane's second line (Live tab, VS Code/Cursor Now pane) is shorter: no " + …" after the tokens while a worker
+  runs, and the per-agent split ("worker 5.4M · checker 1.9M") shows only when both worker and checker have tokens
+  (T-1952).
+
 ## 0.7.24 (2026-12-24)
 
 The board's data shape stays 4; nothing is migrated. No change since 0.7.23 touches the fields of `board.json`.
