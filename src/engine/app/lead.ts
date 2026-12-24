@@ -532,9 +532,22 @@ export async function readTodayTeam(host: Host, scouts: readonly string[], nowMs
   // T-1293: the lead's and scouts' tokens of yesterday and of the 7 days before today, counted as the stats count them
   const spans = { yesterday: { from: dayStart - 86_400_000, to: dayStart - 1 }, week: { from: dayStart - 7 * 86_400_000, to: dayStart - 1 } }
     const scoutU = parseScoutUsage(await host.fs.read(scoutMemoryFile()).catch(() => null))
-  const sum = (k: 'yesterday' | 'week') => tokenCount(leadDayTotals(rec.file.days, spans[k]).tokens) + tokenCount(scoutTotals(scoutU, spans[k]).tokens)
-  const past = { yesterday: sum('yesterday'), week: sum('week') }
-  if (past.yesterday || past.week) out.past = past
+  // T-1948: the lead's and the scouts' parts apart too (and the scouts' run time), for yesterday, the week and all time
+  // (an open span: every saved day); the days are UTC days, as the stats count them
+  const spanOf = (k: 'yesterday' | 'week' | 'all') => (k === 'all' ? {} : spans[k])
+  const leadOf = (k: 'yesterday' | 'week' | 'all') => tokenCount(leadDayTotals(rec.file.days, spanOf(k)).tokens)
+  const scoutOf = (k: 'yesterday' | 'week' | 'all') => scoutTotals(scoutU, spanOf(k))
+  const ks = ['yesterday', 'week', 'all'] as const
+  const lead = Object.fromEntries(ks.map(k => [k, leadOf(k)])) as Record<(typeof ks)[number], number>
+  const sc = Object.fromEntries(ks.map(k => [k, scoutOf(k)])) as Record<(typeof ks)[number], ReturnType<typeof scoutTotals>>
+  const scoutsTok = Object.fromEntries(ks.map(k => [k, tokenCount(sc[k].tokens)])) as Record<(typeof ks)[number], number>
+  const scoutsMs = Object.fromEntries(ks.map(k => [k, Math.max(0, sc[k].ms || 0)])) as Record<(typeof ks)[number], number>
+  const any = (r: Record<string, number>) => ks.some(k => r[k]! > 0)
+  const past: NonNullable<TodayTeam['past']> = { yesterday: lead.yesterday + scoutsTok.yesterday, week: lead.week + scoutsTok.week }
+  if (any(lead)) past.lead = lead
+  if (any(scoutsTok)) past.scouts = scoutsTok
+  if (any(scoutsMs)) past.scout_ms = scoutsMs
+  if (past.yesterday || past.week || past.lead || past.scouts || past.scout_ms) out.past = past
   const usd = (await host.session.usage().catch(() => null))?.cost?.usd
   if (typeof usd === 'number' && Number.isFinite(usd) && usd > 0) out.usd = usd
   if (hours.some(n => n > 0)) out.hours = hours

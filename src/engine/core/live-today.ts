@@ -116,7 +116,19 @@ const SPARK = '▁▂▃▄▅▆▇█'
  * scouts' tokens and run time today, the session's cost so far as /cost says (absent when the host doesn't tell it), and
  * the lead's and scouts' tokens per hour of that day (24 numbers, the owner's hours).
  */
-export type TodayTeam = { day: string; lead?: number; scouts?: number; scout_ms?: number; usd?: number; hours?: number[]; /** T-1293: the lead's and scouts' tokens of yesterday and of the 7 days before today */ past?: { yesterday: number; week: number } }
+export type TodayTeam = {
+  day: string
+  lead?: number
+  scouts?: number
+  scout_ms?: number
+  usd?: number
+  hours?: number[]
+  /** T-1293: the lead's and scouts' tokens of yesterday and of the 7 days before today (together); T-1948: the lead's
+   *  tokens, the scouts' tokens and the scouts' run time apart, of yesterday, the week and all time (UTC days, as the stats count) */
+  past?: { yesterday: number; week: number; lead?: TeamPast; scouts?: TeamPast; scout_ms?: TeamPast }
+}
+/** T-1948: one figure of the lead or the scouts for each earlier range. */
+export type TeamPast = { yesterday?: number; week?: number; all?: number }
 
 /**
  * ▍Today's extra figures: the medians per task merged today (its tokens, its tries' work time, from its first try's start
@@ -145,7 +157,7 @@ const HOUR = 3_600_000
 
 /** ▍Today's extra figures at `nowMs` (the same day as liveToday's), from the tasks and the view's `team`. */
 export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefined, nowMs: number, offsetMin: number = localOffset(nowMs), range: TodayRange = 'today', archived?: ArchivedTotals): TodayMore {
-  // T-1281: the figures are of `range`; the lead's and scouts' figures (`team`) exist for today only, the hours for every range (T-1295)
+  // T-1281: the figures are of `range`; the lead's and scouts' figures (`team`) of today, of the other ranges from `team.past` (T-1948), the hours for every range (T-1295)
   const span = spanOf(range, nowMs, offsetMin)
   const today = dayOf(nowMs, offsetMin)
   const dayStart = span.dayStart
@@ -205,7 +217,13 @@ export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefin
     workMs += n(archived.ms)
     usdSum += n(archived.cost)
   }
-  const counts: Record<TodayWho, number> = { workers, checkers, scouts: n(mine?.scouts), lead: n(mine?.lead) }
+  // T-1948: yesterday, 7 days and all take the lead's and scouts' figures of that range from the team's `past` (of today's team only)
+  const pastOf = range !== 'today' && team && typeof team === 'object' && team.day === today && team.past && typeof team.past === 'object' ? team.past : undefined
+  const part = (p: TeamPast | undefined) => (range !== 'today' && p && typeof p === 'object' ? n(p[range]) : 0)
+  const pastLead = part(pastOf?.lead)
+  const pastScouts = part(pastOf?.scouts)
+  workMs += part(pastOf?.scout_ms)
+  const counts: Record<TodayWho, number> = { workers, checkers, scouts: n(mine?.scouts) + pastScouts, lead: n(mine?.lead) + pastLead }
   const who = TODAY_WHO.flatMap(w => (counts[w] > 0 ? [{ who: w, tokens: counts[w] }] : []))
   const now = Math.min(23, Math.max(0, hourOf(nowMs)))
   const firstHour = hours.findIndex(n => n > 0)
@@ -216,7 +234,7 @@ export function todayMore(tasks: readonly SymccTask[], team: TodayTeam | undefin
     workMs: workMs + n(mine?.scout_ms),
     ...(n(usd) ? { usd: n(usd) } : {}),
     who,
-    // the lead's and scouts' tokens are only kept for today: no "(tries only)" note for the other ranges
+    // the other ranges' lead and scouts come from the saved days (none when nothing was saved): no "(tries only)" note for them
     ...(range !== 'today' ? { past: true } : {}),
     ...(typeof mine?.lead === 'number' || typeof mine?.scouts === 'number' || range !== 'today' ? { teamKnown: true } : {}),
     ...(sumHours ? { days: range === 'week' ? 7 : Math.max(1, Math.ceil((dayStart + DAY_MS - firstAt) / DAY_MS)) } : {}),
