@@ -54,7 +54,7 @@ export { ALL_CLEAR, answerChoices, answerText, archivedNote, archivedOf, askedFo
 export { isOwnAgentName, isStarterName } from './core/agents'
 export { ASK_TOOL } from './core/ask'
 export { shortHome } from './core/banner'
-export { byRunOrder, hasMergedChanges, normId } from './core/board-file'
+export { byRunOrder, hasMergedChanges, messageTasks, normId } from './core/board-file'
 export { joinedText, PARTS_KEY, safePartsFile, viewMarks, viewStubFilled, viewTask, withViewParts } from './core/board-parts'
 export { when } from './core/days'
 export { type BrokenDef, brokenLabel, brokenNamed, defNamed, type DefSource, defSource, sourceLabel } from './core/def-files'

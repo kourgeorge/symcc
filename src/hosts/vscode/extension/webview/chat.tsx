@@ -27,7 +27,7 @@ import { LEAD_AGENT, turnSteps } from '../../steps'
 import { ask, tell } from './bridge'
 import { CHAT_COMMANDS, runChatCommand, type Say } from './chat-commands'
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory, type InputHistoryState } from './input-history'
-import { Icon, Linked, Mark, Markdown, clock, dayWord, duration, tokensWord, useNow } from './parts'
+import { Icon, Linked, Mark, Markdown, TaskId, clock, dayWord, duration, tokensWord, useNow } from './parts'
 import { LeadMode, ModelPicker, type Agents } from './pickers'
 import { Picture, imageOf, pictures } from './pictures'
 import { leadSessionRequest, stepGroups, stepIcon, toolsWords, type SessionRequest, type StepGroup } from './session'
@@ -86,8 +86,8 @@ export function liveTurnSteps(chat: readonly ChatItem[], lead: readonly PanelSte
 
 /* ---------- the chat ---------- */
 
-type Ctx = { onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }
-const ChatCtx = createContext<Ctx>({ onTask: () => undefined })
+type Ctx = { onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void; /** T-1928: shows only the messages about this task */ onOnly: (id: string) => void }
+const ChatCtx = createContext<Ctx>({ onTask: () => undefined, onOnly: () => undefined })
 
 export type LeadChatProps = {
   chat: ChatItem[]
@@ -117,18 +117,20 @@ export type LeadChatProps = {
 
 /** The stream as assistant-ui messages in time order, each with its row (and its day, on the first of a day); the lead's
  *  running turn comes last while it is busy, with `turn`, the steps of that turn only (turnSteps). Board news from
- *  before `clearedMs` (when /clear last emptied the chat) is left out. */
-export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs = 0): ThreadMessageLike[] {
+ *  before `clearedMs` (when /clear last emptied the chat) is left out. T-1928: with `only`, just the messages tagged with
+ *  that task (their `tasks`, worked out by serve), and no running turn. */
+export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs = 0, only?: string): ThreadMessageLike[] {
+  const about = (tasks: readonly string[] | undefined) => !only || !!tasks?.includes(only)
   const lines: { m: ThreadMessageLike; atMs: number; row: Row }[] = [
-    ...chat.map(c => ({ m: chatMessage(c), atMs: c.atMs, row: { kind: 'chat', item: c } as Row })),
-    ...news.filter(n => n.atMs > clearedMs).map(n => ({
+    ...chat.filter(c => about(c.tasks)).map(c => ({ m: chatMessage(c), atMs: c.atMs, row: { kind: 'chat', item: c } as Row })),
+    ...news.filter(n => n.atMs > clearedMs && about(n.tasks)).map(n => ({
       m: { id: `news-${n.key}`, role: 'system' as const, content: [{ type: 'text' as const, text: `${n.task} ${n.title}` }], createdAt: new Date(n.atMs) },
       atMs: n.atMs,
       row: { kind: 'news', news: n, ...(n.kind === 'merged' ? { lane: lanes.find(x => x.id === n.task && x.doneMs !== undefined) } : {}) } as Row,
     })),
   ].sort((a, b) => a.atMs - b.atMs)
   // the running turn comes last while the lead is busy: the chat that has the turn's end says it isn't any more
-  if (busy) lines.push({ m: { id: 'live-turn', role: 'assistant', content: [{ type: 'text', text: '' }], status: { type: 'running' } }, atMs: Date.now(), row: { kind: 'live', steps: turn } })
+  if (busy && !only) lines.push({ m: { id: 'live-turn', role: 'assistant', content: [{ type: 'text', text: '' }], status: { type: 'running' } }, atMs: Date.now(), row: { kind: 'live', steps: turn } })
   let day = ''
   return lines.map(({ m, atMs, row }) => {
     const d = dayWord(atMs, now)
@@ -145,7 +147,9 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, 
   const history = useMemo(() => ownerHistory(chat), [chat])
   const queueNext = useRef(false)
   const resetHistory = useRef<(() => void) | null>(null)
-  const messages = useMemo(() => streamMessages(chat, news, lanes, busy, turn, now, clearedMs), [chat, news, lanes, busy, turn, now, clearedMs])
+  // T-1928: the task the chat is filtered to (a chip's "Show only"), none: the whole chat
+  const [only, setOnly] = useState<string | undefined>(undefined)
+  const messages = useMemo(() => streamMessages(chat, news, lanes, busy, turn, now, clearedMs, only), [chat, news, lanes, busy, turn, now, clearedMs, only])
 
   const onNew = async (m: AppendMessage) => {
     resetHistory.current?.()
@@ -170,14 +174,26 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, 
     onNew,
     adapters: { attachments: pictures },
   })
-  const ctx = useMemo(() => ({ onTask, onOpenSession }), [onTask, onOpenSession])
+  const ctx = useMemo(() => ({ onTask, onOpenSession, onOnly: (id: string) => setOnly(id) }), [onTask, onOpenSession])
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatCtx.Provider value={ctx}>
         <ThreadPrimitive.Root className="thread">
+          {only && (
+            <div className="chat-only" role="status" data-only={only}>
+              <Icon name="filter" />
+              <span>
+                Showing messages about <TaskId id={only} onTask={onTask} />
+                {' · '}
+              </span>
+              <button type="button" className="link" data-action="show-all" onClick={() => setOnly(undefined)}>
+                Show all
+              </button>
+            </div>
+          )}
           <ThreadPrimitive.Viewport className="stream" aria-label="The lead and the board" aria-live="polite" aria-relevant="additions">
             <div className="stream-in">
-              {!messages.length && (
+              {!messages.length && !only && (
                 <div className="stream-empty">
                   <Mark size={40} />
                   <p>{ALL_CLEAR[0]}</p>
@@ -211,11 +227,37 @@ function OneMessage() {
 
 const openLeadSession = () => tell({ type: 'session', agent: LEAD_AGENT, title: "The lead's session" })
 
+/**
+ * T-1928: the tasks a message is about, as chips in the task-id look: a chip opens its task's page, the small filter
+ * button next to it shows only the messages about that task. Nothing for a message about no task.
+ */
+export function TaskChips({ ids, onTask, onOnly }: { ids?: readonly string[]; onTask: (id: string) => void; onOnly: (id: string) => void }) {
+  if (!ids?.length) return null
+  return (
+    <span className="task-chips" data-task-chips={ids.join(' ')}>
+      {ids.map(id => (
+        <span key={id} className="task-chip">
+          <TaskId id={id} onTask={onTask} />
+          <button type="button" className="chip-only" data-only={id} title={`Show only ${id}`} aria-label={`Show only the messages about ${id}`} onClick={() => onOnly(id)}>
+            <Icon name="filter" />
+          </button>
+        </span>
+      ))}
+    </span>
+  )
+}
+
 export function ChatLine({ c }: { c: ChatItem }) {
-  const { onTask } = useContext(ChatCtx)
+  const { onTask, onOnly } = useContext(ChatCtx)
+  const chips = c.tasks?.length ? (
+    <div className="msg-tasks">
+      <TaskChips ids={c.tasks} onTask={onTask} onOnly={onOnly} />
+    </div>
+  ) : null
   if (c.who === 'owner')
     return (
       <MessagePrimitive.Root className="msg owner" data-role="owner" data-chat-key={c.key}>
+        {chips}
         <div className="bubble">
           <div className="msg-head">
             <span className="msg-avatar" aria-hidden="true">
@@ -261,6 +303,7 @@ export function ChatLine({ c }: { c: ChatItem }) {
     const work = turnSteps(c.steps ?? []).filter(s => s.kind !== 'status')
     return (
       <MessagePrimitive.Root className={`msg ${c.who}`} data-role={c.who} data-chat-key={c.key} {...(c.who === 'error' ? { role: 'alert' } : {})}>
+        {chips}
         {!!work.length && <TurnWork steps={work} endMs={c.atMs} />}
         <div className="note-line">
           <div className="note-head">
@@ -276,6 +319,7 @@ export function ChatLine({ c }: { c: ChatItem }) {
   const { work, said } = workOf(c.steps ?? [], c.text)
   return (
     <MessagePrimitive.Root className="msg lead" data-role="lead" data-chat-key={c.key}>
+      {chips}
       <div className="msg-head">
         <span className="msg-avatar" aria-hidden="true">
           <Mark size={14} />
@@ -432,14 +476,12 @@ export function WorkerReport({ result, task }: { result?: PanelReportResult; tas
 }
 
 export function NewsLine({ n, lane }: { n: PanelNews; lane?: PanelLane }) {
-  const { onTask } = useContext(ChatCtx)
+  const { onTask, onOnly } = useContext(ChatCtx)
   const k = NEWS[n.kind] ?? { icon: 'circle-small', word: n.kind }
   return (
     <p className={`news ${n.tone}`} data-role="board">
       <Icon name={k.icon} />
-      <button type="button" className="task-ref" onClick={() => onTask(n.task)}>
-        {n.task}
-      </button>
+      <TaskChips ids={n.tasks?.length ? n.tasks : [n.task]} onTask={onTask} onOnly={onOnly} />
       <span className="news-title"><Linked text={n.title} onTask={onTask} /></span>
       <span className="news-word">{k.word}</span>
       {n.why && n.tone === 'bad' && (

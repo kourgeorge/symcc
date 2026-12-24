@@ -691,6 +691,20 @@ export const normId = (id: string) => {
   return m ? `T-${m[1]}` : String(id ?? '').trim()
 }
 
+/**
+ * T-1928: the tasks a chat message is about, for its chips: `ownTask` first (a board news line's own task), then each
+ * task id the text names, in order of first mention, each once; a named id only when `known` has it (the board's tasks
+ * and the archive's).
+ */
+export function messageTasks(text: string, ownTask: string | undefined, known: ReadonlySet<string>): string[] {
+  const out: string[] = ownTask ? [normId(ownTask)] : []
+  for (const m of String(text ?? '').matchAll(/\bT-(\d+)\b/g)) {
+    const id = normId(m[0])
+    if (known.has(id) && !out.includes(id)) out.push(id)
+  }
+  return out
+}
+
 export const find = (b: Board, id: string) => b.tasks.find(t => t.id === normId(id))
 
 /** Repository-relative paths only (an errand, with `outside`, may also list absolute folders outside the project, T-1129;"." anywhere in the list means the whole project, so the list is empty); never the plugin's data folder `dir` (the board) or Git internals. */
