@@ -21,7 +21,7 @@ import {
   type ThreadMessageLike,
   type TriggerItem,
 } from '@assistant-ui/react'
-import type { ChatImage, ChatItem, LeadSettings, ModelInfo, PanelLane, PanelNews, PanelReportResult, PanelScout, PanelStep, SlashItem } from '../../protocol'
+import type { ChatImage, ChatItem, LeadSettings, ModelInfo, PanelChatAsk, PanelLane, PanelNews, PanelReportResult, PanelScout, PanelStep, SlashItem } from '../../protocol'
 import { AgentsStrip } from './agents-strip'
 import { LEAD_AGENT, turnSteps } from '../../steps'
 import { ask, tell } from './bridge'
@@ -29,6 +29,7 @@ import { CHAT_COMMANDS, runChatCommand, type Say } from './chat-commands'
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory, type InputHistoryState } from './input-history'
 import { Icon, Linked, Mark, Markdown, TaskId, clock, dayWord, duration, tokensWord, useNow } from './parts'
 import { LeadMode, ModelPicker, type Agents } from './pickers'
+import { NeedBody } from './now-needs'
 import { Picture, imageOf, pictures } from './pictures'
 import { leadSessionRequest, stepGroups, stepIcon, toolsWords, type SessionRequest, type StepGroup } from './session'
 import { SlashList, formatter, slashAdapter } from './slash'
@@ -39,7 +40,7 @@ const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what
 /* ---------- the stream as assistant-ui messages ---------- */
 
 /** What a message of the stream is: a chat line, a line of the board's news, or the lead's running turn. */
-type Row = ({ kind: 'chat'; item: ChatItem } | { kind: 'news'; news: PanelNews; lane?: PanelLane } | { kind: 'live'; steps: PanelStep[] }) & { day?: string }
+type Row = ({ kind: 'chat'; item: ChatItem } | { kind: 'news'; news: PanelNews; lane?: PanelLane } | { kind: 'ask'; ask: PanelChatAsk } | { kind: 'live'; steps: PanelStep[] }) & { day?: string }
 
 const row = (m: { metadata?: { custom?: Record<string, unknown> } }) => m.metadata?.custom as Row | undefined
 
@@ -86,8 +87,8 @@ export function liveTurnSteps(chat: readonly ChatItem[], lead: readonly PanelSte
 
 /* ---------- the chat ---------- */
 
-type Ctx = { onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void; /** T-1928: shows only the messages about this task */ onOnly: (id: string) => void }
-const ChatCtx = createContext<Ctx>({ onTask: () => undefined, onOnly: () => undefined })
+type Ctx = { onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void; /** T-1928: shows only the messages about this task */ onOnly: (id: string) => void; /** T-1930: what a question card's answer says back */ onSay: Say }
+const ChatCtx = createContext<Ctx>({ onTask: () => undefined, onOnly: () => undefined, onSay: () => undefined })
 
 export type LeadChatProps = {
   chat: ChatItem[]
@@ -113,13 +114,16 @@ export type LeadChatProps = {
   scouts?: PanelScout[]
   /** opens a scout (its row in the strip; none: the row isn't a button) */
   onScout?: (name: string) => void
+  /** T-1930: the questions for the owner (open and closed) as cards in the stream, at their asked time (the view's asks) */
+  asks?: PanelChatAsk[]
 }
 
 /** The stream as assistant-ui messages in time order, each with its row (and its day, on the first of a day); the lead's
  *  running turn comes last while it is busy, with `turn`, the steps of that turn only (turnSteps). Board news from
  *  before `clearedMs` (when /clear last emptied the chat) is left out. T-1928: with `only`, just the messages tagged with
- *  that task (their `tasks`, worked out by serve), and no running turn. */
-export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs = 0, only?: string): ThreadMessageLike[] {
+ *  that task (their `tasks`, worked out by serve), and no running turn. T-1930: `asks`, the questions for the owner,
+ *  come in at their asked time as cards (closed ones from before `clearedMs` left out, like news; an open one stays). */
+export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs = 0, only?: string, asks: readonly PanelChatAsk[] = []): ThreadMessageLike[] {
   const about = (tasks: readonly string[] | undefined) => !only || !!tasks?.includes(only)
   const lines: { m: ThreadMessageLike; atMs: number; row: Row }[] = [
     ...chat.filter(c => about(c.tasks)).map(c => ({ m: chatMessage(c), atMs: c.atMs, row: { kind: 'chat', item: c } as Row })),
@@ -127,6 +131,11 @@ export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNe
       m: { id: `news-${n.key}`, role: 'system' as const, content: [{ type: 'text' as const, text: `${n.task} ${n.title}` }], createdAt: new Date(n.atMs) },
       atMs: n.atMs,
       row: { kind: 'news', news: n, ...(n.kind === 'merged' ? { lane: lanes.find(x => x.id === n.task && x.doneMs !== undefined) } : {}) } as Row,
+    })),
+    ...asks.filter(a => (a.said === undefined || a.atMs > clearedMs) && about(a.tasks)).map(a => ({
+      m: { id: a.key, role: 'system' as const, content: [{ type: 'text' as const, text: a.need.title }], createdAt: new Date(a.atMs) },
+      atMs: a.atMs,
+      row: { kind: 'ask', ask: a } as Row,
     })),
   ].sort((a, b) => a.atMs - b.atMs)
   // the running turn comes last while the lead is busy: the chat that has the turn's end says it isn't any more
@@ -141,7 +150,7 @@ export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNe
 }
 
 /** The stream and the composer, as one assistant-ui thread. */
-export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, settings, models, slash, agents, draft = '', onDraftChange, onSay, onTask, onOpenSession, scouts, onScout }: LeadChatProps) {
+export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, settings, models, slash, agents, draft = '', onDraftChange, onSay, onTask, onOpenSession, scouts, onScout, asks = [] }: LeadChatProps) {
   const now = useNow(60_000)
   const turn = useMemo(() => liveTurnSteps(chat, lead), [chat, lead])
   const history = useMemo(() => ownerHistory(chat), [chat])
@@ -149,7 +158,7 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, 
   const resetHistory = useRef<(() => void) | null>(null)
   // T-1928: the task the chat is filtered to (a chip's "Show only"), none: the whole chat
   const [only, setOnly] = useState<string | undefined>(undefined)
-  const messages = useMemo(() => streamMessages(chat, news, lanes, busy, turn, now, clearedMs, only), [chat, news, lanes, busy, turn, now, clearedMs, only])
+  const messages = useMemo(() => streamMessages(chat, news, lanes, busy, turn, now, clearedMs, only, asks), [chat, news, lanes, busy, turn, now, clearedMs, only, asks])
 
   const onNew = async (m: AppendMessage) => {
     resetHistory.current?.()
@@ -174,7 +183,7 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, 
     onNew,
     adapters: { attachments: pictures },
   })
-  const ctx = useMemo(() => ({ onTask, onOpenSession, onOnly: (id: string) => setOnly(id) }), [onTask, onOpenSession])
+  const ctx = useMemo(() => ({ onTask, onOpenSession, onOnly: (id: string) => setOnly(id), onSay }), [onTask, onOpenSession, onSay])
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatCtx.Provider value={ctx}>
@@ -220,7 +229,7 @@ function OneMessage() {
   return (
     <>
       {day}
-      {r.kind === 'news' ? <NewsLine n={r.news} lane={r.lane} /> : r.kind === 'live' ? <LiveTurn steps={r.steps} /> : <ChatLine c={r.item} />}
+      {r.kind === 'news' ? <NewsLine n={r.news} lane={r.lane} /> : r.kind === 'ask' ? <AskCard ask={r.ask} /> : r.kind === 'live' ? <LiveTurn steps={r.steps} /> : <ChatLine c={r.item} />}
     </>
   )
 }
@@ -436,6 +445,37 @@ export function LiveTurn({ steps }: { steps: PanelStep[] }) {
         </p>
       </div>
     </MessagePrimitive.Root>
+  )
+}
+
+/**
+ * T-1930: a question for the owner where it was asked in the stream, like Claude Code's question pop-up in its chat: the
+ * question, the task it is about as a chip, and (open) the very body Needs you shows (NeedBody: its buttons, pick-several
+ * ticks with Send picks, the own-answer box), so an answer here sends the same message as there. Closed (answered here,
+ * on the board, in another window or by the lead), it says how it ended ("answered: Yes") and has no buttons.
+ */
+export function AskCard({ ask }: { ask: PanelChatAsk }) {
+  const { onTask, onOnly, onSay } = useContext(ChatCtx)
+  const closed = ask.said !== undefined
+  return (
+    <div className={`msg ask-card${closed ? ' closed' : ''}`} data-role="ask" data-ask={ask.need.id} {...(closed ? { 'data-closed': 'true' } : {})}>
+      {!!ask.tasks?.length && (
+        <div className="msg-tasks">
+          <TaskChips ids={ask.tasks} onTask={onTask} onOnly={onOnly} />
+        </div>
+      )}
+      <div className="ask-line">
+        <div className="note-head">
+          <Icon name={closed ? 'pass' : 'question'} />
+          <span className="note-who">{closed ? 'Asked you' : 'Asks you'}</span>
+          <time className="msg-time">{clock(ask.atMs)}</time>
+        </div>
+        <p className="ask-title">
+          <Linked text={ask.need.title} onTask={onTask} />
+        </p>
+        {closed ? <p className="ask-said">{ask.said}</p> : <NeedBody need={ask.need} onSay={onSay} onTask={onTask} />}
+      </div>
+    </div>
   )
 }
 

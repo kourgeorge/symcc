@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ChatItem, LeadSettings, ModelInfo, PanelBranchCell, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
+import type { ChatItem, LeadSettings, ModelInfo, PanelBranchCell, PanelChatAsk, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
 import { createWebviewStateStore, normalizeWebviewState } from '../extension/webview/state'
 // input-history.ts has no React, so its tests import it directly, without the React mocks loadChat sets up
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
@@ -95,7 +95,8 @@ type ChatExports = {
   WorkerReport: (props: { result?: PanelReportResult; task?: { status: string; word: string } }) => Renderable
   workOf: (steps: readonly PanelStep[], answer?: string) => { work: PanelStep[]; said: string }
   liveTurnSteps: (chat: readonly ChatItem[], lead: readonly PanelStep[]) => PanelStep[]
-  streamMessages: (chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs?: number, only?: string) => { metadata?: { custom?: Record<string, unknown> } }[]
+  streamMessages: (chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs?: number, only?: string, asks?: readonly PanelChatAsk[]) => { metadata?: { custom?: Record<string, unknown> } }[]
+  AskCard: (props: { ask: PanelChatAsk }) => Renderable
   Composer: (props: {
     ready: boolean
     busy: boolean
@@ -5407,5 +5408,170 @@ describe('T-1928: each chat message shows the tasks it is about as chips, and th
     } finally {
       hookSlots = null
     }
+  })
+})
+
+describe('T-1930: every question for the owner is a card in the chat, answered as on Needs you', () => {
+  const words = (v: VNode): string => {
+    const c = v.props.children as Renderable
+    return (Array.isArray(c) ? c : [c]).filter(x => typeof x === 'string').join('').trim()
+  }
+  const nowMs = todayAt(15, 0)
+  const iso = (h: number, m = 0) => new Date(todayAt(h, m, nowMs)).toISOString()
+  const q = (more: Record<string, unknown> = {}) => ({ id: 'Q-3', by: 'lead', text: 'Which color?', options: ['Red', 'Green', 'Blue'], asked_at: iso(14), ...more })
+  const viewOf = (b: Record<string, unknown>) => panelView({ ...emptyBoard(), tasks: [], ...b } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  /** Draws `render` the way React would (its hooks keep their slots); `button(text)` finds a button by its words. */
+  function drawn(render: () => Renderable) {
+    hookSlots = []
+    askCalls.length = 0
+    const tree = () => ((hookIndex = 0), render())
+    const button = (text: string) => findVNode(tree(), v => v.type === 'button' && words(v) === text)
+    const click = (text: string) => (button(text)!.props.onClick as () => void)()
+    return { tree, button, click }
+  }
+  const optionButtons = (t: Renderable, options: string[]) => options.filter(o => !!findVNode(t, v => v.type === 'button' && words(v) === o))
+
+  test('an open Q-n with three options is a card at its asked time with three buttons and a text box; a press sends what the Needs you button sends', async () => {
+    const { chat, pages } = await loadViews()
+    const v = viewOf({ questions: [q()] })
+    expect(v.asks?.map(a => [a.key, a.atMs, a.said])).toEqual([['ask-Q-3', todayAt(14, 0, nowMs), undefined]])
+    expect(v.asks![0]!.need).toBe(v.needs[0]!)
+    const items: ChatItem[] = [
+      { key: 'o1', who: 'owner', text: 'before', atMs: todayAt(13, 0, nowMs) },
+      { key: 'l1', who: 'lead', text: 'after', atMs: todayAt(14, 30, nowMs) },
+    ]
+    const rows = chat.streamMessages(items, [], [], false, [], nowMs, 0, undefined, v.asks).map(m => (m.metadata!.custom as { kind: string }).kind)
+    expect(rows).toEqual(['chat', 'ask', 'chat'])
+    // a /clear after it was asked leaves the open question in the chat
+    expect(chat.streamMessages([], [], [], false, [], nowMs, todayAt(14, 30, nowMs), undefined, v.asks).map(m => (m.metadata!.custom as { kind: string }).kind)).toEqual(['ask'])
+    try {
+      const card = drawn(() => chat.AskCard({ ask: v.asks![0]! }))
+      expect(optionButtons(card.tree(), ['Red', 'Green', 'Blue'])).toEqual(['Red', 'Green', 'Blue'])
+      expect(renderToHtml(card.tree())).toContain('Which color?')
+      expect(findVNode(card.tree(), x => x.type === 'input' && x.props['aria-label'] === 'Your answer')).toBeDefined()
+      card.click('Green')
+      const fromCard = [...askCalls]
+      const need = drawn(() => pages.NeedBody({ need: v.needs[0]!, onSay: () => undefined, onTask: () => undefined }))
+      need.click('Green')
+      expect(fromCard).toEqual([{ type: 'answer', need: 'Q-3', text: 'Green' }])
+      expect(askCalls).toEqual(fromCard)
+    } finally {
+      hookSlots = null
+    }
+    // once the view says it is closed, the same card (same key) says the answer and has no buttons
+    const after = viewOf({ questions: [q({ answer: 'Green', answered_at: iso(14, 40), answered_by: 'chat' })] })
+    expect(after.needs).toEqual([])
+    expect(after.asks?.map(a => [a.key, a.said])).toEqual([['ask-Q-3', 'answered: Green']])
+    const html = renderToHtml(chat.AskCard({ ask: after.asks![0]! }))
+    expect(html).toContain('answered: Green')
+    expect(html).toContain('Which color?')
+    expect(html).not.toContain('<button')
+    expect(html).not.toContain('<input')
+  })
+
+  test('a pick-several question sends "A, B" with Send picks', async () => {
+    const { chat } = await loadViews()
+    const v = viewOf({ questions: [q({ text: 'Which parts?', options: ['A', 'B', 'C'], multiSelect: true })] })
+    try {
+      const card = drawn(() => chat.AskCard({ ask: v.asks![0]! }))
+      card.click('B')
+      card.click('A')
+      expect(askCalls).toEqual([])
+      card.click('Send picks')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-3', text: 'A, B' }])
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test("a task's file request is a card with its task chip and Allow / Don't allow", async () => {
+    const { chat } = await loadViews()
+    const task = { id: 'T-5', title: 'Fix it', status: 'waiting', role: 'general', created_at: iso(13), updated_at: iso(14), files: [], after: [], timeline: [], attempts: 1, note: 'waiting for you', ask: { by: 'symcc', text: 'The worker asks for more files: src/a.ts', files: ['src/a.ts'], asked_at: iso(14) } }
+    const v = viewOf({ tasks: [task] })
+    expect(v.asks?.map(a => [a.need.id, a.need.kind, a.tasks])).toEqual([['T-5', 'files', ['T-5']]])
+    try {
+      const card = drawn(() => chat.AskCard({ ask: v.asks![0]! }))
+      expect(optionButtons(card.tree(), ['Allow', "Don't allow"])).toEqual(['Allow', "Don't allow"])
+      expect(renderToHtml(card.tree())).toContain('data-task-chips="T-5"')
+      card.click('Allow')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'T-5', text: 'Allow' }])
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('a question answered on the board shows as answered in the chat: a Q-n, and a worker question', async () => {
+    const { chat } = await loadViews()
+    const task = {
+      id: 'T-6', title: 'Pick a name', status: 'todo', role: 'general', created_at: iso(12), updated_at: iso(14), files: [], after: [], attempts: 1, note: '',
+      timeline: [
+        { at: iso(13), kind: 'asked', text: 'try 1: worker asked: Call it foo or bar?' },
+        { at: iso(13, 20), kind: 'answer', text: 'the owner answered: “bar”', from: 'board' },
+      ],
+    }
+    const v = viewOf({ questions: [q({ answer: 'Red', answered_at: iso(14, 10), answered_by: 'board' })], tasks: [task] })
+    expect(v.needs).toEqual([])
+    expect(v.asks?.map(a => [a.need.id, a.need.title, a.said, a.tasks])).toEqual([
+      ['T-6', 'Call it foo or bar?', 'answered: bar', ['T-6']],
+      ['Q-3', 'Which color?', 'answered: Red', undefined],
+    ])
+    for (const a of v.asks!) {
+      const html = renderToHtml(chat.AskCard({ ask: a }))
+      expect(html).toContain(a.said!)
+      expect(html).toContain('data-closed="true"')
+    }
+  })
+
+  test("the owner's own \"asked more\" line is no question; the lead's question on a task is one, also when it stopped the worker", () => {
+    const task = (id: string, timeline: Record<string, unknown>[]) => ({ id, title: 'x', status: 'todo', role: 'general', created_at: iso(10), updated_at: iso(14), files: [], after: [], attempts: 2, note: '', timeline })
+    const v = viewOf({
+      tasks: [
+        task('T-7', [
+          { at: iso(10), kind: 'asked', text: 'try 1: the owner asked more: also do Y', try: 1 },
+          { at: iso(10, 30), kind: 'answer', text: 'the owner answered: “later”' },
+        ]),
+        task('T-8', [
+          { at: iso(11), kind: 'asked', text: 'try 1: worker asked: Keep the old name?', by: 'worker' },
+          { at: iso(11, 10), kind: 'asked', text: 'try 1: the owner asked more: and the tests', try: 1 },
+          { at: iso(11, 20), kind: 'answer', text: 'the owner answered: “Yes”', from: 'board' },
+        ]),
+        task('T-9', [
+          { at: iso(12), kind: 'stopped', text: 'try 2: stopped: the lead asked: “Split it?”', by: 'lead' },
+          { at: iso(12, 5), kind: 'answer', text: 'the owner answered: “No”' },
+          { at: iso(12, 30), kind: 'asked', text: 'the lead asked: “Ship it?”', by: 'lead' },
+          { at: iso(12, 40), kind: 'answer', text: 'the owner answered: “Yes”' },
+        ]),
+      ],
+    })
+    expect(v.asks?.map(a => [a.need.id, a.need.title, a.said])).toEqual([
+      ['T-8', 'Keep the old name?', 'answered: Yes'],
+      ['T-9', 'Split it?', 'answered: No'],
+      ['T-9', 'Ship it?', 'answered: Yes'],
+    ])
+  })
+
+  test('files widened by a change close only a file request: an answer in the same change is the answer, and a files-only change answers no question', () => {
+    const task = (id: string, timeline: Record<string, unknown>[]) => ({ id, title: 'x', status: 'todo', role: 'general', created_at: iso(10), updated_at: iso(14), files: [], after: [], attempts: 1, note: '', timeline })
+    const v = viewOf({
+      tasks: [
+        task('T-10', [
+          { at: iso(10), kind: 'asked', text: 'try 1: worker asked: Use foo or bar?', by: 'worker' },
+          { at: iso(10, 30), kind: 'files-widened', text: 'files widened: + a.ts' },
+          { at: iso(10, 30), kind: 'answer', text: 'the owner answered: “Use bar”' },
+        ]),
+        task('T-11', [
+          { at: iso(11), kind: 'asked', text: 'try 1: worker asked: Keep it?', by: 'worker' },
+          { at: iso(11, 30), kind: 'files-widened', text: 'files widened: + b.ts' },
+        ]),
+        task('T-12', [
+          { at: iso(12), kind: 'asked', text: 'try 1: worker asked for more files: c.ts', by: 'worker' },
+          { at: iso(12, 30), kind: 'files-widened', text: 'the owner allowed files: + c.ts', from: 'board' },
+        ]),
+      ],
+    })
+    expect(v.asks?.map(a => [a.need.id, a.said])).toEqual([
+      ['T-10', 'answered: Use bar'],
+      ['T-12', 'answered: Allow'],
+    ])
   })
 })
