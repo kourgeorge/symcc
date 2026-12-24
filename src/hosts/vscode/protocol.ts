@@ -69,6 +69,13 @@ export type PanelNeed = {
   reportResult?: PanelReportResult
 }
 
+/**
+ * T-1930: a question for the owner as a card in the chat, at the time it was asked (`atMs`): an open one is the very need
+ * Needs you shows (same id, words, choices and actions, answered with the same message); a closed one (`said` set:
+ * "answered: Yes") has no choices or actions left. `tasks`: the task it is about, for its chip.
+ */
+export type PanelChatAsk = { key: string; atMs: number; need: PanelNeed; tasks?: string[]; said?: string }
+
 export type PanelLane = {
   id: string
   title: string
@@ -423,6 +430,8 @@ export type PanelView = {
   modes: { mode: PanelMode; name: string; meaning: string }[]
   maxParallel: number
   needs: PanelNeed[]
+  /** T-1930: the questions for the owner, open and closed, as the chat's cards (oldest asked first) */
+  asks?: PanelChatAsk[]
   lanes: PanelLane[]
   /** T-1888: every stage in order, from core; the stage words and the names over the lanes come only from here */
   stages?: PanelStage[]

@@ -3,8 +3,8 @@
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns, LiveLane } from '../../engine/engine'
 import { laneRight, scoutListRows, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S, detailRows, taskSections, when } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf, messageTasks, whereLine } from '../../engine/engine'
-import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDetailRow, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelTrack, PanelView, PanelPageNav } from './protocol'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf, messageTasks, closedAsks, whereLine } from '../../engine/engine'
+import type { PanelAction, PanelActionId, PanelBranches, PanelChatAsk, PanelChecker, PanelDepRef, PanelDetailRow, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelTrack, PanelView, PanelPageNav } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
@@ -112,6 +112,28 @@ function taskNeed(t: BoardTask, v: PaneView, changes: Record<string, DiffFile[]>
     choices: a?.choices ?? [],
     sinceMs: ms(t.ask?.asked_at) ?? ms(t.updated_at),
   }
+}
+
+/**
+ * T-1930: the chat's question cards: each open need that asks the owner something (all but a failed task) as it is on
+ * Needs you, and each closed question core finds (closedAsks: the lead's answered or dropped ones, a task's answered
+ * ones), oldest asked first. The webview only draws them.
+ */
+function chatAsks(needs: readonly PanelNeed[], v: PaneView, tasks: readonly BoardTask[], nowMs: number): PanelChatAsk[] {
+  const isQ = (id: string) => /^Q-\d+$/.test(id)
+  const about = (id: string) => (isQ(id) ? {} : { tasks: [id] })
+  const key = (id: string, atMs: number) => (isQ(id) ? `ask-${id}` : `ask-${id}-${atMs}`)
+  const open = needs
+    .filter(n => n.kind !== 'failed')
+    .map((need): PanelChatAsk => {
+      const atMs = need.sinceMs ?? nowMs
+      return { key: key(need.id, atMs), atMs, need, ...about(need.id) }
+    })
+  const openQs = new Set(needs.filter(n => isQ(n.id)).map(n => n.id))
+  const closed = closedAsks({ questions: v.questions ?? [], tasks })
+    .filter(c => !openQs.has(c.id))
+    .map((c): PanelChatAsk => ({ key: key(c.id, c.askedMs), atMs: c.askedMs, need: { id: c.id, kind: isQ(c.id) ? 'question' : 'asks', title: c.title, meta: c.id, choices: [], actions: [], sinceMs: c.askedMs }, said: c.said, ...about(c.id) }))
+  return [...open, ...closed].sort((a, b) => a.atMs - b.atMs)
 }
 
 /** The agents that worked on task `t`, newest first: "Try 5", and "Try 4 (2)" for a try's second agent (a restart). */
@@ -506,6 +528,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     ...questions.map((q): PanelNeed => ({ id: q.id, kind: 'question', title: q.text, meta: meta(q.id, q.notice ? 'notice from the lead' : 'question from the lead', isMultiPick(q) ? 'pick one or more' : undefined), choices: q.notice ? [...q.options] : [...q.options, 'Answer…'], ...(isMultiPick(q) ? { multiSelect: true as const } : {}), actions: [], ...(ms(q.asked_at) !== undefined ? { sinceMs: ms(q.asked_at)! } : {}) })),
     ...tasks.filter(t => needsYou(t, nowMs)).sort(newestFirst as (a: SymccTask, b: SymccTask) => number).map(t => taskNeed(t, v, o.changes ?? {})),
   ]
+  const asks = chatAsks(needs, v, tasks, nowMs)
   const view = { tasks, checker: v.checker, auto_retries: v.auto_retries, max_parallel: v.max_parallel, mode: v.mode, ...(v.archived_done ? { archived_done: v.archived_done } : {}) }
   const byId = new Map(tasks.map(t => [t.id, t]))
   const runningLanes = liveLanes(view, nowMs)
@@ -574,6 +597,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     modes: (['paused', 'review', 'auto'] as const).map(m => ({ mode: m, name: MODE_NAME[m], meaning: MODE_MEANING[m] })),
     maxParallel: v.max_parallel ?? 0,
     needs,
+    asks,
     lanes,
     stages: PANEL_STAGES,
     laneColumns: liveColumns(runningLanes, v.checker === true) as PanelStation[],
