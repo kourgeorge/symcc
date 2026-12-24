@@ -350,7 +350,7 @@ test('one task end to end on the Node host: add, a fake claude -p worker edits i
     await writeFile(`${repo}/check.sh`, 'test "$(cat hello.txt)" = "hello from the fake worker"\n')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await enableHere(repo)
     const cli = (...args: string[]) => runCommand(['bun', MAIN, '--root', repo, '--claude', FAKE, ...args], { cwd: repo, env: { FAKE_LOG: log, FAKE_SCRATCH: '1', FAKE_DEBRIEF: 'Suggested for org-mem:\n- Run one test file with sh check.sh.' }, timeoutMs: 120_000 })
 
@@ -422,7 +422,7 @@ test('a tick that stops waiting stops its claude -p worker: the task goes back t
     await git('init', '-q', '-b', 'main')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await enableHere(repo)
     // the longest tick waits 8 minutes, then up to 2 more for a start on its way (closeSession), then stops its worker
     const cli = (env: Record<string, string>, ...args: string[]) => runCommand(['bun', MAIN, '--root', repo, '--claude', FAKE, ...args], { cwd: repo, env, timeoutMs: 900_000 })
@@ -482,7 +482,7 @@ test('T-901: /symcc tasks prints the open tasks grouped as on the board, an empt
     await git('init', '-q', '-b', 'main')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await enableHere(repo)
     const s = await openSession({ root: repo, runner: claudeRunner(nodeProcessSystem, { bin: FAKE }), say: () => undefined, sessionId: 'node-t901' })
     try {
@@ -506,7 +506,7 @@ test('T-902: /symcc status prints the Live tab as text (needs you, the lanes and
     await git('init', '-q', '-b', 'main')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await enableHere(repo)
     const s = await openSession({ root: repo, runner: claudeRunner(nodeProcessSystem, { bin: FAKE }), say: () => undefined, sessionId: 'node-t902' })
     try {
@@ -542,7 +542,7 @@ test('T-652: a session that closes while a worker start is still on its way ends
     await git('init', '-q', '-b', 'main')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await enableHere(repo)
     // the fake worker, if it gets to start, waits 600 s before it writes, and leaves its process group's id
     process.env.FAKE_SLEEP = '600'
@@ -588,7 +588,7 @@ test('T-869: a tick whose session start finishes late still starts the ready tas
     await git('init', '-q', '-b', 'main')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await enableHere(repo)
     let starts = 0
     // the real Claude runner on the fake `claude -p`, counting the worker starts
@@ -698,7 +698,7 @@ test('T-659: the Node host names this process as a board lock holder, and tells 
     await git('init', '-q', '-b', 'main')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await enableHere(repo)
     await mkdir(`${repo}/.symcc`, { recursive: true })
     await writeFile(`${repo}/.symcc/board.lock`, lockText('gone:1', Date.now(), { pid: child.pid!, started: Date.now() - 1_000 }))
@@ -785,7 +785,7 @@ test('T-474: a worker process left running by a CLI that was killed is in the re
     await git('init', '-q', '-b', 'main')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await enableHere(repo)
     // T-869: generous time limits, so a busy machine (the full test run next to `claude plugin test .`) is no failure:
     // the last tick runs a whole worker, its checks and its merge
@@ -928,7 +928,7 @@ test('T-1133: a worktree of a repo below a workspace board (ws/.symcc/worktrees/
       await runCommand(['git', 'init', '-q', '-b', 'main'], { cwd: `${ws}/${repo}` })
       await writeFile(`${ws}/${repo}/a.txt`, 'a\n')
       await runCommand(['git', 'add', '-A'], { cwd: `${ws}/${repo}` })
-      await runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-m', 'm'], { cwd: `${ws}/${repo}` })
+      await runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '--no-verify', '-q', '-m', 'm'], { cwd: `${ws}/${repo}` })
     }
     await mkdir(`${ws}/.symcc/worktrees`, { recursive: true })
     await writeFile(`${ws}/.symcc/board.json`, JSON.stringify(emptyBoard()))
@@ -1050,7 +1050,7 @@ test.skip('T-1522: serve drives the board with no tick (an added task is worked 
     await writeFile(`${repo}/check.sh`, 'test "$(cat hello.txt)" = "hello from the fake worker"\n')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await enableHere(repo)
     const cli = (...args: string[]) => runCommand(['bun', MAIN, '--root', repo, '--claude', FAKE, ...args], { cwd: repo, timeoutMs: 120_000 })
     await cli('tool', 'settings', JSON.stringify({ test_sets: [{ name: 'always', commands: ['sh check.sh'] }] }))
@@ -1108,7 +1108,7 @@ test('T-1568: serve says its real reason (no board, broken board, disabled), lea
     await git('init', '-q', '-b', 'main')
     await writeFile(`${repo}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await enableHere(repo)
     const good = await readFile(`${repo}/.symcc/board.json`, 'utf8')
 

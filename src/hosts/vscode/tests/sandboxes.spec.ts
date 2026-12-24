@@ -68,7 +68,7 @@ async function newProject(base: string) {
   await writeFile(join(root, 'README.md'), 'main\n')
   await writeFile(join(root, '.gitignore'), '.symcc/\n')
   await git(root, 'add', '-A')
-  await git(root, 'commit', '-qm', 'init')
+  await git(root, 'commit', '--no-verify', '-qm', 'init')
   await git(root, 'worktree', 'add', '-q', '-b', BRANCH, '.symcc/worktrees/T-1')
   await git(root, 'branch', 'symcc/power-falcon/T-2')
   await mkdir(join(base, 'bin'))
@@ -84,7 +84,7 @@ async function scratchRepo(under: string): Promise<string> {
   await writeFile(join(repo, 'README.md'), 'main\n')
   await writeFile(join(repo, '.gitignore'), '.symcc/\n')
   await git(repo, 'add', '-A')
-  await git(repo, 'commit', '-qm', 'init')
+  await git(repo, 'commit', '--no-verify', '-qm', 'init')
   return repo
 }
 

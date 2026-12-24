@@ -23,7 +23,7 @@ test.skip('T-1155: two projects below one board: each task runs, is tested with 
       await writeFile(`${d}/${name}.txt`, name)
       await writeFile(`${d}/.gitignore`, '.scratch/\n')
       await git(d, 'add', '.')
-      await git(d, 'commit', '-qm', 'init')
+      await git(d, 'commit', '--no-verify', '-qm', 'init')
     }
     const cli = (...args: string[]) => runCommand(['bun', MAIN, '--root', board, '--claude', FAKE, ...args], { cwd: board, env: { FAKE_LOG: log }, timeoutMs: 120_000 })
     await cli('cmd', 'symcc-init')
@@ -76,7 +76,7 @@ test.skip('T-1182: tasks with no project on a workspace board: an investigation 
       await writeFile(`${d}/${name}.txt`, name)
       await writeFile(`${d}/.gitignore`, '.scratch/\n')
       await git(d, 'add', '.')
-      await git(d, 'commit', '-qm', 'init')
+      await git(d, 'commit', '--no-verify', '-qm', 'init')
     }
     const cli = (...args: string[]) => runCommand(['bun', MAIN, '--root', board, '--claude', FAKE, ...args], { cwd: board, env: { FAKE_LOG: log }, timeoutMs: 120_000 })
     const add = (input: Record<string, unknown>) => cli('tool', 'add', JSON.stringify({ details: 'Do it', why: 'test', origin_by: 'owner', request: 'test', ...input }))
@@ -143,7 +143,7 @@ test.skip('T-1182: an investigation given a project after its plain try: keep as
       await writeFile(`${d}/${name}.txt`, name)
       await writeFile(`${d}/.gitignore`, '.scratch/\n')
       await git(d, 'add', '.')
-      await git(d, 'commit', '-qm', 'init')
+      await git(d, 'commit', '--no-verify', '-qm', 'init')
     }
     const cli = (...args: string[]) => runCommand(['bun', MAIN, '--root', board, '--claude', FAKE, ...args], { cwd: board, env: { FAKE_LOG: log }, timeoutMs: 120_000 })
     const add = (input: Record<string, unknown>) => cli('tool', 'add', JSON.stringify({ details: 'Do it', why: 'test', origin_by: 'owner', request: 'test', ...input }))
@@ -186,7 +186,7 @@ test.skip('T-1194: only a plain folder symcc marked is deleted; a folder with no
       await writeFile(`${d}/${name}.txt`, name)
       await writeFile(`${d}/.gitignore`, '.scratch/\n')
       await git(d, 'add', '.')
-      await git(d, 'commit', '-qm', 'init')
+      await git(d, 'commit', '--no-verify', '-qm', 'init')
     }
     const cli = (...args: string[]) => runCommand(['bun', MAIN, '--root', board, '--claude', FAKE, ...args], { cwd: board, env: { FAKE_LOG: log }, timeoutMs: 120_000 })
     const add = (input: Record<string, unknown>) => cli('tool', 'add', JSON.stringify({ details: 'Do it', why: 'test', origin_by: 'owner', request: 'test', ...input }))

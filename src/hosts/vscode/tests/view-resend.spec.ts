@@ -47,7 +47,7 @@ test('the board view goes out again only when it changed, not on every 30 s redr
   await git(repo, 'init', '-q', '-b', 'main')
   await writeFile(`${repo}/.gitignore`, '.symcc/\n')
   await git(repo, 'add', '.')
-  await git(repo, 'commit', '-qm', 'init')
+  await git(repo, 'commit', '--no-verify', '-qm', 'init')
   let release!: () => void
   const working = new Promise<void>(r => (release = r))
   const sdk = fakeSdk(async t => {
