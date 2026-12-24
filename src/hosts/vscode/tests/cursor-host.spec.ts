@@ -620,7 +620,7 @@ test("with the three switches off, a Cursor worker gets no allow list and no che
   await mkdir(`${repo}/.scratch`, { recursive: true })
   await writeFile(`${repo}/.scratch/notes.md`, 'kept in git\n')
   await git(repo, 'add', '.')
-  await git(repo, 'commit', '-qm', 'scratch notes')
+  await git(repo, 'commit', '--no-verify', '-qm', 'scratch notes')
   const sdk = fakeSdk(async t => {
     if (!isWorker(t) || t.mode === 'plan') return { status: 'finished', result: 'none' }
     const dir = t.agent.options.cwd!
@@ -655,7 +655,7 @@ test("a worker's throwaway script in .scratch/, where the project keeps files in
   await mkdir(`${repo}/.scratch`, { recursive: true })
   await writeFile(`${repo}/.scratch/notes.md`, 'kept in git\n')
   await git(repo, 'add', '.')
-  await git(repo, 'commit', '-qm', 'scratch notes')
+  await git(repo, 'commit', '--no-verify', '-qm', 'scratch notes')
   const sdk = fakeSdk(async t => {
     if (!isWorker(t) || t.mode === 'plan') return { status: 'finished', result: 'none' }
     const dir = t.agent.options.cwd!
@@ -746,7 +746,7 @@ test("the Worktrees page on a board with projects: a worker's folder of a projec
   await git(api, 'init', '-q', '-b', 'main')
   await writeFile(`${api}/a.txt`, 'one\n')
   await git(api, 'add', '.')
-  await git(api, 'commit', '-qm', 'init')
+  await git(api, 'commit', '--no-verify', '-qm', 'init')
   const s = await openCursorSession({ root, sdk: fakeSdk(async () => ({ status: 'finished', result: 'ok' })), pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-trees-projects' })
   try {
     await s.command('symcc-init')

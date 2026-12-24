@@ -19,7 +19,7 @@ test('close waits for the lead-news and events log writes', async () => {
   await git(repo, 'init', '-q', '-b', 'main')
   await writeFile(`${repo}/.gitignore`, '.symcc/\n')
   await git(repo, 'add', '.')
-  await git(repo, 'commit', '-qm', 'init')
+  await git(repo, 'commit', '--no-verify', '-qm', 'init')
   const sdk = fakeSdk(async () => ({ status: 'finished', result: 'ok' }))
   const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'close-logs', features: { ...CURSOR_FEATURES, panel: false } })
   try {
