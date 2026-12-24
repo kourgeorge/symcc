@@ -3,7 +3,7 @@
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns, LiveLane } from '../../engine/engine'
 import { laneRight, scoutListRows, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S, detailRows, taskSections, when } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf } from '../../engine/engine'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf, messageTasks } from '../../engine/engine'
 import type { PanelAction, PanelActionId, PanelBranches, PanelChecker, PanelDepRef, PanelDetailRow, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelTrack, PanelView } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
@@ -312,7 +312,7 @@ const OUTCOME_NEWS_KINDS: ReadonlySet<string> = new Set(['merged', 'done', 'fail
 export const NEWS_DAYS = 3
 const NEWS_MAX = 80
 
-function newsOf(tasks: readonly BoardTask[], nowMs: number): PanelNews[] {
+function newsOf(tasks: readonly BoardTask[], nowMs: number, known: ReadonlySet<string>): PanelNews[] {
   const from = nowMs - NEWS_DAYS * 86_400_000
   const out: PanelNews[] = []
   for (const t of tasks) {
@@ -335,6 +335,7 @@ function newsOf(tasks: readonly BoardTask[], nowMs: number): PanelNews[] {
         atMs: at,
         ...(why ? { why } : {}),
         ...(reportResult && OUTCOME_NEWS_KINDS.has(h.kind) ? { reportResult } : {}),
+        tasks: messageTasks(`${t.title} ${why ?? ''}`, t.id, known),
       })
     })
   }
@@ -483,6 +484,8 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const nowMs = o.nowMs
   const follows = followsOf(v, o.name ?? DEFAULT_NAME, nowMs)
   const tasks = (v.tasks ?? []) as BoardTask[]
+  // T-1928: the ids a chat message's chips may name: the board's tasks and the archive's
+  const taskIds = [...new Set([...tasks.map(t => t.id), ...(v.archived_done ?? [])])]
   const questions = (v.questions ?? []).filter(q => isOpenQuestion(q))
   const needs: PanelNeed[] = [
     ...questions.map((q): PanelNeed => ({ id: q.id, kind: 'question', title: q.text, meta: meta(q.id, q.notice ? 'notice from the lead' : 'question from the lead', isMultiPick(q) ? 'pick one or more' : undefined), choices: q.notice ? [...q.options] : [...q.options, 'Answer…'], ...(isMultiPick(q) ? { multiSelect: true as const } : {}), actions: [], ...(ms(q.asked_at) !== undefined ? { sinceMs: ms(q.asked_at)! } : {}) })),
@@ -563,7 +566,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     tasks: open.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
     doneToday: sections.doneToday.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
     doneDays,
-    news: newsOf(tasks, nowMs),
+    news: newsOf(tasks, nowMs, new Set(taskIds)),
     scouts,
     counts: {
       needs: needs.length,
@@ -579,6 +582,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     today,
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),
     ...(v.branch_note ? { note: v.branch_note } : {}),
+    taskIds,
     ...(follows ? { follows } : {}),
     dir: o.dir,
     nowMs,

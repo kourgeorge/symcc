@@ -217,7 +217,7 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/core/banner`**: `shortHome`
 
-**`src/engine/core/board-file`**: `byRunOrder`, `hasMergedChanges`, `normId`
+**`src/engine/core/board-file`**: `byRunOrder`, `hasMergedChanges`, `messageTasks`, `normId`
 
 **`src/engine/core/board-parts`**: `joinedText`, `PARTS_KEY`, `safePartsFile`, `viewMarks`, `viewStubFilled`, `viewTask`, `withViewParts`
 

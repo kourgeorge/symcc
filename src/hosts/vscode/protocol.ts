@@ -191,7 +191,7 @@ export type PanelChecker = { title: string; ok: boolean; file: string; text: str
 export type PanelSession = { label: string; agent: string; running: boolean }
 
 /** A board event for the stream: a merge, a failure, the checker's problems, a new task. */
-export type PanelNews = { key: string; task: string; title: string; tone: 'good' | 'bad' | 'other'; kind: string; text: string; atMs: number; why?: string; reportResult?: PanelReportResult }
+export type PanelNews = { key: string; task: string; title: string; tone: 'good' | 'bad' | 'other'; kind: string; text: string; atMs: number; why?: string; reportResult?: PanelReportResult; /** T-1928: the tasks the line is about, for its chips (core's messageTasks): its own task first */ tasks?: string[] }
 
 /**
  * A scout, with what its settings need: `everyMinutes` between runs (0: only when asked), its `model`, the
@@ -444,6 +444,8 @@ export type PanelView = {
   orgMem: PanelOrgMem
   /** a note about the board itself (git missing, a data file near its size limit) */
   note?: string
+  /** T-1928: every task id on the board and in the archive, for serve's chat chips (board.ts); never sent to the webview */
+  taskIds?: string[]
   /** another window drives the board and this one follows: what the notice says, and its Drive here button */
   follows?: PanelFollows
   /** the data folder in the project (".symcc"), where each agent's session is kept: <dir>/sessions/<agent>.jsonl */
@@ -479,6 +481,8 @@ export type ChatItem = {
   pictures?: number
   /** an owner's message sent while the lead worked: it went into the running turn, or waits for the next */
   sent?: 'steered' | 'queued'
+  /** T-1928: the tasks the message is about, for its chips (core's messageTasks), worked out by serve each time it sends the chat; never saved */
+  tasks?: string[]
 }
 
 /** The model and mode the lead's turns run on (`model` none: the chat's own, `modelLabel` its name). */

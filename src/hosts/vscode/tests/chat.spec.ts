@@ -89,12 +89,13 @@ type ChatExports = {
     onTask: (id: string) => void
   }) => Renderable
   ChatLine: (props: { c: ChatItem }) => Renderable
+  TaskChips: (props: { ids?: readonly string[]; onTask: (id: string) => void; onOnly: (id: string) => void }) => Renderable
   LiveTurn: (props: { steps: PanelStep[] }) => Renderable
   NewsLine: (props: { n: PanelNews; lane?: PanelLane }) => Renderable
   WorkerReport: (props: { result?: PanelReportResult; task?: { status: string; word: string } }) => Renderable
   workOf: (steps: readonly PanelStep[], answer?: string) => { work: PanelStep[]; said: string }
   liveTurnSteps: (chat: readonly ChatItem[], lead: readonly PanelStep[]) => PanelStep[]
-  streamMessages: (chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs?: number) => { metadata?: { custom?: Record<string, unknown> } }[]
+  streamMessages: (chat: readonly ChatItem[], news: readonly PanelNews[], lanes: readonly PanelLane[], busy: boolean, turn: PanelStep[], now: number, clearedMs?: number, only?: string) => { metadata?: { custom?: Record<string, unknown> } }[]
   Composer: (props: {
     ready: boolean
     busy: boolean
@@ -149,6 +150,8 @@ const askCalls: Record<string, unknown>[] = []
 const tellCalls: Record<string, unknown>[] = []
 /** What the mocked bridge's ask resolves with (a test may set it; T-1845) */
 let askReply: (m: Record<string, unknown>) => unknown = () => undefined
+/** The stream's messages LeadChat last handed assistant-ui (T-1928) */
+let lastMessages: { id?: string; metadata?: { custom?: Record<string, unknown> } }[] = []
 let lastOnNew: ((m: { content: { type: string; text?: string }[]; attachments?: unknown[] }) => Promise<void>) | undefined
 /** What the webview's bridge last listened with (App's useSymcc): a test sends the extension's messages through it. */
 let toWebview: ((m: Record<string, unknown>) => void) | undefined
@@ -240,8 +243,9 @@ function loadChat(): Promise<ChatExports> {
       }),
       useAuiState: (sel: (s: { message: { isCopied: boolean }; composer: { text: string; attachments: unknown[] } }) => unknown) =>
         sel({ message: { isCopied: false }, composer: { text: composerText, attachments: [] } }),
-      useExternalStoreRuntime: (opts: { onNew?: (m: { content: { type: string; text?: string }[]; attachments?: unknown[] }) => Promise<void> }) => {
+      useExternalStoreRuntime: (opts: { messages?: unknown[]; onNew?: (m: { content: { type: string; text?: string }[]; attachments?: unknown[] }) => Promise<void> }) => {
         lastOnNew = opts.onNew
+        lastMessages = (opts.messages ?? []) as typeof lastMessages
         return {}
       },
     }
@@ -5268,5 +5272,85 @@ describe("T-1918: the task page's buttons are in its header, as on Claude Code's
     slots.length = 0
     press(draw('T-4'), x => x.props['data-choice'] === 'Right')
     expect(askCalls).toEqual([{ type: 'answer', need: 'T-4', text: 'Right' }])
+  })
+})
+
+describe('T-1928: each chat message shows the tasks it is about as chips, and the chat can show one task only', () => {
+  const nowMs = Date.now()
+  const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+  const task = (id: string, title: string, timeline: { kind: string; at: string; text: string }[] = []) => ({ id, title, status: 'todo', role: 'general', created_at: iso(90), updated_at: iso(90), files: [], after: [], timeline })
+  /** a board with T-5 (added an hour ago: one news line) and T-9, and a chat of a lead message naming T-5, T-9 and the
+   *  unknown T-404, and an owner's message about no task, tagged the way serve sends it */
+  const fixture = async () => {
+    const { taggedChat } = await import('../board')
+    const v = panelView({ ...emptyBoard(), tasks: [task('T-5', 'Fix the login', [{ kind: 'created', at: iso(60), text: 'added' }]), task('T-9', 'Docs')] } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const raw: ChatItem[] = [
+      { key: 'lead-1', who: 'lead', text: 'T-5 waits on T-9; T-404 is not a task, T-5 again', atMs: nowMs - 30 * 60_000 },
+      { key: 'owner-1', who: 'owner', text: 'Thanks, carry on', atMs: nowMs - 10 * 60_000 },
+    ]
+    return { v, news: v.news, chat: taggedChat(raw, new Set(v.taskIds)) }
+  }
+  const chipsOf = (html: string) => [...html.matchAll(/data-task-chips="([^"]*)"/g)].map(m => m[1]!.split(' '))
+  const plainText = (html: string) => html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
+
+  test('a news line for T-5 gets [T-5], a lead message naming T-5 and T-9 gets [T-5, T-9], a message about no task none', async () => {
+    const { ChatLine, NewsLine } = await loadChat()
+    const { news, chat } = await fixture()
+    expect(news.map(n => n.tasks)).toEqual([['T-5']])
+    expect(chipsOf(renderToHtml(NewsLine({ n: news[0]! })))).toEqual([['T-5']])
+    expect(chipsOf(renderToHtml(ChatLine({ c: chat[0]! })))).toEqual([['T-5', 'T-9']])
+    expect(chipsOf(renderToHtml(ChatLine({ c: chat[1]! })))).toEqual([])
+    // the chips are worked out when the chat is sent; what is saved has none
+    const { savedChat } = await import('../board')
+    expect(savedChat(chat).some(c => 'tasks' in c)).toBe(false)
+  })
+
+  test('a chip opens its task; its filter button shows only that task', async () => {
+    const { TaskChips } = await loadChat()
+    const opened: string[] = []
+    const only: string[] = []
+    const tree = TaskChips({ ids: ['T-5', 'T-9'], onTask: id => opened.push(id), onOnly: id => only.push(id) })
+    const chip = findVNode(tree, v => v.type === 'button' && v.props.className === 'task-ref' && v.props.children === 'T-9')!
+    ;(chip.props.onClick as () => void)()
+    expect(opened).toEqual(['T-9'])
+    const filter = findVNode(tree, v => v.type === 'button' && v.props['data-only'] === 'T-5')!
+    expect(filter.props.title).toBe('Show only T-5')
+    ;(filter.props.onClick as () => void)()
+    expect(only).toEqual(['T-5'])
+  })
+
+  test('filtering to T-9 shows only the lead message under a "Showing messages about T-9 · Show all" bar; Show all brings all three back', async () => {
+    const { LeadChat } = await loadChat()
+    const { news, chat } = await fixture()
+    const opened: string[] = []
+    const props = { chat, news, lanes: [] as PanelLane[], lead: [] as PanelStep[], busy: false, ready: true, settings: { mode: 'agent' as const }, models: [] as ModelInfo[], slash: [] as SlashItem[], agents: { list: [], current: 'cursor' }, onSay: () => undefined, onTask: (id: string) => opened.push(id) }
+    const draw = () => {
+      hookIndex = 0
+      const tree = (LeadChat as unknown as (p: unknown) => Renderable)(props)
+      return { tree, html: renderToHtml(tree), ids: lastMessages.map(m => m.id) }
+    }
+    hookSlots = []
+    try {
+      const all = draw()
+      expect(all.ids).toEqual([`news-${news[0]!.key}`, 'lead-1', 'owner-1'])
+      expect(all.html).not.toContain('chat-only')
+      const ctx = findVNode(all.tree, v => !!v.props.value && typeof (v.props.value as { onOnly?: unknown }).onOnly === 'function')!.props.value as { onOnly: (id: string) => void; onTask: (id: string) => void }
+      ctx.onTask('T-5')
+      expect(opened).toEqual(['T-5'])
+      ctx.onOnly('T-9')
+      const one = draw()
+      expect(one.ids).toEqual(['lead-1'])
+      const bar = one.html.slice(one.html.indexOf('class="chat-only"'), one.html.indexOf('</div>', one.html.indexOf('class="chat-only"')))
+      expect(plainText(bar.slice(bar.indexOf('>') + 1))).toBe('Showing messages about T-9 · Show all')
+      // the composer still works while filtered
+      expect(one.html).toContain('<textarea')
+      const showAll = findVNode(one.tree, v => v.type === 'button' && v.props['data-action'] === 'show-all')!
+      ;(showAll.props.onClick as () => void)()
+      const back = draw()
+      expect(back.ids).toEqual([`news-${news[0]!.key}`, 'lead-1', 'owner-1'])
+      expect(back.html).not.toContain('chat-only')
+    } finally {
+      hookSlots = null
+    }
   })
 })

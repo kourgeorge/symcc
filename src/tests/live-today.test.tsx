@@ -193,6 +193,28 @@ test('T-792: readTodayTeam finds today\'s lead, scout and hour figures just afte
   }
 })
 
+test('T-1929: with no scouts loaded (a window that doesn\'t drive), today\'s scout tokens come from the runs files in the scouts folder; the Tokens row then has a scouts share and no "(tries only)"', async () => {
+  resetTodayTeam()
+  S.root = '/repo'
+  const now = todayAt(12)
+  const ended = inToday(now, 0.6)
+  const files = new Map([[`/repo/${scoutRunsFile('bugs', 'symcc')}`, JSON.stringify({ runs: [{ started: new Date(inToday(now, 0.2)).toISOString(), ended: new Date(ended).toISOString(), outcome: 'found', findings: 1, tokens: { input: 400_000 } }] })]])
+  const dir = `/repo/${S.N.scouts}`
+  const fs = { ...memoryFs(files), list: async (d: string) => (d === dir ? [{ name: 'bugs.runs.json', kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false }] : []) }
+  // a host that can't tell the lead's tokens (as Cursor's): only the scouts make the team known
+  const g = fakeHost({ fs, features: { leadUsage: false } })
+  const t = await readTodayTeam(g.host, [], now)
+  expect([t?.scouts, t?.hours?.reduce((s, n) => s + n, 0), (t?.scout_ms ?? 0) > 0]).toEqual([400_000, 400_000, true])
+  // todayTeam (what publish and status use, with scoutState's names) reads them the same way
+  await todayTeam(g.host, [], now).done
+  const team = todayTeam(g.host, [], now).team
+  expect(team?.scouts).toBe(400_000)
+  const tok = liveTodayRows({ tasks: TASKS as never[], today_team: team }, now, localOffset(now)).find(r => r.key === 'tokens')!
+  expect(segText(tok.segs)).toContain('scouts ')
+  expect(segText(tok.segs)).not.toContain('tries only')
+  resetTodayTeam()
+})
+
 test('T-769: publish itself reads ▍Today\'s team figures on a host with no panel (OpenCode draws ▍Today from the published view)', async () => {
   resetTodayTeam()
   S.root = '/repo'

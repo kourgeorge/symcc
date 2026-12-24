@@ -12,6 +12,7 @@ import type { CursorSession, OwnerAnswer } from './session'
 import type { ProviderCheck } from './provider-check'
 import { providersFrom } from './providers'
 import { LEAD_AGENT, addStep, readSteps, sessionMarkdown, sessionPath, turnSteps } from './steps'
+import { messageTasks } from '../../engine/engine'
 
 /** A lead error that means serve could not reach its agents' servers. */
 const NETWORK_ERROR = /network request failed|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|getaddrinfo|socket hang up|proxy/i
@@ -35,11 +36,21 @@ export function savedChat(chat: readonly ChatItem[]): ChatItem[] {
     .slice()
     .reverse()
     .map(c => {
-      const { images, steps, ...rest } = c
+      const { images, steps, tasks: _tasks, ...rest } = c
       const keep = steps && withSteps++ < ANSWERS_WITH_STEPS
       return { ...rest, ...(images?.length ? { pictures: images.length } : {}), ...(keep ? { steps } : {}) }
     })
     .reverse()
+}
+
+/** T-1928: the chat as the webview gets it: each message with the tasks it is about (core's messageTasks over `known`, the
+ *  board's and the archive's ids), worked out each time it is sent, so old messages get them too; none when it names none. */
+export function taggedChat(chat: readonly ChatItem[], known: ReadonlySet<string>): ChatItem[] {
+  return chat.map(c => {
+    const { tasks: _old, ...rest } = c
+    const tasks = messageTasks(c.text, undefined, known)
+    return tasks.length ? { ...rest, tasks } : rest
+  })
 }
 
 /** The status bar item while serve runs, from the board view. */
@@ -116,6 +127,8 @@ export function openBoard(o: BoardOptions): Board {
   // each agent's newest steps (the lead's under "lead"); the whole sessions are on disk
   let steps: Record<string, PanelStep[]> = {}
   let view: PanelView | undefined
+  /** T-1928: the board's and the archive's task ids (the view's taskIds), for the chat's chips */
+  let known: ReadonlySet<string> = new Set()
   let status = ''
   const seenNeeds = new Set<string>()
   let firstView = true
@@ -123,7 +136,7 @@ export function openBoard(o: BoardOptions): Board {
   const confirms = new Map<number, (ok: boolean) => void>()
 
   const post = (m: ToWebview, surface?: Surface) => o.toWebview(m, surface)
-  const postChat = (surface?: Surface) => post({ type: 'chat', items: chat, busy, ...(clearedMs ? { clearedMs } : {}) }, surface)
+  const postChat = (surface?: Surface) => post({ type: 'chat', items: taggedChat(chat, known), busy, ...(clearedMs ? { clearedMs } : {}) }, surface)
   // one write at a time, so the newest is the one kept
   let writing: Promise<void> = Promise.resolve()
   const keep = (file: string, data: unknown) => {
@@ -228,8 +241,14 @@ export function openBoard(o: BoardOptions): Board {
     o.editor({ do: 'notify', text, board: { page: 'now' } })
   }
 
-  const onView = (v: PanelView) => {
+  const onView = (full: PanelView) => {
+    const { taskIds, ...v } = full
     view = v
+    // a new task (or one gone) can change which of the chat's ids are tasks: the chat is sent again with its chips
+    const ids = new Set(taskIds ?? [])
+    const changed = ids.size !== known.size || [...ids].some(id => !known.has(id))
+    known = ids
+    if (changed && !firstView) postChat()
     notifyNew(v)
     firstView = false
     const st = statusOf(v)

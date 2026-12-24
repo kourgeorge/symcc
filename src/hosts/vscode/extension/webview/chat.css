@@ -833,3 +833,52 @@ button.agent-btn:focus-visible {
     opacity: 1;
   }
 }
+
+/* T-1928: the tasks a message is about, as chips at its top, and the bar while the chat shows one task's messages */
+.msg-tasks {
+  display: flex;
+  margin-bottom: 4px;
+}
+.task-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.task-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 2px 0 6px;
+  border-radius: 9px;
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: var(--side);
+  font-size: 11px;
+  line-height: 16px;
+}
+.chip-only {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+.chip-only .codicon {
+  font-size: 11px;
+}
+.chip-only:hover,
+.chip-only:focus-visible {
+  color: var(--fg);
+}
+.chat-only {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--vscode-contrastBorder, var(--line));
+  background: var(--side);
+  font-size: 12px;
+}
