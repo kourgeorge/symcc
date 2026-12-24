@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Tasks tab**: the Dependencies graph hides done tasks at first; its **Done** button shows them.
+
 ## 0.7.24
 
 - Carries symcc 0.7.24 (see symcc's CHANGELOG).
