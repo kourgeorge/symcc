@@ -7,14 +7,15 @@ import { test, expect } from 'bun:test'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runCommand } from '../../node/host'
+import { nodeClock, runCommand } from '../../node/host'
+import type { Host } from '../../../engine/engine'
 import { openCursorSession, type CursorSession } from '../session'
 import { changedInFolder, handBackNote, outsideTaskText } from '../scope'
 import { prepareWorktree } from '../../../engine/app/worktree'
 import { load, locked, saveBoard } from '../../../engine/app/store'
 import { workers } from '../../../engine/app/state'
 import { find, intoOf } from '../../../engine/board'
-import { fakeSdk } from './fake-sdk'
+import { fakeSdk, until } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -45,16 +46,37 @@ async function scratchRepo(prefix: string, branch = 'main', extra: Record<string
   return repo
 }
 
-type Board = { s: CursorSession; repo: string }
+type Board = { s: CursorSession; repo: string; held: (() => void)[] }
+
+/**
+ * T-1941: Node's timers, but the repeating ones of 30 s or more (the lead beat, the 2-minute watchdog, the scouts'
+ * status, the redraw) are held in `held` and never run by themselves. These tests' workers are only recorded: their
+ * task stays "todo" and no agent runs. The lead beat (lead.ts, "the task was changed on the board") stops a worker
+ * whose task is not "doing", and the watchdog's check drops one whose agent the host does not list. On a loaded
+ * machine a test ran past the first beat, its worker was gone, and handBackNote gave no note.
+ */
+function heldClock(): { clock: Host['clock']; held: (() => void)[] } {
+  const held: (() => void)[] = []
+  const clock: Host['clock'] = {
+    ...nodeClock,
+    every(ms, fn) {
+      if (ms < 30_000) return nodeClock.every(ms, fn)
+      held.push(fn)
+      return { cancel: () => void (held.includes(fn) && held.splice(held.indexOf(fn), 1)) }
+    },
+  }
+  return { clock, held }
+}
 
 /** A paused Cursor session on a fresh scratch repo; `fn` runs with it, and everything is closed and removed after. */
 async function withBoard(name: string, fn: (b: Board) => Promise<void>, extra: Record<string, string> = {}, more: string[] = []) {
   const repo = await scratchRepo(name, 'main', extra)
-  const s = await openCursorSession({ root: repo, sdk: fakeSdk(async () => ({ status: 'finished', result: 'ok' })), pluginRoot: PLUGIN_ROOT, sessionId: `cursor-scope-${name}` })
+  const { clock, held } = heldClock()
+  const s = await openCursorSession({ root: repo, sdk: fakeSdk(async () => ({ status: 'finished', result: 'ok' })), pluginRoot: PLUGIN_ROOT, sessionId: `cursor-scope-${name}`, clock })
   try {
     await s.command('symcc-init')
     await s.mode('paused')
-    await fn({ s, repo })
+    await fn({ s, repo, held })
   } finally {
     workers.clear()
     await s.close()
@@ -164,35 +186,69 @@ test('an investigation, a task with no files, and an agent that is no worker get
   })
 }, 60_000)
 
+// T-1941: this test does more git work than the others (a second repo, commits in both), and on a loaded merge run
+// each git process takes seconds to start: with 12 copies at once (load ~210 on 10 cores) every run timed out at 60 s
+// while still in its serial git setup. So the client repo is made while the board opens, the two repos' commits run
+// side by side, and the test gets more time (with more load it ran past the first lead beat: see heldClock).
 test("a task in a project repo outside the board folder is checked against the project's own branch", async () => {
-  const client = await scratchRepo('client', 'dev')
-  await withBoard('project', async b => {
-    // T-1686: the project goes in under the board lock with the store's own save (temp file, then rename). A plain
-    // writeFile empties board.json and then fills it, so the session's own board reads and saves (its timers run
-    // meanwhile) could see a half-written board ("unreadable board.json") or save over the new project table.
-    await locked(b.s.host, async () => {
-      const board = await load(b.s.host)
-      await saveBoard(b.s.host, { ...board, projects: { client: { path: client } } })
+  const making = scratchRepo('client', 'dev')
+  making.catch(() => undefined)
+  try {
+    await withBoard('project', async b => {
+      const client = await making
+      // T-1686: the project goes in under the board lock with the store's own save (temp file, then rename). A plain
+      // writeFile empties board.json and then fills it, so the session's own board reads and saves (its timers run
+      // meanwhile) could see a half-written board ("unreadable board.json") or save over the new project table.
+      await locked(b.s.host, async () => {
+        const board = await load(b.s.host)
+        await saveBoard(b.s.host, { ...board, projects: { client: { path: client } } })
+      })
+      expect(JSON.parse(await readFile(`${b.repo}/.symcc/board.json`, 'utf8')).projects).toEqual({ client: { path: client } })
+      // the add tool checks the project table this window read last
+      await load(b.s.host)
+      const w = await startTask(b, ['hello.txt'], { project: 'client' })
+      const t = find(await load(b.s.host), w.id)!
+      expect(intoOf(t)).toBe('dev')
+      // the project's dev moves on (base is where it was); the board's own repo has no dev branch at all
+      const [base] = await Promise.all([
+        (async () => {
+          const at = (await git(client, 'rev-parse', 'dev')).trim()
+          await writeFile(`${client}/check.sh`, 'echo dev moved on\n')
+          await commitAll(client, 'dev moves on')
+          return at
+        })(),
+        (async () => {
+          await writeFile(`${w.dir}/hello.txt`, 'hi\n')
+          await writeFile(`${w.dir}/src/a.ts`, 'export const a = 2\n')
+          await commitAll(w.dir, 'work')
+        })(),
+      ])
+      expect(await changedInFolder(b.s.host, w.dir, 'dev')).toEqual({ base, files: ['hello.txt', 'src/a.ts'] })
+      const note = await handBackNote(b.s.host, w.agent)
+      expect(named(note)).toEqual(['src/a.ts'])
+      expect(note).toContain(`git checkout ${base.slice(0, 12)} -- <file>`)
     })
-    expect(JSON.parse(await readFile(`${b.repo}/.symcc/board.json`, 'utf8')).projects).toEqual({ client: { path: client } })
-    // the add tool checks the project table this window read last
-    await load(b.s.host)
-    const w = await startTask(b, ['hello.txt'], { project: 'client' })
-    const t = find(await load(b.s.host), w.id)!
-    expect(intoOf(t)).toBe('dev')
-    const base = (await git(client, 'rev-parse', 'dev')).trim()
-    // the project's dev moves on; the board's own repo has no dev branch at all
-    await writeFile(`${client}/check.sh`, 'echo dev moved on\n')
-    await commitAll(client, 'dev moves on')
-    await writeFile(`${w.dir}/hello.txt`, 'hi\n')
-    await writeFile(`${w.dir}/src/a.ts`, 'export const a = 2\n')
-    await commitAll(w.dir, 'work')
-    expect(await changedInFolder(b.s.host, w.dir, 'dev')).toEqual({ base, files: ['hello.txt', 'src/a.ts'] })
-    const note = await handBackNote(b.s.host, w.agent)
-    expect(named(note)).toEqual(['src/a.ts'])
-    expect(note).toContain(`git checkout ${base.slice(0, 12)} -- <file>`)
-  }, {}, [client])
-}, 60_000)
+  } finally {
+    const client = await making.catch(() => '')
+    if (client) await rm(client, { recursive: true, force: true })
+  }
+}, 180_000)
+
+test('the timers withBoard holds are what drop a recorded worker: run, they take it away from handBackNote', async () => {
+  await withBoard('held', async b => {
+    const w = await startTask(b, ['hello.txt'])
+    await writeFile(`${w.dir}/check.sh`, 'echo changed\n')
+    expect(named(await handBackNote(b.s.host, w.agent))).toEqual(['check.sh'])
+    expect(b.held.length).toBeGreaterThan(0)
+    // the lead beat stops the worker of a task that is not "doing" (the watchdog would drop it a check later too)
+    await until(async () => {
+      for (const f of [...b.held]) f()
+      await new Promise(r => setTimeout(r, 500))
+      return !workers.has(w.agent)
+    }, 60_000, 'the watchdog to drop the recorded worker')
+    expect(await handBackNote(b.s.host, w.agent)).toBe(undefined)
+  })
+}, 120_000)
 
 test('with no target branch, only what is not committed yet counts, from HEAD', async () => {
   await withBoard('no-target', async b => {
