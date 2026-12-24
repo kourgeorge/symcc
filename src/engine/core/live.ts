@@ -632,10 +632,10 @@ export function laneRight(lane: Pick<LiveLane, 'station' | 'place' | 'sinceMs'> 
  *    (`frame`, liveBlink), future ──○; the right column the queue place or the time at the station;
  * 2. "  bug try 4/4 · ⏱ 41m · ⌀ 7.3M (7.6× median) · worker 5.4M · checker 1.9M · ⌕ × 2" (T-867, T-931): kind and
  *    try, its active time (all tries), the whole task's tokens (all its tries) and how many times the board's median
- *    tokens per merged task that is (the warning tone from LANE_WARN_TIMES), its tokens by agent kind in < > (a 0 part
- *    left out, no < > when there is none) and the checker's send-backs. When narrow, parts go: the < > split, then
+ *    tokens per merged task that is (the warning tone from LANE_WARN_TIMES), its tokens by agent kind (only when both
+ *    worker and checker have tokens: T-1952) and the checker's send-backs. When narrow, parts go: the split, then
  *    "× median", then the kind, then ⌀, then ⏱ (never before the tokens); never cut. A running worker's tokens are known
- *    only at its hand-back: until then the earlier tries' sum with " + …", or "⌀ at hand-back".
+ *    only at its hand-back: until then just the earlier tries' sum (no mark, T-1952), or "⌀ at hand-back".
  */
 export function laneLines(lane: LiveLane, l: LiveLayout, o: { nowMs: number; frame: number; steady?: boolean; noTime?: boolean; noKind?: boolean }): [LiveSeg[], LiveSeg[]] {
   const sep = ' '.repeat(l.sep)
@@ -676,11 +676,11 @@ export function laneLines(lane: LiveLane, l: LiveLayout, o: { nowMs: number; fra
   const tokens = (withMedian: boolean): LiveSeg[] =>
     lane.tokens === undefined
       ? done ? [] : [{ text: `${TOKEN_SIGN} at hand-back`, tone: 'dim' }]
-      : segs({ text: fmtTok(lane.tokens), tone: 'text' }, lane.more && { text: ' + …', tone: 'dim' }, withMedian && median)
+      : segs({ text: fmtTok(lane.tokens), tone: 'text' }, withMedian && median)
   const time: LiveSeg[] = lane.activeMs && !o.noTime ? [{ text: `⏱ ${rowDuration(lane.activeMs)}`, tone: 'dim' }] : []
-  // T-931: the tokens by agent kind together in ‹ ›, without ⌀ ("<worker 2.1M · checker 380.9k>"); none when no split
-  const agents = [lane.workerTokens && `worker ${fmtTokens(lane.workerTokens)}`, lane.checkerTokens && `checker ${fmtTokens(lane.checkerTokens)}`].filter((x): x is string => !!x)
-  const split: LiveSeg[] = agents.length ? [{ text: agents.join(' · '), tone: 'dim' }] : []
+  // T-931: the tokens by agent kind, without ⌀ ("worker 2.1M · checker 380.9k"); T-1952: only when both kinds have
+  // tokens (a lone worker part just repeats the total)
+  const split: LiveSeg[] = lane.workerTokens && lane.checkerTokens ? [{ text: `worker ${fmtTokens(lane.workerTokens)} · checker ${fmtTokens(lane.checkerTokens)}`, tone: 'dim' }] : []
   /** The line with the parts up to `level` (4: all; 3: no split; 2: no "×median"; 1: no ⌀; 0: no ⏱).
    *  T-931: the clock first, then the tokens, then the split; the clock is dropped only after the tokens. */
   // T-1080: a finished lane's change size ends the line ("+539 −3,722", no files part); it is the first part dropped
