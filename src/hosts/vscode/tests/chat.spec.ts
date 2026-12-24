@@ -4896,6 +4896,20 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(html).toContain('aria-label="Stop and drop T-5"')
   })
 
+  test('T-1935: a lane with its track has no stage and minutes at its right end, only in its title; the queue keeps "#2"', async () => {
+    const html = await draw(lane({ at: 0 }))
+    const start = html.indexOf('<div class="row-line">')
+    const row = html.slice(start, html.indexOf('</button>', start))
+    expect(row).toContain('class="lane-track"')
+    expect(row).toContain('<span class="row-end"></span>')
+    expect(row).not.toMatch(/class="row-end">[^<]/)
+    expect(row).toMatch(/<button[^>]* title="T-5 Fix it · work 1m( \ds)? · try 2 of 3"/)
+    const you = await draw(lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false }))
+    expect(you).toContain('<span class="row-end"></span>')
+    expect(you).toContain('title="T-5 Fix it · waits for you')
+    expect(await draw(lane({ at: 2, place: 2, agent: false }))).toContain('<span class="row-end">#2</span>')
+  })
+
   test('a lane waiting for you marks the stage it waits in as waiting', async () => {
     expect(stops(await draw(lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false })))).toEqual(['passed', 'passed', 'passed', 'passed', 'waiting', 'pending'])
     expect(stops(await draw(lane({ at: 0 }), 'waiting'))).toEqual(['waiting', 'pending', 'pending', 'pending', 'blank', 'pending'])

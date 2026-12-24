@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Now pane**: a running lane no longer repeats its stage and minutes ("work 3m") at the right of its stage track,
+  nor "waits for you": the track and the line under it already show them, and the row's tooltip still says them.
+  A lane in the merge queue still shows its place there ("#2").
+
 - **Now pane**: the tasks waiting on a running task hang from it as a small, neat tree: thin lines (like VS Code's
   tree indent guides) run down from under the running task's icon and turn into each waiting row, stopping at the
   last one; the rows are smaller, with a small ◇ before the id, in place of the big "└─◇" text.
