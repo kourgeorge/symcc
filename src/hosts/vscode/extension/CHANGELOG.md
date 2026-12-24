@@ -19,6 +19,12 @@
 - **Now pane**: a running lane no longer repeats its stage and minutes ("work 3m") at the right of its stage track,
   nor "waits for you": the track and the line under it already show them, and the row's tooltip still says them.
   A lane in the merge queue still shows its place there ("#2").
+- **Now pane**: the running lanes' stage track sits at the row's right end, right before Pause/Drop (the old 100px
+  end column is gone; it only makes room for "#2" when a lane shows a queue place), still under the header's names,
+  and the title is cut with … to keep a 10px gap before the track.
+- **Now pane and task page**: the current stage on the stage track is a plain filled dot in its colour (blue running,
+  orange waiting or paused, red failed), the size of a passed one, that blinks about once a second (steady with
+  reduced motion); the big ring around it is gone.
 
 - **Now pane**: the tasks waiting on a running task hang from it as a small, neat tree: thin lines (like VS Code's
   tree indent guides) run down from under the running task's icon and turn into each waiting row, stopping at the
