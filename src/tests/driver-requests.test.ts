@@ -12,7 +12,7 @@ import { takeDriverRequests, sendToDriver, reconcileOwn } from '../engine/app/dr
 import { dropTool, changeTool } from '../engine/app/change-tool'
 import { markMerged } from '../engine/app/merged'
 import { endCheck, stopAsked } from '../engine/app/limits'
-import { setBoardMode } from '../engine/app/board-mode'
+import { setBoardMode, setSymcc } from '../engine/app/board-mode'
 import { runNowTool, pauseTool, askTool } from '../engine/app/task-tools'
 import { pump } from '../engine/app/workers'
 import { takeReplies, claimLead, publish } from '../engine/app/lead'
@@ -1008,4 +1008,68 @@ test('T-1927: Ask in a window that follows while another drives says the driving
   const w = world()
   doingThere(w)
   expect(await askTool(w.host, 'T-1', { question: 'which way?' })).toBe('T-1 now waits for the owner; the driving window stops its work within a few seconds')
+})
+
+// T-1938: another window pausing the board or disabling symcc stops the driving window's work within seconds, through
+// its board watch, not at the next 30 s heartbeat; so does a drop the watch never saw "doing".
+/** T-1 is `status` in the driving window (b-session); the board watch has had its first look, then worker ag1 runs T-1. */
+const drivingWatch = async (w: ReturnType<typeof world>, status: 'doing' | 'todo' = 'doing') => {
+  doingBoard(w, { session: 'b-session' })
+  if (status === 'todo') {
+    const b = JSON.parse(w.files.get(BOARD)!) as Board
+    w.files.set(BOARD, JSON.stringify({ ...b, tasks: b.tasks.map(t => ({ ...t, status: 'todo' })) }))
+  }
+  w.files.set(`${WT1}/.git`, 'gitdir')
+  S.me = 'b-session'
+  asDriver(w)
+  S.startupDone = true
+  const c = watchClock(w)
+  startBoardWatch(w.host)
+  await c.pass(3000)
+  workers.set('ag1', { task: 'T-1', worktree: WT1, branch: 'symcc/T-1', since: Date.now() })
+  return c
+}
+/** Lets 3 s pass; the worker ag1 was stopped by then. */
+const stoppedSoon = async (w: ReturnType<typeof world>, c: ReturnType<typeof watchClock>) => {
+  await c.pass(3000)
+  for (let i = 0; i < 100 && workers.has('ag1'); i++) await sleep(5)
+  for (const t of [...beats]) t.cancel()
+  expect(workers.has('ag1')).toBe(false)
+  expect(w.sent.map(x => x.to)).toContain('ag1')
+}
+
+for (const [what, patch] of [
+  ['pauses the board', { mode: 'paused' }],
+  ['disables symcc', { enabled: false }],
+] as const) {
+  test(`T-1938: another window ${what}: the driving window's board watch stops its worker within 3 s`, async () => {
+    const w = world()
+    mergedGit(w)
+    const c = await drivingWatch(w)
+    await c.pass(3000)
+    expect(workers.has('ag1')).toBe(true)
+    const b = JSON.parse(w.files.get(BOARD)!) as Board
+    c.byOther(JSON.stringify({ ...b, ...patch }))
+    await stoppedSoon(w, c)
+    expect(taskOf(w.files, 'T-1').status).toBe('todo')
+  })
+}
+
+test('T-1938: a task dropped before the board watch saw it doing still has its worker stopped within 3 s', async () => {
+  const w = world()
+  const gone = mergedGit(w)
+  const c = await drivingWatch(w, 'todo')
+  const b = JSON.parse(w.files.get(BOARD)!) as Board
+  c.byOther(JSON.stringify({ ...b, tasks: b.tasks.map(t => ({ ...t, status: 'dropped' })) }))
+  await stoppedSoon(w, c)
+  expect(gone.folders).toEqual([WT1])
+  expect(taskOf(w.files, 'T-1').status).toBe('dropped')
+})
+
+test('T-1938: pausing the board or disabling symcc in a window that follows says the driving window stops its work', async () => {
+  const w = world()
+  doingThere(w)
+  const words = 'the driving window "VS Code" (session b-sessio) stops its work within a few seconds'
+  expect(await setBoardMode(w.host, 'paused', 'the owner')).toContain(words)
+  expect(await setSymcc(w.host, false)).toContain(`${words[0]!.toUpperCase()}${words.slice(1)}.`)
 })
