@@ -37,7 +37,7 @@ test('T-1650: closeSession waits for the activity log: every event of the sessio
     await git('init', '-q', '-b', 'main')
     await writeFile(`${root}/.gitignore`, '.symcc/\n')
     await git('add', '.')
-    await git('commit', '-qm', 'init')
+    await git('commit', '--no-verify', '-qm', 'init')
     await runCommand(['bun', MAIN, '--root', root, '--claude', FAKE, 'cmd', 'symcc-init'], { cwd: root, timeoutMs: 120_000 })
     // the fake worker waits 600 s, so its task is still "doing" when the session closes
     process.env.FAKE_SLEEP = '600'

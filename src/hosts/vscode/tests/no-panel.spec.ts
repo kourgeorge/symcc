@@ -15,7 +15,8 @@ test('with features.panel off, /symcc returns the text board and asks for no pan
   await git(repo, 'init', '-q', '-b', 'main')
   await writeFile(`${repo}/.gitignore`, '.symcc/\n')
   await git(repo, 'add', '.')
-  await git(repo, 'commit', '-qm', 'init')
+  // --no-verify: a machine's own commit hooks (a global hooks folder) can take seconds per commit and aren't under test
+  await git(repo, 'commit', '--no-verify', '-qm', 'init')
   const opens: (string | undefined)[] = []
   const sdk = fakeSdk(async () => ({ status: 'finished', result: 'ok' }))
   const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'no-panel', features: { ...CURSOR_FEATURES, panel: false }, onOpen: page => void opens.push(page) })

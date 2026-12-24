@@ -24,7 +24,7 @@ test('T-1152: a task with project client gets its copy as a worktree of client, 
       await git(d, 'init', '-q', '-b', 'main')
       await writeFile(`${d}/${name}.txt`, name)
       await git(d, 'add', '.')
-      await git(d, 'commit', '-qm', 'init')
+      await git(d, 'commit', '--no-verify', '-qm', 'init')
       if (branch !== 'main') await git(d, 'checkout', '-q', '-b', branch)
     }
     const MAIN = `${PLUGIN_ROOT}/src/hosts/node/main.ts`

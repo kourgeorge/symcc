@@ -8,6 +8,9 @@
   with its options and buttons below it; before, a long question was cut off on one line.
 - **Chat tab**: the Tasks strip of task chips above the chat is gone, and the strip of running agents above the
   prompt has a thin line above it that parts it from the chat.
+- **Task page**: the header steps to the task before and after with ‹ and › around the task's place ("‹ 4 of 194 ›"),
+  as on Claude Code's task page, in place of the [ and ] buttons. They show only when the task is in the list's order
+  and search; the [ and ] keys still work.
 
 ## 0.7.23
 
