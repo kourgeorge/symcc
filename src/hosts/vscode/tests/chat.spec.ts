@@ -2024,6 +2024,26 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
     }
   })
 
+  test('T-1933: an open need shows its whole long question, wrapped, with its options below it', async () => {
+    const { pages } = await loadViews()
+    const { NeedItem } = pages
+    const question = `Should the worker change ${'src/hosts/vscode/extension/webview/a-very-long-path-without-any-spaces/'.repeat(3)} as well? ${'It would touch several files and the tests that cover them. '.repeat(6)}The end.`
+    expect(question.length).toBeGreaterThan(400)
+    const need: PanelNeed = { id: 'T-5', kind: 'asks', title: question, meta: 'T-5 · question from the worker', choices: ['Yes', 'No', 'Answer…'], actions: [] }
+    const html = renderToHtml(NeedItem({ need, first: true, onSay: () => undefined, onTask: () => undefined }))
+    expect(html).toContain('need is-asks open')
+    expect(html).toContain('The end.')
+    expect(html).toContain(`<span class="title">${question}</span>`)
+    expect(html.indexOf('The end.')).toBeLessThan(html.indexOf('>Yes<'))
+
+    const css = (await webviewCss('now.css')).replace(/\/\*[\s\S]*?\*\//g, '')
+    const rule = css.match(/\.need\.open > \.row \.title \{([^}]*)\}/)?.[1] ?? ''
+    expect(rule).toContain('overflow-wrap: anywhere')
+    expect(rule).toContain('white-space: pre-wrap')
+    expect(rule).toContain('text-overflow: clip')
+    expect(css).toMatch(/\.need\.open > \.row \{[^}]*white-space: normal/)
+  })
+
   test('T-1782: a running task whose worker reported done never says done on Board, Now or the sidebar; a done task does', async () => {
     const { pages, sidebar } = await loadViews()
     const { TaskRow, LaneRow } = pages

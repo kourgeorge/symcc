@@ -435,6 +435,24 @@ vscode-collapsible.view > [slot='decorations'] {
 .need.open > .row {
   background: var(--vscode-list-inactiveSelectionBackground, #37373d);
 }
+/* T-1933: an open need shows its whole title (for a waiting task, its question), wrapped over as many lines as it
+   needs, long words and paths too; its options and buttons stay below it in .need-body. A closed need keeps one line. */
+.need.open > .row {
+  align-items: flex-start;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  white-space: normal;
+}
+.need.open > .row > .codicon,
+.need.open > .row > .row-end {
+  line-height: calc(var(--row) - 8px);
+}
+.need.open > .row .title {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: pre-wrap;
+}
 .need-body {
   padding: 6px 12px 10px 30px;
   display: flex;

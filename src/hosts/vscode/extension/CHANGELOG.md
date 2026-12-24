@@ -4,6 +4,8 @@
 
 - **Chat tab**: the Now pane has no "Now" title any more, and its Needs you section shows only when something waits
   for you (a question, a review, a failure); with nothing waiting it is not drawn.
+- **Needs you**: an open need shows its whole question, wrapped over as many lines as it needs (long paths too),
+  with its options and buttons below it; before, a long question was cut off on one line.
 
 ## 0.7.23
 
