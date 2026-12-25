@@ -130,9 +130,10 @@
     const tokens = withMedian =>
       !total
         ? [['⌀ at hand-back', 'dim']]
-        : [['⌀ ' + tok(total), tone('text')], ...(l.tokens === null ? [[' + …', 'dim']] : []), ...(withMedian ? [[` (${timesText}×median)`, tone(times >= 2 ? 'warning' : 'dim')]] : [])]
+        : [['⌀ ' + tok(total), tone('text')], ...(withMedian ? [[` (${timesText}×median)`, tone(times >= 2 ? 'warning' : 'dim')]] : [])]
     const agents = [l.worker && `worker ${tok(l.worker)}`, l.checker && `checker ${tok(l.checker)}`].filter(Boolean)
-    const split = agents.length ? [[[agents.join(' · '), 'dim']]] : []
+    // (T-1958, as T-1952 in live.ts) the split shows only when both the workers and the checkers have tokens
+    const split = agents.length === 2 ? [[[agents.join(' · '), 'dim']]] : []
     // (T-982) the send-backs "⌕ × 1", spaces around ×
     // (T-1080) a finished lane ends with its change size ("+212 −48"); it is the first part dropped
     const line = (level, withSize = false) => {
