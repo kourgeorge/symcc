@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Chat tab**: a message's task tags are smaller (10px) and sit in its title line, right after "Lead <model>" (or
+  "You", "Board", "Asked you"), not on a line of their own; past three tasks it shows two and a "+N" chip that opens
+  the rest in place (also on the web board).
+
 - **Task page**: a Copy button (or `y`), as on Claude Code's task page: it copies the task as plain text, with its
   latest worker report, to the clipboard (also on the web board) and says "T-n copied".
 - **Task page**: the header is the title, then the task's tags on one wrapping line, then its buttons; the dim phase
@@ -11,6 +15,10 @@
   other stages) and only its fill blinks, fading empty and back; failed and paused stages stay steady, and so does
   everything with reduced motion.
 - **Now pane**: no horizontal line between running tasks; the lanes keep a little room between them.
+- **Colours**: the same colour meanings as Claude Code, each a theme colour so every theme (high contrast too) still
+  fits: task ids are orange (no longer yellowish), a task page's Branch lines and fork/catch-up marks grey, its commit
+  dots and catch-up arrow blue and the merge green; the Now pane's Branches lines grey with blue commit dots; the
+  task page's Details words in Claude Code's colours (from you orange, doing blue).
 
 ## 0.7.25
 

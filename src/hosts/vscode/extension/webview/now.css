@@ -232,9 +232,12 @@ vscode-collapsible.view > [slot='decorations'] {
 /* The Branches graph: main as a line of commit dots, each task row hanging from the commit it started from. Three
    columns shared by every row (subgrid): main's name (kept whole, up to 40% of the panel), its line (shrinks first in
    a narrow panel), the rows' text (gets what is left after the name and a 16px line). --branch-name is the name's
-   length in ch, set by the markup. */
+   length in ch, set by the markup. T-1979: in core's live-branches.ts colours: the lines grey, main's commit dots
+   blue (bar), a row's own ○ grey (future). */
 .branch-graph {
-  --branch: var(--vscode-scmGraph-foreground1, var(--ask));
+  --branch: var(--tone-inactive);
+  --branch-commit: var(--tone-ide);
+  --branch-own: var(--tone-inactive);
   --branch-dot: 8px;
   --branch-name-w: min(calc(var(--branch-name, 4ch) + 24px), 40%);
   display: grid;
@@ -343,7 +346,7 @@ vscode-collapsible.view > [slot='decorations'] {
   width: var(--branch-dot);
   height: var(--branch-dot);
   border-radius: 50%;
-  background: var(--branch);
+  background: var(--branch-commit);
 }
 .branch-main > .branch-right {
   grid-column: 3;
@@ -378,7 +381,7 @@ vscode-collapsible.view > [slot='decorations'] {
   width: var(--branch-dot);
   height: var(--branch-dot);
   margin-right: 6px;
-  border: 1.5px solid var(--branch);
+  border: 1.5px solid var(--branch-own);
   border-radius: 50%;
 }
 .branch.is-merged .branch-dot {

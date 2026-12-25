@@ -245,39 +245,51 @@ const openLeadSession = () => tell({ type: 'session', agent: LEAD_AGENT, title: 
  * T-1928: the tasks a message is about, as chips in the task-id look: a chip opens its task's page, the small filter
  * button next to it shows only the messages about that task. Nothing for a message about no task.
  */
-export function TaskChips({ ids, onTask, onOnly }: { ids?: readonly string[]; onTask: (id: string) => void; onOnly: (id: string) => void }) {
+export function TaskChips({ ids, onTask, onOnly, fold }: { ids?: readonly string[]; onTask: (id: string) => void; onOnly: (id: string) => void; fold?: boolean }) {
   if (!ids?.length) return null
+  const chip = (id: string) => (
+    <span key={id} className="task-chip">
+      <TaskId id={id} onTask={onTask} />
+      <button type="button" className="chip-only" data-only={id} title={`Show only ${id}`} aria-label={`Show only the messages about ${id}`} onClick={() => onOnly(id)}>
+        <Icon name="filter" />
+      </button>
+    </span>
+  )
+  // T-1980: in a message's title line, more than FOLD_AT tasks show the first FOLD_SHOWN and a "+N" chip that opens the rest in place
+  const folded = fold && ids.length > FOLD_AT
+  const shown = folded ? ids.slice(0, FOLD_SHOWN) : ids
+  const rest = folded ? ids.slice(FOLD_SHOWN) : []
   return (
     <span className="task-chips" data-task-chips={ids.join(' ')}>
-      {ids.map(id => (
-        <span key={id} className="task-chip">
-          <TaskId id={id} onTask={onTask} />
-          <button type="button" className="chip-only" data-only={id} title={`Show only ${id}`} aria-label={`Show only the messages about ${id}`} onClick={() => onOnly(id)}>
-            <Icon name="filter" />
-          </button>
-        </span>
-      ))}
+      {shown.map(chip)}
+      {!!rest.length && (
+        <details className="chips-more" data-chips-more={rest.length}>
+          <summary className="task-chip chips-more-n" title={rest.join(', ')} aria-label={`${rest.length} more tasks: ${rest.join(', ')}`}>
+            +{rest.length}
+          </summary>
+          {rest.map(chip)}
+        </details>
+      )}
     </span>
   )
 }
 
+const FOLD_AT = 3
+const FOLD_SHOWN = 2
+
 export function ChatLine({ c }: { c: ChatItem }) {
   const { onTask, onOnly } = useContext(ChatCtx)
-  const chips = c.tasks?.length ? (
-    <div className="msg-tasks">
-      <TaskChips ids={c.tasks} onTask={onTask} onOnly={onOnly} />
-    </div>
-  ) : null
+  const chips = c.tasks?.length ? <TaskChips ids={c.tasks} onTask={onTask} onOnly={onOnly} fold /> : null
   if (c.who === 'owner')
     return (
       <MessagePrimitive.Root className="msg owner" data-role="owner" data-chat-key={c.key}>
-        {chips}
         <div className="bubble">
           <div className="msg-head">
             <span className="msg-avatar" aria-hidden="true">
               <Icon name="account" />
             </span>
             <span className="msg-who">You</span>
+            {chips}
             <time className="msg-time">{clock(c.atMs)}</time>
           </div>
           <div className="msg-body">
@@ -317,12 +329,12 @@ export function ChatLine({ c }: { c: ChatItem }) {
     const work = turnSteps(c.steps ?? []).filter(s => s.kind !== 'status')
     return (
       <MessagePrimitive.Root className={`msg ${c.who}`} data-role={c.who} data-chat-key={c.key} {...(c.who === 'error' ? { role: 'alert' } : {})}>
-        {chips}
         {!!work.length && <TurnWork steps={work} endMs={c.atMs} />}
         <div className="note-line">
           <div className="note-head">
             <Icon name={c.who === 'error' ? 'error' : 'info'} />
             <span className="note-who">{c.who === 'error' ? 'Error' : 'Board'}</span>
+            {chips}
             <time className="msg-time">{clock(c.atMs)}</time>
           </div>
           <div className="note-body">{c.who === 'error' ? <p><Linked text={c.text} onTask={onTask} /></p> : <Markdown text={c.text} onTask={onTask} />}</div>
@@ -333,13 +345,13 @@ export function ChatLine({ c }: { c: ChatItem }) {
   const { work, said } = workOf(c.steps ?? [], c.text)
   return (
     <MessagePrimitive.Root className="msg lead" data-role="lead" data-chat-key={c.key}>
-      {chips}
       <div className="msg-head">
         <span className="msg-avatar" aria-hidden="true">
           <Mark size={14} />
         </span>
         <span className="msg-who">Lead</span>
         {c.model && <span className="msg-meta">{c.model}</span>}
+        {chips}
         <time className="msg-time">{clock(c.atMs)}</time>
       </div>
       <div className="msg-body">
@@ -476,15 +488,11 @@ export function AskCard({ ask }: { ask: PanelChatAsk }) {
     )
   return (
     <div className="msg ask-card closed" data-role="ask" data-ask={ask.need.id} data-closed="true">
-      {!!ask.tasks?.length && (
-        <div className="msg-tasks">
-          <TaskChips ids={ask.tasks} onTask={onTask} onOnly={onOnly} />
-        </div>
-      )}
       <div className="ask-line">
         <div className="note-head">
           <Icon name="pass" />
           <span className="note-who">Asked you</span>
+          <TaskChips ids={ask.tasks} onTask={onTask} onOnly={onOnly} fold />
           <time className="msg-time">{clock(ask.atMs)}</time>
         </div>
         <p className="ask-title">

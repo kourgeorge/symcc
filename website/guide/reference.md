@@ -147,10 +147,13 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 | `/symcc-scout <name> pause` / `resume` | Pause a scout's timer (it doesn't run on its timer until you resume it; run now still runs it once and it stays paused), or resume it. `p` on the scout's page in the panel does the same |
 | `/symcc-scout <name> projects <a,b\|none>` | Choose the projects a scout looks at: `/symcc-scout docs-check projects api,web`; `none` means every project |
 | `/symcc-scout <name> prompt <instructions>` | Replace the scout's instructions (one line of text) |
+| `/symcc-scout <name> remove` / `remove yes` | Delete a scout: without `yes` it only asks; `remove yes` deletes `.symcc/scouts/<name>.md`, as the lead's scouts tool's remove. See [Scouts](scouts.md) |
 | `/symcc-settings [name value]` | Open the Settings view, or set one setting: `/symcc-settings mode review` (`paused`, `review` or `auto`), `/symcc-settings max_parallel 5`, `/symcc-settings notify sound 2`, `/symcc-settings test_minutes 20` |
 | `/symcc-settings git setup` | Set up git when the folder has no repo or no commit: `git init` on main, a `.gitignore` and a first commit; never pushes |
 | `/symcc-settings orgmem delete N` | Delete note N from the [organizational memory](org-mem.md) (its number on the Organizational memory page) |
 | `/symcc-settings project <name> test_sets <JSON list or none>` | Set one project's own test sets, which replace the board's for its tasks: `/symcc-settings project client test_sets [{"name": "always", "commands": ["npm test"]}]`; `none` clears them. The Test sets page saves a project's sets this way |
+| `/symcc-settings roles` / `types` | List the roles or task types as a table, the same rows as the Roles and Task types pages (name, from, model, writes, what it's for). For a client without a panel |
+| `/symcc-settings role <name>` / `type <name>` | Show one role or task type in full |
 | `/symcc-settings role <name> add` / `edit <field> <value>` / `save {...}` / `remove` | Make a role, change one part of it (`description`, `agents`, `model`, `skills`, `tools`, `code`, `checklist`), change several parts at once with JSON, or delete one you added. `type` works the same (its parts are `description`, `workflow` and `body`) |
 | `/symcc-settings role <name> on\|off\|reset` | Turn a role on or off, or reset it back to the built-in one |
 | `/symcc-settings type <name> on\|off\|reset` | Turn a task type on or off, or reset it back to the built-in one |

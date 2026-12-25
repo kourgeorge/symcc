@@ -195,24 +195,31 @@
 }
 .dseg-inactive,
 .dseg-subtle {
-  color: var(--dim);
+  color: var(--tone-inactive);
 }
 .dseg-success {
-  color: var(--good);
+  color: var(--tone-success);
 }
 .dseg-error {
-  color: var(--bad);
+  color: var(--tone-error);
 }
 .dseg-warning {
-  color: var(--warn);
+  color: var(--tone-warning);
 }
-.dseg-ide,
+.dseg-ide {
+  color: var(--tone-ide);
+}
 .dseg-autoAccept {
-  color: var(--run);
+  color: var(--tone-autoAccept);
 }
-.dseg-claude,
+.dseg-claude {
+  color: var(--tone-claude);
+}
 .dseg-suggestion {
-  color: var(--ask);
+  color: var(--tone-suggestion);
+}
+.dseg-permission {
+  color: var(--tone-permission);
 }
 /* T-1953: a done task's Changes: its heading as core writes it (a sha in it), one button per file in the aligned
    columns core pads (name, +added, -removed), All files and the hint under them */
@@ -267,8 +274,12 @@ button.merged-file:focus-visible {
   padding-bottom: 2px;
 }
 .task-branch {
-  --branch: var(--vscode-scmGraph-foreground1, var(--ask));
-  --own: var(--vscode-scmGraph-foreground2, var(--good));
+  /* T-1979: core's task-branch.ts colours: lines and the fork/catch-up marks grey, main's and the task's commit dots
+     blue, the merge green */
+  --tb-line: var(--tone-inactive);
+  --tb-main: var(--tone-ide);
+  --tb-own: var(--tone-ide);
+  --tb-merge: var(--tone-success);
   --dot: 8px;
   display: grid;
   grid-auto-rows: auto;
@@ -278,6 +289,8 @@ button.merged-file:focus-visible {
   color: var(--dim);
 }
 .task-branch.is-dim {
+  --tb-own: var(--tone-inactive);
+  --tb-merge: var(--tone-inactive);
   opacity: 0.6;
 }
 .tb-into {
@@ -308,13 +321,13 @@ button.merged-file:focus-visible {
   left: 0;
   right: 0;
   top: 7px;
-  border-top: 2px solid var(--branch);
+  border-top: 2px solid var(--tb-line);
 }
 .tb-main.is-fork::before {
   left: calc(var(--dot) / 2);
 }
 .tb-line::before {
-  border-color: var(--own) !important;
+  border-color: var(--tb-line) !important;
 }
 .tb-main.has-dot::after,
 .tb-line.has-dot::after {
@@ -325,11 +338,11 @@ button.merged-file:focus-visible {
   width: var(--dot);
   height: var(--dot);
   border-radius: 50%;
-  background: var(--branch);
+  background: var(--tb-main);
   z-index: 1;
 }
 .tb-line.has-dot::after {
-  background: var(--own);
+  background: var(--tb-own);
 }
 /* the task's line leaves main at the fork (╰), meets it at a catch-up (┴) and ends at its last point (or goes up: ╯) */
 .tb-line.is-corner::before {
@@ -339,8 +352,8 @@ button.merged-file:focus-visible {
   right: 0;
   top: -8px;
   height: 15px;
-  border-left: 2px solid var(--own);
-  border-bottom: 2px solid var(--own);
+  border-left: 2px solid var(--tb-line);
+  border-bottom: 2px solid var(--tb-line);
   border-bottom-left-radius: 6px;
 }
 .tb-line.is-corner.is-open::before {
@@ -352,7 +365,7 @@ button.merged-file:focus-visible {
   left: 0;
   width: calc(var(--dot) / 2);
   top: 7px;
-  border-top: 2px solid var(--own);
+  border-top: 2px solid var(--tb-line);
 }
 .tb-line.is-up:not(.has-dot)::after {
   content: '';
@@ -360,7 +373,10 @@ button.merged-file:focus-visible {
   left: calc(var(--dot) / 2 - 1px);
   top: -8px;
   height: 17px;
-  border-left: 2px solid var(--own);
+  border-left: 2px solid var(--tb-line);
+}
+.tb-line.is-up.is-merge:not(.has-dot)::after {
+  border-left-color: var(--tb-merge);
 }
 .tb-mark {
   display: flex;
@@ -377,10 +393,13 @@ button.merged-file:focus-visible {
   left: calc(var(--dot) / 2 - 1px);
   top: 0;
   bottom: 0;
-  border-left: 2px solid var(--own);
+  border-left: 2px solid var(--tb-line);
+}
+.tb-mark.is-drop.is-merge::before {
+  border-left-color: var(--tb-merge);
 }
 .tb-arrow {
-  color: var(--ask);
+  color: var(--tb-own);
 }
 .tb-sha {
   font-family: var(--mono);
