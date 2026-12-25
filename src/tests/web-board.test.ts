@@ -281,6 +281,9 @@ test('T-1829: /symcc-web is a command of every client, in /symcc-help', async ()
   expect(COMMANDS().some(c => c.name === 'symcc-web' && c.argumentHint === '[keep|stop]' && c.description.includes('keep'))).toBe(true)
   expect(manual('')).toContain('/symcc-web [keep|stop]')
   expect(leadGuide()).toContain('/symcc-web')
+  // T-1995: both say a board VS Code serves stops only from VS Code
+  expect(manual('')).toContain('symcc: Stop web board')
+  expect(leadGuide()).toContain('stops only with symcc: Stop web board in VS Code')
 })
 
 const optionOf = (argv: string[], name: string) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined)

@@ -65,8 +65,9 @@ Each part is there for a reason. Knowing it makes the rest of the documentation 
 - **A checker (optional), a second pair of eyes.** A fresh agent that did not write the change
   tries to break it before it reaches the tests. It is off by default because it costs time and
   tokens. It sends work back only for what is worse than main; gaps main already has are listed
-  as follow-ups. After two send-backs the task waits for you: Merge as is (tests, no checker),
-  Keep fixing (one more try) or Drop.
+  as follow-ups. After two send-backs the task waits: in mode review for you, with Merge as is
+  (tests, no checker), Keep fixing (one more try) or Drop; in mode auto for the lead, who answers
+  Keep fixing or hands it to you (only you decide Merge as is or Drop).
 - **One merge queue per repo.** Finished tasks of one repo take turns (on a board with several
   project repos, each repo has its own queue, so a slow merge in one never holds up another). Only the task at the front catches up with
   your branch, runs the tests and merges, so your branch cannot move in between and the code
