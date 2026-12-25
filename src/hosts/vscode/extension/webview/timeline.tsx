@@ -91,7 +91,7 @@ export function deriveTaskStages(task: PanelTask, lane?: PanelLane, stages?: rea
     return { nodes, currentIndex: at, currentLabel, completedCount, totalCount: nodes.length, summary }
   }
 
-  // T-1907: no live lane: the stages and the one it is at come from core (task.track, view.ts taskTrack); no list here
+  // T-1907: no live lane: the stages and the one it is at come from core (task.track, view-task.ts taskTrack); no list here
   const stations = task.track?.stations ?? []
   const currentIndex = Math.min(Math.max(0, task.track?.at ?? 0), Math.max(0, stations.length - 1))
   const here: StageState =
