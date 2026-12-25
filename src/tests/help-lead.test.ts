@@ -171,8 +171,11 @@ test('/symcc-help commands names the newer command forms and the l (Live) key', 
   for (const form of [
     '-scout NAME every N', '-scout NAME model M', '-scout NAME prompt TEXT', '-scout NAME new TEXT',
     '-settings role|type NAME on|off|reset|remove|add', '-settings role|type NAME edit FIELD VALUE', '-settings role|type NAME save {json}',
-    '-settings sound  play', '-settings git setup', '-settings git check', '-settings project NAME test_sets JSON|none', '-settings orgmem delete N [KEY]', 'On the board: t tasks · l live',
+    '-settings git setup', '-settings project NAME test_sets JSON|none', '-settings orgmem delete N [KEY]', 'On the board: t tasks · l live',
+    '-answer T-5 ANSWER', '-answer Q-3 ANSWER',
   ]) expect(text).toContain(form)
+  // T-1967: git check and sound are only the board's buttons, so the help leaves them out
+  for (const gone of ['-settings sound', '-settings git check']) expect(text).not.toContain(gone)
   for (const f of [ALL_FEATURES, { ...ALL_FEATURES, panel: false }]) for (const form of ['/symcc html', '/symcc tasks', '/symcc status', '-task T-5 approve', '-task T-5 reject REASON', '-task T-5 diff [FILE]', '-settings mode paused|review|auto']) expect(manual('commands', f)).toContain(form)
 })
 

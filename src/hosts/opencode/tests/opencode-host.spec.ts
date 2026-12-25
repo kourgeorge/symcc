@@ -1737,7 +1737,9 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
     const c = fakeCtx(p.main, f.api)
     const end = await plugin.setup(c.ctx)
     await until(() => S.startupDone === true)
-    expect([...c.commands.keys()]).toEqual([...COMMANDS(OPENCODE_FEATURES).map(x => x.name), 'symcc-answer'])
+    // T-1967: /symcc-answer comes from COMMANDS() like every other command (no OpenCode-only extra)
+    expect([...c.commands.keys()]).toEqual(COMMANDS(OPENCODE_FEATURES).map(x => x.name))
+    expect(c.commands.has('symcc-answer')).toBe(true)
     // T-901: the board panel is the TUI part's own palette command (opencode/tui.ts), not the engine's; /symcc tasks lists the tasks
     for (const gone of ['board', 'tasks', 'status', 'mode', 'approve', 'reject', 'diff']) expect(c.commands.has(`symcc-${gone}`)).toBe(false)
     // T-517: here /symcc prints the text board; the panel is in the palette

@@ -50,6 +50,8 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
   /${S.N.name}-task T-5 approve    merge a task that is ready for review
   /${S.N.name}-task T-5 reject REASON  send it back to "todo" with the reason
   /${S.N.name}-task T-5 diff [FILE]  the files it changed (+/- lines), or one file's diff
+  /${S.N.name}-answer T-5 ANSWER  answer a waiting task (the same as answering on its page)
+  /${S.N.name}-answer Q-3 ANSWER  answer a question for you (Questions for you)
   /${S.N.name}-scout NAME          run a scout now
   /${S.N.name}-scout NAME pause    pause a scout's timer (run now still runs it)
   /${S.N.name}-scout NAME resume   resume a paused scout${features.panel ? ' (p on its page does both)' : ''}
@@ -73,10 +75,8 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        turn a role or task type on or off, put a built-in one back, remove or add one
   /${S.N.name}-settings role|type NAME edit FIELD VALUE  change one field of it
   /${S.N.name}-settings role|type NAME save {json}  set several fields at once from JSON
-  /${S.N.name}-settings sound  play this board's notify sound once
   /${S.N.name}-settings git setup  git init on main if there is no repo, a .gitignore and a first
                        commit (never pushes)
-  /${S.N.name}-settings git check  look at git again
   /${S.N.name}-settings project NAME test_sets JSON|none  one project's own test sets (none clears them)
   /${S.N.name}-settings orgmem delete N [KEY]  delete org-mem note number N
   /${S.N.name}-stats [full|html] [7d|T-1..T-9] [inside]  time and token stats, with bar charts:

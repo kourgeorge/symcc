@@ -919,6 +919,33 @@ test('T-525: on the Node host the lead (no agent id) gets its tools, and an agen
   }
 }, 60_000)
 
+test('T-1967: the Node host runs /symcc-answer from COMMANDS(): it answers a waiting task and a question for you', async () => {
+  const repo = await mkdtemp('/tmp/symcc-node-answer-')
+  try {
+    await runCommand(['git', 'init', '-q', '-b', 'main'], { cwd: repo })
+    await enableHere(repo)
+    const runner: AgentRunner = { name: 'none', command: () => ({ argv: ['true'] }), result: () => ({ answer: '' }) as never }
+    const s = await openSession({ root: repo, runner, say: () => undefined, sessionId: 'node-t1967' })
+    try {
+      await writeFile(`${repo}/.symcc/board.json`, JSON.stringify({ ...emptyBoard(), mode: 'paused' }))
+      expect(await leadTool(s, 'add', { title: 'Lead task', details: 'Done when: a test shows it.', why: 'a test', origin_by: 'owner' })).toContain('T-1')
+      await leadTool(s, 'ask', { task: 'T-1', question: 'Which database?' })
+      expect((await load(s.host)).tasks.find(t => t.id === 'T-1')!.status).toBe('waiting')
+      expect(await slashCommand(s, 'symcc-answer', 'T-1 postgres')).not.toContain('is not one of')
+      const t1 = (await load(s.host)).tasks.find(t => t.id === 'T-1')!
+      expect(t1.status).not.toBe('waiting')
+      expect(JSON.stringify(t1)).toContain('postgres')
+      await leadTool(s, 'question', { action: 'add', text: 'Add a scout?', options: ['yes', 'no'] })
+      expect(await slashCommand(s, 'symcc-answer', 'Q-1 yes')).toContain('Q-1 answered: yes')
+      expect((await load(s.host)).questions?.[0]?.answered_at ? 'set' : 'unset').toBe('set')
+    } finally {
+      await closeSession(s)
+    }
+  } finally {
+    await rm(repo, { recursive: true, force: true })
+  }
+}, 60_000)
+
 test('T-1133: a worktree of a repo below a workspace board (ws/.symcc/worktrees/T-1, a copy of ws/client) only guards, with ws as its root', async () => {
   const ws = await mkdtemp('/tmp/symcc-node-ws-')
   try {

@@ -6,6 +6,7 @@ import { test } from './reset'
 import { CLAUDE_WORDS } from '../hosts/claude/host'
 import { fakeHost } from './fake-host'
 import { commandNames } from '../engine/board'
+import { ALL_FEATURES } from '../engine/host'
 import { S, heard, stopped, toolName, useName } from '../engine/app/state'
 import * as app from '../engine/app/symcc'
 import * as wiring from '../../hooks/register'
@@ -27,7 +28,21 @@ test('register.tsx still exports BOARD_OPENED and registerAll, now from app/ and
 test('the slash commands symcc registers are the ones runCommand takes', () => {
   const names = app.COMMANDS().map(c => c.name)
   expect(names).toContain(S.N.name)
-  for (const n of names) expect(commandNames(S.N.name).includes(n) || n === `${S.N.name}-stats` || n === `${S.N.name}-doctor` || n === `${S.N.name}-update` || n === `${S.N.name}-web`).toBe(true)
+  for (const n of names) expect(commandNames(S.N.name).includes(n) || n === `${S.N.name}-stats` || n === `${S.N.name}-doctor` || n === `${S.N.name}-update` || n === `${S.N.name}-web` || n === `${S.N.name}-answer`).toBe(true)
+})
+
+test('T-1967: /symcc-answer is in COMMANDS() once, so every host registers it from there', () => {
+  const names = app.COMMANDS().map(c => c.name)
+  expect(names.filter(n => n === `${S.N.name}-answer`).length).toBe(1)
+  for (const f of [{ ...ALL_FEATURES, panel: false }, ALL_FEATURES]) expect(app.COMMANDS(f).map(c => c.name)).toContain(`${S.N.name}-answer`)
+})
+
+test('T-1967: the /symcc-settings hint names project test_sets and orgmem delete N; the /symcc-scout hint clears agents with none', () => {
+  const settings = app.COMMANDS().find(c => c.name === `${S.N.name}-settings`)!
+  for (const t of [settings.description, settings.argumentHint!]) for (const w of ['project <name> test_sets', 'orgmem delete N']) expect(t).toContain(w)
+  const scout = app.COMMANDS().find(c => c.name === `${S.N.name}-scout`)!
+  expect(scout.description).toContain('agents <cursor|copilot|none>')
+  expect(scout.description).not.toContain('inherit')
 })
 
 test('runCommand answers null for a command that is not symcc\'s', async () => {

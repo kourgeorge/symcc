@@ -11,7 +11,7 @@
 import type { Host } from '../../engine/engine'
 import {
   TOOLS, ASK_TOOL_DEF, COMMANDS, runCommand, toolCall, toolCallFailed, type CommandAnswer, S, onHere, useName, toolName, workers, scoutRuns, checkerRuns,
-  agentOnBoard, ASK_TOOL, SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL, load, PANEL_MARK, ANSWER_COMMAND, answerCommand,
+  agentOnBoard, ASK_TOOL, SCOUT_BOARD_TOOLS, SCOUT_LIST_TOOL, load, PANEL_MARK,
 } from '../../engine/engine'
 import type { OcCommandDefinition, OcSessionApi, OcToolInfo } from './ctx'
 
@@ -117,12 +117,11 @@ export const ownerAnswerText = (command: string, text: string) =>
  * (PANEL_MARK); any other as a prompt the model answers (as Claude Code does with a command's text).
  */
 export function opencodeCommands(host: Host, session: Pick<OcSessionApi, 'prompt' | 'synthetic'>): OcCommandDefinition[] {
-  return [...COMMANDS(host.features), ANSWER_COMMAND()].map(c => ({
+  return COMMANDS(host.features).map(c => ({
     name: c.name,
     description: c.description,
     async execute(inv) {
       useName(host)
-      const run = c.name === ANSWER_COMMAND().name ? answerCommand : runCommand
       const isInit = c.name === `${S.N.name}-init`
       const isEnable = c.name === `${S.N.name}-enable` || isInit
       // T-841: was symcc on in this window before the command? (a board that can't be read counts as on: nothing to open)
@@ -131,7 +130,7 @@ export function opencodeCommands(host: Host, session: Pick<OcSessionApi, 'prompt
       // T-888: the board panel's own sends carry PANEL_MARK (board-view.ts); a typed command (TUI or web page) doesn't
       const fromPanel = inv.prompt.text.includes(PANEL_MARK)
       const typed = inv.prompt.text.split(PANEL_MARK).join('')
-      const answer: CommandAnswer | null = await run(host, c.name, commandArgs(c.name, typed)).catch((err: Error) => ({ text: `${S.N.name}: /${c.name} failed: ${err?.message ?? err}`, isTextDisplayOnly: true as const }))
+      const answer: CommandAnswer | null = await runCommand(host, c.name, commandArgs(c.name, typed)).catch((err: Error) => ({ text: `${S.N.name}: /${c.name} failed: ${err?.message ?? err}`, isTextDisplayOnly: true as const }))
       if (!answer) return
       // T-841: /enable really turned symcc on here: this session's window opens the board (the view file carries the mark)
       const nowOn = isEnable && !wasOn && S.root && !S.guardOnly ? await load(host).then(b => onHere(b), () => false) : false
@@ -146,4 +145,3 @@ export function opencodeCommands(host: Host, session: Pick<OcSessionApi, 'prompt
   }))
 }
 
-export { ANSWER_COMMAND, answerCommand } from '../../engine/engine'
