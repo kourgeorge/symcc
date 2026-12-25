@@ -392,6 +392,26 @@ vscode-collapsible.view > [slot='decorations'] {
 .branch.is-new .branch-dot {
   border-color: var(--dim);
 }
+/* T-1955: a row core tones dim (a just-merged task) is grey as a whole, as Claude Code's Live tab draws it. Only its
+   own graph pieces turn grey: a pass cell, and a tee's up-down stroke, carry other open branches' lines. */
+.branch.is-dim {
+  color: var(--dim);
+}
+.branch.is-dim .branch-at.is-line,
+.branch.is-dim .branch-at.is-corner,
+.branch.is-dim .branch-tail {
+  --branch: var(--dim);
+}
+.branch.is-dim .branch-at.is-tee::after {
+  border-top-color: var(--dim);
+}
+.branch.is-dim .branch-dot {
+  border-color: var(--dim);
+}
+.branch.is-dim .branch-row .task-ref,
+.branch.is-dim .branch-row .title span {
+  color: var(--dim);
+}
 .branch-graph > .branch-more {
   grid-column: 3;
   padding: 2px 12px 4px 20px;

@@ -574,7 +574,7 @@ export function DependenciesPanel({
   /** the selected node's footer button */
   openLabel?: string
 }) {
-  const [showDone, setShowDone] = useState(true)
+  const [showDone, setShowDone] = useState(false)
   const [showStandalone, setShowStandalone] = useState(false)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
 

@@ -53,8 +53,10 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
               const cells = r.cells ?? []
               const fork = cells.findIndex(c => c === 'tee' || c === 'corner')
               const joint = fork < 0 ? undefined : cells[fork]
+              // T-1955: a row core tones dim (a just-merged task) is grey as a whole: dot, line, id and words
+              const cls = `branch is-${r.kind}${joint ? ` is-${joint}` : ''}${r.dim ? ' is-dim' : ''}`
               return (
-                <li key={r.id} className={joint ? `branch is-${r.kind} is-${joint}` : `branch is-${r.kind}`} data-joint={joint} data-fork={fork < 0 ? undefined : fork}>
+                <li key={r.id} className={cls} data-joint={joint} data-fork={fork < 0 ? undefined : fork}>
                   <button type="button" className="row branch-row" onClick={() => onTask(r.id!)} title={`${segsText(r.segs)} · open on the Tasks tab`}>
                     <span className="branch-track" aria-hidden="true">
                       {cells.map((c, ci) => (

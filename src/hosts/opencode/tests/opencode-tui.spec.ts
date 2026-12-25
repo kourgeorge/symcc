@@ -3661,11 +3661,13 @@ test('T-757, T-867: the OpenCode Live tab shows the whole task\'s tokens × the 
   const warn = (id: string) => (d.lines[at(id)] ?? []).some(s => s.color === 'warning')
   // T-867: no bar
   for (const x of tasks.slice(1)) expect([x.id, /[▕▏█░]/.test(sub(x.id))]).toEqual([x.id, false])
-  // (a) try 2 running: try 1's 4M, more coming, 1× the median 4M
-  expect(sub('T-801')).toContain('⌀ 4M + … (1×median)')
-  // (b) handed back with 1M: the sum, its active time and the worker's share (the checker's 0 left out)
-  // T-931: the clock first, " · " between parts, the per-agent tokens in < > without ⌀
-  expect(sub('T-802')).toMatch(/^ {2,}try 2\/\d+ · ⏱ 28m · ⌀ 5M \(1\.3×median\) · worker 5M( +\w+)?$/)
+  // (a) try 2 running: just try 1's 4M (T-1952: no "+ …"), 1× the median 4M
+  expect(sub('T-801')).toContain('⌀ 4M (1×median)')
+  expect(sub('T-801')).not.toContain('+ …')
+  // (b) handed back with 1M: the sum and its active time; only the worker has tokens, so no split (T-1952)
+  // T-931: the clock first, " · " between parts
+  expect(sub('T-802')).toMatch(/^ {2,}try 2\/\d+ · ⏱ 28m · ⌀ 5M \(1\.3×median\)( +\w+)?$/)
+  expect(sub('T-802')).not.toContain('worker')
   // (c) try 1 running: no < > part (no breakdown yet)
   expect(sub('T-803')).toMatch(/^ {2,}try 1\/\d+ · ⏱ \d+m · ⌀ at hand-back( +\w+)?$/)
   // (d) at the median and at half
