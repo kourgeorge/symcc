@@ -5152,11 +5152,32 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(waiting).not.toContain('track-dot-core')
   })
 
+  test("T-1971: the current stop is the same circle as the others and only its fill blinks; failed doesn't blink", async () => {
+    const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
+    const motion = css.match(/@media \(prefers-reduced-motion: no-preference\) \{([^@]*?)\}\s*\}/)![1]!
+    const blinking = [...motion.matchAll(/\.track-stop\.is-([a-z]+) \.track-dot/g)].map(m => m[1])
+    expect(blinking).toEqual(['active', 'waiting'])
+    expect(motion).toMatch(/animation: trackBlink [^;]*infinite;/)
+    // the blink empties the fill only: the coloured edge stays, so the circle keeps its place
+    const frames = css.match(/@keyframes trackBlink \{([^]*?)\}\s*\}/)![1]!
+    expect(frames).toContain('background-color: transparent;')
+    expect(frames).not.toContain('opacity')
+    expect(frames).not.toContain('border')
+    // the running and waiting lanes' current stop gets the class the blink targets
+    expect(stops(await draw(lane()))).toContain('active')
+    expect(stops(await draw(lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false })))).toContain('waiting')
+    // a failed stop (task page, no live lane) is drawn as is-failed, which the blink doesn't target
+    const { TaskStageStepper } = await loadTimeline() as unknown as { TaskStageStepper: (p: { task: PanelTask }) => unknown }
+    const failed = renderToHtml(TaskStageStepper({ task: { ...task('failed'), track: { stations: ['work', 'check', 'tests'], at: 2 } } as unknown as PanelTask }) as never)
+    expect(failed).toContain('class="stage-step track-stop is-failed"')
+    expect(blinking).not.toContain('failed')
+  })
+
   test('the colours are theme colours, the current dot blinks only without reduced motion, the lanes have a divider', async () => {
     const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
     for (const v of ['--vscode-testing-iconPassed', '--vscode-progressBar-background', '--vscode-editorWarning-foreground', '--vscode-disabledForeground']) expect(css).toContain(v)
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.track-stop\.is-active \.track-dot,\s*\.track-stop\.is-waiting \.track-dot \{\s*animation: trackBlink /)
-    expect(css).toMatch(/@keyframes trackBlink \{[^}]*opacity: 0;/)
+    expect(css).toMatch(/@keyframes trackBlink \{[^}]*background-color: transparent;/)
     // outside that media block the dot is drawn steady and nothing animates
     const outside = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[^@]*?\}\s*\}/g, '')
     expect(outside).not.toMatch(/track-[a-z-]+[^{}]*\{[^}]*animation/)

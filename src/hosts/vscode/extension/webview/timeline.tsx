@@ -226,7 +226,7 @@ function TrackStop({ state, lineIn, lineOut }: { state?: StageState; lineIn?: 'd
  * T-1888: a running lane's stage progress on its Now title row, as Claude Code's Live tab draws it: small dots on a line,
  * one cell per header column (`columns`, core's liveColumns in view.laneColumns), so each dot sits under its name in the
  * lanes' header; a column the lane doesn't have is a gap the line runs through. Done stages are green, the current one a
- * blue ring (orange when it waits for you), the ones to come grey. Spans only: it sits inside the lane's row button.
+ * blue circle whose fill blinks (orange when it waits for you), the ones to come grey. Spans only: it sits inside the lane's row button.
  */
 export function LaneTrack({ task, lane, stages, columns }: { task: PanelTask; lane: PanelLane; stages?: readonly PanelStage[]; columns?: readonly PanelStation[] }) {
   const model = deriveTaskStages(task, lane, stages)

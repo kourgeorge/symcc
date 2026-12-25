@@ -5,6 +5,9 @@
 - **Task page**: the header is the title, then the task's tags on one wrapping line, then its buttons; the dim phase
   line ("running the tests") is gone (Progress shows the step). The header's buttons are smaller and quieter: a lower
   height and smaller font, the non-primary ones outlined with no fill until hovered.
+- **Now pane and task page**: the current stage on the stage track keeps its circle (same size and colour edge as the
+  other stages) and only its fill blinks, fading empty and back; failed and paused stages stay steady, and so does
+  everything with reduced motion.
 
 ## 0.7.25
 
