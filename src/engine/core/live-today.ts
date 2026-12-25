@@ -565,11 +565,11 @@ export function liveTodayRows(v: Pick<LiveView, 'tasks' | 'today_team' | 'archiv
   else if (cost.length) rows.push({ key: 'cost', label: TODAY_ROW.cost, segs: cost })
   const per = more.perTask
   const perParts = [
-    ...(per?.tokens !== undefined ? [`⌀ ${fmtTokens(per.tokens)}/task`] : []),
+    ...(per?.tokens !== undefined ? [`${fmtTokens(per.tokens)} tokens`] : []),
     ...(per?.workMs !== undefined ? [`${fmtDuration(per.workMs)} work`] : []),
     ...(per?.mergeMs !== undefined ? [`${fmtDuration(per.mergeMs)} start-to-merge`] : []),
     ...(more.firstTry !== undefined ? [`first try ${Math.round(more.firstTry)}%`] : []),
-    ...(more.avgTries !== undefined ? [`avg ${more.avgTries.toFixed(1)} tries/task`] : []),
+    ...(more.avgTries !== undefined ? [`avg ${more.avgTries.toFixed(1)} tries`] : []),
     ...(more.sentBack !== undefined ? [`⌕ ${more.sentBack} sent back by the checker`] : []),
   ]
   // "median" goes on the first part shown, when it is one of the medians (tokens, work, start-to-merge)
