@@ -228,7 +228,7 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, 
 const renderMessage = () => <OneMessage />
 
 /** What assistant-ui keeps of a message that OneMessage reads. */
-type AuiMessage = { role?: string; content?: readonly { type: string; text?: string }[]; attachments?: readonly unknown[]; metadata?: { custom?: Record<string, unknown> } }
+type AuiMessage = { role?: string; content?: readonly { type: string; text?: string }[]; attachments?: readonly unknown[]; submission?: { attachments?: readonly unknown[] }; metadata?: { custom?: Record<string, unknown> } }
 
 /**
  * T-2001: draws one message of the stream. Only symcc's own rows (with a kind) are drawn; anything else is nothing, except
@@ -253,7 +253,9 @@ function SendingLine({ m }: { m: AuiMessage }) {
     .map(p => (p.type === 'text' ? (p.text ?? '') : ''))
     .join('')
     .trim()
-  const word = (m.attachments?.length ?? 0) > 1 ? 'pictures' : 'picture'
+  // assistant-ui's submission row has `attachments: []`; the pictures being read are on `submission.attachments`.
+  const count = (m.submission?.attachments ?? m.attachments ?? []).length
+  const word = count > 1 ? 'pictures' : 'picture'
   return (
     <p className="msg-sending" data-sending="owner">
       You · sending {word}…{text ? ` ${text}` : ''}

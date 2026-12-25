@@ -447,10 +447,11 @@ describe('T-2001: sending a picture never blanks the chat', () => {
 
   test("assistant-ui's submission row (metadata { custom: {} }, owner role) draws a dim sending line, not a crash", async () => {
     const { OneMessage } = await loadChat()
-    const one = draw(OneMessage, { role: 'user', content: [], attachments: [{ id: 'a' }], metadata: { custom: {} } })
+    // Shaped like assistant-ui 0.3.38's real row: the message's own attachments are empty, the pictures are on `submission`.
+    const one = draw(OneMessage, { role: 'user', content: [], attachments: [], submission: { attachments: [{ id: 'a' }] }, metadata: { custom: {} } })
     expect(one).toContain('data-sending="owner"')
     expect(one).toContain('You · sending picture…')
-    const said = draw(OneMessage, { role: 'user', content: [{ type: 'text', text: 'look at this' }], attachments: [{ id: 'a' }, { id: 'b' }], metadata: { custom: {} } })
+    const said = draw(OneMessage, { role: 'user', content: [{ type: 'text', text: 'look at this' }], attachments: [], submission: { attachments: [{ id: 'a' }, { id: 'b' }] }, metadata: { custom: {} } })
     expect(said).toContain('You · sending pictures… look at this')
   })
 
