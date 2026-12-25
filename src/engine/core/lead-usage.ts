@@ -10,10 +10,48 @@ import { addTokens, cleanTokens } from './runs'
 export type LeadDay = { calls: number; tokens: SymccTokens }
 /** The span of call times of one session already counted (both ends included). */
 export type LeadMark = { lo: number; hi: number }
-/** The saved file: figures per day, and a marker per session so a log read again adds nothing. */
-export type LeadUsageFile = { days: Record<string, LeadDay>; sessions: Record<string, LeadMark> }
+/** The saved file: figures per day, and a marker per session so a log read again adds nothing. T-1962: the last days'
+ *  figures per UTC hour too ("YYYY-MM-DDTHH", within `days`), so the Live tab can count local days. */
+export type LeadUsageFile = { days: Record<string, LeadDay>; sessions: Record<string, LeadMark>; hours?: Record<string, LeadDay> }
 
 const KEEP_SESSIONS = 1000
+/** T-1962: how many UTC days back hours are kept (the Live tab's 7 days before today, whatever the zone). */
+export const KEEP_HOUR_DAYS = 9
+const HOUR_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}$/
+
+/** The UTC hour of a moment, as "YYYY-MM-DDTHH"; '' when the time can't be read. */
+export const hourOf = (ms: number): string => (Number.isFinite(ms) && Number.isFinite(new Date(ms).getTime()) ? new Date(ms).toISOString().slice(0, 13) : '')
+
+/** T-1962: the Live tab's past spans [from, to) for the local day at `nowMs` in zone `offMin` (minutes east of UTC):
+ *  yesterday, and the 7 days before today. */
+export function localPastSpans(nowMs: number, offMin: number) {
+  const DAY = 86_400_000
+  const dayStart = nowMs - ((((nowMs + offMin * 60_000) % DAY) + DAY) % DAY)
+  return { dayStart, yesterday: { from: dayStart - DAY, to: dayStart }, week: { from: dayStart - 7 * DAY, to: dayStart } }
+}
+
+/**
+ * T-1962: figures within [from, to) from UTC days and their hours. An hour counts when its start is in the span; the part
+ * of a day no hour holds (old files, hours dropped) counts when the day's start is in it, so nothing is counted twice.
+ */
+export function spanFromHours<F>(days: Record<string, F>, hours: Record<string, F> | undefined, s: { from: number; to: number }, add: (a: F | undefined, b: F, sign?: 1 | -1) => F): F[] {
+  const inSpan = (ms: number) => ms >= s.from && ms < s.to
+  const byDay: Record<string, [string, F][]> = Object.create(null)
+  for (const [h, f] of Object.entries(hours ?? {})) (byDay[h.slice(0, 10)] ??= []).push([h, f])
+  const out: F[] = []
+  for (const [d, f] of Object.entries(days)) {
+    const hs = byDay[d] ?? []
+    let rest = f
+    for (const [h, x] of hs) {
+      rest = add(rest, x, -1)
+      if (inSpan(Date.parse(`${h}:00:00Z`))) out.push(x)
+    }
+    if (inSpan(Date.parse(`${d}T00:00:00Z`))) out.push(rest)
+  }
+  return out
+}
+
+const addDay = (a: LeadDay | undefined, b: LeadDay, sign: 1 | -1 = 1): LeadDay => ({ calls: Math.max(0, (a?.calls ?? 0) + sign * b.calls), tokens: addTokens(a?.tokens, b.tokens, sign) })
 
 /** T-1814: true when `text` has content that isn't a JSON object (e.g. cut off mid-write): it must never be written over. */
 export const leadUsageBroken = (text: string | null | undefined): boolean => !!text?.trim() && jsonObj(text) === null
@@ -36,6 +74,15 @@ export function parseLeadUsage(text: string | null | undefined): LeadUsageFile {
       if (typeof o.lo !== 'number' || typeof o.hi !== 'number' || !Number.isFinite(o.lo) || !Number.isFinite(o.hi)) continue
       out.sessions[k] = { lo: o.lo, hi: o.hi }
     }
+  if (isObj(raw?.hours)) {
+    const hours: Record<string, LeadDay> = Object.create(null)
+    for (const [k, v] of Object.entries(raw!.hours as Record<string, unknown>)) {
+      if (!HOUR_KEY.test(k) || !isObj(v) || !out.days[k.slice(0, 10)]) continue
+      const o = v as Record<string, unknown>
+      hours[k] = { calls: typeof o.calls === 'number' && Number.isFinite(o.calls) && o.calls >= 0 ? o.calls : 0, tokens: cleanTokens(o.tokens) ?? {} }
+    }
+    if (Object.keys(hours).length) out.hours = hours
+  }
   return out
 }
 
@@ -45,32 +92,41 @@ export function parseLeadUsage(text: string | null | undefined): LeadUsageFile {
  * (so a longer read adds the older calls, and a log read again adds nothing). Only the newest sessions keep a marker; a call of a session
  * that would lose its marker at once is not counted.
  */
-export function addLeadCalls(text: string | null | undefined, calls: readonly { id: string; atMs: number; session?: string; tokens: SymccTokens }[], _nowMs: number): string | null {
+export function addLeadCalls(text: string | null | undefined, calls: readonly { id: string; atMs: number; session?: string; tokens: SymccTokens }[], nowMs: number): string | null {
   const f = parseLeadUsage(text)
-  const fresh: Record<string, { mark: LeadMark; days: Record<string, LeadDay> }> = Object.create(null)
+  const fresh: Record<string, { mark: LeadMark; days: Record<string, LeadDay>; hours: Record<string, LeadDay> }> = Object.create(null)
+  const hourFrom = dayOf(nowMs - KEEP_HOUR_DAYS * 86_400_000, 0)
   for (const c of calls) {
     const day = dayOf(c.atMs, 0)
     const s = c.session
     const old = s ? f.sessions[s] : undefined
     if (!s || !c.id || !day || (old && c.atMs >= old.lo && c.atMs <= old.hi)) continue
-    const n = fresh[s] ?? (fresh[s] = { mark: old ? { ...old } : { lo: c.atMs, hi: c.atMs }, days: Object.create(null) })
+    const n = fresh[s] ?? (fresh[s] = { mark: old ? { ...old } : { lo: c.atMs, hi: c.atMs }, days: Object.create(null), hours: Object.create(null) })
     n.mark.lo = Math.min(n.mark.lo, c.atMs)
     n.mark.hi = Math.max(n.mark.hi, c.atMs)
-    const cur = n.days[day]
-    n.days[day] = { calls: (cur?.calls ?? 0) + 1, tokens: addTokens(cur?.tokens, c.tokens) }
+    const one = { calls: 1, tokens: c.tokens }
+    n.days[day] = addDay(n.days[day], one)
+    if (!hourFrom || day >= hourFrom) n.hours[hourOf(c.atMs)] = addDay(n.hours[hourOf(c.atMs)], one)
   }
   const all: Record<string, LeadMark> = { ...f.sessions }
   for (const [s, n] of Object.entries(fresh)) all[s] = n.mark
   const keep = new Set(Object.entries(all).sort((a, b) => b[1].hi - a[1].hi).slice(0, KEEP_SESSIONS).map(([k]) => k))
   f.sessions = Object.fromEntries(Object.entries(all).filter(([k]) => keep.has(k)))
+  const hours: Record<string, LeadDay> = Object.create(null)
+  for (const [h, v] of Object.entries(f.hours ?? {})) if (!hourFrom || h.slice(0, 10) >= hourFrom) hours[h] = v
   for (const [s, n] of Object.entries(fresh))
-    if (keep.has(s))
-      for (const [d, v] of Object.entries(n.days)) {
-        const cur = f.days[d]
-        f.days[d] = { calls: (cur?.calls ?? 0) + v.calls, tokens: addTokens(cur?.tokens, v.tokens) }
-      }
-  const next = JSON.stringify(f) + '\n'
+    if (keep.has(s)) {
+      for (const [d, v] of Object.entries(n.days)) f.days[d] = addDay(f.days[d], v)
+      for (const [h, v] of Object.entries(n.hours)) hours[h] = addDay(hours[h], v)
+    }
+  const { hours: _old, ...rest } = f
+  const next = JSON.stringify(Object.keys(hours).length ? { ...rest, hours } : rest) + '\n'
   return next === text ? null : next
+}
+
+/** T-1962: the lead's calls and tokens within [from, to) by its saved hours (see spanFromHours): the Live tab's local days. */
+export function leadSpanTotals(f: Pick<LeadUsageFile, 'days' | 'hours'>, s: { from: number; to: number }): LeadDay {
+  return spanFromHours(f.days, f.hours, s, addDay).reduce<LeadDay>((a, b) => addDay(a, b), { calls: 0, tokens: {} })
 }
 
 /** The lead's calls and tokens within span `s`, by whole UTC days (all of it when the span is open on both ends), as scoutTotals counts. */

@@ -1,4 +1,4 @@
-import { settingShown, testMinutesOf, openQuestions, liveWorkersFor, whoDrives, drivesAfter, driveAsk, handRequest, noHandRequest, handedText, handedOff, HANDOVER_NOTE, putTask, leadText, beatText, driverTimes, carriedText, resetDoing, find, parseLead, relabelSession, openOnStart, type Board, gitNote, modeOf, notifyOf, notifyChoices, statusLine, statusRoom, offHereAnswer, modeText, offStatusLine, driveNoticeParts, inPlan, liveDriver, backToTodo, restartsOf, type TodayTeam, dayOf, localOffset, tokenCount, safeScoutFile, parseScoutRuns, scoutRunsFile, leadDayTotals, scoutTotals, parseScoutUsage } from '../board'
+import { settingShown, testMinutesOf, openQuestions, liveWorkersFor, whoDrives, drivesAfter, driveAsk, handRequest, noHandRequest, handedText, handedOff, HANDOVER_NOTE, putTask, leadText, beatText, driverTimes, carriedText, resetDoing, find, parseLead, relabelSession, openOnStart, type Board, gitNote, modeOf, notifyOf, notifyChoices, statusLine, statusRoom, offHereAnswer, modeText, offStatusLine, driveNoticeParts, inPlan, liveDriver, backToTodo, restartsOf, type TodayTeam, dayOf, localOffset, tokenCount, safeScoutFile, parseScoutRuns, scoutRunsFile, leadDayTotals, scoutTotals, parseScoutUsage, leadSpanTotals, scoutSpanTotals, localPastSpans } from '../board'
 import { knownScouts, scoutMemoryFile } from './scouts'
 import { recordLeadUsage } from './lead-usage-file'
 import { homeBranch, noProjectText, openProjects, projectNotes, projectPath } from './git'
@@ -529,14 +529,14 @@ export async function readTodayTeam(host: Host, scouts: readonly string[], nowMs
   }
   if (scoutTok) out.scouts = scoutTok
   if (scoutMs) out.scout_ms = scoutMs
-  // T-1293: the lead's and scouts' tokens of yesterday and of the 7 days before today, counted as the stats count them
-  const spans = { yesterday: { from: dayStart - 86_400_000, to: dayStart - 1 }, week: { from: dayStart - 7 * 86_400_000, to: dayStart - 1 } }
+  // T-1293: the lead's and scouts' tokens of yesterday and of the 7 days before today
+  // T-1962: as local days [from, to), as the tasks' figures in the same rows count them (by the saved hours)
+  const spans = localPastSpans(nowMs, off)
     const scoutU = parseScoutUsage(await host.fs.read(scoutMemoryFile()).catch(() => null))
   // T-1948: the lead's and the scouts' parts apart too (and the scouts' run time), for yesterday, the week and all time
-  // (an open span: every saved day); the days are UTC days, as the stats count them
-  const spanOf = (k: 'yesterday' | 'week' | 'all') => (k === 'all' ? {} : spans[k])
-  const leadOf = (k: 'yesterday' | 'week' | 'all') => tokenCount(leadDayTotals(rec.file.days, spanOf(k)).tokens)
-  const scoutOf = (k: 'yesterday' | 'week' | 'all') => scoutTotals(scoutU, spanOf(k))
+  // (an open span: every saved day)
+  const leadOf = (k: 'yesterday' | 'week' | 'all') => tokenCount((k === 'all' ? leadDayTotals(rec.file.days, {}) : leadSpanTotals(rec.file, spans[k])).tokens)
+  const scoutOf = (k: 'yesterday' | 'week' | 'all') => (k === 'all' ? scoutTotals(scoutU, {}) : scoutSpanTotals(scoutU, spans[k]))
   const ks = ['yesterday', 'week', 'all'] as const
   const lead = Object.fromEntries(ks.map(k => [k, leadOf(k)])) as Record<(typeof ks)[number], number>
   const sc = Object.fromEntries(ks.map(k => [k, scoutOf(k)])) as Record<(typeof ks)[number], ReturnType<typeof scoutTotals>>

@@ -2,6 +2,13 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## Unreleased
+
+### Fixed
+- Live tab: "Yesterday" and "7 days" count the lead's and the scouts' tokens and the scouts' time by your local days,
+  as the tasks' figures in the same rows do, not over one UTC day too many. lead-usage.json and scouts.json also keep
+  the last days per UTC hour; older files still load and count each day once (T-1962).
+
 ## 0.7.25 (2026-12-25)
 
 The board's data shape stays 4; nothing is migrated. No change since 0.7.24 touches the fields of `board.json`.

@@ -6,8 +6,8 @@ import { readTodayTeam, resetTodayTeam } from '../engine/app/lead'
 import { statsText } from '../engine/app/tools'
 import { recordLeadUsage } from '../engine/app/lead-usage-file'
 import { S } from '../engine/app/state'
-import { addLeadCalls, parseLeadUsage, leadDayTotals } from '../engine/core/lead-usage'
-import { addScoutRun } from '../engine/core/scout-usage'
+import { addLeadCalls, parseLeadUsage, leadDayTotals, leadSpanTotals, localPastSpans } from '../engine/core/lead-usage'
+import { addScoutRun, parseScoutUsage, scoutSpanTotals, scoutTotals } from '../engine/core/scout-usage'
 import { pastDays } from '../engine/core/live-today'
 import { teamData } from '../engine/core/stats'
 import { addTask, emptyBoard } from '../engine/board'
@@ -173,4 +173,72 @@ test('T-1814: a normal save goes through a temp file and leaves none behind', as
   expect(writes.includes('/repo/.symcc/lead-usage.json')).toBe(false)
   expect([...files.keys()].filter(k => k.includes('lead-usage') && k !== '/repo/.symcc/lead-usage.json')).toEqual([])
   expect(parseLeadUsage(files.get('/repo/.symcc/lead-usage.json')!).days[dayOf(YEST, 0)!]?.calls).toBe(1)
+})
+
+// T-1962: the Live tab's "Yesterday" and "7 days" count the lead and the scouts by local days, in any time zone
+const HOUR = 3_600_000
+/** Moments in zone `off` (minutes east of UTC): 00:30 and 23:30 of local days D-8 … D, each with its own token count. */
+function zoneDays(off: number) {
+  const sp = localPastSpans(now, off)
+  const at: { ms: number; ago: number; n: number }[] = []
+  for (let ago = 8; ago >= 0; ago--)
+    for (const [i, h] of [0.5, 23.5].entries()) at.push({ ms: sp.dayStart - ago * DAY + h * HOUR, ago, n: 10 ** (8 - ago) * (i + 1) })
+  const sum = (f: (ago: number) => boolean) => at.filter(x => f(x.ago)).reduce((s, x) => s + x.n, 0)
+  return { sp, at, yesterday: sum(a => a === 1), week: sum(a => a >= 1 && a <= 7) }
+}
+
+for (const [off, zone] of [[120, '+02:00'], [-300, '−05:00']] as const)
+  test(`T-1962: at ${zone}, "Yesterday" counts local D-1 and "7 days" 7 local days, for the lead and the scouts`, () => {
+    const z = zoneDays(off)
+    const lead = parseLeadUsage(addLeadCalls(null, z.at.map((x, i) => ({ session: 's', id: `c${i}`, atMs: x.ms, tokens: { input: x.n } })), now)!)
+    expect(leadSpanTotals(lead, z.sp.yesterday)).toEqual({ calls: 2, tokens: { input: z.yesterday } })
+    expect(leadSpanTotals(lead, z.sp.week)).toEqual({ calls: 14, tokens: { input: z.week } })
+    let text: string | null = null
+    for (const x of z.at) text = addScoutRun(text, x.ago % 2 ? 'a' : 'b', { endMs: x.ms, ms: x.n, tokens: { input: x.n } })
+    const u = parseScoutUsage(text)
+    expect(scoutSpanTotals(u, z.sp.yesterday)).toEqual({ runs: 2, tokens: { input: z.yesterday }, ms: z.yesterday })
+    expect(scoutSpanTotals(u, z.sp.week)).toEqual({ runs: 14, tokens: { input: z.week }, ms: z.week })
+    // the stats stay by UTC days; all time is every saved day
+    expect(leadDayTotals(lead.days, {}).calls).toBe(18)
+    expect(scoutTotals(u, {}).runs).toBe(18)
+  })
+
+test('T-1962: old files with no hours still load and count each UTC day once; new calls on top of them too', () => {
+  const z = zoneDays(120)
+  const calls = z.at.map((x, i) => ({ session: 's', id: `c${i}`, atMs: x.ms, tokens: { input: x.n } }))
+  const lead0 = JSON.stringify({ ...JSON.parse(addLeadCalls(null, calls, now)!), hours: undefined }) + '\n'
+  expect(lead0).not.toContain('hours')
+  expect(addLeadCalls(lead0, calls, now)).toBe(null)
+  let scouts: string | null = null
+  for (const x of z.at) scouts = addScoutRun(scouts, 'a', { endMs: x.ms, ms: x.n, tokens: { input: x.n } })
+  const o = JSON.parse(scouts!)
+  delete o.usage.a.hours
+  const scouts0 = JSON.stringify(o)
+  // a newer call / run on top of the old file: hours for the new one only
+  const late = { session: 's2', id: 'late', atMs: z.sp.dayStart - 2 * HOUR, tokens: { input: 7 } }
+  const lead1 = addLeadCalls(lead0, [late], now)!
+  const scouts1 = addScoutRun(scouts0, 'a', { endMs: late.atMs, ms: 7, tokens: { input: 7 } })
+  // one-day spans over all the files' days add up to every saved figure exactly: nothing counted twice or lost
+  const days = Array.from({ length: 12 }, (_, i) => ({ from: z.sp.dayStart - (10 - i) * DAY, to: z.sp.dayStart - (9 - i) * DAY }))
+  for (const text of [lead0, lead1]) {
+    const f = parseLeadUsage(text)
+    const parts = days.map(s => leadSpanTotals(f, s))
+    expect(parts.reduce((s, p) => s + p.calls, 0)).toBe(leadDayTotals(f.days, {}).calls)
+    expect(parts.reduce((s, p) => s + (p.tokens.input ?? 0), 0)).toBe(leadDayTotals(f.days, {}).tokens.input)
+  }
+  for (const text of [scouts0, scouts1]) {
+    const u = parseScoutUsage(text)
+    const parts = days.map(s => scoutSpanTotals(u, s))
+    expect(parts.reduce((s, p) => s + p.runs, 0)).toBe(scoutTotals(u, {}).runs)
+    expect(parts.reduce((s, p) => s + p.ms, 0)).toBe(scoutTotals(u, {}).ms)
+  }
+  // an old file's "Yesterday" is the one UTC day starting inside it (not both edge days), "7 days" seven of them
+  const f0 = parseLeadUsage(lead0)
+  const utc = (ago: number) => f0.days[dayOf(z.sp.dayStart - ago * DAY + 12 * HOUR, 0)]?.tokens.input ?? 0
+  expect(leadSpanTotals(f0, z.sp.yesterday).tokens.input).toBe(utc(1))
+  expect(leadSpanTotals(f0, z.sp.week).tokens.input).toBe([1, 2, 3, 4, 5, 6, 7].reduce((s, a) => s + utc(a), 0))
+  const u0 = parseScoutUsage(scouts0)
+  expect(scoutSpanTotals(u0, z.sp.yesterday).ms).toBe(u0.a!.days[dayOf(z.sp.dayStart - DAY + 12 * HOUR, 0)]!.ms)
+  // the mixed file counts the new call in its local day
+  expect(leadSpanTotals(parseLeadUsage(lead1), z.sp.yesterday).tokens.input).toBe(utc(1) + 7)
 })

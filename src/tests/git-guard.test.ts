@@ -320,7 +320,7 @@ test("T-1062: the shell path rule refuses the owner's folder in the text (any na
   // a project known by two names (as written and where a link leads), and macOS's /private/tmp
   expect(bashOutsideFolder('cat /Users/o/real/README.md', [WT], ['/Users/o/repo', '/Users/o/real'])).toBe('README.md')
   expect(bashOutsideFolder('cat /private/tmp/r/README.md', '/tmp/r/.symcc/worktrees/T-5', '/tmp/r')).toBe('README.md')
-  expect(bashOutsideText(BASH_DOTDOT, WT)).toBe(`Refused: this command has a ".." path piece. Use full paths inside your own folder ${WT} instead.`)
+  expect(bashOutsideText(BASH_DOTDOT, WT)).toBe(`Refused: this command has a ".." path piece. Use full paths inside your own folder ${WT} instead. If the ".." is inside file text (an import like '../x'), make that change with the Edit or Write tool instead of Bash.`)
 })
 
 test('T-1062: through checkEdit, a worker, a scout and a checker get their own reasons', async () => {
