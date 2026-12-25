@@ -169,3 +169,26 @@ test('T-1991: the task page title is 14px, one step smaller than before', async 
   const body = board.slice(at, board.indexOf('}', at))
   expect(body).toContain('font-size: 14px;')
 })
+
+test('T-1997: a board news row wraps; a long title shrinks and wraps, never drawing over the task chips, event word or time', async () => {
+  const css = await readFile(join(webview, 'chat.css'), 'utf8')
+  // the body of the rule whose selector list (a whole line or lines before " {") includes `selector`
+  const rule = (selector: string) => {
+    const bodies = [...css.matchAll(/(?:^|\n)([^{}\n][^{}]*?) \{([^}]*)\}/g)].filter(m => m[1]!.split(',').map(s => s.trim()).includes(selector)).map(m => m[2]!)
+    expect(`${selector}: ${bodies.length}`).not.toBe(`${selector}: 0`)
+    return bodies.join('\n')
+  }
+  const row = rule('.news')
+  expect(row).toContain('flex-wrap: wrap;')
+  expect(row).not.toContain('white-space: nowrap;')
+  expect(row).not.toMatch(/(^|\n)\s*(height|max-height|line-height):/)
+  // the parts beside the title keep their size: a chip squeezed to 0 wide spills its id over the title
+  for (const part of ['.news > .task-chips', '.news-word', '.news time', '.news > .codicon']) expect(`${part}: ${rule(part)}`).toContain('flex: none;')
+  // but many chips (never folded in news) wrap inside the row, not past a narrow panel's edge
+  expect(rule('.news > .task-chips')).toContain('max-width: 100%;')
+  const title = rule('.news-title')
+  expect(title).toContain('min-width: 0;')
+  expect(title).toContain('overflow-wrap: anywhere;')
+  expect(title).not.toContain('white-space: nowrap;')
+  expect(title).not.toContain('position:')
+})
