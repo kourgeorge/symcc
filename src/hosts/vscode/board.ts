@@ -12,7 +12,7 @@ import type { CursorSession, OwnerAnswer } from './session'
 import type { ProviderCheck } from './provider-check'
 import { providersFrom } from './providers'
 import { LEAD_AGENT, addStep, readSteps, sessionMarkdown, sessionPath, turnSteps } from './steps'
-import { messageTasks } from '../../engine/engine'
+import { S, copyToast, joinedText, messageTasks, parseBoard, safePartsFile, taskCopyText, taskReports } from '../../engine/engine'
 
 /** A lead error that means serve could not reach its agents' servers. */
 const NETWORK_ERROR = /network request failed|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|getaddrinfo|socket hang up|proxy/i
@@ -390,8 +390,32 @@ export function openBoard(o: BoardOptions): Board {
     return ''
   }
 
+  /** T-1977: the task page's Copy (Claude Code's y): task `id` as core's taskCopyText, with its latest worker report, on
+   *  the clipboard (the editor's, or the web board page's); answers core's copyToast. */
+  const copyTask = async (id: string): Promise<string> => {
+    const root = S.root || o.root
+    const text = await readFile(join(root, S.N.boardFile), 'utf8').catch(() => null)
+    if (text === null) throw new Error(`couldn't copy: ${S.N.boardFile} can't be read`)
+    const stub = (() => {
+      try {
+        return (JSON.parse(text) as { tasks?: { id?: unknown; parts?: unknown }[] }).tasks?.find(t => t?.id === id)
+      } catch {
+        return undefined
+      }
+    })()
+    const partsFile = safePartsFile(stub?.parts) ? stub.parts : null
+    const parts = partsFile ? await readFile(join(root, S.N.dir, partsFile), 'utf8').catch(() => null) : null
+    const t = parseBoard(joinedText(text, rel => (rel === partsFile ? parts : null))).tasks.find(x => x.id === id)
+    if (!t) throw new Error(`${id} is no longer on the board.`)
+    const latest = taskReports(t).at(-1)
+    const report = latest ? await readFile(join(root, latest.file), 'utf8').catch(() => null) : null
+    o.editor({ do: 'copy', text: taskCopyText(t, { roles: S.roles, report }) })
+    return copyToast(t.id, { isCopied: true })
+  }
+
   const answerOf = async (m: Extract<FromWebview, { id: number }>, surface: Surface): Promise<string> => {
     if (m.type === 'provider-check') return providerCheck(m, surface)
+    if (m.type === 'copy-task') return copyTask(m.task)
     if (m.type === 'session-read') return readSession(m, surface)
     if (m.type === 'proxy') {
       const p = m.proxy.trim()

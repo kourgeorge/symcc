@@ -608,6 +608,8 @@ export type FromWebview =
   | { type: 'chat-clear'; id: number }
   | { type: 'summarize'; id: number }
   | { type: 'act'; id: number; task: string; action: PanelActionId; text?: string }
+  /** T-1977: the task page's Copy: the task as core's taskCopyText (with its latest report) on the clipboard; answers the toast */
+  | { type: 'copy-task'; id: number; task: string }
   | { type: 'answer'; id: number; need: string; text: string }
   | { type: 'mode'; id: number; mode: PanelMode }
   | { type: 'command'; id: number; name: string; args?: string }

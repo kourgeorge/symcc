@@ -710,6 +710,7 @@ window.acquireVsCodeApi = () => ({
       })
       return
     }
+    if (msg.type === 'copy-task') return reply(`${msg.task} copied`)
     if (msg.type === 'answer' || msg.type === 'act') {
       const id = msg.type === 'answer' ? msg.need : msg.task
       if (msg.type === 'act' && msg.action === 'show-changes') return reply('')
