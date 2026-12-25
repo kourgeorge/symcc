@@ -88,7 +88,7 @@ export type PanelGroup = 'backlog' | 'done' | 'dropped'
  *  and (T-680) press a task page's button that has no key (Drop in review): `action`, its id in core's taskActions;
  *  and (T-706) on a role's or kind's edit page, change one of its boxes (`editField`) or press Save (`save`);
  *  and (T-946) open or fold an older day's row in the open Done group (`day`, "2026-11-22"). */
-export type PanelHit = { logo: true } | { open: string } | { group: PanelGroup } | { more: 'backlog' } | { day: string } | { key: PanelKey } | { tab: PanelTab } | { scout: string } | { run: string } | { setting: SettingName } | { page: string } | { choice: number } | { settingGroup: string } | { action: TaskActionId } | { editField: DefEditField } | { testSet: string } | { save: true } | { report: ReportPick } | { range: TodayRange }
+export type PanelHit = { logo: true } | { open: string } | { group: PanelGroup } | { more: 'backlog' } | { day: string } | { key: PanelKey } | { tab: PanelTab } | { scout: string } | { run: string } | { setting: SettingName } | { page: string } | { choice: number } | { settingGroup: string } | { action: TaskActionId } | { editField: DefEditField } | { testSet: string } | { save: true } | { report: ReportPick } | { range: TodayRange } | { formatted: { id: string; try: number } }
 
 /** One colored piece of a line, with what a click on it does (only the footer's key hints have one). */
 export type DrawSeg = Seg & { hit?: PanelHit }
@@ -751,12 +751,24 @@ function openedPage(f: ViewFile, id: string, nowMs: number, w: number, sent = ''
   const pressable = sections.flatMap(sec => (sec.id === 'runs' ? sec.lines.filter(l => l.pick).map(l => l.pick!) : []))
   const ids = pressable.map(reportPickId)
   const selected = ids.length ? ids[Math.min(Math.max(0, pageCursor), ids.length - 1)]! : ''
+  // T-1976: under each report file line, the command that opens it as a formatted page (a click sends it)
+  const tries = taskReports(t)
+  const formatted = (open: string) => {
+    const r = tries.find(x => open === x.file || open.endsWith(`/${x.file}`))
+    if (!r) return
+    const hit: PanelHit = { formatted: { id: t.id, try: r.try } }
+    b.add([{ text: '    Formatted: ', color: 'inactive' }, { text: `/${f.name || DEFAULT_NAME}-task ${t.id} report ${r.try}`, color: 'ide', hit }], hit)
+  }
   for (const sec of sections) {
     b.add([{ text: ' ', color: 'text' }])
     b.add([{ text: `▍${sec.title}`, color: 'suggestion', bold: true }])
     const most = SECTION_LINES[sec.id] ?? Infinity
     sec.lines.slice(0, most).forEach(l => {
-      if (!l.pick) return b.add(l.segs.length ? l.segs : [{ text: ' ', color: 'text' }], l.action ? { key: 'd' } : null)
+      if (!l.pick) {
+        b.add(l.segs.length ? l.segs : [{ text: ' ', color: 'text' }], l.action ? { key: 'd' } : null)
+        if (l.open) formatted(l.open)
+        return
+      }
       const hit: PanelHit = { report: l.pick }
       const mark = reportPickId(l.pick) === selected
       const first = l.segs[0]!
@@ -879,6 +891,8 @@ export type PanelAction =
   | { kind: 'answer'; id: string; answer: string }
   /** one of the task page's other actions: /<name>-task T-5 <verb> [arg] (drop's reason, role's name, review's on|off) */
   | { kind: 'task'; id: string; verb: TaskVerb; arg?: string }
+  /** (T-1976) open try `try`'s report as a formatted page: /<name>-task T-5 report 2 */
+  | { kind: 'report'; id: string; try: number }
   /** run a scout now, or (with `paused`) pause or resume its timer */
   | { kind: 'scout'; scout: string; paused?: boolean }
   | { kind: 'setting'; setting: SettingName; value: string }
@@ -922,6 +936,7 @@ export function actionCommand(a: PanelAction, name: string = DEFAULT_NAME): { na
   if (a.kind === 'reject') return { name: `${name}-task`, text: `${a.id} reject ${a.reason.trim()}` }
   if (a.kind === 'show') return { name: `${name}-task`, text: a.id }
   if (a.kind === 'diff') return { name: `${name}-task`, text: `${a.id} diff` }
+  if (a.kind === 'report') return { name: `${name}-task`, text: `${a.id} report ${a.try}` }
   if (a.kind === 'task') return { name: `${name}-task`, text: `${a.id} ${a.verb} ${a.arg?.trim() ?? ''}`.trim() }
   if (a.kind === 'scout') return { name: `${name}-scout`, text: a.paused === undefined ? a.scout : `${a.scout} ${a.paused ? 'pause' : 'resume'}` }
   if (a.kind === 'test-sets') return { name: `${name}-settings`, text: `${a.scope ? `project ${a.scope} ` : ''}test_sets ${a.sets.length ? JSON.stringify(a.sets) : 'none'}` }

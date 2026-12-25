@@ -2450,6 +2450,48 @@ test('T-1845: an answered investigation with 2 tries names both report files in 
   expect(change.some(l => l.includes('/work/proj/.symcc/reports'))).toBe(false)
 })
 
+test('T-1976: each report file of an investigation names its formatted-page command; a click on it sends /symcc-task T-2 report N', async () => {
+  const f0 = sectionsViewFile()
+  const f: ViewFile = { ...f0, view: { ...f0.view, tasks: f0.view.tasks.map(t => (t.id === 'T-2' ? { ...t, kind: 'investigation', answer: 'Use postgres.' } : t)) as ViewFile['view']['tasks'] } }
+  const lines = panelLines(f, { opened: 'T-2', cursor: 0, taskReport: { file: '.symcc/reports/T-2-try-2.md', text: 'Use postgres.' } }, NOW, 100).lines.map(lineText)
+  for (const n of [1, 2]) expect(lines[lines.indexOf(`  /work/proj/.symcc/reports/T-2-try-${n}.md`) + 1]).toBe(`    Formatted: /symcc-task T-2 report ${n}`)
+  // a change task's report has none
+  expect(panelLines(f, { opened: 'T-4', cursor: 0 }, NOW, 100).lines.map(lineText).some(l => l.includes('Formatted:'))).toBe(false)
+  const files = new Map([['/work/proj/.symcc/view.json', viewFileText(f)], ['/work/proj/.symcc/reports/T-2-try-2.md', 'Use postgres.']])
+  const sent: { name: string; text: string }[] = []
+  const slots: { append: string; render: (input: never) => unknown }[] = []
+  const ctx: TuiContext = {
+    location: { directory: '/work/proj' },
+    theme: {},
+    renderer: { width: 120, height: 400 },
+    client: { session: { command: async (i: { name: string; text: string }) => void sent.push(unmarked(i)) } },
+    keymap: { layer: () => undefined },
+    ui: {
+      toast: { show: () => undefined },
+      dialog: { prompt: async () => undefined, select: async () => undefined },
+      panel: { open: () => true, close: () => undefined, current: () => undefined },
+      slot: claim => (slots.push(claim as never), () => undefined),
+    },
+  }
+  const board = startTui(ctx, { runtime: fakeRuntime(), readText: async p => files.get(p) ?? Promise.reject(new Error('missing')), every: () => () => undefined, now: () => NOW })
+  await board.refresh()
+  const panel = slots.find(s => s.append === 'session.panel')!.render({ name: BOARD_PANEL, sessionID: 'ses_1', width: 100, focused: true, close: () => undefined, focus: () => undefined } as never)
+  const ids = panelLines(f, { opened: '', cursor: 0 }, NOW, 100).ids
+  for (let i = 0; i < ids.indexOf('T-2'); i++) await board.press('down', 'ses_1')
+  await board.press('open', 'ses_1')
+  expect(board.state().opened).toBe('T-2')
+  await new Promise<void>(res => setTimeout(res, 0))
+  for (const n of [2, 1]) {
+    sent.length = 0
+    const seg = rowEls(panel).flatMap(r => r.segs).find(s => s.kids.join('') === `/symcc-task T-2 report ${n}`)
+    expect(typeof seg?.props.onMouseUp).toBe('function')
+    ;(seg!.props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0, stopPropagation: () => undefined })
+    await new Promise<void>(res => setTimeout(res, 0))
+    expect(sent.filter(s => s.name === 'symcc-task').map(s => ({ name: s.name, text: s.text }))).toEqual([{ name: 'symcc-task', text: `T-2 report ${n}` }])
+  }
+  board.stop()
+})
+
 test('T-580: opening a task\'s page in the TUI reads its latest report from its file and shows it under ▍Report', async () => {
   const f = sectionsViewFile()
   const files = new Map([['/work/proj/.symcc/view.json', viewFileText(f)], ['/work/proj/.symcc/reports/T-2-try-2.md', 'The second try worked.']])

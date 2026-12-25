@@ -449,3 +449,27 @@ test('T-1845: an answered investigation with 2 tries shows both report files in 
     await ui.unmount()
   }
 })
+
+// T-1976: each of those report files has "Open formatted" beside it, which runs the one engine path every client
+// uses (/symcc-task T-n report N): it writes that try's formatted page and opens it in the browser
+test('T-1976: an answered investigation\'s report files each have "Open formatted", and a press opens that try\'s formatted page', async ($, on) => {
+  const ran_: string[][] = []
+  const toasts: string[] = []
+  // the engine reads the task from board.json, as in a real session; the formatted pages it writes land in `written`
+  const written: Record<string, string> = {}
+  seedRich(on, 'T-510', argv => (ran_.push(argv), ran()), {}, toasts, written)
+  for (const surface of ['terminal', 'vscode'] as const) {
+    for (const n of [1, 2]) {
+      const ui = await $.ui.mount({ ...PANE, surface })
+      const key = `${surface === 'vscode' ? 'vs-' : ''}answer-file-${n}-formatted`
+      const button = elements(await ui.drawn()).find(e => e.props?.key === key)
+      expect(button?.props?.label, `${surface} ${key}`).toBe('Open formatted')
+      ran_.length = 0
+      await ui.press({ key })
+      const html = `/proj/.symcc/reports/T-501-try-${n}.html`
+      expect(ran_.some(argv => argv.at(-1) === html), `${surface} try ${n} ran ${JSON.stringify(ran_)} ${toasts.join(' ')}`).toBe(true)
+      expect(written[html], `${surface} try ${n}`).toContain('<html')
+      await ui.unmount()
+    }
+  }
+})

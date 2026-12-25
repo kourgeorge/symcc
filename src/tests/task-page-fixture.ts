@@ -3,7 +3,8 @@
 import type { On, ProcessRunResult } from 'claude-code'
 import type { MockClock } from 'claude-code/testing'
 import { T0, seedBoard } from './board-fixture'
-import { ran, readText } from './fakes'
+import { ran, readText, entry } from './fakes'
+import { DATA_VERSION } from '../engine/core/board-file'
 import { hist } from './timeline-fixture'
 import { askShape } from './ask-shape'
 
@@ -73,16 +74,22 @@ export const RICH_TASKS = [
 /** The ids of the rich tasks the tests open. */
 export const RICH_IDS = RICH_TASKS.map(t => t.id).filter(id => id > 'T-500')
 
-/** Seeds the board with the rich tasks (`opened` the one shown; '' the list, so a press can open another), their report files and a git that answers with no changes. `more`: other saved panel values (the tab, ...); `toasts`: gets each toast (as JSON). */
-export function seedRich(on: On, opened: string, run: (argv: string[]) => ProcessRunResult = () => ran(), more: Record<string, unknown> = {}, toasts?: string[]): MockClock {
+/** Seeds the board with the rich tasks (`opened` the one shown; '' the list, so a press can open another), their report files and a git that answers with no changes. `more`: other saved panel values (the tab, ...); `toasts`: gets each toast (as JSON); `written`: when given, the board is on file too (as in a real session, for the engine's own commands) and each file written lands here. */
+export function seedRich(on: On, opened: string, run: (argv: string[]) => ProcessRunResult = () => ran(), more: Record<string, unknown> = {}, toasts?: string[], written?: Record<string, string>): MockClock {
   const clock = seedBoard(on, {
     ...more,
     ...(opened ? { opened } : {}),
     view: { shape: 'view-1', value: { tasks: RICH_TASKS, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['claude plugin test .'] }] } },
   })
-  on('fs.read', (_, e, next) => (/reports\/T-5\d\d-try-1\.md$/.test(e.path) ? readText('First try: the tests failed.\n') : /reports\/T-5\d\d-try-2\.md$/.test(e.path) ? readText(REPORT) : next(e)))
+  const board = written ? JSON.stringify({ data_version: DATA_VERSION, next_id: 600, tasks: RICH_TASKS, mode: 'auto' }) : ''
+  const onFile = (path: string) => !!written && /\/board\.json$/.test(path)
+  on('fs.read', (_, e, next) => (onFile(e.path) ? readText(board) : /reports\/T-5\d\d-try-1\.md$/.test(e.path) ? readText('First try: the tests failed.\n') : /reports\/T-5\d\d-try-2\.md$/.test(e.path) ? readText(REPORT) : next(e)))
   on('process.run', (_, e) => ({ value: run((e as { argv?: string[] }).argv ?? []) }))
-  on('fs.exists', () => ({ value: false }))
+  on('fs.exists', (_, e) => ({ value: onFile(e.path) }))
+  if (written) {
+    on('fs.list', (_, e, next) => (/\.symcc$/.test(e.path) ? { value: [entry('board.json')] } : next(e)))
+    on('fs.write', (_, e) => ((written[e.path] = String(e.text)), { value: undefined }))
+  }
   on('ui.toast', (_, e) => (toasts?.push(JSON.stringify(e)), { value: undefined }))
   on('ui.status', () => ({ value: undefined }))
   return clock

@@ -451,7 +451,7 @@ test('T-1458: every literal word in a command argumentHint parses to something o
     const placeholders = ['name', 'value', 'topic', 'file', 'reason', 'id', 'ids']
     for (const word of (plain.match(/(?<![\w-])[a-z][a-z-]+(?![\w-])/g) ?? []).filter(w => !placeholders.includes(w))) {
       const cmd = parseCommand(c.name, prefix + word, S.N.name)
-      // null: not parseCommand's (stats and doctor read their own words in runCommand)
+      // stats, doctor, web and answer parse to their own kind (their handlers read their words)
       if (cmd && cmd.kind === 'bad') {
         // a hint word that is only valid deeper in (e.g. "off" after "review") is tried with its neighbour
         const tries = [word + ' off', 'review ' + word, 'x ' + word, 'remove ' + word, 'run ' + word, 'git ' + word, 'findings ' + word, 'fix ' + word, word + ' tester on', word + ' setup','role tester ' + word,'role tester add ' + word, 'role tester ' + word + ' model x', 'role tester ' + word + ' {"description":"x"}', word + ' x test_sets none', word + ' delete 1', 'orgmem ' + word + ' 1']

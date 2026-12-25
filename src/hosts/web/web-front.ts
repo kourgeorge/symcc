@@ -37,6 +37,8 @@ export type WebBackend = {
   openFile?: (a: Extract<EditorAction, { do: 'open-file' }>) => void
   /** a project file's text for the page's View link (null: it can't be read) */
   readFile?: (path: string) => Promise<string | null>
+  /** T-1976: a formatted report page's HTML for /report-page (null, or none: not found) */
+  reportPage?: (path: string) => Promise<string | null>
 }
 
 export type WebFrontOptions = {
@@ -340,6 +342,13 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       if (!m || typeof m !== 'object' || Array.isArray(m) || typeof (m as { type?: unknown }).type !== 'string') return send(res, 400, 'not a message\n')
       fromPage(clientId, clients.get(clientId), m as { type: string } & Record<string, unknown>)
       return send(res, 204, '')
+    }
+    if (req.method === 'GET' && url.pathname === '/report-page') {
+      // T-1976: a report's formatted page (`/symcc-task T-n report N` wrote it) in a tab of the board's browser, with no
+      // script allowed to run in it; the backend says which files may be served
+      const html = (await backend.reportPage?.(url.searchParams.get('file') ?? '')) ?? null
+      if (html === null) return send(res, 404, 'not found\n')
+      return send(res, 200, html, 'text/html; charset=utf-8', { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" })
     }
     return send(res, 404, 'not found\n')
   }

@@ -5374,41 +5374,80 @@ describe('T-1845: an investigation\'s report files on the board', () => {
     expect(all.find(t => t.id === 'T-8')?.reports).toBeUndefined()
   })
 
-  test('in an editor each report file is an "Open <path>" link that sends open-file; on the web board View shows the report here', async () => {
+  test('T-1976: each report file has View, "Open formatted" (the report verb for that task and try) and, in an editor, "Open source"; the web board opens the formatted page in a new tab', async () => {
     await loadChat()
-    const { ReportFiles, ReportFile } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/board-page.tsx'))) as typeof import('../extension/webview/board-page')
+    const { ReportFiles, ReportFile, reportPageHref } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/board-page.tsx'))) as typeof import('../extension/webview/board-page')
     const reports = [{ try: 1, file: files[0]! }, { try: 2, file: files[1]! }]
-    const tree = ReportFiles({ reports, onTask: () => undefined, web: false }) as unknown as Renderable
+    const tree = ReportFiles({ task: 'T-7', reports, onTask: () => undefined, web: false }) as unknown as Renderable
     const html = renderToHtml(tree)
-    for (const f of files) expect(html).toContain(`Open ${f}`)
+    expect(html.match(/>View</g)?.length).toBe(2)
+    expect(html.match(/>Open formatted</g)?.length).toBe(2)
+    expect(html.match(/>Open source</g)?.length).toBe(2)
     tellCalls.length = 0
     for (const f of files) (findVNode(tree, v => v.type === 'button' && v.props.title === `Open ${f}`)!.props.onClick as () => void)()
     expect(tellCalls).toEqual(files.map(path => ({ type: 'open-file', path })))
-    // the web board: no editor, so View asks for the text and shows it under the link, read-only
-    askReply = m => (m.type === 'read-file' && m.path === files[1] ? '# The answer\n\nUse postgres.' : Promise.reject(new Error(`Could not read ${String(m.path)}.`)))
+    const opened: unknown[][] = []
+    const hadWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+    Object.defineProperty(globalThis, 'window', { value: { open: (...a: unknown[]) => opened.push(a) }, configurable: true, writable: true })
+    // View asks for the text and shows it under the link, read-only; Open formatted runs `/symcc-task T-7 report N`
+    const page = (n: number) => `/tmp/p/.symcc/reports/T-7-try-${n}.html`
+    askReply = m =>
+      m.type === 'read-file' && m.path === files[1]
+        ? '# The answer\n\nUse postgres.'
+        : m.type === 'command' && m.args === 'T-7 report 2'
+          ? `${page(2)}\nT-7's report of try 2 as a formatted page. (opened in your browser)`
+          : m.type === 'command'
+            ? 'T-7 has no report yet.'
+            : Promise.reject(new Error(`Could not read ${String(m.path)}.`))
     try {
-      const webHtml = renderToHtml(ReportFiles({ reports, onTask: () => undefined, web: true }) as unknown as Renderable)
-      expect(webHtml).not.toContain('Open ')
+      const webHtml = renderToHtml(ReportFiles({ task: 'T-7', reports, onTask: () => undefined, web: true }) as unknown as Renderable)
+      expect(webHtml).not.toContain('Open source')
       expect(webHtml.match(/>View</g)?.length).toBe(2)
-      const draw = (slots: unknown[], file: string) => {
+      expect(webHtml.match(/>Open formatted</g)?.length).toBe(2)
+      const draw = (slots: unknown[], file: string, web: boolean, n = 2) => {
         hookSlots = slots
         hookIndex = 0
         try {
-          return ReportFile({ report: { try: 2, file }, onTask: () => undefined, web: true }) as unknown as Renderable
+          return ReportFile({ task: 'T-7', report: { try: n, file }, onTask: () => undefined, web }) as unknown as Renderable
         } finally {
           hookSlots = null
         }
       }
-      for (const [file, want] of [[files[1]!, 'Use postgres.'], ['.symcc/reports/gone.md', 'Could not read .symcc/reports/gone.md.']] as const) {
+      for (const web of [false, true])
+        for (const [file, want] of [[files[1]!, 'Use postgres.'], ['.symcc/reports/gone.md', 'Could not read .symcc/reports/gone.md.']] as const) {
+          const slots: unknown[] = []
+          askCalls.length = 0
+          ;(findVNode(draw(slots, file, web), v => v.type === 'button' && v.props.children === 'View')!.props.onClick as () => Promise<void>)()
+          await new Promise(r => setTimeout(r, 0))
+          expect(askCalls).toEqual([{ type: 'read-file', path: file }])
+          expect(renderToHtml(draw(slots, file, web))).toContain(want)
+        }
+      for (const web of [false, true]) {
         const slots: unknown[] = []
         askCalls.length = 0
-        ;(findVNode(draw(slots, file), v => v.type === 'button' && v.props.children === 'View')!.props.onClick as () => Promise<void>)()
+        opened.length = 0
+        ;(findVNode(draw(slots, files[1]!, web), v => v.type === 'button' && v.props.children === 'Open formatted')!.props.onClick as () => Promise<void>)()
         await new Promise(r => setTimeout(r, 0))
-        expect(askCalls).toEqual([{ type: 'read-file', path: file }])
-        expect(renderToHtml(draw(slots, file))).toContain(want)
+        expect(askCalls).toEqual([{ type: 'command', name: 'symcc-task', args: 'T-7 report 2' }])
+        const after = renderToHtml(draw(slots, files[1]!, web))
+        expect(after).toContain('as a formatted page')
+        // an editor's engine opened it in the browser; the web board's server can't open this browser, so the page does
+        expect(opened).toEqual(web ? [[reportPageHref(page(2)), '_blank', 'noopener']] : [])
+        expect(after.includes('Open the formatted page')).toBe(web)
       }
+      // a try with no report: the reply is said, no tab opens
+      const slots: unknown[] = []
+      askCalls.length = 0
+      opened.length = 0
+      ;(findVNode(draw(slots, files[0]!, true, 1), v => v.type === 'button' && v.props.children === 'Open formatted')!.props.onClick as () => Promise<void>)()
+      await new Promise(r => setTimeout(r, 0))
+      expect(askCalls).toEqual([{ type: 'command', name: 'symcc-task', args: 'T-7 report 1' }])
+      expect(renderToHtml(draw(slots, files[0]!, true, 1))).toContain('T-7 has no report yet.')
+      expect(opened).toEqual([])
     } finally {
       askReply = () => undefined
+      if (hadWindow) Object.defineProperty(globalThis, 'window', hadWindow)
+      else Reflect.deleteProperty(globalThis, 'window')
     }
   })
 })

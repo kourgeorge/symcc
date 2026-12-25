@@ -72,7 +72,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   inPart('progress', '<TaskStageStepper task={task} lane={lane} stages={stages} />')
   inPart('work', '<Markdown text={task.done} onTask={onTask} />')
   inPart('work', '<Linked text={task.note} onTask={onTask} />')
-  inPart('reports', '<ReportFiles reports={task.reports} onTask={onTask} />')
+  inPart('reports', '<ReportFiles task={task.id} reports={task.reports} onTask={onTask} />')
   inPart('facts', '<DetailRows rows={task.rows} onTask={onTask} />')
   inPart('facts', '<WorkerReport result={task.reportResult} task={task} />')
   inPart('branch', '<BranchGraph branch={task.branch} />')
@@ -268,6 +268,24 @@ test("T-1977: the task page's Copy puts core's taskCopyText of the task, with it
   } finally {
     S.root = was
   }
+})
+
+test("T-1976: a report's View in the editor reads a project file for the page, never one outside the project", async () => {
+  const root = await mkdtemp('/tmp/symcc-read-')
+  await mkdir(join(root, '.symcc/reports'), { recursive: true })
+  await writeFile(join(root, '.symcc/reports/T-7-try-2.md'), '# The answer\n\nUse postgres.')
+  const outside = await mkdtemp('/tmp/symcc-read-out-')
+  await writeFile(join(outside, 'secret.md'), 'secret')
+  const t = board({ root })
+  await t.b.fromWebview({ type: 'read-file', id: 1, path: '.symcc/reports/T-7-try-2.md' }, 'panel')
+  expect(t.replies().at(-1)).toEqual({ type: 'reply', id: 1, ok: true, text: '# The answer\n\nUse postgres.' })
+  for (const [id, path] of [[2, join(outside, 'secret.md')], [3, '.symcc/reports/gone.md'], [4, '.symcc']] as const) {
+    await t.b.fromWebview({ type: 'read-file', id, path }, 'panel')
+    expect(t.replies().at(-1)).toEqual({ type: 'reply', id, ok: false, text: `Could not read ${path}.` })
+  }
+  // and the next read still works
+  await t.b.fromWebview({ type: 'read-file', id: 5, path: '.symcc/reports/T-7-try-2.md' }, 'panel')
+  expect(t.replies().at(-1)).toMatchObject({ type: 'reply', id: 5, ok: true })
 })
 
 test('T-1487: a waiting task with a git request gets the request card with the command', () => {

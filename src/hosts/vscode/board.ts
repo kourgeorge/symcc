@@ -2,9 +2,9 @@
 // each agent's steps, the lead's model and mode, the account's models, the slash commands, a network problem), what
 // their presses do, and what serve asks of the editor (./contract.ts EditorAction). The webview's messages come here
 // through the extension unread (./protocol.ts FromWebview); an answer goes back to the surface that asked.
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, isAbsolute, join } from 'node:path'
+import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import type { BoardPage, EditorAction, Provider, Surface } from './contract'
 import type { LeadChoice, LeadEvent } from './lead'
 import type { AgentChoice, ChatImage, ChatItem, FromWebview, LeadSettings, ModelInfo, NetworkProblem, PanelActionId, PanelMode, PanelStep, PanelView, PanelWorktree, SlashItem, ToWebview, WorktreeAction } from './protocol'
@@ -413,6 +413,18 @@ export function openBoard(o: BoardOptions): Board {
     return copyToast(t.id, { isCopied: true })
   }
 
+  /** T-1976: a file of the project, read for the page (null: outside the project, a folder, or it can't be read). */
+  const projectText = async (file: string): Promise<string | null> => {
+    try {
+      const root = await realpath(o.root)
+      const real = await realpath(resolve(root, file))
+      if (real !== root && !real.startsWith(root + sep)) return null
+      return await readFile(real, 'utf8')
+    } catch {
+      return null
+    }
+  }
+
   const answerOf = async (m: Extract<FromWebview, { id: number }>, surface: Surface): Promise<string> => {
     if (m.type === 'provider-check') return providerCheck(m, surface)
     if (m.type === 'copy-task') return copyTask(m.task)
@@ -445,6 +457,12 @@ export function openBoard(o: BoardOptions): Board {
       return (await confirm(note.ask, 'Delete', note.text)) ? s().forget(note.n, note.key) : ''
     }
     if (m.type === 'command') return s().command(m.name, m.args ?? '')
+    // T-1976: a report's View in the editor too: a project file's text, read-only (never one outside the project)
+    if (m.type === 'read-file') {
+      const text = await projectText(m.path)
+      if (text === null) throw new Error(`Could not read ${m.path}.`)
+      return text
+    }
     if (m.type === 'worktree') return worktreeAction(m.path, m.action, m.file)
     // T-1953: a done task's merged files: read for its page; opened in the editor's own diff (one file, or all of them)
     if (m.type === 'merged-read') {

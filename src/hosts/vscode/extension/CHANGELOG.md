@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+- **Task page**: each investigation report file has "Open formatted" (T-1976): it runs `/symcc-task T-n report N`,
+  the one engine path every client uses, and opens the formatted page (on the web board in a new browser tab). View
+  shows the report inline in the editor too, and "Open source" still opens the raw file. Claude Code's task page has
+  the same button; the OpenCode and Copilot CLI text views name the command ("Formatted: /symcc-task T-n report N").
 - **Chat tab**: a message's task tags are smaller (10px) and sit in its title line, right after "Lead <model>" (or
   "You", "Board", "Asked you"), not on a line of their own; past three tasks it shows two and a "+N" chip that opens
   the rest in place (also on the web board).
-
 - **Task page**: a Copy button (or `y`), as on Claude Code's task page: it copies the task as plain text, with its
   latest worker report, to the clipboard (also on the web board) and says "T-n copied".
 - **Task page**: the header is the title, then the task's tags on one wrapping line, then its buttons; the dim phase

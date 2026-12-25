@@ -120,6 +120,8 @@ export type VsTaskCtx = {
     pickReport: (p: ReportPick) => () => void
     /** T-1845: opens an investigation's report file (its full path) with the system's default app */
     openFile: (file: string) => () => void
+    /** T-1976: the formatted page of a report file (/symcc-task T-n report N); undefined for a file that is no try's report */
+    openFormatted: (file: string) => (() => void) | undefined
   }
 }
 
@@ -308,11 +310,23 @@ export function taskPageVs(pane: PaneParts, t: SymccTask, x: VsTaskCtx) {
   const answer = answerSec
     ? section('answer', answerSec.title, [
         // T-1845: every try's report file in full, a link that opens it with the system's default app
-        ...answerSec.lines.filter(l => l.open).map(l => (
-          <Button key={`vs-${l.key}`} plain label={l.open!} onPress={on.openFile(l.open!)}>
-            <Text color={C('inactive')}>{l.open}</Text>
-          </Button>
-        )),
+        ...answerSec.lines.filter(l => l.open).map(l => {
+          const formatted = on.openFormatted(l.open!)
+          const file = (
+            <Button key={`vs-${l.key}`} plain label={l.open!} onPress={on.openFile(l.open!)}>
+              <Text color={C('inactive')}>{l.open}</Text>
+            </Button>
+          )
+          // T-1976: beside it, its formatted page (the same /symcc-task T-n report N every client runs)
+          return formatted ? (
+            <Box key={`vs-${l.key}-row`} flexDirection="row" gap={2}>
+              {file}
+              <Button key={`vs-${l.key}-formatted`} plain label="Open formatted" onPress={formatted}>
+                <Text color={C('ide')}>Open formatted</Text>
+              </Button>
+            </Box>
+          ) : file
+        }),
         x.answer ? <Markdown key="vs-answer-md" text={x.answer} /> : plain('vs-answer-none', '(no answer saved)', 'inactive'),
       ])
     : null

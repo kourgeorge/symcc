@@ -90,6 +90,16 @@ export function copilotCommandList(host: Host): { name: string; description: str
 }
 
 /**
+ * T-1976: a task's text (/<name>-task T-5) with a saved report names the command that opens that report as a
+ * formatted page in the browser (the one engine path every board's "Open formatted" sends); any other answer as it is.
+ */
+export function withFormattedLine(command: string, args: string, text: string): string {
+  const id = /^(T-\d+)(\s+\d+)?$/i.exec(args.trim())?.[1]?.toUpperCase()
+  if (command !== `${S.N.name}-task` || !id || !/^Report \(try \d+[,)]/m.test(text)) return text
+  return `${text}\nFormatted: /${S.N.name}-task ${id} report`
+}
+
+/**
  * The slash commands: each runs symcc's runCommand with the text after it. An answer for the owner goes to the
  * timeline (session.log); any other is a prompt for the lead (host.lead.send: enqueue, remembered so it isn't taken for the owner's).
  */
@@ -101,9 +111,10 @@ export function copilotCommands(host: Host, session: () => CpSession | undefined
       useName(host)
       const s = session()
       if (!s) return
-      const answer: CommandAnswer | null = await runCommand(host, c.name,(ctx.args ?? '').trim()).catch((err: Error) => ({ text: `${S.N.name}: /${c.name} failed: ${err?.message ?? err}`, isTextDisplayOnly: true as const }))
+      const args = (ctx.args ?? '').trim()
+      const answer: CommandAnswer | null = await runCommand(host, c.name, args).catch((err: Error) => ({ text: `${S.N.name}: /${c.name} failed: ${err?.message ?? err}`, isTextDisplayOnly: true as const }))
       if (!answer) return
-      if (answer.isTextDisplayOnly) return void (await s.log(answer.text).catch(() => undefined))
+      if (answer.isTextDisplayOnly) return void (await s.log(withFormattedLine(c.name, args, answer.text)).catch(() => undefined))
       await host.lead.send(answer.text)
     },
   }))

@@ -419,7 +419,7 @@ export function TaskBody({ task, tasks, lane, stages, news, steps, onTask, onOpe
       {/* T-1845: an investigation's report files (its answer), right under the work, as Claude Code's Answer */}
       {!!task.reports?.length && (
         <DetailSection task={task} part="reports" title="Report files">
-          <ReportFiles reports={task.reports} onTask={onTask} />
+          <ReportFiles task={task.id} reports={task.reports} onTask={onTask} />
         </DetailSection>
       )}
       <DetailSection task={task} part="facts" title="Details">
@@ -556,21 +556,27 @@ function DetailSection({ task, part, title, className, children }: { task: Panel
 }
 
 /**
- * T-1845: an investigation's saved reports, every try's: in an editor a link opens each file; on the web board (no
- * editor) View shows the whole report here, read-only, and says so when it can't be read.
+ * T-1845: an investigation's saved reports, every try's: View shows the whole report here, read-only (and says so when
+ * it can't be read); in an editor Open source opens the file. T-1976: Open formatted runs `/symcc-task T-n report N`,
+ * the one engine path every client uses: it writes the formatted page and opens it in the browser; on the web board
+ * the page is also opened in a new tab of this browser (the server serves it at /report-page).
  */
-export function ReportFiles({ reports, onTask, web = webBoard }: { reports: { try: number; file: string }[]; onTask: (id: string) => void; web?: boolean }) {
+export function ReportFiles({ task, reports, onTask, web = webBoard }: { task: string; reports: { try: number; file: string }[]; onTask: (id: string) => void; web?: boolean }) {
   return (
     <div className="report-files">
       {reports.map(r => (
-        <ReportFile key={r.file} report={r} onTask={onTask} web={web} />
+        <ReportFile key={r.file} task={task} report={r} onTask={onTask} web={web} />
       ))}
     </div>
   )
 }
 
-export function ReportFile({ report, onTask, web }: { report: { try: number; file: string }; onTask: (id: string) => void; web: boolean }) {
+/** T-1976: the web board's address of a formatted report page the engine wrote (its full path, the reply's first line). */
+export const reportPageHref = (file: string) => `/report-page?file=${encodeURIComponent(file)}`
+
+export function ReportFile({ task, report, onTask, web }: { task: string; report: { try: number; file: string }; onTask: (id: string) => void; web: boolean }) {
   const [shown, setShown] = useState<{ text: string; ok: boolean } | null>(null)
+  const [formatted, setFormatted] = useState<{ text: string; href?: string; ok: boolean } | null>(null)
   const view = () =>
     shown
       ? setShown(null)
@@ -578,23 +584,50 @@ export function ReportFile({ report, onTask, web }: { report: { try: number; fil
           text => setShown({ text, ok: true }),
           (e: Error) => setShown({ text: e.message, ok: false }),
         )
+  const openFormatted = () =>
+    ask({ type: 'command', name: 'symcc-task', args: `${task} report ${report.try}` }).then(
+      text => {
+        const [first = '', ...rest] = (text ?? '').split('\n')
+        const page = /\.html$/.test(first.trim()) ? first.trim() : ''
+        if (!page) return setFormatted({ text: text || `${task} has no formatted report.`, ok: false })
+        const href = web ? reportPageHref(page) : undefined
+        if (href) window.open(href, '_blank', 'noopener')
+        setFormatted({ text: rest.join(' ').trim() || page, href, ok: true })
+      },
+      (e: Error) => setFormatted({ text: e.message, ok: false }),
+    )
   return (
     <div className="report-file" data-report-file={report.file}>
       <p className="dim">
-        Try {report.try}:{' '}
-        {web ? (
+        Try {report.try}: {report.file}{' '}
+        <button type="button" className="link" aria-expanded={!!shown} onClick={view}>
+          {shown ? 'Hide' : 'View'}
+        </button>{' '}
+        <button type="button" className="link" title={`Open try ${report.try}'s report as a formatted page`} onClick={openFormatted}>
+          Open formatted
+        </button>
+        {!web && (
           <>
-            {report.file}{' '}
-            <button type="button" className="link" aria-expanded={!!shown} onClick={view}>
-              {shown ? 'Hide' : 'View'}
+            {' '}
+            <button type="button" className="link" title={`Open ${report.file}`} onClick={() => tell({ type: 'open-file', path: report.file })}>
+              Open source
             </button>
           </>
-        ) : (
-          <button type="button" className="link" title={`Open ${report.file}`} onClick={() => tell({ type: 'open-file', path: report.file })}>
-            Open {report.file}
-          </button>
         )}
       </p>
+      {formatted && (
+        <p className={formatted.ok ? 'dim' : 'empty'} role="status">
+          {formatted.text}
+          {formatted.href && (
+            <>
+              {' '}
+              <a href={formatted.href} target="_blank" rel="noopener noreferrer">
+                Open the formatted page
+              </a>
+            </>
+          )}
+        </p>
+      )}
       {shown && (shown.ok ? <Markdown text={shown.text} onTask={onTask} /> : <p className="empty">{shown.text}</p>)}
     </div>
   )

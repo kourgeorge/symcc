@@ -48,7 +48,12 @@ test('when gives "?" instead of throwing for a time shifted out of range or a Na
 
 test('2000 when calls take well under 50 ms', () => {
   when('2026-11-11T09:30:00Z', 0)
-  const start = Date.now()
-  for (let i = 0; i < 2000; i++) when(new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString(), (i % 25) * 60 - 720)
-  expect(Date.now() - start).toBeLessThan(50)
+  // Fastest of 5 rounds, so a loaded machine stalling one round does not fail it.
+  let best = Infinity
+  for (let round = 0; round < 5; round++) {
+    const start = Date.now()
+    for (let i = 0; i < 2000; i++) when(new Date(Date.UTC(2026, 0, 1) + i * 3_600_000).toISOString(), (i % 25) * 60 - 720)
+    best = Math.min(best, Date.now() - start)
+  }
+  expect(best).toBeLessThan(50)
 })
