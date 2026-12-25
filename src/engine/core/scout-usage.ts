@@ -2,12 +2,13 @@
 // is saved again, and adding it up over a span.
 import type { SymccTokens } from '../../types'
 import { dayOf } from './days'
-import { KEEP_HOUR_DAYS, hourOf, spanFromHours } from './lead-usage'
+import { KEEP_HOUR_DAYS, SLOT_KEY, slotOf, spanFromHours } from './lead-usage'
 import { isObj, jsonObj } from './text'
 import { addTokens, cleanTokens } from './runs'
 
 /** One scout's tokens and time: runs, tokens (each kind apart) and ms in all, and the same per day (UTC "YYYY-MM-DD") for the range.
- *  T-1962: the last days per UTC hour too ("YYYY-MM-DDTHH", within `days`; only when there are any), for the Live tab's local days. */
+ *  T-1962: the last days per UTC slot too (within `days`; only when there are any), for the Live tab's local days: T-1981: 15 minutes
+ *  ("YYYY-MM-DDTHH:MM"), or an old file's whole hour ("YYYY-MM-DDTHH"). */
 export type ScoutUsageFigures = { runs: number; tokens: SymccTokens; ms: number }
 export type ScoutUsage = ScoutUsageFigures & { days: Record<string, ScoutUsageFigures>; hours?: Record<string, ScoutUsageFigures> }
 
@@ -39,7 +40,7 @@ export function parseScoutUsage(text: string | null | undefined): Record<string,
     if (isObj(h))
       for (const [k, x] of Object.entries(h as Record<string, unknown>)) {
         const g = figs(x)
-        if (g && /^\d{4}-\d{2}-\d{2}T\d{2}$/.test(k) && Object.hasOwn(days, k.slice(0, 10))) hours[k] = g
+        if (g && SLOT_KEY.test(k) && Object.hasOwn(days, k.slice(0, 10))) hours[k] = g
       }
     out[name] = { ...f, days, ...(Object.keys(hours).length ? { hours } : {}) }
   }
@@ -58,8 +59,8 @@ export function addScoutRun(text: string | null | undefined, name: string, run: 
   // T-808: only the last year's days are kept (the totals above stay whole)
   const from = dayOf(run.endMs - 365 * 86_400_000, 0)
   for (const k of Object.keys(days)) if (from && k < from) delete days[k]
-  // T-1962: and the last KEEP_HOUR_DAYS days' hours
-  const hour = hourOf(run.endMs)
+  // T-1962: and the last KEEP_HOUR_DAYS days' slots (T-1981: 15 minutes each)
+  const hour = slotOf(run.endMs)
   const hours = { ...(cur?.hours ?? {}), ...(hour ? { [hour]: add(cur?.hours?.[hour]) } : {}) }
   const hourFrom = dayOf(run.endMs - KEEP_HOUR_DAYS * 86_400_000, 0)
   for (const k of Object.keys(hours)) if ((hourFrom && k.slice(0, 10) < hourFrom) || !Object.hasOwn(days, k.slice(0, 10))) delete hours[k]
