@@ -6,7 +6,8 @@
 // and events in quieter side-surface rails. While the lead works, Enter steers into its running turn,
 // Alt+Enter queues it for after, Esc stops it, and the composer bar exposes explicit Queue, Steer, and Stop buttons;
 // ArrowUp/ArrowDown recalls previous owner messages while keeping multiline cursor movement and any in-progress draft intact.
-// The composer's parts live next to this file: pictures.tsx, chat-commands.ts, pickers.tsx, slash.tsx, input-history.ts.
+// The composer's parts live next to this file: pictures.tsx, chat-commands.ts, pickers.tsx, slash.tsx, input-history.ts;
+// the open questions pinned above the prompt (T-1954) are question-dock.tsx.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import {
   ActionBarPrimitive,
@@ -29,7 +30,7 @@ import { CHAT_COMMANDS, runChatCommand, type Say } from './chat-commands'
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory, type InputHistoryState } from './input-history'
 import { Icon, Linked, Mark, Markdown, TaskId, clock, dayWord, duration, tokensWord, useNow } from './parts'
 import { LeadMode, ModelPicker, type Agents } from './pickers'
-import { NeedBody } from './now-needs'
+import { QuestionDock, openAsks, type DockPick } from './question-dock'
 import { Picture, imageOf, pictures } from './pictures'
 import { leadSessionRequest, stepGroups, stepIcon, toolsWords, type SessionRequest, type StepGroup } from './session'
 import { SlashList, formatter, slashAdapter } from './slash'
@@ -87,7 +88,7 @@ export function liveTurnSteps(chat: readonly ChatItem[], lead: readonly PanelSte
 
 /* ---------- the chat ---------- */
 
-type Ctx = { onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void; /** T-1928: shows only the messages about this task */ onOnly: (id: string) => void; /** T-1930: what a question card's answer says back */ onSay: Say }
+type Ctx = { onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void; /** T-1928: shows only the messages about this task */ onOnly: (id: string) => void; /** T-1930: what a question card's answer says back */ onSay: Say; /** T-1954: selects an open question's tab in the dock above the prompt */ onAsk?: (key: string) => void }
 const ChatCtx = createContext<Ctx>({ onTask: () => undefined, onOnly: () => undefined, onSay: () => undefined })
 
 export type LeadChatProps = {
@@ -159,6 +160,8 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, 
   // T-1928: the task the chat is filtered to (a chip's "Show only"), none: the whole chat
   const [only, setOnly] = useState<string | undefined>(undefined)
   const messages = useMemo(() => streamMessages(chat, news, lanes, busy, turn, now, clearedMs, only, asks), [chat, news, lanes, busy, turn, now, clearedMs, only, asks])
+  // T-1954: the dock's selected question (its tab)
+  const [pick, setPick] = useState<DockPick>({ index: 0 })
 
   const onNew = async (m: AppendMessage) => {
     resetHistory.current?.()
@@ -183,7 +186,8 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, 
     onNew,
     adapters: { attachments: pictures },
   })
-  const ctx = useMemo(() => ({ onTask, onOpenSession, onOnly: (id: string) => setOnly(id), onSay }), [onTask, onOpenSession, onSay])
+  const onAsk = (key: string) => setPick({ key, index: Math.max(0, openAsks(asks).findIndex(a => a.key === key)) })
+  const ctx = useMemo(() => ({ onTask, onOpenSession, onOnly: (id: string) => setOnly(id), onSay, onAsk }), [onTask, onOpenSession, onSay, asks])
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ChatCtx.Provider value={ctx}>
@@ -212,6 +216,7 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, 
               <ThreadPrimitive.Messages>{renderMessage}</ThreadPrimitive.Messages>
             </div>
           </ThreadPrimitive.Viewport>
+          <QuestionDock asks={asks} pick={pick} onPick={setPick} onSay={onSay} onTask={onTask} />
           <AgentsStrip lanes={lanes} scouts={scouts} onTask={onTask} onScout={onScout} />
           <Composer ready={ready} busy={busy} settings={settings} models={models} slash={slash} agents={agents} history={history} draft={draft} onDraftChange={onDraftChange} queueNext={queueNext} resetHistory={resetHistory} onSay={onSay} onOpenSession={onOpenSession} />
         </ThreadPrimitive.Root>
@@ -449,16 +454,28 @@ export function LiveTurn({ steps }: { steps: PanelStep[] }) {
 }
 
 /**
- * T-1930: a question for the owner where it was asked in the stream, like Claude Code's question pop-up in its chat: the
- * question, the task it is about as a chip, and (open) the very body Needs you shows (NeedBody: its buttons, pick-several
- * ticks with Send picks, the own-answer box), so an answer here sends the same message as there. Closed (answered here,
- * on the board, in another window or by the lead), it says how it ended ("answered: Yes") and has no buttons.
+ * T-1930: a question for the owner where it was asked in the stream, like Claude Code's question pop-up in its chat.
+ * T-1954: while open, it is one compact line here ("? Q-449 asked · answer above the prompt", a click selects its tab in
+ * the dock above the prompt, where its body is: QuestionDock). Closed (answered here, on the board, in another window or
+ * by the lead), it is the full card: the question, the task it is about as a chip, and how it ended ("answered: Yes").
  */
 export function AskCard({ ask }: { ask: PanelChatAsk }) {
-  const { onTask, onOnly, onSay } = useContext(ChatCtx)
+  const { onTask, onOnly, onAsk } = useContext(ChatCtx)
   const closed = ask.said !== undefined
+  if (!closed)
+    return (
+      <div className="msg ask-card ask-compact" data-role="ask" data-ask={ask.need.id}>
+        <button type="button" className="ask-jump" title={ask.need.title} onClick={() => onAsk?.(ask.key)}>
+          <Icon name="question" />
+          <span>
+            {ask.need.id} asked · answer above the prompt
+          </span>
+          <time className="msg-time">{clock(ask.atMs)}</time>
+        </button>
+      </div>
+    )
   return (
-    <div className={`msg ask-card${closed ? ' closed' : ''}`} data-role="ask" data-ask={ask.need.id} {...(closed ? { 'data-closed': 'true' } : {})}>
+    <div className="msg ask-card closed" data-role="ask" data-ask={ask.need.id} data-closed="true">
       {!!ask.tasks?.length && (
         <div className="msg-tasks">
           <TaskChips ids={ask.tasks} onTask={onTask} onOnly={onOnly} />
@@ -466,14 +483,14 @@ export function AskCard({ ask }: { ask: PanelChatAsk }) {
       )}
       <div className="ask-line">
         <div className="note-head">
-          <Icon name={closed ? 'pass' : 'question'} />
-          <span className="note-who">{closed ? 'Asked you' : 'Asks you'}</span>
+          <Icon name="pass" />
+          <span className="note-who">Asked you</span>
           <time className="msg-time">{clock(ask.atMs)}</time>
         </div>
         <p className="ask-title">
           <Linked text={ask.need.title} onTask={onTask} />
         </p>
-        {closed ? <p className="ask-said">{ask.said}</p> : <NeedBody need={ask.need} onSay={onSay} onTask={onTask} />}
+        <p className="ask-said">{ask.said}</p>
       </div>
     </div>
   )

@@ -87,6 +87,7 @@ type ChatExports = {
     agents: { list: { id: string; name: string }[]; current: string }
     onSay: (text: string, bad?: boolean) => void
     onTask: (id: string) => void
+    asks?: PanelChatAsk[]
   }) => Renderable
   ChatLine: (props: { c: ChatItem }) => Renderable
   TaskChips: (props: { ids?: readonly string[]; onTask: (id: string) => void; onOnly: (id: string) => void }) => Renderable
@@ -303,6 +304,15 @@ function loadChat(): Promise<ChatExports> {
     return (await import(chatPath)) as ChatExports
   })()
   return loadedChat
+}
+
+type DockExports = {
+  QuestionDock: (props: { asks: readonly PanelChatAsk[]; pick: { key?: string; index: number }; onPick: (p: { key?: string; index: number }) => void; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+}
+/** T-1954: the question dock, with loadChat's React mocks in place */
+async function loadDock(): Promise<DockExports> {
+  await loadChat()
+  return (await import(resolve(root, 'src/hosts/vscode/extension/webview/question-dock.tsx'))) as DockExports
 }
 
 /** What the tests use of the Chat page (now.tsx) and the Board page (board-page.tsx). */
@@ -5837,6 +5847,11 @@ describe('T-1930: every question for the owner is a card in the chat, answered a
     return { tree, button, click }
   }
   const optionButtons = (t: Renderable, options: string[]) => options.filter(o => !!findVNode(t, v => v.type === 'button' && words(v) === o))
+  /** T-1954: an open question's body is in the dock above the prompt (the stream keeps one compact line) */
+  const docked = async (ask: PanelChatAsk) => {
+    const { QuestionDock } = await loadDock()
+    return drawn(() => QuestionDock({ asks: [ask], pick: { index: 0 }, onPick: () => undefined, onSay: () => undefined, onTask: () => undefined }))
+  }
 
   test('an open Q-n with three options is a card at its asked time with three buttons and a text box; a press sends what the Needs you button sends', async () => {
     const { chat, pages } = await loadViews()
@@ -5852,7 +5867,7 @@ describe('T-1930: every question for the owner is a card in the chat, answered a
     // a /clear after it was asked leaves the open question in the chat
     expect(chat.streamMessages([], [], [], false, [], nowMs, todayAt(14, 30, nowMs), undefined, v.asks).map(m => (m.metadata!.custom as { kind: string }).kind)).toEqual(['ask'])
     try {
-      const card = drawn(() => chat.AskCard({ ask: v.asks![0]! }))
+      const card = await docked(v.asks![0]!)
       expect(optionButtons(card.tree(), ['Red', 'Green', 'Blue'])).toEqual(['Red', 'Green', 'Blue'])
       expect(renderToHtml(card.tree())).toContain('Which color?')
       expect(findVNode(card.tree(), x => x.type === 'input' && x.props['aria-label'] === 'Your answer')).toBeDefined()
@@ -5865,6 +5880,10 @@ describe('T-1930: every question for the owner is a card in the chat, answered a
     } finally {
       hookSlots = null
     }
+    // T-1954: in the stream the open question is one compact line, without its buttons
+    const open = renderToHtml(chat.AskCard({ ask: v.asks![0]! }))
+    expect(open).toContain('Q-3 asked · answer above the prompt')
+    expect(open).not.toContain('Green')
     // once the view says it is closed, the same card (same key) says the answer and has no buttons
     const after = viewOf({ questions: [q({ answer: 'Green', answered_at: iso(14, 40), answered_by: 'chat' })] })
     expect(after.needs).toEqual([])
@@ -5877,10 +5896,9 @@ describe('T-1930: every question for the owner is a card in the chat, answered a
   })
 
   test('a pick-several question sends "A, B" with Send picks', async () => {
-    const { chat } = await loadViews()
     const v = viewOf({ questions: [q({ text: 'Which parts?', options: ['A', 'B', 'C'], multiSelect: true })] })
     try {
-      const card = drawn(() => chat.AskCard({ ask: v.asks![0]! }))
+      const card = await docked(v.asks![0]!)
       card.click('B')
       card.click('A')
       expect(askCalls).toEqual([])
@@ -5892,14 +5910,13 @@ describe('T-1930: every question for the owner is a card in the chat, answered a
   })
 
   test("a task's file request is a card with its task chip and Allow / Don't allow", async () => {
-    const { chat } = await loadViews()
     const task = { id: 'T-5', title: 'Fix it', status: 'waiting', role: 'general', created_at: iso(13), updated_at: iso(14), files: [], after: [], timeline: [], attempts: 1, note: 'waiting for you', ask: { by: 'symcc', text: 'The worker asks for more files: src/a.ts', files: ['src/a.ts'], asked_at: iso(14) } }
     const v = viewOf({ tasks: [task] })
     expect(v.asks?.map(a => [a.need.id, a.need.kind, a.tasks])).toEqual([['T-5', 'files', ['T-5']]])
     try {
-      const card = drawn(() => chat.AskCard({ ask: v.asks![0]! }))
+      const card = await docked(v.asks![0]!)
       expect(optionButtons(card.tree(), ['Allow', "Don't allow"])).toEqual(['Allow', "Don't allow"])
-      expect(renderToHtml(card.tree())).toContain('data-task-chips="T-5"')
+      expect(renderToHtml(card.tree())).toMatch(/class="task-ref">T-5</)
       card.click('Allow')
       expect(askCalls).toEqual([{ type: 'answer', need: 'T-5', text: 'Allow' }])
     } finally {
@@ -5980,5 +5997,158 @@ describe('T-1930: every question for the owner is a card in the chat, answered a
       ['T-10', 'answered: Use bar'],
       ['T-12', 'answered: Allow'],
     ])
+  })
+})
+
+describe('T-1954: the open questions are pinned above the running agents and the prompt, as tabs', () => {
+  const words = (v: VNode): string => {
+    const c = v.props.children as Renderable
+    return (Array.isArray(c) ? c : [c]).filter(x => typeof x === 'string').join('').trim()
+  }
+  const nowMs = todayAt(15, 0)
+  const iso = (h: number, m = 0) => new Date(todayAt(h, m, nowMs)).toISOString()
+  const q = (id: string, text: string, h: number, more: Record<string, unknown> = {}) => ({ id, by: 'lead', text, options: ['Yes', 'No'], asked_at: iso(h), ...more })
+  const asksOf = (questions: unknown[]) => panelView({ ...emptyBoard(), tasks: [], questions } as never, { project: 'p', dir: '/tmp/p', nowMs }).asks ?? []
+  const lane: PanelLane = { id: 'T-7', title: 'Title of T-7', kind: 'feature', stations: ['work', 'check', 'queue', 'tests', 'done'], at: 0, skipped: [], sinceMs: nowMs - 60_000, tryNo: 1, tries: 3, agent: true, running: 'work' }
+  const all = (node: Renderable, match: (v: VNode) => boolean, out: VNode[] = []): VNode[] => {
+    if (Array.isArray(node)) {
+      for (const n of node) all(n, match, out)
+      return out
+    }
+    if (!node || typeof node !== 'object') return out
+    const v = node as VNode
+    if (typeof v.type === 'function') return all((v.type as (p: unknown) => Renderable)(v.props), match, out)
+    if (match(v)) out.push(v)
+    return all(v.props?.children as Renderable, match, out)
+  }
+  /** LeadChat drawn the way React would (hooks keep their slots), with the asks `asks()` gives at each draw. */
+  async function chatWith(asks: () => PanelChatAsk[]) {
+    const { LeadChat } = await loadChat()
+    hookSlots = []
+    askCalls.length = 0
+    composerText = ''
+    const tree = () => {
+      hookIndex = 0
+      return LeadChat({
+        chat: [], news: [], lanes: [lane], lead: [], settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: 'cursor' },
+        busy: false, ready: true, onSay: () => undefined, onTask: () => undefined, asks: asks(),
+      })
+    }
+    const tabs = () => all(tree(), v => v.props?.role === 'tab')
+    const order = () => tabs().map(t => t.props['data-ask'])
+    const selected = () => tabs().filter(t => t.props['aria-selected'] === true).map(t => t.props['data-ask'])
+    const body = () => all(tree(), v => v.props?.className === 'dock-body')[0]?.props['data-ask']
+    const clickTab = (id: string) => (tabs().find(t => t.props['data-ask'] === id)!.props.onClick as () => void)()
+    const key = (k: string) => {
+      const list = all(tree(), v => v.props?.role === 'tablist')[0]!
+      ;(list.props.onKeyDown as (e: unknown) => void)({ key: k, currentTarget: null, preventDefault: () => undefined })
+    }
+    const press = (text: string) => {
+      const dock = all(tree(), v => v.props?.className === 'question-dock')[0]!
+      const b = all(dock, v => v.type === 'button' && words(v) === text)[0]!
+      ;(b.props.onClick as () => void)()
+    }
+    return { tree, html: () => renderToHtml(tree()), tabs, order, selected, body, clickTab, key, press }
+  }
+
+  test('(a) one open question is in the dock between the stream and the running agents, with no tab row', async () => {
+    const asks = asksOf([q('Q-3', 'Ship it?', 14)])
+    try {
+      const c = await chatWith(() => asks)
+      const html = c.html()
+      expect(html).toContain('class="question-dock"')
+      expect(html).toMatch(/class="stream"[^]*class="question-dock"[^]*class="agents-strip"[^]*data-action="send"/)
+      expect(html).not.toContain('role="tablist"')
+      expect(c.tabs()).toEqual([])
+      expect(c.body()).toBe('Q-3')
+      expect(html).toContain('Ship it?')
+      c.press('Yes')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-3', text: 'Yes' }])
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('(b) three open questions are three tabs, oldest first, the first selected; a click or ArrowRight selects another', async () => {
+    const asks = asksOf([q('Q-5', 'Third one?', 14), q('Q-3', 'First one?', 12), q('Q-4', 'Second one?', 13)])
+    try {
+      const c = await chatWith(() => asks)
+      const html = c.html()
+      expect(html).toContain('role="tablist"')
+      expect(c.order()).toEqual(['Q-3', 'Q-4', 'Q-5'])
+      expect(c.selected()).toEqual(['Q-3'])
+      expect(c.body()).toBe('Q-3')
+      expect(html).toMatch(/class="dock-tab-label">First one\?</)
+      c.clickTab('Q-5')
+      expect(c.selected()).toEqual(['Q-5'])
+      expect(c.body()).toBe('Q-5')
+      c.key('ArrowRight')
+      expect(c.selected()).toEqual(['Q-3'])
+      c.key('ArrowRight')
+      expect(c.selected()).toEqual(['Q-4'])
+      expect(c.body()).toBe('Q-4')
+      c.key('ArrowLeft')
+      expect(c.selected()).toEqual(['Q-3'])
+      expect(c.tabs().map(t => t.props.tabIndex)).toEqual([0, -1, -1])
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('(c) answering the selected question removes its tab and selects the next one', async () => {
+    let questions = [q('Q-3', 'First one?', 12), q('Q-4', 'Second one?', 13), q('Q-5', 'Third one?', 14)]
+    try {
+      const c = await chatWith(() => asksOf(questions))
+      c.clickTab('Q-4')
+      c.press('No')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'No' }])
+      // the view comes back with Q-4 answered
+      questions = questions.map(x => (x.id === 'Q-4' ? { ...x, answer: 'No', answered_at: iso(14, 30), answered_by: 'chat' } : x))
+      expect(c.order()).toEqual(['Q-3', 'Q-5'])
+      expect(c.selected()).toEqual(['Q-5'])
+      // answering one of the last two leaves only that question, with no tab row
+      questions = questions.map(x => (x.id === 'Q-5' ? { ...x, answer: 'Yes', answered_at: iso(14, 40), answered_by: 'chat' } : x))
+      expect(c.tabs()).toEqual([])
+      expect(c.body()).toBe('Q-3')
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('(d) in the stream an open question is one compact line; a closed one is the full card', async () => {
+    const { AskCard } = await loadChat()
+    const [open] = asksOf([q('Q-449', 'Which way?', 14)])
+    const openHtml = renderToHtml(AskCard({ ask: open! }))
+    expect(openHtml).toContain('ask-compact')
+    expect(openHtml).toContain('Q-449 asked · answer above the prompt')
+    expect(openHtml).not.toContain('>Which way?<')
+    expect(openHtml.match(/<button/g)?.length).toBe(1)
+    expect(openHtml).not.toContain('<input')
+    expect(openHtml).not.toContain('data-closed')
+    const [closed] = asksOf([q('Q-449', 'Which way?', 14, { answer: 'Yes', answered_at: iso(14, 30), answered_by: 'chat' })])
+    const closedHtml = renderToHtml(AskCard({ ask: closed! }))
+    expect(closedHtml).toContain('data-closed="true"')
+    expect(closedHtml).toContain('Which way?')
+    expect(closedHtml).toContain('answered: Yes')
+    expect(closedHtml).not.toContain('answer above the prompt')
+  })
+
+  test('(e) no dock when no question is open', async () => {
+    try {
+      for (const asks of [[], asksOf([q('Q-3', 'Done?', 12, { answer: 'Yes', answered_at: iso(13), answered_by: 'chat' })])]) {
+        const c = await chatWith(() => asks)
+        const html = c.html()
+        expect(html).not.toContain('question-dock')
+        expect(html).toContain('class="agents-strip"')
+      }
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('the dock takes at most 40% of the chat height and its body scrolls', async () => {
+    const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/chat.css'), 'utf8')
+    expect(/\n\.question-dock \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('max-height: 40%')
+    expect(/\n\.dock-body \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('overflow-y: auto')
   })
 })

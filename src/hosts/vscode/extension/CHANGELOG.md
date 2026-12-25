@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Chat tab**: open questions are pinned above the running agents and the prompt, as Claude Code shows them;
+  several are tabs (oldest first, ← → or a click to switch), and answering one moves to the next. In the stream an
+  open question is one line ("Q-449 asked · answer above the prompt") that picks its tab; once answered it is the
+  full card again.
+
 - **Now pane**: no row stays highlighted as selected once you open its task; only the row under the mouse turns grey,
   and a click still opens the task's page.
 

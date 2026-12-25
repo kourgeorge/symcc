@@ -217,6 +217,119 @@
 .ask-line .need-body {
   padding-left: 20px;
 }
+/* T-1954: an open question in the stream is one quiet line; its body is in the dock above the prompt */
+.ask-jump {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 10px;
+  border: 1px dashed var(--vscode-contrastBorder, var(--line));
+  border-left: 2px solid var(--vscode-focusBorder);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.ask-jump > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-jump:hover {
+  background: var(--vscode-list-hoverBackground, transparent);
+  color: var(--vscode-foreground, inherit);
+}
+.ask-jump:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, currentColor);
+  outline-offset: -1px;
+}
+
+/* ---------- T-1954: the open questions, pinned above the running agents and the prompt, as tabs ---------- */
+
+.question-dock {
+  flex: none;
+  max-height: 40%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 6px max(20px, calc((100% - 860px) / 2 + 20px));
+  border-top: 1px solid var(--vscode-contrastBorder, var(--line));
+  font-size: 12px;
+}
+.dock-tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--vscode-contrastBorder, var(--line));
+}
+.dock-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--vscode-descriptionForeground, var(--dim));
+  font: inherit;
+  cursor: pointer;
+}
+.dock-tab:hover {
+  color: var(--vscode-foreground, inherit);
+  background: var(--vscode-list-hoverBackground, transparent);
+}
+.dock-tab[aria-selected='true'] {
+  color: var(--vscode-foreground, inherit);
+  border-bottom-color: var(--vscode-focusBorder);
+}
+.dock-tab:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, currentColor);
+  outline-offset: -1px;
+}
+.dock-tab-id,
+.dock-tab .task-ref {
+  flex: none;
+}
+.dock-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: var(--side);
+  border: 1px solid var(--vscode-contrastBorder, var(--line));
+  border-left: 2px solid var(--vscode-focusBorder);
+}
+.dock-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dock-body .need-body {
+  padding-left: 20px;
+}
 .msg.error .note-line {
   border-left-color: var(--bad);
   color: var(--fg);
