@@ -40,7 +40,7 @@ async function fake(more: { page?: string; bound?: { folder: string }; editorInf
       state: () => state,
       send: line => void sent.push(line),
       onEvent: l => void (on = l),
-      setting: (k, v) => void settings.push([k, v]),
+      setting: (k, v) => void settings.push([String(k), v]),
       ...(more.editorInfo ? { editorInfo: more.editorInfo } : {}),
     },
     { page: more.page ?? '<html>{{NONCE}}</html>', webview, local: true, log: () => undefined, ...(more.bound ? { bound: more.bound } : {}) },
