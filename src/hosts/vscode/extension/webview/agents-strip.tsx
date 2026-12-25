@@ -1,5 +1,5 @@
 // T-1896: the agents running right now, in a compact strip just above the prompt box (as OpenCode has it): a row per
-// worker or checker (its task, short title and stage) and per running scout, each with its time and tokens.
+// worker or checker (core's stage icon, its task, short title and stage word) and per running scout, each with its time and tokens.
 import { useState } from 'react'
 import type { PanelLane, PanelScout } from '../../protocol'
 import { Icon, TaskId, duration, tokensWord, useNow } from './parts'
@@ -8,7 +8,7 @@ import { Icon, TaskId, duration, tokensWord, useNow } from './parts'
 export const STRIP_MAX = 3
 
 export type StripAgent =
-  | { kind: 'worker' | 'checker'; id: string; title: string; stage: string; sinceMs?: number; tokens?: number }
+  | { kind: 'worker' | 'checker'; id: string; title: string; stage: string; icon?: string; sinceMs?: number; tokens?: number }
   | { kind: 'scout'; name: string; sinceMs?: number }
 
 /** Who runs now: each lane core marks running (an agent on it, its tests or its merge), in core's stage word, then each running scout. */
@@ -16,7 +16,7 @@ export function runningAgents(lanes: readonly PanelLane[], scouts: readonly Pane
   const tasks = lanes.flatMap((l): StripAgent[] => {
     const stage = l.running
     if (l.doneMs !== undefined || !stage) return []
-    return [{ kind: l.stations[l.at] === 'check' ? 'checker' : 'worker', id: l.id, title: l.title, stage, ...(l.sinceMs !== undefined ? { sinceMs: l.sinceMs } : {}), ...(l.tokens ? { tokens: l.tokens } : {}) }]
+    return [{ kind: l.stations[l.at] === 'check' ? 'checker' : 'worker', id: l.id, title: l.title, stage, ...(l.icon ? { icon: l.icon } : {}), ...(l.sinceMs !== undefined ? { sinceMs: l.sinceMs } : {}), ...(l.tokens ? { tokens: l.tokens } : {}) }]
   })
   const running = scouts.filter(s => s.running).map((s): StripAgent => ({ kind: 'scout', name: s.name, ...(s.lastRunMs !== undefined ? { sinceMs: s.lastRunMs } : {}) }))
   return [...tasks, ...running]
@@ -48,7 +48,7 @@ function AgentRow({ a, now, onTask, onScout }: { a: StripAgent; now: number; onT
   return (
     <li className="agent-row" data-agent={a.kind} data-task={a.id}>
       <button type="button" className="agent-btn" title={`${a.id} ${a.title} (${a.kind}, ${a.stage})`} onClick={() => onTask(a.id)}>
-        <Icon name="loading" />
+        <span className="agent-icon" aria-hidden="true">{a.icon ?? ''}</span>
         <TaskId id={a.id} />
         <span className="agent-title">{a.title}</span>
         <span className="agent-stage">{a.stage}</span>

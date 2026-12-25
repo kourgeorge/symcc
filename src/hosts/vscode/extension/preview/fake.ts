@@ -3,6 +3,7 @@
 import type { BoardPage, Provider, ProviderModel } from '../../contract'
 import type { ChatItem, FromWebview, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelOrgNote, PanelSettings, PanelStage, PanelStation, PanelStep, PanelTask, PanelTrack, PanelView, PanelWorktree, SlashItem, ToWebview } from '../../protocol'
 import { LANE_STAGES, STAGE_FALLBACK, STAGE_IDS, STAGE_LABEL_SETS } from '../../../../engine/core/stages'
+import { BAND_STAGE } from '../../../../engine/core/banner'
 import { copilotModels } from '../../copilot-models'
 import { providerModelInfos, providersFrom, type ProviderCheckStep } from '../../providers'
 import { keyWords } from '../webview/models'
@@ -82,7 +83,9 @@ shot()
 // T-1907: the stages come from core's stage list, as view.ts sends them (stages, laneColumns, each task's track)
 const stages: PanelStage[] = LANE_STAGES.map(s => ({ id: s.id, label: s.label, names: STAGE_LABEL_SETS.slice(0, 3).map(set => set[s.id]), agent: s.agent }))
 const stations4: PanelStation[] = STAGE_IDS.filter(s => s !== 'you')
-const lane = (id: string, title: string, at: number, sinceMin: number, more: Partial<PanelLane> = {}): PanelLane => ({ id, title, kind: '', stations: [...stations4], at, skipped: [], sinceMs: m(sinceMin), tryNo: 1, tries: 3, agent: at === 0 || at === 1, ...(stations4[at] !== 'done' ? { running: stages.find(s => s.id === stations4[at])!.label } : {}), ...more })
+// T-1951: each station's stage, for the band icon view.ts sends with a running lane
+const STATION_PHASE: Partial<Record<PanelStation, keyof typeof BAND_STAGE>> = { work: 'worker', check: 'checker', queue: 'queue', tests: 'test' }
+const lane = (id: string, title: string, at: number, sinceMin: number, more: Partial<PanelLane> = {}): PanelLane => ({ id, title, kind: '', stations: [...stations4], at, skipped: [], sinceMs: m(sinceMin), tryNo: 1, tries: 3, agent: at === 0 || at === 1, ...(stations4[at] !== 'done' ? { running: stages.find(s => s.id === stations4[at])!.label, icon: BAND_STAGE[STATION_PHASE[stations4[at]!] ?? 'worker'].icon } : {}), ...more })
 const laneColumns = (ls: readonly PanelLane[]): PanelStation[] => STAGE_IDS.filter(s => ls.some(l => l.doneMs === undefined && l.stations.includes(s)))
 
 /** A made-up task's track: the checker is on, review tasks pass you; a failed one failed at tests, as the demo's T-40. */

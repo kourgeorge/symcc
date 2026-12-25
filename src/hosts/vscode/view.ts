@@ -402,6 +402,8 @@ function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undef
   // T-1907: the running-agents strip's word for it: core's label of the stage it runs at (an agent on it, tests, merging)
   const runs = !l.done && l.station !== 'you' && l.station !== 'done' && (l.agent || l.station === 'tests' || (l.station === 'queue' && !l.place))
   const running = runs ? LANE_STAGES.find(s => s.id === l.station)?.label : undefined
+  // T-1951: and its stage's icon, the one Claude Code's band shows (rowMark: the check step's icon, else ▶)
+  const icon = running && t ? rowMark(t, nowMs) : undefined
   // T-1792: the tasks waiting on it, as the Live tab hangs them under its lane (same depth limit, "+N more waiting")
   const byId = trainsById(trains)
   const waiting = l.done ? [] : trainRows(trains, META_WIDTH).map(r => panelTrain(r, byId))
@@ -421,6 +423,7 @@ function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undef
     ...(waiting.length ? { waiting } : {}),
     agent: l.agent,
     ...(running ? { running } : {}),
+    ...(icon ? { icon } : {}),
     ...(now ? { agentId: now.agent } : {}),
     ...(l.done ? { doneMs: l.done.atMs } : {}),
     ...(l.done && l.size ? { size: laneSize(l.size) } : {}),

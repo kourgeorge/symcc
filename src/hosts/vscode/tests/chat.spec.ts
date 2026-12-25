@@ -615,6 +615,58 @@ describe('T-1932: the Chat tab has no Tasks strip above the chat', () => {
   })
 })
 
+describe("T-1951: the agents strip starts each task row with core's stage icon", () => {
+  const nowMs = Date.now()
+  const iso = (minAgo: number) => new Date(nowMs - minAgo * 60_000).toISOString()
+  const base = { details: '', files: [], note: '', priority: 0, after: [], timeline: [], branch: null, created_at: iso(60), updated_at: iso(1), attempts: 1 }
+  const handedBack = (step: string) => ({ runs: [{ started: iso(20), agents: [{ kind: 'worker', started: iso(20), ended: iso(10) }, ...(step === 'checker' ? [{ id: 'checker-2', kind: 'checker', started: iso(5) }] : [])] }], live: { checking: { step, at: iso(0) } } })
+  const tasks = [
+    { ...base, id: 'T-1', title: 'Works', status: 'doing', runs: [{ started: iso(10), agents: [{ kind: 'worker', started: iso(10) }] }] },
+    { ...base, id: 'T-2', title: 'Checked', status: 'doing', ...handedBack('checker') },
+    { ...base, id: 'T-3', title: 'Tested', status: 'doing', ...handedBack('testing') },
+  ]
+  const panel = () => panelView({ ...emptyBoard(), checker: true, max_parallel: 3, tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+
+  test("view.ts sends each running lane core's band icon with its stage word", () => {
+    const lanes = panel().lanes
+    expect(['T-1', 'T-2', 'T-3'].map(id => { const l = lanes.find(x => x.id === id); return [id, l?.icon, l?.running] })).toEqual([
+      ['T-1', '▶', 'work'],
+      ['T-2', '⌕', 'check'],
+      ['T-3', '⊛', 'tests'],
+    ])
+  })
+
+  test('a worker row reads "▶ T-n … work", a checker row "⌕", a tests row "⊛", with no spinner and the stage word last', async () => {
+    const { pages } = await loadViews()
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
+    Object.defineProperty(globalThis, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    })
+    try {
+      const html = renderToHtml(pages.Now({
+        view: panel(), chat: [], busy: false, steps: {},
+        lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
+        ready: true, focus: null, draft: '', onDraftChange: () => undefined,
+        selectedTask: null, onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+        onSay: () => undefined, onTask: () => undefined,
+      }))
+      const strip = html.slice(html.indexOf('aria-label="Running agents"'))
+      const row = (id: string) => strip.split('<li ').find(p => p.includes(`data-task="${id}"`))?.split('</li>')[0] ?? ''
+      const text = (id: string) => row(id).replace(/^[^>]*>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+      expect(html).toContain('aria-label="Running agents"')
+      expect(strip).not.toContain('codicon-loading')
+      expect(text('T-1')).toMatch(/^▶ T-1 Works work\b/)
+      expect(text('T-2')).toMatch(/^⌕ T-2 Checked check\b/)
+      expect(text('T-3')).toMatch(/^⊛ T-3 Tested tests\b/)
+      expect(row('T-1')).toMatch(/class="agent-icon"[^>]*>▶<[^]*class="task-ref[^]*class="agent-title"[^]*class="agent-stage">work</)
+    } finally {
+      if (originalMatchMedia) Object.defineProperty(globalThis, 'matchMedia', originalMatchMedia)
+      else Reflect.deleteProperty(globalThis, 'matchMedia')
+    }
+  })
+})
+
 describe('Now work pane resizing', () => {
   test('drags and keyboard-resizes the work pane, but omits the divider when stacked', async () => {
     const { pages } = await loadViews()
