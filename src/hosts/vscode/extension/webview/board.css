@@ -60,7 +60,7 @@
   font-family: var(--vscode-editor-font-family, monospace);
 }
 .task-page-title {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }

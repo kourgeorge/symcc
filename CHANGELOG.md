@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Changed
+- VS Code/Cursor and the web board: the task page's title is one step smaller, 14px instead of 15px (T-1991).
+
 ### Fixed
 - VS Code/Cursor: a quick second **symcc: Open this chat on the web** while the first is starting no longer starts a
   second web board that nothing could stop; it waits and shows the same links. **symcc: Stop web board** during a
