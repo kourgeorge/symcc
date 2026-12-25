@@ -459,6 +459,10 @@
   flex: none;
   white-space: nowrap;
 }
+.news > .task-chips {
+  /* many chips (a title naming many tasks) still wrap inside the row instead of running past a narrow panel */
+  max-width: 100%;
+}
 .msg + .news {
   margin-top: 8px;
 }

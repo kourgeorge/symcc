@@ -184,6 +184,8 @@ test('T-1997: a board news row wraps; a long title shrinks and wraps, never draw
   expect(row).not.toMatch(/(^|\n)\s*(height|max-height|line-height):/)
   // the parts beside the title keep their size: a chip squeezed to 0 wide spills its id over the title
   for (const part of ['.news > .task-chips', '.news-word', '.news time', '.news > .codicon']) expect(`${part}: ${rule(part)}`).toContain('flex: none;')
+  // but many chips (never folded in news) wrap inside the row, not past a narrow panel's edge
+  expect(rule('.news > .task-chips')).toContain('max-width: 100%;')
   const title = rule('.news-title')
   expect(title).toContain('min-width: 0;')
   expect(title).toContain('overflow-wrap: anywhere;')
