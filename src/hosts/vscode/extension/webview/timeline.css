@@ -94,16 +94,18 @@
   opacity: 0.7;
 }
 /* T-1949: the current stage is a plain filled dot in its colour, the size of a passed one, no ring; while it runs or
-   waits for you it blinks about once a second, as Claude Code's liveBlink; with reduced motion it stays steady. */
+   waits for you it blinks about once a second, as Claude Code's liveBlink; with reduced motion it stays steady.
+   T-1971: only the fill blinks (fades to empty and back); the circle's coloured edge stays, so it keeps its place and
+   size like the other stages. Failed and paused stops don't blink. */
 @media (prefers-reduced-motion: no-preference) {
   .track-stop.is-active .track-dot,
   .track-stop.is-waiting .track-dot {
-    animation: trackBlink 1s step-end infinite;
+    animation: trackBlink 1.2s ease-in-out infinite;
   }
 }
 @keyframes trackBlink {
   50% {
-    opacity: 0;
+    background-color: transparent;
   }
 }
 
