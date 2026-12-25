@@ -223,13 +223,9 @@
 .lanes-running .row-line > .row {
   padding-right: 4px;
 }
-/* each running lane is its own block: a thin divider and a little room between lanes; its sub-rows stay tight */
+/* each running lane is its own block: a little room between lanes, no line (T-1978); its sub-rows stay tight */
 .lanes-running > .lane-divided {
   padding: 3px 0 4px;
-  border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, var(--line)));
-}
-.lanes-running > .lane-divided:last-child {
-  border-bottom-color: transparent;
 }
 @container lanes (max-width: 600px) {
   .lane-head,

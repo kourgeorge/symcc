@@ -1256,7 +1256,7 @@ test('slash commands all start with the plugin name: open, one task, scout, sett
   // a renamed plugin gets its own prefix
   expect(parseCommand('crew-task', 'T-5 approve', 'crew')).toEqual({ kind: 'approve', id: 'T-5' })
   expect(parseCommand('symcc-task', 'T-5 approve', 'crew')).toBeNull()
-  expect((parseCommand('crew-task', '', 'crew') as { message: string }).message).toBe('Use: /crew-task T-3 (open it), or /crew-task T-3 approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]')
+  expect((parseCommand('crew-task', '', 'crew') as { message: string }).message).toBe('Use: /crew-task T-3 (open it), or /crew-task T-3 approve|reject <reason>|diff [file]|report [N]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]')
 })
 
 test('in the panel, tasks in review, waiting and failed come first, the rest keep their order', () => {

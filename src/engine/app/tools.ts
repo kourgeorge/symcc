@@ -16,6 +16,7 @@ import { type Host } from '../host'
 import { load, change, now, path } from './store'
 import { statsHtml, openCommands } from '../core/stats-html'
 import { boardHtml } from '../core/board-html'
+import { reportHtml, reportHtmlFile } from '../core/report-html'
 import { doctor } from './doctor'
 import { playable } from './voice'
 import { pump } from './workers'
@@ -113,7 +114,7 @@ export const TOOLS = () => [
   {
     name: 'board',
     description: `Show the ${S.N.name} task board. With nothing: the open tasks and the backlog in full, done and dropped ones only as counts. With status and/or search: only the tasks that match (search takes filter words like last:5, top:3, since:2d, type:bug, waits-on:T-3, blocks:T-3, stuck); limit / sort keep the newest or next-to-run ones. With task: that one task in full (also an archived one), with its latest worker report and the files of older tries' reports. With view "tasks" or "status": exactly the text of /${S.N.name} tasks or /${S.N.name} status (in chat mode the short chat shape), to post to a chat.`,
-    inputSchema: { type: 'object', properties: { view: { type: 'string', enum: ['tasks', 'status', 'html'], description: 'tasks: the open tasks list (as /symcc tasks); status: the Live status (as /symcc status). Chat shape in chat mode. html: writes the board as one page file and answers its path, to send as a file.' }, page: { type: 'number', description: 'Chat mode only: 2, 3, ... = the next part of a cut chat text (with view, or with task). Use it when the owner says "more".' }, task: { type: 'string', description: 'A task id, e.g. T-12, to see in full with its latest report. In chat mode: the short chat text of /symcc-task T-12 instead (page 1; page 2, 3, ... for the next parts).' }, status: { type: 'array', items: { type: 'string', enum: [...BOARD_STATUSES, 'open'] }, description: 'Only tasks with one of these statuses; "open" = everything not done, dropped or backlog. E.g. ["done"] to see the done tasks.' }, search: { type: 'string', description: 'Words; only tasks matching every word (id, title, details, role, status, origin), the same way as the board panel\'s search. Filter words too: last:N (the N changed most recently, newest first), top:N (the next N to run), since:30m / 2h / 2d / 2026-11-18 (changed since), status:done (or open), type:bug, role:tester, waits-on:T-3 (tasks waiting on T-3, directly or through a chain), blocks:T-3 (the not-done tasks T-3 still waits for), stuck (todo tasks that can\'t start: something they wait for is failed, paused, in the backlog, waiting, dropped or missing). E.g. "last:5 status:done" or "waits-on:T-3 status:todo".' }, limit: { type: 'number', description: 'Show at most this many (the same as last:N, or top:N with sort "order").' }, sort: { type: 'string', enum: ['newest', 'order'], description: 'newest: most recently changed first (as last:); order: what runs next first (as top:).' } } },
+    inputSchema: { type: 'object', properties: { view: { type: 'string', enum: ['tasks', 'status', 'html', 'report'], description: 'tasks: the open tasks list (as /symcc tasks); status: the Live status (as /symcc status). Chat shape in chat mode. html: writes the board as one page file and answers its path, to send as a file. report (with task, and try for an older try): writes that task\'s report as a formatted page (as /symcc-task T-5 report) and answers its full path, to hand the owner.' }, try: { type: 'number', description: 'With view report: which try\'s report (1, 2, ...); the latest when not given.' }, page: { type: 'number', description: 'Chat mode only: 2, 3, ... = the next part of a cut chat text (with view, or with task). Use it when the owner says "more".' }, task: { type: 'string', description: 'A task id, e.g. T-12, to see in full with its latest report. In chat mode: the short chat text of /symcc-task T-12 instead (page 1; page 2, 3, ... for the next parts).' }, status: { type: 'array', items: { type: 'string', enum: [...BOARD_STATUSES, 'open'] }, description: 'Only tasks with one of these statuses; "open" = everything not done, dropped or backlog. E.g. ["done"] to see the done tasks.' }, search: { type: 'string', description: 'Words; only tasks matching every word (id, title, details, role, status, origin), the same way as the board panel\'s search. Filter words too: last:N (the N changed most recently, newest first), top:N (the next N to run), since:30m / 2h / 2d / 2026-11-18 (changed since), status:done (or open), type:bug, role:tester, waits-on:T-3 (tasks waiting on T-3, directly or through a chain), blocks:T-3 (the not-done tasks T-3 still waits for), stuck (todo tasks that can\'t start: something they wait for is failed, paused, in the backlog, waiting, dropped or missing). E.g. "last:5 status:done" or "waits-on:T-3 status:todo".' }, limit: { type: 'number', description: 'Show at most this many (the same as last:N, or top:N with sort "order").' }, sort: { type: 'string', enum: ['newest', 'order'], description: 'newest: most recently changed first (as last:); order: what runs next first (as top:).' } } },
   },
   {
     name: 'add',
@@ -267,6 +268,25 @@ export async function boardHtmlText($: Host, b: Awaited<ReturnType<typeof load>>
   return `${out}\nThe board as one page: Needs you (questions with their choices, reviews, failed), Running, To do, Done today, and the counts.${open ? (opened ? ' (opened in your browser)' : ' (open it in your browser)') : ''}`
 }
 
+/** T-1972: writes task `t`'s report of try `attempt` (default: its latest) as a formatted page next to the .md
+ *  (<dir>/reports/T-5-try-2.html, written again when the .md is newer) and answers its full path. `open` also opens it
+ *  in the browser. A task with no such report answers a plain line and writes nothing. */
+export async function reportHtmlText($: Host, t: SymccTask, attempt?: number, open = false): Promise<string> {
+  const all = taskReports(t)
+  if (!all.length) return `${t.id} has no report yet (a report is saved when a worker's try ends).`
+  const r = attempt === undefined ? all.at(-1)! : all.find(x => x.try === attempt)
+  if (!r) return `${t.id} has no report of try ${attempt}. Its reports: ${all.map(x => `try ${x.try}`).join(', ')}.`
+  const md = path(r.file)
+  const text = await $.fs.read(md).then(x => String(x), () => null)
+  if (text === null) return `${t.id}'s report of try ${r.try} (${md}) can't be read.`
+  const out = path(reportHtmlFile(r.file))
+  const mtime = (p: string) => $.fs.stat(p).then(s => s.mtimeMs, () => null)
+  const [mdAt, htmlAt] = await Promise.all([mtime(md), mtime(out)])
+  if (htmlAt === null || mdAt === null || mdAt > htmlAt) await $.fs.write(out, reportHtml(text, `${t.id} try ${r.try}: ${t.title}`, md))
+  const opened = open ? await openInBrowser($, out) : false
+  return `${out}\n${t.id}'s report of try ${r.try} as a formatted page.${open ? (opened ? ' (opened in your browser)' : ' (open it in your browser)') : ''}`
+}
+
 export async function runTool($: Host, name: string, a: In): Promise<string> {
   const id = str(a.task) ?? ''
   // A task moved to archive.json is read-only; only retry brings back a dropped one.
@@ -289,7 +309,13 @@ export async function runTool($: Host, name: string, a: In): Promise<string> {
       const page = typeof a.page === 'number' && a.page >= 1 ? Math.floor(a.page) : 1
       if (a.view === 'tasks' || a.view === 'status') return viewText($, b, a.view, page)
       if (a.view === 'html') return boardHtmlText($, b)
-      if (a.view !== undefined && a.view !== '') throw new Error('view must be "tasks", "status" or "html"')
+      if (a.view === 'report') {
+        if (!id) throw new Error('view report needs task, e.g. T-12')
+        const t = find(b, id) ?? (await findArchived($, id))
+        if (!t) throw new Error(`${id} is not on the board or in the archive`)
+        return reportHtmlText($, t, typeof a.try === 'number' && a.try >= 1 ? Math.floor(a.try) : undefined)
+      }
+      if (a.view !== undefined && a.view !== '') throw new Error('view must be "tasks", "status", "html" or "report"')
       if (!id) return boardText(b, Date.now(), shortHome(S.root, S.home), S.N.name, undefined, { status: parseStatusFilter(a.status), search: str(a.search), limit: typeof a.limit === 'number' ? a.limit : undefined, sort: a.sort === 'order' || a.sort === 'newest' ? a.sort : undefined, kinds: [...BUILT_IN_KINDS, ...kindNames(S.kinds)], driving: S.driving }, S.version)
       const t = find(b, id) ?? (await findArchived($, id))
       if (!t) throw new Error(`${id} is not on the board or in the archive`)
