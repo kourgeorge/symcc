@@ -4,6 +4,12 @@
 // from the same start: the files written (or deleted) and the answers are the same.
 import { expect } from 'claude-code/testing'
 import { emptyBoard, parseCommand, NEW_ROLE_TEMPLATE, NEW_KIND_TEMPLATE, NEW_SCOUT_EVERY } from '../engine/board'
+import { DEF_TEXT_WIDTH, type DefCol, type DefRow, KIND_COLS, ROLE_COLS, defLayout, defLineText, defsCountText } from '../engine/core/def-table'
+import { mergeRoles } from '../engine/core/roles'
+import { mergeKinds } from '../engine/core/kinds'
+import { roleLists } from '../engine/app/roles'
+import { kindLists } from '../engine/app/kinds'
+import { kindRows, roleRows } from '../hosts/claude/ui/role-table'
 import { S, leadQueue, meanwhile } from '../engine/app/state'
 import { saveBoard } from '../engine/app/store'
 import { runCommand } from '../engine/app/symcc'
@@ -73,7 +79,7 @@ test('T-706: the new command forms parse: role|type <name> add, <name> remove, <
   expect(p('symcc-settings', 'type Chore add')).toEqual({ kind: 'def-add', def: 'kind', name: 'Chore' })
   // the word is "type" now; the old "kind" is not a settings word any more, and the usage says "type"
   expect(p('symcc-settings', 'kind Chore add')!.kind).toBe('bad')
-  expect((p('symcc-settings', 'type Chore') as { message: string }).message).toContain('/symcc-settings type <name> on, off, reset or remove')
+  expect((p('symcc-settings', 'type Chore bogus') as { message: string }).message).toContain('/symcc-settings type <name> on, off, reset or remove')
   // the name always comes first: a new role or task type may be named like an action word, and a role named "add" still
   // turns on and off
   for (const w of ['on', 'off', 'reset', 'remove', 'add', 'edit', 'save']) {
@@ -102,7 +108,7 @@ test('T-706: the new command forms parse: role|type <name> add, <name> remove, <
   expect(p('symcc-scout', 'new')).toEqual({ kind: 'scout', name: 'new' })
   // no words at all: the scouts view (T-934: /symcc-scouts is gone, /symcc-scout with no name does it)
   expect(p('symcc-scout', '')!.kind).toBe('scouts')
-  for (const [c, a] of [['symcc-settings', 'role docs edit'], ['symcc-settings', 'role docs edit body x'], ['symcc-settings', 'type chore edit model x'], ['symcc-settings', 'role docs edit description'], ['symcc-settings', 'role add'], ['symcc-settings', 'role docs add x'], ['symcc-settings', 'role docs save'], ['symcc-settings', 'role docs save {"body":"x"}'], ['symcc-settings', 'type chore save {"tools":"web"}'], ['symcc-settings', 'role docs save {"description":" "}'], ['symcc-settings', 'role docs save {}'], ['symcc-settings', 'role docs save {"model":1}'], ['symcc-settings', 'role docs save [1]'], ['symcc-settings', 'role docs save {x'], ['symcc-settings', 'git'], ['symcc-settings', 'git setup now'], ['symcc-scout', 'lint new']] as const) {
+  for (const [c, a] of [['symcc-settings', 'role docs edit'], ['symcc-settings', 'role docs edit body x'], ['symcc-settings', 'type chore edit model x'], ['symcc-settings', 'role docs edit description'], ['symcc-settings', 'role docs add x'], ['symcc-settings', 'role docs save'], ['symcc-settings', 'role docs save {"body":"x"}'], ['symcc-settings', 'type chore save {"tools":"web"}'], ['symcc-settings', 'role docs save {"description":" "}'], ['symcc-settings', 'role docs save {}'], ['symcc-settings', 'role docs save {"model":1}'], ['symcc-settings', 'role docs save [1]'], ['symcc-settings', 'role docs save {x'], ['symcc-settings', 'git'], ['symcc-settings', 'git setup now'], ['symcc-scout', 'lint new']] as const) {
     expect([a, p(c, a)!.kind]).toEqual([a, 'bad'])
   }
   expect((p('symcc-settings', 'role docs edit') as { message: string }).message).toContain('/symcc-settings role <name> add')
@@ -188,4 +194,75 @@ test('T-706: /symcc-settings git setup runs the lead\'s setup_git (here git is s
   const b = await world()
   expect(said).toBe(await runTool(b.host, 'setup_git', {} as never))
   expect(said).toContain('git is set up already')
+})
+
+const SCOUT = '/repo/.symcc/scouts/lint.md'
+const SCOUT_TEXT = '---\nevery_minutes: 30\n---\nLook for lint warnings.\n'
+
+test('T-1968: /symcc-scout NAME remove asks first and keeps the file; remove yes deletes it as the lead\'s scouts tool\'s remove does', async () => {
+  expect(parseCommand('symcc-scout', 'lint remove')).toEqual({ kind: 'scout-remove', name: 'lint', yes: false })
+  expect(parseCommand('symcc-scout', 'lint remove YES')).toEqual({ kind: 'scout-remove', name: 'lint', yes: true })
+  expect(parseCommand('symcc-scout', 'lint remove now')!.kind).toBe('bad')
+  // a scout named "remove" still runs, and is removed by name like any other
+  expect(parseCommand('symcc-scout', 'remove')).toEqual({ kind: 'scout', name: 'remove' })
+  expect(parseCommand('symcc-scout', 'remove remove')).toEqual({ kind: 'scout-remove', name: 'remove', yes: false })
+  const a = await world({ [SCOUT]: SCOUT_TEXT })
+  const asked = (await runCommand(a.host, 'symcc-scout', 'lint remove'))!.text
+  expect(asked).toContain('Remove scout lint and delete .symcc/scouts/lint.md?')
+  expect(asked).toContain('/symcc-scout lint remove yes')
+  expect(defFiles(a.files)).toEqual({ [SCOUT]: SCOUT_TEXT })
+  const rm = await both({ [SCOUT]: SCOUT_TEXT }, 'symcc-scout', 'lint remove yes', 'scouts', { action: 'remove', name: 'lint' })
+  expect(rm.said).toBe(rm.told)
+  expect(rm.said).toContain('removed scout lint')
+  expect(rm.cmd).toEqual({})
+  expect(rm.lead).toEqual({})
+  // again: there is nothing to remove, and the next command still works
+  const b = await world({})
+  expect((await runCommand(b.host, 'symcc-scout', 'lint remove'))!.text).toContain('no scout named lint')
+  expect((await runCommand(b.host, 'symcc-scout', 'lint remove yes'))!.text).toContain('no scout named lint')
+  expect((await runCommand(b.host, 'symcc-scout', '../x remove'))!.text).toContain('is not a valid scout name')
+  expect((await runCommand(b.host, 'symcc-scout', 'lint new Look again.'))!.text).toContain('added scout lint')
+})
+
+test('T-1968: /symcc-settings roles and types print the Roles and Task types pages\' tables (the boards\' rows); role|type NAME shows one in full', async () => {
+  expect(parseCommand('symcc-settings', 'roles')).toEqual({ kind: 'def-list', def: 'role' })
+  expect(parseCommand('symcc-settings', 'Types')).toEqual({ kind: 'def-list', def: 'kind' })
+  expect(parseCommand('symcc-settings', 'role docs')).toEqual({ kind: 'def-show', def: 'role', name: 'docs' })
+  expect(parseCommand('symcc-settings', 'type chore')).toEqual({ kind: 'def-show', def: 'kind', name: 'chore' })
+  const a = await world({
+    '/plugin/src/roles/general.md': '---\ndescription: a plain worker for any task; use it when no other role fits\n---\n',
+    '/plugin/src/roles/researcher.md': '---\ndescription: reads and reports; changes nothing\nwrites: false\n---\nRead and report.\n',
+  })
+  await runCommand(a.host, 'symcc-settings', 'role docs add')
+  await runCommand(a.host, 'symcc-settings', 'role researcher off')
+  await runCommand(a.host, 'symcc-settings', 'type chore add')
+  const roles = (await runCommand(a.host, 'symcc-settings', 'roles'))!.text
+  const types = (await runCommand(a.host, 'symcc-settings', 'types'))!.text
+  const rl = await roleLists(a.host)
+  const kl = await kindLists(a.host)
+  const roleBoard = roleRows(mergeRoles(rl.builtIn, rl.project), rl.builtIn, rl.project, rl.broken)
+  const kindBoard = kindRows(mergeKinds(kl.builtIn, kl.project), kl.builtIn, kl.project, kl.broken)
+  const lines = (rows: DefRow[], cols: readonly DefCol[]) => {
+    const l = defLayout(rows, cols, DEF_TEXT_WIDTH)
+    return [defLineText(l, 'head'), ...rows.map(r => defLineText(l, r))]
+  }
+  for (const [text, rows, cols, noun] of [[roles, roleBoard, ROLE_COLS, 'role'], [types, kindBoard, KIND_COLS, 'kind']] as const) {
+    const got = text.split('\n')
+    expect(got[0]).toBe(defsCountText(noun, rows))
+    expect(got.slice(2, 3 + rows.length)).toEqual(lines(rows, cols))
+  }
+  expect(['general', 'researcher', 'docs'].filter(n => !roleBoard.some(r => r.name === n))).toEqual([])
+  expect(roles).toMatch(/docs\s+added by you/)
+  expect(roles).toMatch(/researcher\s+off/)
+  expect(types).toMatch(/chore\s+added by you/)
+  expect(roles).toContain("WHAT IT'S FOR")
+  expect(roles).toContain('/symcc-settings role <name>')
+  // one in full: the lead's tool's list with a name
+  const show = (await runCommand(a.host, 'symcc-settings', 'role general'))!.text
+  expect(show).toBe(await runTool(a.host, 'roles', { action: 'list', name: 'general' } as never))
+  expect(show).toContain('a plain worker for any task')
+  expect((await runCommand(a.host, 'symcc-settings', 'type change'))!.text).toBe(await runTool(a.host, 'kinds', { action: 'list', name: 'change' } as never))
+  expect((await runCommand(a.host, 'symcc-settings', 'role nobody'))!.text).toContain('nobody')
+  // the settings text (no panel) points at them, not only at the Settings view
+  expect((await runCommand(a.host, 'symcc-settings', ''))!.text).toContain('/symcc-settings roles')
 })

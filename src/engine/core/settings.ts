@@ -471,7 +471,7 @@ export function settingsText(b: Partial<Board>, name: string = DEFAULT_NAME): st
   return [
     ...SETTING_GROUPS.flatMap(g => {
       const rows = groupSettings(g)
-      const pages = g.items.some(isSettingPage) ? ['  roles and task types: open them from the Settings view, or tell the lead', `  org-mem (organizational memory): its notes are in .${name}/org-mem.md; the Organizational memory section at the bottom of the board's Live tab shows the newest notes and topics and opens the page that lists and deletes them (/${name}-settings orgmem delete N)`] : []
+      const pages = g.items.some(isSettingPage) ? [`  roles and task types: /${name}-settings roles or /${name}-settings types lists them; /${name}-settings role <name> or type <name> shows one in full`, `  org-mem (organizational memory): its notes are in .${name}/org-mem.md; the Organizational memory section at the bottom of the board's Live tab shows the newest notes and topics and opens the page that lists and deletes them (/${name}-settings orgmem delete N)`] : []
       return [`${g.title}:`, ...rows.flatMap(s => {
         const part = settingTextParts(b, s.name, settingShown(s.name, settingValue(b, s.name)))
         return [`  ${s.name.padEnd(w)}  ${part.value}  (default ${s.default} · ${s.range}) ${settingWords(s.name)}`, ...part.lines]
