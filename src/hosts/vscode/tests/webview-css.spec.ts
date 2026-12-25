@@ -161,3 +161,11 @@ test("T-1979: Claude Code's colour names map to theme colours; Branch parts are 
   expect(rule(board, '.dseg-inactive,\n.dseg-subtle')).toContain('color: var(--tone-inactive);')
   for (const name of ['claude', 'ide', 'success', 'warning', 'error', 'suggestion', 'permission', 'autoAccept']) expect(rule(board, `.dseg-${name}`)).toContain(`color: var(--tone-${name});`)
 })
+
+test('T-1991: the task page title is 14px, one step smaller than before', async () => {
+  const board = await readFile(join(webview, 'board.css'), 'utf8')
+  const at = board.indexOf('\n.task-page-title {')
+  expect(at).toBeGreaterThanOrEqual(0)
+  const body = board.slice(at, board.indexOf('}', at))
+  expect(body).toContain('font-size: 14px;')
+})

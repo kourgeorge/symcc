@@ -2,6 +2,11 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## Unreleased
+
+### Changed
+- VS Code/Cursor and the web board: the task page's title is one step smaller, 14px instead of 15px (T-1991).
+
 ## 0.7.26 (2026-12-25)
 
 The board's data shape stays 4; nothing is migrated. No change since 0.7.25 touches the fields of `board.json`
