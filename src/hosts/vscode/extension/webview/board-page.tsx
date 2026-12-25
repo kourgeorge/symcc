@@ -220,6 +220,10 @@ const typing = (target: EventTarget | null): boolean => {
  * title and status, and the task's sections. Keys: [ and ] step, b or Escape go back. It reads the task from each new
  * board view, so it updates in place; a task gone from the board (archived) says so.
  */
+/** T-1977: the task page's Copy: serve puts the task (core's taskCopyText, with its latest report) on the clipboard and answers the toast. */
+const COPY_LABEL = 'Copy'
+const askCopy = (id: string) => ask({ type: 'copy-task', task: id })
+
 export function TaskPage({ id, task, order, nav, tasks, lane, stages, news, steps, onSay, onTask, onOpen, onBack, onOpenSession }: { id: string; task: PanelTask | undefined; order: readonly string[]; nav?: PanelPageNav; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpen: (id: string) => void; onBack: () => void; onOpenSession?: (req: SessionRequest) => void }) {
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => afterDrawn(root.current, el => el.contains(document.activeElement) || el.focus({ preventScroll: true })), [id])
@@ -231,6 +235,7 @@ export function TaskPage({ id, task, order, nav, tasks, lane, stages, news, step
     if (e.key === '[') prev && onOpen(prev)
     else if (e.key === ']') next && onOpen(next)
     else if (e.key === 'b' || e.key === 'Escape') onBack()
+    else if (e.key === 'y' && task) askCopy(task.id).then(t => onSay(t), (err: Error) => onSay(err.message, true))
     else return
     e.preventDefault()
   }
@@ -322,22 +327,29 @@ export function TaskHeadActions({ task, onSay, onTask }: { task: PanelTask; onSa
     return gs
   }, [])
   const busy = (label: string) => (sending === label ? { icon: 'loading', iconSpin: true } : {})
-  if (!groups.length && !asks) return null
+  // T-1977: Copy (Claude Code's y), last of the page group as core's taskActions has it; serve puts the text on the clipboard
+  const copyIt = () => send(COPY_LABEL, askCopy(task.id))
+  const copyButton = (
+    <Button key="copy" data-act="copy" title="Copy the task as plain text, with its latest report (y)" secondary disabled={!!sending} onClick={copyIt} {...busy(COPY_LABEL)}>
+      {COPY_LABEL}
+    </Button>
+  )
+  const pageLast = (groups[groups.length - 1]?.[0]?.group ?? 'task') === 'page'
   return (
     <div className="task-page-actions">
-      {!!groups.length && (
-        <div className="actions action-groups">
-          {groups.map(g => (
-            <div key={g[0]!.id} className={`action-group is-${g[0]!.group ?? 'task'}`}>
-              {g.map(a => (
-                <Button key={a.id} data-act={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => (a.ask ? (setOwn(false), setText(''), setBox(a)) : act(a))} {...busy(a.label)}>
-                  {a.label}
-                </Button>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
+      <div className="actions action-groups">
+        {groups.map((g, i) => (
+          <div key={g[0]!.id} className={`action-group is-${g[0]!.group ?? 'task'}`}>
+            {g.map(a => (
+              <Button key={a.id} data-act={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => (a.ask ? (setOwn(false), setText(''), setBox(a)) : act(a))} {...busy(a.label)}>
+                {a.label}
+              </Button>
+            ))}
+            {pageLast && i === groups.length - 1 && copyButton}
+          </div>
+        ))}
+        {!pageLast && <div className="action-group is-page">{copyButton}</div>}
+      </div>
       {asks && (
         <div className="task-asks">
           <p className="task-ask">

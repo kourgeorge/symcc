@@ -15,8 +15,9 @@ import { fakeSdk, until } from './fake-sdk'
 import { panelView } from '../view'
 import { addTask } from '../../../engine/core/task'
 import { emptyBoard } from '../../../engine/core/board-file'
+import { splitBoard } from '../../../engine/core/board-parts'
 import { addQuestion } from '../../../engine/core/questions'
-import { liveTodayRows, TODAY_RANGES } from '../../../engine/engine'
+import { S, liveTodayRows, parseBoard, taskCopyText, TODAY_RANGES } from '../../../engine/engine'
 import { todayAt } from '../../../tests/day-clock'
 
 test('T-1891: the panel view lists the scouts active first, paused second, each by name, so the webview draws them as given', () => {
@@ -229,6 +230,44 @@ test('T-1794: a multiSelect board question is a multiSelect need; a single-choic
     ['Q-2', undefined, 'Q-2 · question from the lead', ['Red', 'Blue', 'Answer…']],
   ])
   expect('multiSelect' in v.needs[1]!).toBe(false)
+})
+
+test("T-1977: the task page's Copy puts core's taskCopyText of the task, with its latest report, on the clipboard and answers the toast", async () => {
+  const root = await mkdtemp('/tmp/symcc-copy-')
+  const iso = new Date().toISOString()
+  let b = emptyBoard()
+  for (const title of ['Open one', 'Done one']) b = addTask(b, { origin: { why: 'T-1977 test' }, title, details: `Details of ${title}.`, files: ['src/'] }, iso)[0]
+  const run = (n: number, id: string) => ({ try: n, started_at: iso, ended_at: iso, result: 'done', report: `.symcc/reports/${id}-try-${n}.md` })
+  b = { ...b, tasks: b.tasks.map(t => ({ ...t, ...(t.id === 'T-2' ? { status: 'done' } : {}), runs: [run(1, t.id), run(2, t.id)] })) } as unknown as typeof b
+  // T-2 is finished: board.json keeps its stub, the rest is in its parts file
+  const { board: raw, parts } = splitBoard(b)
+  await mkdir(join(root, '.symcc/reports'), { recursive: true })
+  await mkdir(join(root, S.N.dir, 'tasks'), { recursive: true })
+  await writeFile(join(root, S.N.boardFile), JSON.stringify(raw))
+  for (const [rel, tasks] of parts) await writeFile(join(root, S.N.dir, rel), JSON.stringify({ tasks }))
+  for (const id of ['T-1', 'T-2']) for (const n of [1, 2]) await writeFile(join(root, `.symcc/reports/${id}-try-${n}.md`), `# ${id} try ${n}\n\nReport ${n} of ${id}.`)
+  const was = S.root
+  S.root = root
+  try {
+    const t = board({ root })
+    for (const [n, id] of [[1, 'T-1'], [2, 'T-2']] as const) {
+      await t.b.fromWebview({ type: 'copy-task', id: n, task: id }, 'panel')
+      const task = parseBoard(JSON.stringify(b)).tasks.find(x => x.id === id)!
+      const text = taskCopyText(task, { roles: S.roles, report: `# ${id} try 2\n\nReport 2 of ${id}.` })
+      expect(text).toContain(`Report 2 of ${id}.`)
+      expect(t.editor.at(-1)).toEqual({ do: 'copy', text })
+      expect(t.replies().at(-1)).toEqual({ type: 'reply', id: n, ok: true, text: `${id} copied` })
+    }
+    t.editor.length = 0
+    await t.b.fromWebview({ type: 'copy-task', id: 3, task: 'T-404' }, 'panel')
+    expect(t.editor).toEqual([])
+    expect(t.replies().at(-1)).toMatchObject({ type: 'reply', id: 3, ok: false })
+    // and the next copy still works
+    await t.b.fromWebview({ type: 'copy-task', id: 4, task: 'T-1' }, 'panel')
+    expect(t.replies().at(-1)).toEqual({ type: 'reply', id: 4, ok: true, text: 'T-1 copied' })
+  } finally {
+    S.root = was
+  }
 })
 
 test('T-1487: a waiting task with a git request gets the request card with the command', () => {
