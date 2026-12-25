@@ -9128,10 +9128,9 @@ function laneLines(lane, l, o) {
   const times = lane.tokens !== undefined && lane.usual ? lane.tokens / lane.usual : undefined;
   const shown = times !== undefined && laneTimes(times);
   const median2 = shown && { text: ` (${shown.text}×median)`, tone: shown.warn ? "warning" : "dim" };
-  const tokens = (withMedian) => lane.tokens === undefined ? done ? [] : [{ text: `${TOKEN_SIGN} at hand-back`, tone: "dim" }] : segs({ text: fmtTok(lane.tokens), tone: "text" }, lane.more && { text: " + …", tone: "dim" }, withMedian && median2);
+  const tokens = (withMedian) => lane.tokens === undefined ? done ? [] : [{ text: `${TOKEN_SIGN} at hand-back`, tone: "dim" }] : segs({ text: fmtTok(lane.tokens), tone: "text" }, withMedian && median2);
   const time = lane.activeMs && !o.noTime ? [{ text: `⏱ ${rowDuration(lane.activeMs)}`, tone: "dim" }] : [];
-  const agents = [lane.workerTokens && `worker ${fmtTokens(lane.workerTokens)}`, lane.checkerTokens && `checker ${fmtTokens(lane.checkerTokens)}`].filter((x) => !!x);
-  const split = agents.length ? [{ text: agents.join(" · "), tone: "dim" }] : [];
+  const split = lane.workerTokens && lane.checkerTokens ? [{ text: `worker ${fmtTokens(lane.workerTokens)} · checker ${fmtTokens(lane.checkerTokens)}`, tone: "dim" }] : [];
   const size = lane.size ? [{ text: sizeText(lane.size, false), tone: "dim" }] : [];
   const doneAge = lane.done && !o.noTime ? rowDuration(Math.max(0, o.nowMs - lane.done.atMs)) : "";
   const doneNote = (short = false) => doneAge ? `${short ? "" : `${lane.done.word} `}${doneAge} ago · ` : "";
@@ -9379,7 +9378,12 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs), range = "
     workMs += n(archived.ms);
     usdSum += n(archived.cost);
   }
-  const counts = { workers, checkers, scouts: n(mine?.scouts), lead: n(mine?.lead) };
+  const pastOf = range !== "today" && team && typeof team === "object" && team.day === today && team.past && typeof team.past === "object" ? team.past : undefined;
+  const part = (p) => range !== "today" && p && typeof p === "object" ? n(p[range]) : 0;
+  const pastLead = part(pastOf?.lead);
+  const pastScouts = part(pastOf?.scouts);
+  workMs += part(pastOf?.scout_ms);
+  const counts = { workers, checkers, scouts: n(mine?.scouts) + pastScouts, lead: n(mine?.lead) + pastLead };
   const who = TODAY_WHO.flatMap((w) => counts[w] > 0 ? [{ who: w, tokens: counts[w] }] : []);
   const now = Math.min(23, Math.max(0, hourOf(nowMs)));
   const firstHour = hours.findIndex((n2) => n2 > 0);
@@ -10450,10 +10454,10 @@ function branchBlock(view, facts, nowMs, width, project) {
     const leadW = textWidth(segText(lead));
     const labels = branchLabels(x, nowMs);
     const label = labels.find((l) => leadW + textWidth(segText(l)) <= w) ?? fitSegs(labels[labels.length - 1], Math.max(0, w - leadW));
-    return { id: x.id, kind: x.kind, col, lines: below, tee, cells, segs: fitSegs([...lead, ...label], w), label };
+    return { id: x.id, kind: x.kind, col, lines: below, tee, cells, segs: fitSegs([...lead, ...label], w), label, tone: x.kind === "merged" ? "dim" : "text" };
   });
   if (hidden)
-    rows.push({ kind: "more", col: 0, lines: [], tee: false, cells: [], segs: [{ text: fitText(`${" ".repeat(indent)}+${hidden} more`, w), tone: "dim" }], label: [{ text: `+${hidden} more`, tone: "dim" }] });
+    rows.push({ kind: "more", col: 0, lines: [], tee: false, cells: [], segs: [{ text: fitText(`${" ".repeat(indent)}+${hidden} more`, w), tone: "dim" }], label: [{ text: `+${hidden} more`, tone: "dim" }], tone: "dim" });
   const first = layout[0];
   const drops = first ? first.cells.flatMap((c, i) => c === "none" || c === "line" ? [] : [i]) : [];
   return { head, main, name, commits: shown, step, indent, right: right.trim(), drops, rows };
@@ -17186,7 +17190,17 @@ async function mergedBefore($, t, merged) {
   return first;
 }
 var mergedMemo = new Map;
-async function mergedChanges($, t) {
+var mergedGone = new Set;
+async function mergedChanges($, t, o = {}) {
+  const got = await mergedRead($, t);
+  if (!o.editor || !hasMergedChanges(t))
+    return got;
+  const merged = t.merged;
+  if (got)
+    return { ...got, repo: repoOf(t) };
+  return mergedGone.has(`${t.id}:${merged}`) ? { files: [], error: "", merged, before: "", repo: repoOf(t), gone: true } : null;
+}
+async function mergedRead($, t) {
   if (!hasMergedChanges(t) || projectGone(t))
     return null;
   const merged = t.merged;
@@ -17201,6 +17215,8 @@ async function mergedChanges($, t) {
   const got = files.length ? { files, error: "", merged, before } : null;
   if (!before || r?.exitCode === 0)
     mergedMemo.set(key, got);
+  if (!before)
+    mergedGone.add(key);
   return got;
 }
 var DIFF_GONE = "diff not available";
@@ -20469,13 +20485,15 @@ async function claimLeadNow(host, fresh) {
   }
   const was = S.driving;
   const seen = await readLeadText(host);
-  const [move, leadBefore] = whoDrives(seen, S.me, Date.now()) === "follow" ? ["follow", seen] : await locked(host, async () => {
+  const follows = whoDrives(seen, S.me, Date.now()) === "follow";
+  const name = follows ? undefined : await host.session.name?.().catch(() => {
+    return;
+  });
+  const [move, leadBefore] = follows ? ["follow", seen] : await locked(host, async () => {
     const text = await readLeadText(host);
     const m = whoDrives(text, S.me, Date.now());
     if (drivesAfter(m))
-      await writeLead(host, beatText(text, S.me, Date.now(), S.activeAt, await host.session.name?.().catch(() => {
-        return;
-      })));
+      await writeLead(host, beatText(text, S.me, Date.now(), S.activeAt, name));
     return [m, text];
   });
   S.claiming = false;
@@ -20795,14 +20813,14 @@ async function readTodayTeam(host, scouts2, nowMs) {
   if (host.features.leadUsage) {
     const u = rec.usage;
     if (u && Array.isArray(u.lead)) {
-      let lead2 = 0;
+      let lead3 = 0;
       for (const c of u.lead)
         if (dayOf(c.atMs, off) === day) {
           const n = tokenCount(c.tokens);
-          lead2 += n;
+          lead3 += n;
           at2(c.atMs, n);
         }
-      out.lead = lead2;
+      out.lead = lead3;
     }
   }
   let scoutTok = 0;
@@ -20832,9 +20850,23 @@ async function readTodayTeam(host, scouts2, nowMs) {
     out.scout_ms = scoutMs;
   const spans = { yesterday: { from: dayStart - 86400000, to: dayStart - 1 }, week: { from: dayStart - 7 * 86400000, to: dayStart - 1 } };
   const scoutU = parseScoutUsage(await host.fs.read(scoutMemoryFile()).catch(() => null));
-  const sum = (k) => tokenCount(leadDayTotals(rec.file.days, spans[k]).tokens) + tokenCount(scoutTotals(scoutU, spans[k]).tokens);
-  const past = { yesterday: sum("yesterday"), week: sum("week") };
-  if (past.yesterday || past.week)
+  const spanOf2 = (k) => k === "all" ? {} : spans[k];
+  const leadOf = (k) => tokenCount(leadDayTotals(rec.file.days, spanOf2(k)).tokens);
+  const scoutOf = (k) => scoutTotals(scoutU, spanOf2(k));
+  const ks = ["yesterday", "week", "all"];
+  const lead2 = Object.fromEntries(ks.map((k) => [k, leadOf(k)]));
+  const sc = Object.fromEntries(ks.map((k) => [k, scoutOf(k)]));
+  const scoutsTok = Object.fromEntries(ks.map((k) => [k, tokenCount(sc[k].tokens)]));
+  const scoutsMs = Object.fromEntries(ks.map((k) => [k, Math.max(0, sc[k].ms || 0)]));
+  const any = (r) => ks.some((k) => r[k] > 0);
+  const past = { yesterday: lead2.yesterday + scoutsTok.yesterday, week: lead2.week + scoutsTok.week };
+  if (any(lead2))
+    past.lead = lead2;
+  if (any(scoutsTok))
+    past.scouts = scoutsTok;
+  if (any(scoutsMs))
+    past.scout_ms = scoutsMs;
+  if (past.yesterday || past.week || past.lead || past.scouts || past.scout_ms)
     out.past = past;
   const usd = (await host.session.usage().catch(() => null))?.cost?.usd;
   if (typeof usd === "number" && Number.isFinite(usd) && usd > 0)

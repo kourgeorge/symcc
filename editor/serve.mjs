@@ -58879,10 +58879,9 @@ function laneLines(lane, l, o) {
   const times = lane.tokens !== void 0 && lane.usual ? lane.tokens / lane.usual : void 0;
   const shown = times !== void 0 && laneTimes(times);
   const median2 = shown && { text: ` (${shown.text}\xD7median)`, tone: shown.warn ? "warning" : "dim" };
-  const tokens = (withMedian) => lane.tokens === void 0 ? done ? [] : [{ text: `${TOKEN_SIGN} at hand-back`, tone: "dim" }] : segs({ text: fmtTok(lane.tokens), tone: "text" }, lane.more && { text: " + \u2026", tone: "dim" }, withMedian && median2);
+  const tokens = (withMedian) => lane.tokens === void 0 ? done ? [] : [{ text: `${TOKEN_SIGN} at hand-back`, tone: "dim" }] : segs({ text: fmtTok(lane.tokens), tone: "text" }, withMedian && median2);
   const time = lane.activeMs && !o.noTime ? [{ text: `\u23F1 ${rowDuration(lane.activeMs)}`, tone: "dim" }] : [];
-  const agents = [lane.workerTokens && `worker ${fmtTokens(lane.workerTokens)}`, lane.checkerTokens && `checker ${fmtTokens(lane.checkerTokens)}`].filter((x) => !!x);
-  const split = agents.length ? [{ text: agents.join(" \xB7 "), tone: "dim" }] : [];
+  const split = lane.workerTokens && lane.checkerTokens ? [{ text: `worker ${fmtTokens(lane.workerTokens)} \xB7 checker ${fmtTokens(lane.checkerTokens)}`, tone: "dim" }] : [];
   const size = lane.size ? [{ text: sizeText(lane.size, false), tone: "dim" }] : [];
   const doneAge = lane.done && !o.noTime ? rowDuration(Math.max(0, o.nowMs - lane.done.atMs)) : "";
   const doneNote = (short3 = false) => doneAge ? `${short3 ? "" : `${lane.done.word} `}${doneAge} ago \xB7 ` : "";
@@ -59108,7 +59107,12 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs), range = "
     workMs += n(archived.ms);
     usdSum += n(archived.cost);
   }
-  const counts = { workers: workers2, checkers, scouts: n(mine?.scouts), lead: n(mine?.lead) };
+  const pastOf = range !== "today" && team && typeof team === "object" && team.day === today && team.past && typeof team.past === "object" ? team.past : void 0;
+  const part = (p) => range !== "today" && p && typeof p === "object" ? n(p[range]) : 0;
+  const pastLead = part(pastOf?.lead);
+  const pastScouts = part(pastOf?.scouts);
+  workMs += part(pastOf?.scout_ms);
+  const counts = { workers: workers2, checkers, scouts: n(mine?.scouts) + pastScouts, lead: n(mine?.lead) + pastLead };
   const who = TODAY_WHO.flatMap((w) => counts[w] > 0 ? [{ who: w, tokens: counts[w] }] : []);
   const now2 = Math.min(23, Math.max(0, hourOf(nowMs)));
   const firstHour = hours2.findIndex((n2) => n2 > 0);
@@ -59119,7 +59123,7 @@ function todayMore(tasks, team, nowMs, offsetMin = localOffset(nowMs), range = "
     workMs: workMs + n(mine?.scout_ms),
     ...n(usd) ? { usd: n(usd) } : {},
     who,
-    // the lead's and scouts' tokens are only kept for today: no "(tries only)" note for the other ranges
+    // the other ranges' lead and scouts come from the saved days (none when nothing was saved): no "(tries only)" note for them
     ...range !== "today" ? { past: true } : {},
     ...typeof mine?.lead === "number" || typeof mine?.scouts === "number" || range !== "today" ? { teamKnown: true } : {},
     ...sumHours ? { days: range === "week" ? 7 : Math.max(1, Math.ceil((dayStart + DAY_MS - firstAt) / DAY_MS)) } : {},
@@ -60118,9 +60122,9 @@ function branchBlock(view, facts, nowMs, width, project) {
     const leadW = textWidth(segText(lead));
     const labels = branchLabels(x, nowMs);
     const label3 = labels.find((l) => leadW + textWidth(segText(l)) <= w) ?? fitSegs(labels[labels.length - 1], Math.max(0, w - leadW));
-    return { id: x.id, kind: x.kind, col, lines: below, tee, cells, segs: fitSegs([...lead, ...label3], w), label: label3 };
+    return { id: x.id, kind: x.kind, col, lines: below, tee, cells, segs: fitSegs([...lead, ...label3], w), label: label3, tone: x.kind === "merged" ? "dim" : "text" };
   });
-  if (hidden) rows.push({ kind: "more", col: 0, lines: [], tee: false, cells: [], segs: [{ text: fitText(`${" ".repeat(indent)}+${hidden} more`, w), tone: "dim" }], label: [{ text: `+${hidden} more`, tone: "dim" }] });
+  if (hidden) rows.push({ kind: "more", col: 0, lines: [], tee: false, cells: [], segs: [{ text: fitText(`${" ".repeat(indent)}+${hidden} more`, w), tone: "dim" }], label: [{ text: `+${hidden} more`, tone: "dim" }], tone: "dim" });
   const first = layout[0];
   const drops = first ? first.cells.flatMap((c, i) => c === "none" || c === "line" ? [] : [i]) : [];
   return { head, main: main2, name, commits: shown, step, indent, right: right.trim(), drops, rows };
@@ -66050,7 +66054,15 @@ async function mergedBefore($, t, merged) {
   return first;
 }
 var mergedMemo = /* @__PURE__ */ new Map();
-async function mergedChanges($, t) {
+var mergedGone = /* @__PURE__ */ new Set();
+async function mergedChanges($, t, o = {}) {
+  const got = await mergedRead($, t);
+  if (!o.editor || !hasMergedChanges(t)) return got;
+  const merged = t.merged;
+  if (got) return { ...got, repo: repoOf(t) };
+  return mergedGone.has(`${t.id}:${merged}`) ? { files: [], error: "", merged, before: "", repo: repoOf(t), gone: true } : null;
+}
+async function mergedRead($, t) {
   if (!hasMergedChanges(t) || projectGone(t)) return null;
   const merged = t.merged;
   const key = `${t.id}:${merged}`;
@@ -66061,6 +66073,7 @@ async function mergedChanges($, t) {
   const files = r && r.exitCode === 0 ? parseNumstat(String(r.stdout ?? "")) : [];
   const got = files.length ? { files, error: "", merged, before } : null;
   if (!before || r?.exitCode === 0) mergedMemo.set(key, got);
+  if (!before) mergedGone.add(key);
   return got;
 }
 var DIFF_GONE = "diff not available";
@@ -68956,10 +68969,12 @@ async function claimLeadNow(host, fresh) {
   }
   const was = S.driving;
   const seen2 = await readLeadText(host);
-  const [move, leadBefore] = whoDrives(seen2, S.me, Date.now()) === "follow" ? ["follow", seen2] : await locked(host, async () => {
+  const follows = whoDrives(seen2, S.me, Date.now()) === "follow";
+  const name = follows ? void 0 : await host.session.name?.().catch(() => void 0);
+  const [move, leadBefore] = follows ? ["follow", seen2] : await locked(host, async () => {
     const text3 = await readLeadText(host);
     const m = whoDrives(text3, S.me, Date.now());
-    if (drivesAfter(m)) await writeLead(host, beatText(text3, S.me, Date.now(), S.activeAt, await host.session.name?.().catch(() => void 0)));
+    if (drivesAfter(m)) await writeLead(host, beatText(text3, S.me, Date.now(), S.activeAt, name));
     return [m, text3];
   });
   S.claiming = false;
@@ -69215,14 +69230,14 @@ async function readTodayTeam(host, scouts, nowMs) {
   if (host.features.leadUsage) {
     const u = rec.usage;
     if (u && Array.isArray(u.lead)) {
-      let lead = 0;
+      let lead2 = 0;
       for (const c of u.lead)
         if (dayOf(c.atMs, off) === day) {
           const n = tokenCount(c.tokens);
-          lead += n;
+          lead2 += n;
           at3(c.atMs, n);
         }
-      out.lead = lead;
+      out.lead = lead2;
     }
   }
   let scoutTok = 0;
@@ -69247,9 +69262,20 @@ async function readTodayTeam(host, scouts, nowMs) {
   if (scoutMs) out.scout_ms = scoutMs;
   const spans = { yesterday: { from: dayStart - 864e5, to: dayStart - 1 }, week: { from: dayStart - 7 * 864e5, to: dayStart - 1 } };
   const scoutU = parseScoutUsage(await host.fs.read(scoutMemoryFile()).catch(() => null));
-  const sum = (k) => tokenCount(leadDayTotals(rec.file.days, spans[k]).tokens) + tokenCount(scoutTotals(scoutU, spans[k]).tokens);
-  const past = { yesterday: sum("yesterday"), week: sum("week") };
-  if (past.yesterday || past.week) out.past = past;
+  const spanOf2 = (k) => k === "all" ? {} : spans[k];
+  const leadOf = (k) => tokenCount(leadDayTotals(rec.file.days, spanOf2(k)).tokens);
+  const scoutOf = (k) => scoutTotals(scoutU, spanOf2(k));
+  const ks = ["yesterday", "week", "all"];
+  const lead = Object.fromEntries(ks.map((k) => [k, leadOf(k)]));
+  const sc = Object.fromEntries(ks.map((k) => [k, scoutOf(k)]));
+  const scoutsTok = Object.fromEntries(ks.map((k) => [k, tokenCount(sc[k].tokens)]));
+  const scoutsMs = Object.fromEntries(ks.map((k) => [k, Math.max(0, sc[k].ms || 0)]));
+  const any = (r) => ks.some((k) => r[k] > 0);
+  const past = { yesterday: lead.yesterday + scoutsTok.yesterday, week: lead.week + scoutsTok.week };
+  if (any(lead)) past.lead = lead;
+  if (any(scoutsTok)) past.scouts = scoutsTok;
+  if (any(scoutsMs)) past.scout_ms = scoutsMs;
+  if (past.yesterday || past.week || past.lead || past.scouts || past.scout_ms) out.past = past;
   const usd = (await host.session.usage().catch(() => null))?.cost?.usd;
   if (typeof usd === "number" && Number.isFinite(usd) && usd > 0) out.usd = usd;
   if (hours2.some((n) => n > 0)) out.hours = hours2;
@@ -70119,6 +70145,7 @@ function detailsLines(text3, width) {
 }
 var changesTitle = (files, target) => `Changes (${files.length} ${files.length === 1 ? "file" : "files"}, against ${target})${files.some((f) => f.edited) ? ` ${YOUR_EDITS}` : ""}`;
 var mergedChangesTitle = (files, merged) => `Changes (${files.length} ${files.length === 1 ? "file" : "files"}, merged ${merged.slice(0, 7)})`;
+var MERGED_GONE = "its commits are no longer in this repo";
 function changedFileSegs(f, width) {
   return [
     { text: f.file.padEnd(width), color: "autoAccept" },
@@ -70199,7 +70226,8 @@ function taskSections(t, f) {
   if ((doneChanges || t.status === "review" && !isAnswered(bt)) && f.changes) {
     const files = f.changes.files;
     const fileWidth = Math.max(4, ...files.map((x) => x.file.length));
-    out.push({
+    if (doneChanges && f.changes.gone) out.push({ id: "changes", title: "Changes", lines: [plainLine(`  ${MERGED_GONE}`, "inactive")] });
+    else out.push({
       id: "changes",
       title: doneChanges ? mergedChangesTitle(files, bt.merged) : changesTitle(files, f.target ?? "main"),
       lines: [
@@ -74766,34 +74794,11 @@ async function handBackNote($, agentId) {
   return bad.length ? outsideTaskText(bad, t.files, base) : void 0;
 }
 
-// view.ts
+// view-task.ts
 var ms2 = (iso) => {
   const n = typeof iso === "string" ? Date.parse(iso) : NaN;
   return Number.isFinite(n) ? n : void 0;
 };
-var foundBadge = (last, tone) => {
-  if (tone !== "warning") return "";
-  const n = /found (\d+)$/.exec(last)?.[1];
-  return n ? `${n} finding${n === "1" ? "" : "s"}` : last.replace(/^last: /, "");
-};
-async function panelScoutRuns(host, v) {
-  const out = {};
-  for (const sc of v.scouts ?? []) {
-    const runs = await loadScoutRunHistory(host, sc.name).catch(() => []);
-    if (!runs.length) continue;
-    const made = scoutRunTasks(runs, v.tasks ?? [], sc.name);
-    out[sc.name] = runs.map((run2, i) => ({ run: run2, tasks: made[i] })).reverse().slice(0, VIEW_RUNS_KEPT);
-  }
-  return out;
-}
-function panelRuns(runs, nowMs) {
-  return (runs ?? []).flatMap(({ run: run2, tasks }) => {
-    const endedMs = ms2(run2.ended);
-    if (endedMs === void 0) return [];
-    const outcome = scoutRunLine(run2, tasks, nowMs).split(" \xB7 ")[1] ?? run2.outcome;
-    return [{ ended: run2.ended, endedMs, outcome, tone: scoutOutcomeTone(run2.outcome), findings: run2.findings, tasks: [...tasks], ...run2.report ? { report: run2.report } : {}, ...run2.why ? { why: run2.why } : {} }];
-  });
-}
 var PANEL_ACTIONS = /* @__PURE__ */ new Set(["approve", "reject", "done", "analyze", "keep-note", "ask-more", "retry", "run-now", "drop", "pause", "resume", "show-changes", "to-todo", "merge-now"]);
 var ASKS = { reject: "What is wrong, for the next worker", "ask-more": "Your follow-up question", drop: "Why (optional)" };
 function panelAction(x) {
@@ -74931,6 +74936,7 @@ function taskDeps(t, deps) {
     ...blocks?.length ? { blocks } : {}
   };
 }
+var MERGED_HINT = "Click a file to see its diff \xB7 All files";
 var PAGE_COLS = 400;
 function taskPage(t, nowMs, board) {
   const p = board.page;
@@ -74944,7 +74950,22 @@ function taskPage(t, nowMs, board) {
   const facts = p.branches?.[t.id];
   const section3 = facts ? taskSections(full, { width: PAGE_COLS, nowMs, detail, branch: facts }).find((s) => s.id === "branch") : void 0;
   const branch = section3?.graph ? { title: section3.title, ...section3.graph } : void 0;
-  return { rows, state, ...phase ? { phase } : {}, ...branch ? { branch } : {} };
+  const changes = mergedSection(full, nowMs, detail, p.merged);
+  return { rows, state, ...phase ? { phase } : {}, ...branch ? { branch } : {}, ...changes ? { changes } : {} };
+}
+function mergedSection(t, nowMs, detail, merged) {
+  if (!hasMergedChanges(t)) return void 0;
+  if (!merged || !(t.id in merged)) return { title: "", rows: [], hint: "", unread: true };
+  const m = merged[t.id];
+  if (!m) return void 0;
+  const section3 = taskSections(t, { width: PAGE_COLS, nowMs, detail, changes: { files: m.files, error: m.error, ...m.gone ? { gone: true } : {} }, changesHint: `  ${MERGED_HINT}` }).find((s) => s.id === "changes");
+  if (!section3) return void 0;
+  const text3 = (l) => l.segs.map((s) => s.text).join("").trim();
+  if (m.gone) return { title: section3.title, rows: [], hint: "", note: section3.lines.map(text3).join(" "), gone: true };
+  const rows = section3.lines.filter((l) => l.action?.diff).map((l) => ({ file: l.action.diff, segs: l.segs.map((s) => ({ text: s.text, color: s.color })) }));
+  const last = section3.lines[section3.lines.length - 1];
+  const note2 = section3.lines.filter((l) => !l.action?.diff && l !== last).map(text3).filter(Boolean).join(" ");
+  return { title: section3.title, rows, hint: last ? text3(last) : "", ...note2 ? { note: note2 } : {} };
 }
 function rowStateOf(t, nowMs, board) {
   const queued = board.runningLanes?.find((l) => l.id === t.id && l.station === "queue" && l.place);
@@ -74995,45 +75016,33 @@ function panelTask(t, nowMs, checkers = {}, deps, board = {}) {
     track: taskTrack(t, board)
   };
 }
-var NEWS_KINDS = /* @__PURE__ */ new Set(["created", "merged", "done", "failed", "checker-problems", "rejected", "approve-failed", "stopped"]);
-var OUTCOME_NEWS_KINDS = /* @__PURE__ */ new Set(["merged", "done", "failed", "rejected", "approve-failed"]);
-var NEWS_DAYS = 3;
-var NEWS_MAX = 80;
-function newsOf(tasks, nowMs, known) {
-  const from = nowMs - NEWS_DAYS * 864e5;
-  const out = [];
-  for (const t of tasks) {
-    const reportResult = reportResultOf(t);
-    const lines = t.timeline?.length ? t.timeline : (viewMarks(t) ?? []).map((m) => ({ kind: m.kind, at: m.at, text: m.reason ?? "" }));
-    lines.forEach((h, i) => {
-      const at3 = ms2(h.at);
-      if (at3 === void 0 || at3 < from || !NEWS_KINDS.has(h.kind)) return;
-      const tone = isTimelineKind(h.kind) ? TIMELINE_KINDS[h.kind] : "other";
-      const why2 = typeof h.result === "string" ? h.result.replace(/`[^`]{60,}`/g, "`\u2026`") : void 0;
-      out.push({
-        key: `${t.id}:${i}:${h.kind}`,
-        task: t.id,
-        title: t.title,
-        tone: tone === "good" ? "good" : tone === "bad" ? "bad" : "other",
-        kind: h.kind,
-        text: h.text,
-        atMs: at3,
-        ...why2 ? { why: why2 } : {},
-        ...reportResult && OUTCOME_NEWS_KINDS.has(h.kind) ? { reportResult } : {},
-        tasks: messageTasks(`${t.title} ${why2 ?? ""}`, t.id, known)
-      });
-    });
-  }
-  return out.sort((a, b) => a.atMs - b.atMs).slice(-NEWS_MAX);
-}
+
+// view-live.ts
 var META_WIDTH = 1e3;
+function trainsById(trains, out = /* @__PURE__ */ new Map()) {
+  for (const x of trains) {
+    out.set(x.id, x);
+    trainsById(x.trains, out);
+  }
+  return out;
+}
+function panelTrain(r, byId2) {
+  const segs2 = panelSegs(r.segs);
+  const x = r.id ? byId2.get(r.id) : void 0;
+  if (!r.id || !x) return { ...r.id ? { id: r.id } : {}, depth: r.depth, segs: segs2 };
+  const at3 = r.segs.findIndex((s) => s.tone === "wait");
+  const state = panelSegs(at3 < 0 ? r.segs.slice(r.segs.findIndex((s) => s.text === r.id) + 1) : r.segs.slice(at3 + 1));
+  return { id: r.id, depth: r.depth, segs: segs2, title: x.title, ...state.length ? { state } : {} };
+}
 function panelLane(l, t, nowMs, trains = []) {
   const now2 = t ? taskSessions(t).find((x) => x.running) : void 0;
   const reportResult = reportResultOf(t);
   const meta2 = panelSegs(laneLines(l, liveLayout([l], l.stations, META_WIDTH), { nowMs, frame: 0, steady: true, ...l.done ? { noTime: true } : {} })[1]);
   const runs = !l.done && l.station !== "you" && l.station !== "done" && (l.agent || l.station === "tests" || l.station === "queue" && !l.place);
   const running2 = runs ? LANE_STAGES.find((s) => s.id === l.station)?.label : void 0;
-  const waiting2 = l.done ? [] : trainRows(trains, META_WIDTH).map((r) => ({ ...r.id ? { id: r.id } : {}, depth: r.depth, segs: panelSegs(r.segs) }));
+  const icon = running2 && t ? rowMark(t, nowMs) : void 0;
+  const byId2 = trainsById(trains);
+  const waiting2 = l.done ? [] : trainRows(trains, META_WIDTH).map((r) => panelTrain(r, byId2));
   return {
     id: l.id,
     title: l.title,
@@ -75050,6 +75059,7 @@ function panelLane(l, t, nowMs, trains = []) {
     ...waiting2.length ? { waiting: waiting2 } : {},
     agent: l.agent,
     ...running2 ? { running: running2 } : {},
+    ...icon ? { icon } : {},
     ...now2 ? { agentId: now2.agent } : {},
     ...l.done ? { doneMs: l.done.atMs } : {},
     ...l.done && l.size ? { size: laneSize(l.size) } : {},
@@ -75102,12 +75112,68 @@ function panelBranches(view, nowMs) {
     commits: b.commits.length,
     right: b.right,
     drops: b.drops,
-    rows: b.rows.map((r) => ({ ...r.id ? { id: r.id } : {}, kind: r.kind, ...r.cells.length ? { cells: r.cells } : {}, segs: panelSegs(r.label) }))
+    rows: b.rows.map((r) => ({ ...r.id ? { id: r.id } : {}, kind: r.kind, ...r.cells.length ? { cells: r.cells } : {}, segs: panelSegs(r.label), ...r.tone === "dim" ? { dim: true } : {} }))
   }));
 }
 function panelToday(view, nowMs, now2) {
   const offset = localOffset(nowMs);
   return TODAY_RANGES.map((r) => ({ range: r.range, label: r.label, name: r.name, rows: liveTodayRows(view, nowMs, offset, r.range, now2).map((x) => ({ key: x.key, label: x.label, segs: panelSegs(x.segs), ...x.chart ? { chart: x.chart } : {}, ...x.bar ? { bar: x.bar } : {} })) }));
+}
+
+// view.ts
+var foundBadge = (last, tone) => {
+  if (tone !== "warning") return "";
+  const n = /found (\d+)$/.exec(last)?.[1];
+  return n ? `${n} finding${n === "1" ? "" : "s"}` : last.replace(/^last: /, "");
+};
+async function panelScoutRuns(host, v) {
+  const out = {};
+  for (const sc of v.scouts ?? []) {
+    const runs = await loadScoutRunHistory(host, sc.name).catch(() => []);
+    if (!runs.length) continue;
+    const made = scoutRunTasks(runs, v.tasks ?? [], sc.name);
+    out[sc.name] = runs.map((run2, i) => ({ run: run2, tasks: made[i] })).reverse().slice(0, VIEW_RUNS_KEPT);
+  }
+  return out;
+}
+function panelRuns(runs, nowMs) {
+  return (runs ?? []).flatMap(({ run: run2, tasks }) => {
+    const endedMs = ms2(run2.ended);
+    if (endedMs === void 0) return [];
+    const outcome = scoutRunLine(run2, tasks, nowMs).split(" \xB7 ")[1] ?? run2.outcome;
+    return [{ ended: run2.ended, endedMs, outcome, tone: scoutOutcomeTone(run2.outcome), findings: run2.findings, tasks: [...tasks], ...run2.report ? { report: run2.report } : {}, ...run2.why ? { why: run2.why } : {} }];
+  });
+}
+var NEWS_KINDS = /* @__PURE__ */ new Set(["created", "merged", "done", "failed", "checker-problems", "rejected", "approve-failed", "stopped"]);
+var OUTCOME_NEWS_KINDS = /* @__PURE__ */ new Set(["merged", "done", "failed", "rejected", "approve-failed"]);
+var NEWS_DAYS = 3;
+var NEWS_MAX = 80;
+function newsOf(tasks, nowMs, known) {
+  const from = nowMs - NEWS_DAYS * 864e5;
+  const out = [];
+  for (const t of tasks) {
+    const reportResult = reportResultOf(t);
+    const lines = t.timeline?.length ? t.timeline : (viewMarks(t) ?? []).map((m) => ({ kind: m.kind, at: m.at, text: m.reason ?? "" }));
+    lines.forEach((h, i) => {
+      const at3 = ms2(h.at);
+      if (at3 === void 0 || at3 < from || !NEWS_KINDS.has(h.kind)) return;
+      const tone = isTimelineKind(h.kind) ? TIMELINE_KINDS[h.kind] : "other";
+      const why2 = typeof h.result === "string" ? h.result.replace(/`[^`]{60,}`/g, "`\u2026`") : void 0;
+      out.push({
+        key: `${t.id}:${i}:${h.kind}`,
+        task: t.id,
+        title: t.title,
+        tone: tone === "good" ? "good" : tone === "bad" ? "bad" : "other",
+        kind: h.kind,
+        text: h.text,
+        atMs: at3,
+        ...why2 ? { why: why2 } : {},
+        ...reportResult && OUTCOME_NEWS_KINDS.has(h.kind) ? { reportResult } : {},
+        tasks: messageTasks(`${t.title} ${why2 ?? ""}`, t.id, known)
+      });
+    });
+  }
+  return out.sort((a, b) => a.atMs - b.atMs).slice(-NEWS_MAX);
 }
 function followsOf(v, name, nowMs) {
   if (!showsDriveButton(v, v.driving ?? true)) return void 0;
@@ -75156,7 +75222,7 @@ function panelView(v, o) {
   );
   const next = tasks.filter((t) => t.status === "todo").sort(byRunOrder);
   const deps = depIndex(tasks, open, v.archived_done ?? []);
-  const rowBoard = { ...typeof v.max_minutes === "number" ? { maxMinutes: v.max_minutes } : {}, checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map((x) => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...typeof v.auto_retries === "number" ? { autoRetries: v.auto_retries } : {}, ...v.archived_done ? { archivedDone: v.archived_done } : {}, ...v.task_branches ? { branches: v.task_branches } : {} } };
+  const rowBoard = { ...typeof v.max_minutes === "number" ? { maxMinutes: v.max_minutes } : {}, checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map((x) => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...typeof v.auto_retries === "number" ? { autoRetries: v.auto_retries } : {}, ...v.archived_done ? { archivedDone: v.archived_done } : {}, ...v.task_branches ? { branches: v.task_branches } : {}, ...o.merged ? { merged: o.merged } : {} } };
   const doneDays = sections.doneDays.map((day) => ({ day: day.day, label: day.label, tasks: day.tasks.map((t) => panelTask(t, nowMs, o.checkers, deps, rowBoard)) }));
   const rawScouts = sortScouts(v.scouts ?? []);
   const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0);
@@ -75947,6 +76013,31 @@ async function factsOf($, e, kind, task, id, where, home) {
   w.files = parseNumstat2(await run2(["diff", "--numstat", "-M", against]) ?? "").slice(0, FILES_SHOWN);
   return { worktree: w, ...fork ? { fork } : {} };
 }
+async function diffRefFiles($, repo, before, after, files) {
+  const r = await git($, ["diff", "--name-status", "-M", "-z", before, after], repo, 3e4).catch(() => null);
+  const words = r && r.exitCode === 0 ? String(r.stdout ?? "").split("\0") : [];
+  const status = /* @__PURE__ */ new Map();
+  const renamedFrom = /* @__PURE__ */ new Set();
+  for (let i = 0; i < words.length; ) {
+    const s = words[i++] ?? "";
+    if (!s) continue;
+    if (s[0] === "R" || s[0] === "C") {
+      const old = words[i++] ?? "";
+      const path3 = words[i++] ?? "";
+      if (s[0] === "R") renamedFrom.add(old);
+      status.set(path3, s[0] === "R" ? { path: path3, old, status: "renamed" } : { path: path3, status: "added" });
+      continue;
+    }
+    const path2 = words[i++] ?? "";
+    status.set(path2, { path: path2, status: s[0] === "A" ? "added" : s[0] === "D" ? "deleted" : "modified" });
+  }
+  const listed = new Set(files);
+  return files.flatMap((path2) => {
+    const s = status.get(path2);
+    if (renamedFrom.has(path2) && !s && [...status.values()].some((x) => x.old === path2 && listed.has(x.path))) return [];
+    return [s ?? { path: path2, status: "modified" }];
+  });
+}
 function projectWorktrees($, root, tasks, home, repos = () => [root]) {
   let reading;
   const read = async () => {
@@ -76009,6 +76100,15 @@ ${added.map((f) => `#   ${f}`).join("\n")}` : "", patch].filter(Boolean).join("\
       reading = void 0;
       if (await stat3(path2).catch(() => null)) return `${w.where} couldn't be removed: it is still there.`;
       return `Removed ${w.where}.${w.branch ? ` Its branch ${w.branch} is kept.` : ""}`;
+    },
+    async show(repo, ref, file) {
+      if (!/^[0-9a-f]{4,64}$/i.test(ref)) throw new Error("no such commit");
+      if (!file || file.includes("\0")) throw new Error("no such file");
+      const at3 = await real2(repo);
+      const ours = await Promise.all([.../* @__PURE__ */ new Set([root, ...repos()])].map(real2));
+      if (!ours.includes(at3)) throw new Error(`${repo} is not one of this project's repositories`);
+      const r = await git($, ["show", `${ref}:${file}`], repo, 3e4);
+      return r.exitCode === 0 ? r.stdout : "";
     }
   };
 }
@@ -76039,6 +76139,17 @@ function actionCommand2(name, task, action, text3 = "") {
   return { command: `${name}-task`, args: [task, ACTION_COMMANDS[action], ...extra ? [extra] : []].join(" ") };
 }
 var emptyView = () => ({ tasks: [], working: [], scouts: [], mode: "auto" });
+var MERGED_READ = 20;
+async function mergedDiffRef(host, t, task, root, file) {
+  if (!t || !hasMergedChanges(t)) throw new Error(`${task} has no merged change to show`);
+  const c = await mergedChanges(host, t, { editor: true });
+  if (!c || c.gone || !c.files.length) throw new Error(`${task}'s commits are no longer in this repo`);
+  const repo = c.repo ?? root;
+  const files = await diffRefFiles(host, repo, c.before, c.merged, c.files.map((f) => f.file));
+  const picked = file ? files.filter((f) => f.path === file || f.old === file) : files;
+  if (file && !picked.length) throw new Error(`${file} isn't one of ${task}'s files`);
+  return { repo, before: c.before, after: c.merged, title: `${task} (merged ${c.merged.slice(0, 7)})`, files: file ? picked.slice(0, 1) : picked };
+}
 async function reviewDiffs(host, tasks, changes) {
   const reads = [];
   for (const t of tasks) {
@@ -76211,6 +76322,15 @@ async function openCursorSession(o) {
   let shown = panelView(published, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now() });
   const changes = /* @__PURE__ */ new Map();
   const checkers = /* @__PURE__ */ new Map();
+  const merged = /* @__PURE__ */ new Map();
+  const mergedWanted = /* @__PURE__ */ new Set();
+  const readMerged = async (tasks) => {
+    const done = tasks.filter((t) => hasMergedChanges(t)).sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")));
+    const read = done.filter((t, i) => i < MERGED_READ || mergedWanted.has(t.id));
+    const got = await Promise.all(read.map((t) => mergedChanges(ref.host, t, { editor: true }).then((c) => [t.id, c], () => null)));
+    merged.clear();
+    for (const g of got) if (g) merged.set(g[0], g[1]);
+  };
   let defs;
   const defLists2 = async () => {
     if (defs && defs.of[0] === S.roles && defs.of[1] === S.kinds) return defs;
@@ -76224,6 +76344,7 @@ async function openCursorSession(o) {
   const draw = async () => {
     const v = published;
     await reviewDiffs(ref.host, v.tasks ?? [], changes);
+    await readMerged(v.tasks ?? []);
     for (const t of v.tasks ?? []) {
       const c = checkerOf(t);
       if (!c || checkers.has(c.file)) continue;
@@ -76244,7 +76365,7 @@ async function openCursorSession(o) {
     }) : void 0;
     const rawScouts = new Map((v.scouts ?? []).map((s) => [s.name, s]));
     const scoutRuns2 = await panelScoutRuns(ref.host, v).catch(() => void 0);
-    const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...orgMem ? { orgMem } : {}, checkers: Object.fromEntries(checkers), ...scoutRuns2 ? { scoutRuns: scoutRuns2 } : {} });
+    const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...orgMem ? { orgMem } : {}, checkers: Object.fromEntries(checkers), merged: Object.fromEntries(merged), ...scoutRuns2 ? { scoutRuns: scoutRuns2 } : {} });
     const scouts = baseView.scouts.map((s) => {
       const raw = rawScouts.get(s.name);
       return raw?.agents ? { ...s, agents: raw.agents } : s;
@@ -76432,6 +76553,14 @@ async function openCursorSession(o) {
       return { ok: scoutHolds(scoutState.get(name), field2, v), text: text3 };
     },
     worktrees,
+    mergedRead: async (task) => {
+      const t = (published.tasks ?? []).find((x) => x.id === task);
+      if (!t || !hasMergedChanges(t)) return;
+      mergedWanted.add(task);
+      redraw();
+      await drawing;
+    },
+    diffRef: async (task, file) => mergedDiffRef(ref.host, (published.tasks ?? []).find((x) => x.id === task), task, o.root, file),
     quiet: () => (S.startupDone || S.guardOnly) && agents.running() === 0 && !lead.busy() && workers.size === 0 && starting.size === 0 && queuedWorkers.size === 0 && finishing.size === 0 && approving.size === 0 && scoutRuns.size === 0 && checkerRuns.size === 0,
     close: (why2) => closing ??= (async () => {
       ticks.cancel();
@@ -77668,6 +77797,14 @@ function openBoard(o) {
     }
     if (m.type === "command") return s().command(m.name, m.args ?? "");
     if (m.type === "worktree") return worktreeAction(m.path, m.action, m.file);
+    if (m.type === "merged-read") {
+      await s().mergedRead(m.task);
+      return "";
+    }
+    if (m.type === "diff-ref") {
+      o.editor({ do: "diff-ref", ...await s().diffRef(m.task, m.file), ...m.file ? {} : { all: true } });
+      return "";
+    }
     const made = (a) => {
       if (!a.ok) throw new Error(a.text);
       return a.text;
@@ -78248,6 +78385,7 @@ async function main() {
       if (r.op === "models") return answer(s.models().then((list2) => ({ models: list2 })));
       if (r.op === "worktrees") return answer(s.worktrees.list().then((worktrees) => ({ worktrees })));
       if (r.op === "worktree-base") return answer(Promise.resolve().then(() => s.worktrees.base(word(r.path, "path"), word(r.file, "file"))));
+      if (r.op === "git-show") return answer(Promise.resolve().then(async () => ({ text: await s.worktrees.show(word(r.path, "path"), word(r.ref, "ref"), word(r.file, "file")) })));
       if (r.op === "lead-set") return answer(Promise.resolve({ lead: s.lead.configure(choiceOf(r)) }));
       handle(s, r, () => stop2()).then((text3) => out({ id: r.id ?? null, ok: true, text: text3 })).catch((err) => out({ id: r.id ?? null, ok: false, error: err.message }));
     });

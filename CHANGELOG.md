@@ -2,12 +2,32 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
-## Unreleased
+## 0.7.25 (2026-12-25)
+
+The board's data shape stays 4; nothing is migrated. No change since 0.7.24 touches the fields of `board.json`.
 
 ### Changed
 - A lane's second line (Live tab, VS Code/Cursor Now pane) is shorter: no " + …" after the tokens while a worker
   runs, and the per-agent split ("worker 5.4M · checker 1.9M") shows only when both worker and checker have tokens
-  (T-1952).
+  (T-1952); the website's demo and guide match (T-1958).
+- Live tab: past ranges (yesterday, this week …) count the lead and the scouts in the Tokens split and Agent time,
+  as Today does (T-1948).
+- VS Code/Cursor done task page: a Changes section lists the files the task merged with +added −removed; click one
+  for VS Code's side-by-side diff, or All files for the multi-file diff (T-1953).
+- VS Code/Cursor chat: open questions are pinned above the prompt, several as tabs (T-1954), and each keeps its draft
+  answer when you switch tabs (T-1959). The running-agents strip starts each row with its stage icon (T-1951).
+- VS Code/Cursor Now pane: the stage track sits at the row's right end with a gap after the title, and the current
+  stage is a blinking filled dot (T-1949); waiting rows show their whole title with "waits" at the right (T-1956); no
+  row stays selected, only the hovered one turns grey (T-1957); a merged branch's row in Branches is grey (T-1955).
+- VS Code/Cursor Tasks tab: the Dependencies graph hides done tasks until you press Done (T-1950).
+- Blog: "Stop by changing the board" (T-1946).
+
+### Fixed
+- The heartbeat reads the session name outside the board lock and searches only the new part of the session log, so
+  it no longer holds the board up (T-1947).
+
+### Internal
+- `src/hosts/vscode/view.ts` split into `view-task.ts` and `view-live.ts`, no user change (T-1960); rebuilt bundles.
 
 ## 0.7.24 (2026-12-24)
 
