@@ -42,8 +42,8 @@ export function BranchGraph({ branch }: { branch: PanelTaskBranch }) {
     { main: 'is-fork has-dot', mark: 'is-drop', ...(branch.fork ? { markLabel: branch.fork } : {}), line: last < 0 ? 'is-corner is-open' : 'is-corner' },
     ...pts.map((p: PanelBranchPoint, i): Col => ({
       main: p.kind === 'main' || p.kind === 'merged' ? 'has-dot' : '',
-      ...(p.kind === 'catch' ? { mark: 'is-catch', markLabel: p.label ?? '' } : p.kind === 'merged' ? { mark: 'is-drop', markLabel: p.label ?? '' } : {}),
-      line: i > last ? '' : `${i === last ? 'is-end' : 'is-line'}${p.kind === 'own' ? ' has-dot' : ''}${p.kind === 'catch' || p.kind === 'merged' ? ' is-up' : ''}`,
+      ...(p.kind === 'catch' ? { mark: 'is-catch', markLabel: p.label ?? '' } : p.kind === 'merged' ? { mark: 'is-drop is-merge', markLabel: p.label ?? '' } : {}),
+      line: i > last ? '' : `${i === last ? 'is-end' : 'is-line'}${p.kind === 'own' ? ' has-dot' : ''}${p.kind === 'catch' ? ' is-up' : p.kind === 'merged' ? ' is-up is-merge' : ''}`,
       ...(p.kind === 'own' ? { sha: p.sha, ...(p.try ? { tryLabel: p.try } : {}) } : {}),
     })),
   ]

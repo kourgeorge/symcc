@@ -13,6 +13,8 @@ import { normId } from '../core/board-file'
 import { normQid } from '../core/questions'
 import { asksAllow } from '../core/questions'
 import { answeredLeadLine } from '../core/commands'
+import { notSetUpAnswer } from '../board'
+import { refreshFresh } from './session-start'
 
 /**
  * The slash command that answers a waiting task or a board question (T-466), in every host's COMMANDS (T-1967): the
@@ -35,6 +37,9 @@ export async function answerCommand(host: Host, _command: string, args: string):
   const rawId = m[1]!
   const text = m[2]!.trim()
   if (!(await findRoot(host)) || S.guardOnly) return say(`answer from the session in the project's main folder`)
+  // T-1982: with no board nothing is written (no board lock): point to /<name>-init, as the other commands do
+  await refreshFresh(host)
+  if (S.fresh) return { text: notSetUpAnswer(S.N.name), isTextDisplayOnly: true }
   if (/^q-?\d+$/i.test(rawId)) return say(await answerOnBoard(host, normQid(rawId), text).catch((err: Error) => err.message))
   if (!/^t-?\d+$/i.test(rawId)) return say(use)
   const id = normId(rawId)

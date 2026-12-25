@@ -5,8 +5,22 @@
  */
 
 :root {
-  --fg: var(--vscode-foreground, #cccccc);
-  --dim: var(--vscode-descriptionForeground, #9d9d9d);
+  /* T-1979: Claude Code's colour names (core's LIVE_TONE, TASK_ID_COLOR, a seg's color), each as a theme colour, so a
+     part means the same colour on both boards and still fits every theme. The names below point at these. claude is
+     charts.orange taken a little toward charts.red: Dark/Light Modern's charts.orange (#d18616) alone reads yellow
+     next to Claude Code's orange (#d77757). */
+  --tone-claude: color-mix(in srgb, var(--vscode-charts-orange, #d18616) 65%, var(--vscode-charts-red, var(--vscode-errorForeground, #f14c4c)));
+  --tone-ide: var(--vscode-charts-blue, #3794ff);
+  --tone-success: var(--vscode-charts-green, var(--vscode-testing-iconPassed, #89d185));
+  --tone-warning: var(--vscode-editorWarning-foreground, #cca700);
+  --tone-error: var(--vscode-errorForeground, #f85149);
+  --tone-inactive: var(--vscode-descriptionForeground, #9d9d9d);
+  --tone-suggestion: var(--vscode-textLink-foreground, #4daafc);
+  --tone-permission: var(--tone-suggestion);
+  --tone-autoAccept: var(--vscode-charts-purple, #b180d7);
+  --tone-text: var(--vscode-foreground, #cccccc);
+  --fg: var(--tone-text);
+  --dim: var(--tone-inactive);
   --line: var(--vscode-panel-border, var(--vscode-widget-border, #2b2b2b));
   --side: var(--vscode-sideBar-background, #181818);
   --hover: var(--vscode-list-hoverBackground, #2a2d2e);
@@ -24,12 +38,12 @@
   --tool-hover: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
   --mono: var(--vscode-editor-font-family, ui-monospace, monospace);
   --run: var(--vscode-progressBar-background, #0078d4);
-  --good: var(--vscode-testing-iconPassed, #73c991);
-  --bad: var(--vscode-errorForeground, #f85149);
-  --warn: var(--vscode-editorWarning-foreground, #cca700);
-  --ask: var(--vscode-charts-blue, #3794ff);
-  --task-id: var(--vscode-charts-orange, #d18616);
-  --review: var(--vscode-charts-purple, #b180d7);
+  --good: var(--tone-success);
+  --bad: var(--tone-error);
+  --warn: var(--tone-warning);
+  --ask: var(--tone-ide);
+  --task-id: var(--tone-claude);
+  --review: var(--tone-autoAccept);
   --add: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
   --del: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39);
   --row: 22px;

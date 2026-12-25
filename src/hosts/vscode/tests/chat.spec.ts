@@ -1306,6 +1306,15 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(branch).toContain('class="task-branch-box"')
   })
 
+  test("T-1979: the Branch picture marks only the merge's parts is-merge (green), not a catch-up's", async () => {
+    const { BranchGraph } = await import('../extension/webview/task-branch')
+    const html = renderToHtml(BranchGraph({ branch: { title: '', into: 'main', tip: 'abc', fork: '10:00', dim: false, points: [{ kind: 'own', sha: 'a1' }, { kind: 'catch', sha: 'c1', label: 'caught up' }, { kind: 'own', sha: 'a2' }, { kind: 'merged', sha: 'm1', label: 'merged' }] } }))
+    const marks = [...html.matchAll(/class="tb-cell tb-mark ([^"]*)"/g)].map(m => m[1])
+    const lines = [...html.matchAll(/class="tb-cell tb-line ([^"]*)"/g)].map(m => m[1])
+    expect(marks).toEqual(['is-drop', 'is-catch', 'is-drop is-merge'])
+    expect(lines).toEqual(['is-corner', 'is-line has-dot', 'is-line is-up', 'is-line has-dot', 'is-end is-up is-merge'])
+  })
+
   test('T-1917: a task with no branch has no Branch section', async () => {
     const { v, shown } = pageTask(false)
     expect(shown.branch).toBeUndefined()
@@ -5531,7 +5540,8 @@ describe('T-1885: every task id in the panel has the one id look (.task-ref), it
     const rule = /\.task-ref,\s*\.task-ref code,\s*\.row \.task-ref,\s*\.dim \.task-ref \{([^}]*)\}/.exec(css)?.[1] ?? ''
     expect(rule).toContain('color: var(--task-id)')
     expect(rule).toContain('font-weight: 700')
-    expect(css).toMatch(/--task-id: var\(--vscode-charts-orange/)
+    expect(css).toMatch(/--task-id: var\(--tone-claude\)/)
+    expect(css).toMatch(/--tone-claude: color-mix\(in srgb, var\(--vscode-charts-orange/)
   })
 })
 
