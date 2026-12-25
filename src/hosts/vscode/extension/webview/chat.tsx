@@ -227,9 +227,18 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, 
 
 const renderMessage = () => <OneMessage />
 
-function OneMessage() {
-  const r = useAuiState(s => row(s.message))
-  if (!r) return null
+/** What assistant-ui keeps of a message that OneMessage reads. */
+type AuiMessage = { role?: string; content?: readonly { type: string; text?: string }[]; attachments?: readonly unknown[]; metadata?: { custom?: Record<string, unknown> } }
+
+/**
+ * T-2001: draws one message of the stream. Only symcc's own rows (with a kind) are drawn; anything else is nothing, except
+ * assistant-ui's temporary row for a message being sent with pictures (owner role, no symcc kind), which is a dim
+ * "You · sending picture…" line until serve's chat update replaces it.
+ */
+export function OneMessage() {
+  const m = useAuiState(s => s.message as AuiMessage)
+  const r = row(m)
+  if (!r?.kind) return m.role === 'user' ? <SendingLine m={m} /> : null
   const day = r.day ? <p className="day">{r.day}</p> : null
   return (
     <>
@@ -239,7 +248,20 @@ function OneMessage() {
   )
 }
 
-const openLeadSession = () => tell({ type: 'session', agent: LEAD_AGENT, title: "The lead's session" })
+function SendingLine({ m }: { m: AuiMessage }) {
+  const text = (m.content ?? [])
+    .map(p => (p.type === 'text' ? (p.text ?? '') : ''))
+    .join('')
+    .trim()
+  const word = (m.attachments?.length ?? 0) > 1 ? 'pictures' : 'picture'
+  return (
+    <p className="msg-sending" data-sending="owner">
+      You · sending {word}…{text ? ` ${text}` : ''}
+    </p>
+  )
+}
+
+const openLeadSession =() => tell({ type: 'session', agent: LEAD_AGENT, title: "The lead's session" })
 
 /**
  * T-1928: the tasks a message is about, as chips in the task-id look: a chip opens its task's page, the small filter
