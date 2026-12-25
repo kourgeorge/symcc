@@ -2,12 +2,14 @@
 // is saved again, and adding it up over a span.
 import type { SymccTokens } from '../../types'
 import { dayOf } from './days'
+import { KEEP_HOUR_DAYS, hourOf, spanFromHours } from './lead-usage'
 import { isObj, jsonObj } from './text'
 import { addTokens, cleanTokens } from './runs'
 
-/** One scout's tokens and time: runs, tokens (each kind apart) and ms in all, and the same per day (UTC "YYYY-MM-DD") for the range. */
+/** One scout's tokens and time: runs, tokens (each kind apart) and ms in all, and the same per day (UTC "YYYY-MM-DD") for the range.
+ *  T-1962: the last days per UTC hour too ("YYYY-MM-DDTHH", within `days`; only when there are any), for the Live tab's local days. */
 export type ScoutUsageFigures = { runs: number; tokens: SymccTokens; ms: number }
-export type ScoutUsage = ScoutUsageFigures & { days: Record<string, ScoutUsageFigures> }
+export type ScoutUsage = ScoutUsageFigures & { days: Record<string, ScoutUsageFigures>; hours?: Record<string, ScoutUsageFigures> }
 
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0)
 const figs = (v: unknown): ScoutUsageFigures | null => {
@@ -32,7 +34,14 @@ export function parseScoutUsage(text: string | null | undefined): Record<string,
         const g = figs(x)
         if (g && /^\d{4}-\d{2}-\d{2}$/.test(k)) days[k] = g
       }
-    out[name] = { ...f, days }
+    const hours: Record<string, ScoutUsageFigures> = {}
+    const h = (v as { hours?: unknown }).hours
+    if (isObj(h))
+      for (const [k, x] of Object.entries(h as Record<string, unknown>)) {
+        const g = figs(x)
+        if (g && /^\d{4}-\d{2}-\d{2}T\d{2}$/.test(k) && Object.hasOwn(days, k.slice(0, 10))) hours[k] = g
+      }
+    out[name] = { ...f, days, ...(Object.keys(hours).length ? { hours } : {}) }
   }
   return out
 }
@@ -49,7 +58,12 @@ export function addScoutRun(text: string | null | undefined, name: string, run: 
   // T-808: only the last year's days are kept (the totals above stay whole)
   const from = dayOf(run.endMs - 365 * 86_400_000, 0)
   for (const k of Object.keys(days)) if (from && k < from) delete days[k]
-  usage[name] = { ...add(cur), days }
+  // T-1962: and the last KEEP_HOUR_DAYS days' hours
+  const hour = hourOf(run.endMs)
+  const hours = { ...(cur?.hours ?? {}), ...(hour ? { [hour]: add(cur?.hours?.[hour]) } : {}) }
+  const hourFrom = dayOf(run.endMs - KEEP_HOUR_DAYS * 86_400_000, 0)
+  for (const k of Object.keys(hours)) if ((hourFrom && k.slice(0, 10) < hourFrom) || !Object.hasOwn(days, k.slice(0, 10))) delete hours[k]
+  usage[name] = { ...add(cur), days, ...(Object.keys(hours).length ? { hours } : {}) }
   return JSON.stringify({ ...raw, usage }, null, 2) + '\n'
 }
 
@@ -75,5 +89,18 @@ export function scoutTotals(usage: Record<string, ScoutUsage>, s: { from?: numbe
       out.ms += f.ms
     }
   }
+  return out
+}
+
+const addFigs = (a: ScoutUsageFigures | undefined, b: ScoutUsageFigures, sign: 1 | -1 = 1): ScoutUsageFigures => ({
+  runs: Math.max(0, (a?.runs ?? 0) + sign * b.runs),
+  tokens: addTokens(a?.tokens, b.tokens, sign),
+  ms: Math.max(0, (a?.ms ?? 0) + sign * b.ms),
+})
+
+/** T-1962: the scouts' runs, tokens and time within [from, to) by their saved hours (see spanFromHours): the Live tab's local days. */
+export function scoutSpanTotals(usage: Record<string, ScoutUsage>, s: { from: number; to: number }): ScoutUsageFigures {
+  let out: ScoutUsageFigures = { runs: 0, tokens: {}, ms: 0 }
+  for (const u of Object.values(usage)) for (const f of spanFromHours(u.days, u.hours, s, addFigs)) out = addFigs(out, f)
   return out
 }
