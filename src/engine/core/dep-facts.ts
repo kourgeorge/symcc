@@ -15,11 +15,16 @@ export type DepTaskIn = { id: string; status: DepState; after?: readonly string[
  *  the ids in its after list whose state keeps it from starting on its own. */
 export type DepFact = { loop?: string; stuck?: { id: string; status: DepState; loop: boolean }; held?: string[] }
 
-/** The states of a task that keep the tasks waiting on it from starting on their own. */
-const HOLDING: ReadonlySet<DepState> = new Set<DepState>(['paused', 'failed', 'dropped', 'missing'])
-
-/** Whether a task in state `s` keeps the tasks waiting on it from starting on their own. */
-const depHolds = (s: DepState): boolean => HOLDING.has(s)
+/**
+ * T-1998: the one "stuck" rule. Whether a prerequisite in state `prereq` keeps a task in state `waiter` from ever
+ * starting on its own: a dropped, failed, paused or missing task, or one waiting for the owner, always does; a backlog
+ * task holds back only a waiter that is not in the backlog itself (a backlog task waiting on a backlog task is fine).
+ * The dependency map (depFacts), the health check's stuck findings and the board's `stuck` search all use it.
+ */
+export function holdsBack(waiter: DepState, prereq: DepState): boolean {
+  if (prereq === 'backlog') return waiter !== 'backlog'
+  return prereq === 'dropped' || prereq === 'failed' || prereq === 'paused' || prereq === 'waiting' || prereq === 'missing'
+}
 
 /** Sorts T-2 before T-10 (other ids by text). */
 export function byTaskId(a: string, b: string): number {
@@ -123,7 +128,7 @@ export function depFacts(tasks: readonly DepTaskIn[], stateOf: (id: string) => D
       const s = states.get(cur)!
       if (s === 'done') continue
       if (loopOf.has(cur)) return { id: cur, status: s, loop: true }
-      if (depHolds(s)) return { id: cur, status: s, loop: false }
+      if (holdsBack(states.get(start)!, s)) return { id: cur, status: s, loop: false }
       for (const prev of into.get(cur)!) if (!seen.has(prev)) queue.push(prev)
     }
     return undefined
@@ -134,7 +139,7 @@ export function depFacts(tasks: readonly DepTaskIn[], stateOf: (id: string) => D
     const s = t.status
     const loop = loopOf.get(t.id)
     const stuck = !loop && (s === 'todo' || s === 'backlog') ? stuckOn(t.id) : undefined
-    const held = (t.after ?? []).filter((a, i, all) => all.indexOf(a) === i && depHolds(states.get(a)!))
+    const held = (t.after ?? []).filter((a, i, all) => all.indexOf(a) === i && holdsBack(s, states.get(a)!))
     facts.set(t.id, { ...(loop ? { loop } : {}), ...(stuck ? { stuck } : {}), ...(held.length ? { held } : {}) })
   }
   return facts

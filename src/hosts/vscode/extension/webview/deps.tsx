@@ -254,7 +254,7 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
       cueMap.set(id, {
         cue: 'stuck',
         cueLabel: 'stuck',
-        cueDetail: stuck.loop ? `Blocked by cycle involving ${stuck.id}` : `Blocked by ${depStatusWord(stuck.status)} ${stuck.id}`,
+        cueDetail: stuck.loop ? `Blocked by cycle involving ${stuck.id}` : stuck.status === 'waiting' ? `Blocked by ${stuck.id}, which waits for you` : `Blocked by ${depStatusWord(stuck.status)} ${stuck.id}`,
       })
       continue
     }
@@ -555,7 +555,7 @@ export function DependenciesPanel({
               </span>
             )}
             {graph.stuckCount > 0 && (
-              <span className="dep-alert is-stuck" title="Tasks blocked by a paused, failed, dropped, missing, or cyclic prerequisite">
+              <span className="dep-alert is-stuck" title="Tasks blocked by a paused, failed, dropped, backlog, waiting, missing, or cyclic prerequisite">
                 <Icon name="warning" /> {graph.stuckCount} stuck
               </span>
             )}
