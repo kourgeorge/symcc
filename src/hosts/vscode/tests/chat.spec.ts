@@ -5638,7 +5638,7 @@ describe("T-1916: a Tasks row shows how long its task has run, in Claude Code's 
   })
 })
 
-describe("T-1945: the task page's state line and phase line are core's, as on Claude Code's task page", () => {
+describe("T-1945: the task page's state line is core's, as on Claude Code's task page", () => {
   const nowMs = Date.now()
   const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
   const testing = { id: 'T-9', title: 'Drop the stage text', status: 'doing', kind: 'change', role: 'general', origin: { by: 'owner', why: 'w' }, created_at: iso(30), updated_at: iso(1), files: ['src/'], attempts: 1, timeline: [], runs: [{ started: iso(11) }], live: { checking: { step: 'testing', at: iso(1) } } }
@@ -5651,7 +5651,7 @@ describe("T-1945: the task page's state line and phase line are core's, as on Cl
   }
   const text = (html: string) => html.replace(/<[^>]+>/g, '')
 
-  test('a doing task in its tests shows its stage, time, kind · role · try and origin in groups, then "running the tests"', async () => {
+  test('a doing task in its tests shows its stage, time, kind · role · try and origin in groups, with no phase line', async () => {
     const { task, html } = await page()
     expect(task.state?.map(g => g.map(s => s.text).join(''))).toEqual(['▶ doing · test · ⏱ 11m', 'change · general · try 1/3', '♟ from you'])
     const state = html.match(/<p class="task-page-state[^"]*">([^]*?)<\/p>/)![1]!
@@ -5659,7 +5659,20 @@ describe("T-1945: the task page's state line and phase line are core's, as on Cl
     expect(state).toContain('<span class="dseg-ide is-bold">▶ doing</span>')
     expect(state).toContain('<span class="dseg-claude">♟ from you</span>')
     expect(state).not.toContain('class="tag"')
-    expect(html).toMatch(/<\/p><p class="task-page-phase dim">running the tests<\/p>/)
+  })
+
+  test('T-1964: the header is the title, then the state line, then the buttons; no phase line', async () => {
+    const { task, html } = await page()
+    expect('phase' in task).toBe(false)
+    expect(html).not.toContain('task-page-phase')
+    expect(text(html)).not.toContain('running the tests')
+    const title = html.indexOf('class="task-page-title')
+    const state = html.indexOf('class="task-page-state')
+    const actions = html.indexOf('class="task-page-actions')
+    expect(title).toBeGreaterThan(-1)
+    expect(state).toBeGreaterThan(title)
+    expect(actions).toBeGreaterThan(state)
+    expect(html).toMatch(/<\/p><div class="task-page-actions">/)
   })
 })
 

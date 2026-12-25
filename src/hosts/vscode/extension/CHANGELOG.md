@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Task page**: the header is the title, then the task's tags on one wrapping line, then its buttons; the dim phase
+  line ("running the tests") is gone (Progress shows the step). The header's buttons are smaller and quieter: a lower
+  height and smaller font, the non-primary ones outlined with no fill until hovered.
+
 ## 0.7.25
 
 - Carries symcc 0.7.25 (see symcc's CHANGELOG).
