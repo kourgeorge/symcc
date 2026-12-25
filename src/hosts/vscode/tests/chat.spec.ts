@@ -6296,3 +6296,58 @@ describe('T-1954: the open questions are pinned above the running agents and the
     expect(/\n\.dock-body \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('overflow-y: auto')
   })
 })
+
+describe('T-1980: a message\'s task chips are 10px and sit in its title line, with "+N" for more than fit', () => {
+  const nowMs = Date.now()
+  /** the part of `html` inside the first element with class `cls` (up to its closing tag, for a non-nested one) */
+  const headOf = (html: string, cls: string) => {
+    const at = html.indexOf(`class="${cls}"`)
+    return at < 0 ? '' : html.slice(at, html.indexOf('</div>', html.lastIndexOf('</time>', html.indexOf('</div>', at)) + 1))
+  }
+  const chipIds = (html: string) => [...html.matchAll(/data-only="([^"]*)"/g)].map(m => m[1])
+
+  test('chat.css draws .task-chip at 10px with a smaller line, its filter icon at 10px', async () => {
+    const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/chat.css'), 'utf8')
+    const chip = /\n\.task-chip \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(chip).toContain('font-size: 10px')
+    expect(chip).toContain('line-height: 14px')
+    expect(/\n\.chip-only \.codicon \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('font-size: 10px')
+    expect(css).not.toContain('.msg-tasks')
+    expect(/\n\.msg-head \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('flex-wrap: wrap')
+  })
+
+  test('a lead message about two tasks shows both chips in its title line after "Lead <model>", before the time', async () => {
+    const { ChatLine } = await loadChat()
+    const html = renderToHtml(ChatLine({ c: { key: 'l', who: 'lead', model: 'opus', text: 'hi', atMs: nowMs, tasks: ['T-5', 'T-9'] } as ChatItem }))
+    expect(html).not.toContain('msg-tasks')
+    const head = headOf(html, 'msg-head')
+    expect(head.indexOf('data-task-chips')).toBeGreaterThan(head.indexOf('opus'))
+    expect(head.indexOf('<time')).toBeGreaterThan(head.indexOf('data-task-chips'))
+    expect(chipIds(head)).toEqual(['T-5', 'T-9'])
+    expect(head).not.toContain('chips-more')
+  })
+
+  test('five tasks: the title line shows two chips and a "+3" that opens the other three in place', async () => {
+    const { ChatLine } = await loadChat()
+    const ids = ['T-1', 'T-2', 'T-3', 'T-4', 'T-5']
+    for (const who of ['lead', 'owner'] as const) {
+      const html = renderToHtml(ChatLine({ c: { key: 'x', who, text: 'hi', atMs: nowMs, tasks: ids } as ChatItem }))
+      const head = headOf(html, 'msg-head')
+      expect(head).toContain(`data-task-chips="${ids.join(' ')}"`)
+      const more = head.indexOf('<details class="chips-more" data-chips-more="3">')
+      expect(more).toBeGreaterThan(0)
+      expect(chipIds(head.slice(0, more))).toEqual(['T-1', 'T-2'])
+      expect(head).toMatch(/<summary class="task-chip chips-more-n"[^>]*>\+3<\/summary>/)
+      expect(chipIds(head.slice(more))).toEqual(['T-3', 'T-4', 'T-5'])
+    }
+  })
+
+  test('a board note and a closed question show their chips in their title line too', async () => {
+    const { ChatLine, AskCard } = await loadChat()
+    const note = renderToHtml(ChatLine({ c: { key: 'n', who: 'note', text: 'x', atMs: nowMs, tasks: ['T-7'] } as ChatItem }))
+    expect(chipIds(headOf(note, 'note-head'))).toEqual(['T-7'])
+    const ask = renderToHtml(AskCard({ ask: { key: 'a', atMs: nowMs, said: 'Yes', tasks: ['T-8'], need: { id: 'Q-1', title: 'Go?' } } as unknown as PanelChatAsk }))
+    expect(ask).not.toContain('msg-tasks')
+    expect(chipIds(headOf(ask, 'note-head'))).toEqual(['T-8'])
+  })
+})
