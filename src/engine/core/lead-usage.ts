@@ -11,16 +11,26 @@ export type LeadDay = { calls: number; tokens: SymccTokens }
 /** The span of call times of one session already counted (both ends included). */
 export type LeadMark = { lo: number; hi: number }
 /** The saved file: figures per day, and a marker per session so a log read again adds nothing. T-1962: the last days'
- *  figures per UTC hour too ("YYYY-MM-DDTHH", within `days`), so the Live tab can count local days. */
+ *  figures per UTC slot too (within `days`), so the Live tab can count local days. T-1981: a slot is 15 minutes
+ *  ("YYYY-MM-DDTHH:MM"), so each sits wholly in one local day in every zone; older files hold whole hours ("YYYY-MM-DDTHH"). */
 export type LeadUsageFile = { days: Record<string, LeadDay>; sessions: Record<string, LeadMark>; hours?: Record<string, LeadDay> }
 
 const KEEP_SESSIONS = 1000
 /** T-1962: how many UTC days back hours are kept (the Live tab's 7 days before today, whatever the zone). */
 export const KEEP_HOUR_DAYS = 9
-const HOUR_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}$/
+/** T-1981: a saved slot's key: a 15-minute slot "YYYY-MM-DDTHH:MM" (MM 00/15/30/45), or an old file's whole hour "YYYY-MM-DDTHH". */
+export const SLOT_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}(:(00|15|30|45))?$/
 
-/** The UTC hour of a moment, as "YYYY-MM-DDTHH"; '' when the time can't be read. */
-export const hourOf = (ms: number): string => (Number.isFinite(ms) && Number.isFinite(new Date(ms).getTime()) ? new Date(ms).toISOString().slice(0, 13) : '')
+/** T-1981: the UTC 15-minute slot of a moment, as "YYYY-MM-DDTHH:MM" (every real UTC offset is a multiple of 15 minutes,
+ *  so a slot never spans a local midnight); '' when the time can't be read. */
+export function slotOf(ms: number): string {
+  if (!Number.isFinite(ms) || !Number.isFinite(new Date(ms).getTime())) return ''
+  const iso = new Date(ms).toISOString()
+  return `${iso.slice(0, 14)}${String(Math.floor(Number(iso.slice(14, 16)) / 15) * 15).padStart(2, '0')}`
+}
+
+/** The start of a saved slot (a 15-minute or an old whole-hour key). */
+const slotStart = (k: string): number => Date.parse(k.length > 13 ? `${k}:00Z` : `${k}:00:00Z`)
 
 /** T-1962: the Live tab's past spans [from, to) for the local day at `nowMs` in zone `offMin` (minutes east of UTC):
  *  yesterday, and the 7 days before today. */
@@ -31,8 +41,9 @@ export function localPastSpans(nowMs: number, offMin: number) {
 }
 
 /**
- * T-1962: figures within [from, to) from UTC days and their hours. An hour counts when its start is in the span; the part
- * of a day no hour holds (old files, hours dropped) counts when the day's start is in it, so nothing is counted twice.
+ * T-1962: figures within [from, to) from UTC days and their slots (15 minutes, or an old file's hours). A slot counts when
+ * its start is in the span; the part of a day no slot holds (old files, slots dropped) counts when the day's start is in it,
+ * so nothing is counted twice.
  */
 export function spanFromHours<F>(days: Record<string, F>, hours: Record<string, F> | undefined, s: { from: number; to: number }, add: (a: F | undefined, b: F, sign?: 1 | -1) => F): F[] {
   const inSpan = (ms: number) => ms >= s.from && ms < s.to
@@ -44,7 +55,7 @@ export function spanFromHours<F>(days: Record<string, F>, hours: Record<string, 
     let rest = f
     for (const [h, x] of hs) {
       rest = add(rest, x, -1)
-      if (inSpan(Date.parse(`${h}:00:00Z`))) out.push(x)
+      if (inSpan(slotStart(h))) out.push(x)
     }
     if (inSpan(Date.parse(`${d}T00:00:00Z`))) out.push(rest)
   }
@@ -77,7 +88,7 @@ export function parseLeadUsage(text: string | null | undefined): LeadUsageFile {
   if (isObj(raw?.hours)) {
     const hours: Record<string, LeadDay> = Object.create(null)
     for (const [k, v] of Object.entries(raw!.hours as Record<string, unknown>)) {
-      if (!HOUR_KEY.test(k) || !isObj(v) || !out.days[k.slice(0, 10)]) continue
+      if (!SLOT_KEY.test(k) || !isObj(v) || !out.days[k.slice(0, 10)]) continue
       const o = v as Record<string, unknown>
       hours[k] = { calls: typeof o.calls === 'number' && Number.isFinite(o.calls) && o.calls >= 0 ? o.calls : 0, tokens: cleanTokens(o.tokens) ?? {} }
     }
@@ -106,7 +117,8 @@ export function addLeadCalls(text: string | null | undefined, calls: readonly { 
     n.mark.hi = Math.max(n.mark.hi, c.atMs)
     const one = { calls: 1, tokens: c.tokens }
     n.days[day] = addDay(n.days[day], one)
-    if (!hourFrom || day >= hourFrom) n.hours[hourOf(c.atMs)] = addDay(n.hours[hourOf(c.atMs)], one)
+    const slot = slotOf(c.atMs)
+    if (!hourFrom || day >= hourFrom) n.hours[slot] = addDay(n.hours[slot], one)
   }
   const all: Record<string, LeadMark> = { ...f.sessions }
   for (const [s, n] of Object.entries(fresh)) all[s] = n.mark

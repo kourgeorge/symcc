@@ -71,8 +71,12 @@ test('a session in a folder with no board: no lead prompt, no board update, tool
   expect((await runCommand(w.host, 'symcc-enable', ''))?.text).toBe(notSetUpAnswer(S.N.name))
   expect((await runCommand(w.host, 'symcc-disable', ''))?.text).toBe(notSetUpAnswer(S.N.name))
   expect((await runCommand(w.host, 'symcc-settings', 'mode review'))?.text).toBe(notSetUpAnswer(S.N.name))
+  // T-1982: /symcc-answer too, for a question and for a task, and takes no board lock
+  expect(await runCommand(w.host, 'symcc-answer', 'Q-1 yes')).toEqual({ text: notSetUpAnswer(S.N.name), isTextDisplayOnly: true })
+  expect(await runCommand(w.host, 'symcc-answer', 'T-1 yes')).toEqual({ text: notSetUpAnswer(S.N.name), isTextDisplayOnly: true })
   await sessionEnd(w.host)
   expect([...w.files.keys()]).toEqual([])
+  expect(w.ran.filter(r => r.args.includes('board.lock'))).toEqual([])
 })
 
 test('/symcc-init in a folder with its own .git creates board.json with symcc on, the session becomes the lead, the panel opens', async () => {
