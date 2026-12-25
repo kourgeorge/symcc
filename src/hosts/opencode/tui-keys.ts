@@ -359,6 +359,8 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     if ('tab' in hit) return showTab(hit.tab)
     if ('choice' in hit) return pick(hit.choice, sessionID)
     if ('action' in hit) return pressAction(hit.action, sessionID)
+    // T-1976: the Formatted line under a report file opens it as a formatted page (/<name>-task T-5 report 2)
+    if ('formatted' in hit) return void sendOk(sessionID, { kind: 'report', ...hit.formatted })
     if ('save' in hit) return saveEdit(sessionID)
     if ('testSet' in hit) {
       const at = draw().ids.indexOf(hit.testSet)

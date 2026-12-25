@@ -1,5 +1,5 @@
 // The board panel's page for one task: details, actions, and for a task in review its changes.
-import { cutDiff, DIFF_LINES, diffKinds, DIFF_COLOR, diffKeys, roleChoices, roleOf, findRole, type DiffFile, type Seg, detailRows, taskKeys, YOUR_EDITS, intoOf, rowTitle, taskReports, type BoardTask, boxHint, pickHint, taskCopyText, copyToast, fileWaitText, isAnswered, showsAnswer, answerText, whyFailed, taskActions, taskAsks, canPickRole as canPickRoleOf, canMarkMerged as canMarkMergedOf, type TaskActionId, type TaskAction, type KeyHint, failNext, failAsks, sessionNote, hasMergedChanges, folderDiff, changedFiles, mergedChanges, mergedDiff, loadRoles, loadKinds, type PaneView, S, workers, taskBranchFacts, path, taskWithParts, searchMore, noteForLead, brief, tellLead, when, runTool, answerTask, taskSections, resolveReport, type ReportPick, type SectionLine, type TaskSection, NAV_KEYS, navHint, TASK_ID_COLOR, sizeSegs, taskPlace, taskStateGroups, type PageFrom, mergingNow, mergeOutcome, boardAnswered, canRunNow, runNowQuestion, runNowWaits, RUN_NOW_NO, RUN_NOW_YES } from '../../../engine/engine'
+import { cutDiff, DIFF_LINES, diffKinds, DIFF_COLOR, diffKeys, roleChoices, roleOf, findRole, type DiffFile, type Seg, detailRows, taskKeys, YOUR_EDITS, intoOf, rowTitle, taskReports, type BoardTask, boxHint, pickHint, taskCopyText, copyToast, fileWaitText, isAnswered, showsAnswer, answerText, whyFailed, taskActions, taskAsks, canPickRole as canPickRoleOf, canMarkMerged as canMarkMergedOf, type TaskActionId, type TaskAction, type KeyHint, failNext, failAsks, sessionNote, hasMergedChanges, folderDiff, changedFiles, mergedChanges, mergedDiff, loadRoles, loadKinds, type PaneView, S, workers, taskBranchFacts, path, taskWithParts, searchMore, noteForLead, brief, tellLead, when, runTool, answerTask, taskSections, resolveReport, type ReportPick, type SectionLine, type TaskSection, NAV_KEYS, navHint, TASK_ID_COLOR, sizeSegs, taskPlace, taskStateGroups, type PageFrom, mergingNow, mergeOutcome, boardAnswered, canRunNow, runNowQuestion, runNowWaits, RUN_NOW_NO, RUN_NOW_YES, runCommand } from '../../../engine/engine'
 import type { SymccTask } from '../../../engine/engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
@@ -283,6 +283,15 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
   const openReport = (file: string) => act(async () => {
     if (!(await openWithSystem(claudeHost($), file))) $.ui.toast(S.N.toast(`Could not open ${file}; open it by hand.`))
   })
+  // T-1976: a report file's formatted page, made and opened by the one engine path every client uses (/symcc-task T-n report N)
+  const formattedTry = (file: string) => reports.find(r => file === r.file || file.endsWith(`/${r.file}`))?.try
+  const openFormatted = (file: string) => {
+    const n = formattedTry(file)
+    return n === undefined ? undefined : act(async () => {
+      const r = await runCommand(claudeHost($), `${S.N.name}-task`, `${t.id} report ${n}`)
+      $.ui.toast(S.N.toast(r?.text.split('\n').slice(1).join(' ').trim() || r?.text || `Could not make ${t.id}'s formatted report.`))
+    })
+  }
   const pickReport = (p: ReportPick) => () => ((S.reportTry = { task: t.id, ...p }), $.ui.invalidate('ui.render'))
   // A waiting task: buttons for a file request (Allow / Don't allow) or the worker's options, each with a number key, plus Answer….
   // Finished work that waits only for the owner's files: nothing to answer; it merges on its own once they are
@@ -408,10 +417,18 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
   /** One line of a section, as the terminal draws it. */
   const lineEl = (l: SectionLine, i: number, name: string) =>
     l.open ? (
-      // T-1845: an investigation's report file: a press opens it with the system's default app
-      <Button key={l.key ?? `${name}-${i}`} plain label={l.open} onPress={openReport(l.open)}>
-        <Text color={C(l.segs[0]!.color)}>{l.segs.map(g => g.text)}</Text>
-      </Button>
+      // T-1845: an investigation's report file: a press opens it with the system's default app; T-1976: the line
+      // under it opens its formatted page
+      [
+        <Button key={l.key ?? `${name}-${i}`} plain label={l.open} onPress={openReport(l.open)}>
+          <Text color={C(l.segs[0]!.color)}>{l.segs.map(g => g.text)}</Text>
+        </Button>,
+        ...(openFormatted(l.open) ? [
+          <Button key={`${l.key ?? `${name}-${i}`}-formatted`} plain label="Open formatted" onPress={openFormatted(l.open)!}>
+            <Text color={C('ide')}>{'    Open formatted'}</Text>
+          </Button>,
+        ] : []),
+      ]
     ) : l.pick ? (
       // T-1104: an agent line with a report file is a button: it shows that agent's report in the Report section
       <Button key={l.key} plain onPress={pickReport(l.pick)}>
@@ -468,7 +485,7 @@ export async function taskPage($: $, pane: PaneParts, viewTask: SymccTask) {
     return taskPageVs(pane, t, {
       header, agentId, inReview, runNowAsk: S.runNowAsk === t.id ? runNowQuestion(t.id, waits) : '', answered, target, merging, result, resultOk, rows, changes, reports, shown, reportBody, answerShown, answerFrom, answer, sections, fileWait, overtime, answerable, askedQuestion, choices, why, canPickRole, canMarkMerged, nowRole,
       redraw: () => $.ui.invalidate('ui.render'),
-      on: { back: goBack, open: openTask, approve: approveIt, analyze, keepNote, askReason, cancelReject, submitReject, showDiff, pause: pauseIt, resume: resumeIt, mergeNow, retry: retryIt, runNow: runNowIt, startAnyway: runNowGo(true), cancelRunNow, toTodo, stash: stashIt, markMerged: markMergedIt, drop: dropIt, watch: watchIt, toggleReview, copy: copyTask, openRolePick, pickRole, cancelRolePick: () => ((S.rolePick = null), $.ui.invalidate('ui.render')), choicePress, sendAnswer, pickReport, openFile: openReport },
+      on: { back: goBack, open: openTask, approve: approveIt, analyze, keepNote, askReason, cancelReject, submitReject, showDiff, pause: pauseIt, resume: resumeIt, mergeNow, retry: retryIt, runNow: runNowIt, startAnyway: runNowGo(true), cancelRunNow, toTodo, stash: stashIt, markMerged: markMergedIt, drop: dropIt, watch: watchIt, toggleReview, copy: copyTask, openRolePick, pickRole, cancelRolePick: () => ((S.rolePick = null), $.ui.invalidate('ui.render')), choicePress, sendAnswer, pickReport, openFile: openReport, openFormatted },
     })
   return (
     <Box flexDirection="column" gap={1}>

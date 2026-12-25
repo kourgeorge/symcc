@@ -620,7 +620,7 @@ export type FromWebview =
   | { type: 'session'; agent: string; title: string }
   | { type: 'session-read'; id: number; agent: string }
   | { type: 'open-file'; path: string; line?: number }
-  /** T-1845: the web board only (no editor there): a project file's text, read-only, for its View link */
+  /** T-1845: a project file's text, read-only, for a report's View link (the web board; T-1976: the editor's too) */
   | { type: 'read-file'; id: number; path: string }
   | { type: 'worktrees' }
   | { type: 'worktree'; id: number; path: string; action: WorktreeAction; file?: string }

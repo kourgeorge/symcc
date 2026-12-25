@@ -586,3 +586,27 @@ test('T-1845: View reads a report for the tab that asked (only files in the proj
   await s.stop()
   await other.stop()
 }, 120_000)
+
+test("T-1976: /report-page serves a formatted report page from the project's reports folder in a tab, with no script allowed; nothing else", async () => {
+  const { root, state } = await project()
+  await mkdir(join(root, '.symcc', 'reports'), { recursive: true })
+  await writeFile(join(root, '.symcc', 'reports', 'T-7-try-2.html'), '<!doctype html><html><body>The answer</body></html>\n')
+  await writeFile(join(root, '.symcc', 'reports', 'T-7-try-2.md'), '# The answer\n')
+  await writeFile(join(root, 'page.html'), 'not a report')
+  await writeFile(join(dirname(root), 'outside.html'), 'secret')
+  const web = await start({ root, args: ['--state-dir', state] })
+  const base = `http://127.0.0.1:${web.port}`
+  const page = (file: string, token = web.token) => fetch(`${base}/report-page?token=${token}&file=${encodeURIComponent(file)}`)
+  const ok = await page(join(root, '.symcc', 'reports', 'T-7-try-2.html'))
+  expect(ok.status).toBe(200)
+  expect(ok.headers.get('content-type')).toBe('text/html; charset=utf-8')
+  expect(ok.headers.get('content-security-policy')).toContain("default-src 'none'")
+  expect(await ok.text()).toContain('The answer')
+  // the same file named from the project, too
+  expect((await page('.symcc/reports/T-7-try-2.html')).status).toBe(200)
+  for (const file of ['.symcc/reports/T-7-try-2.md', 'page.html', join(dirname(root), 'outside.html'), '.symcc/reports/gone.html', '.symcc/reports/%2e%2e/%2e%2e/page.html', ''])
+    expect([file, (await page(file)).status]).toEqual([file, 404])
+  expect((await page('.symcc/reports/T-7-try-2.html', 'nope')).status).toBe(403)
+  // and the next page is served as ever
+  expect((await page('.symcc/reports/T-7-try-2.html')).status).toBe(200)
+}, 120_000)

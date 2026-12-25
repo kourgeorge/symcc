@@ -14,6 +14,7 @@
 // - T-954: the Run now button (key e) (T-1023: only on to do tasks)
 // - T-966: the Order row (the run order, and a to do task's place in line) after Added
 // - T-1845: an answered investigation names every try's report file in full, each a button that opens it
+// - T-1976: an "Open formatted" line under each of those report files and the report section's file (its formatted page)
 export const TASK_BEFORE_MOBILE: Record<string, unknown> = {
   "mobile T-501": {
     "type": "Box",
@@ -6073,9 +6074,21 @@ export const TASK_BEFORE_MOBILE: Record<string, unknown> = {
           },
           {
             "type": "Button",
+            "props": {"key":"answer-file-1-formatted","label":"Open formatted","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"color":"ide"},"children":["    Open formatted"]}]
+          },
+          {
+            "type": "Button",
             "props": {"key":"answer-file-2","label":"/proj/.symcc/reports/T-501-try-2.md","plain":true},
             "press": {"plugin":"symcc"},
             "children": [{"type":"Text","props":{"color":"inactive"},"children":["  ","/proj/.symcc/reports/T-501-try-2.md"]}]
+          },
+          {
+            "type": "Button",
+            "props": {"key":"answer-file-2-formatted","label":"Open formatted","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"color":"ide"},"children":["    Open formatted"]}]
           },
           {
             "type": "Text",
@@ -6577,6 +6590,12 @@ export const TASK_BEFORE_MOBILE: Record<string, unknown> = {
             "props": {"key":"report-0","label":"/proj/.symcc/reports/T-501-try-2.md","plain":true},
             "press": {"plugin":"symcc"},
             "children": [{"type":"Text","props":{"color":"inactive"},"children":["  ","/proj/.symcc/reports/T-501-try-2.md"]}]
+          },
+          {
+            "type": "Button",
+            "props": {"key":"report-0-formatted","label":"Open formatted","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"color":"ide"},"children":["    Open formatted"]}]
           },
           {
             "type": "Text",

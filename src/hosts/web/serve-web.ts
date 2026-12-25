@@ -300,6 +300,16 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
       return null
     }
   }
+  /** T-1976: a formatted report page's text: only an .html file in the project's .symcc/reports (null: anything else). */
+  const reportPage = async (file: string): Promise<string | null> => {
+    try {
+      const real = await realpath(resolve(root, file))
+      if (!real.startsWith(join(root, '.symcc', 'reports') + sep) || extname(real) !== '.html') return null
+      return await readFile(real, 'utf8')
+    } catch {
+      return null
+    }
+  }
   /** T-1845: with no editor to open a file in, the page gets it read-only (show-text), or a notice that it can't. */
   const showInstead = async (a: Extract<EditorAction, { do: 'open-file' }>, why: string) => {
     const text = a.folder ? null : await projectText(a.path)
@@ -469,6 +479,13 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
       if (!m || typeof m !== 'object' || Array.isArray(m) || typeof (m as { type?: unknown }).type !== 'string') return send(res, 400, 'not a message\n')
       fromPage(clients.get(clientId), m as { type: string } & Record<string, unknown>)
       return send(res, 204, '')
+    }
+    if (req.method === 'GET' && url.pathname === '/report-page') {
+      // T-1976: a report's formatted page (`/symcc-task T-n report N` wrote it) in a tab of the board's browser: only an
+      // .html file in the project's reports folder, with no script allowed to run in it
+      const html = await reportPage(url.searchParams.get('file') ?? '')
+      if (html === null) return send(res, 404, 'not found\n')
+      return send(res, 200, html, 'text/html; charset=utf-8', { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" })
     }
     return send(res, 404, 'not found\n')
   }

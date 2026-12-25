@@ -179,6 +179,24 @@ test('/symcc writes the text board to the Copilot timeline (session.log) and sen
   // a task's command takes its args
   await w.command('symcc-task').handler({ sessionId: 'cp-1', command: '/symcc-task T-1', commandName: 'symcc-task', args: ' T-1 ' })
   expect(w.logs.at(-1)!).toContain('Add search')
+  // T-1976: no saved report yet, so no formatted-page line
+  expect(w.logs.at(-1)!.includes('Formatted:')).toBe(false)
+  await w.run.end()
+})
+
+test('T-1976: /symcc-task T-1 of a task with a saved report names its formatted page: "Formatted: /symcc-task T-1 report"', async () => {
+  const w = await started()
+  const b = JSON.parse(w.files.get(`${ROOT}/.symcc/board.json`)!) as Board
+  const runs = [{ started: ISO, report: '.symcc/reports/T-1-try-1.md' }]
+  w.files.set(`${ROOT}/.symcc/board.json`, JSON.stringify({ ...b, tasks: b.tasks.map(t => ({ ...t, attempts: 1, runs })) }, null, 2) + '\n')
+  w.files.set(`${ROOT}/.symcc/reports/T-1-try-1.md`, 'Result: done\nUse postgres.')
+  await w.command('symcc-task').handler({ sessionId: 'cp-1', command: '/symcc-task T-1', commandName: 'symcc-task', args: 'T-1' })
+  const text = w.logs.at(-1)!
+  expect(text).toContain('Use postgres.')
+  expect(text.split('\n').at(-1)).toBe('Formatted: /symcc-task T-1 report')
+  // another command's answer is left as it is
+  await w.command('symcc').handler({ sessionId: 'cp-1', command: '/symcc', commandName: 'symcc', args: '' })
+  expect(w.logs.at(-1)!.includes('Formatted:')).toBe(false)
   await w.run.end()
 })
 
