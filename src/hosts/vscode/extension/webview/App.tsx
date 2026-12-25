@@ -8,7 +8,7 @@ import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, Model
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
 import { ask, boundTo, getDraft, getSelectedTask, getTimelineOpen, onMessage, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
-import { BOUND_CLOSED, boundBadge } from '../../../web/web-words'
+import { BOUND_CLOSED, BOUND_SET, boundBadge } from '../../../web/web-words'
 import { useDismiss } from './use-dismiss'
 import { GuidePage } from './guide'
 import { LOGO_PLAY_MS, logoClicks } from './logo'
@@ -611,8 +611,11 @@ export function NetworkCard({ problem, onSay }: { problem: NetworkProblem; onSay
           <b>symcc can't reach {problem.service}.</b> {problem.text}
         </p>
         <p className="dim">
-          {problem.proxy ? `It ran through the proxy ${problem.proxy.replace(/\/\/[^@/]*@/, '//***@')}.` : 'It ran with no proxy.'} The lead and the workers need {problem.service}'s servers. On a network that needs a proxy, enter it here; symcc restarts with it. In a terminal, <code>echo $HTTPS_PROXY</code> shows the one your shell uses.
+          {boundTo() ? '' : problem.proxy ? `It ran through the proxy ${problem.proxy.replace(/\/\/[^@/]*@/, '//***@')}.` : 'It ran with no proxy.'} The lead and the workers need {problem.service}'s servers. On a network that needs a proxy, enter it here; symcc restarts with it. In a terminal, <code>echo $HTTPS_PROXY</code> shows the one your shell uses.
         </p>
+        {boundTo() ? (
+          <p className="dim">The proxy is {BOUND_SET}.</p>
+        ) : (
         <div className="field-row">
           <Textfield aria-label="Proxy" placeholder="http://proxy.example.com:912" value={text} disabled={saving} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Enter' && save()} />
           <Button disabled={saving} onClick={save} {...(saving ? { icon: 'loading', iconSpin: true } : {})}>
@@ -622,6 +625,7 @@ export function NetworkCard({ problem, onSay }: { problem: NetworkProblem; onSay
             Open the log
           </Button>
         </div>
+        )}
       </div>
     </div>
   )

@@ -152,6 +152,9 @@ const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').rep
 /** T-1987: the editor's message with the proxy blank: it may hold a user name and password, and the page is a browser's. */
 function proxyBlank(m: ExtensionToWebview): ExtensionToWebview {
   if (m.type === 'editor') return { ...m, settings: { ...m.settings, proxy: '' } }
+  // VS Code's network news (vscode/board.ts setNetwork) carries the proxy its symcc ran with
+  const n = m as { type: string; problem?: { proxy?: unknown } | null }
+  if (n.type === 'network' && n.problem) return { ...n, problem: { ...n.problem, proxy: '' } } as unknown as ExtensionToWebview
   return m
 }
 /** T-1985: serve's messages that answer one request (its id): they go to the tab that asked only. */

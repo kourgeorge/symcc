@@ -4585,6 +4585,32 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     }
   })
 
+  test('T-1987: on a bound page the network card has no Proxy box: VS Code sets it; an unbound page keeps its box', async () => {
+    const { BOUND_SET } = await import('../../web/web-words')
+    const network = { type: 'network', problem: { text: 'fetch failed', proxy: '', service: 'Cursor' } } as const
+    const unbound = await app()
+    try {
+      toWebview!(network)
+      const html = renderToHtml(unbound.render())
+      expect(html).toContain('aria-label="Proxy"')
+      expect(html).toContain('It ran with no proxy.')
+    } finally {
+      unbound.done()
+    }
+    boundFolder = 'proj'
+    const bound = await app()
+    try {
+      toWebview!(network)
+      const html = renderToHtml(bound.render())
+      expect(html).toContain("symcc can't reach Cursor.")
+      expect(html).toContain(`The proxy is ${BOUND_SET}.`)
+      for (const gone of ['aria-label="Proxy"', 'Use and restart', 'It ran with no proxy.']) expect(html).not.toContain(gone)
+    } finally {
+      boundFolder = undefined
+      bound.done()
+    }
+  })
+
   test('T-1987: when its event stream drops, a bound page says VS Code closed, with no Start symcc again', async () => {
     const { BOUND_CLOSED } = await import('../../web/web-words')
     boundFolder = 'proj'

@@ -182,6 +182,11 @@ test('T-1987: a bound page says so on its body and an unbound one does not; its 
   // VS Code's own editor message reaches the tab with it blank too
   bound.emit({ kind: 'webview', message: editorMessage(proxy), surface: 'panel' })
   await tab.waitFor(e => e.data.type === 'editor' && e !== tab.events.find(x => x.data.type === 'editor'))
+  // and so does VS Code's network news, which carries the proxy its symcc ran with
+  bound.emit({ kind: 'webview', message: { type: 'network', problem: { text: 'fetch failed', proxy, service: 'Cursor' } } as unknown as ExtensionToWebview, surface: 'panel' })
+  expect((await tab.waitFor(e => e.data.type === 'network')).data).toEqual({ type: 'network', problem: { text: 'fetch failed', proxy: '', service: 'Cursor' } } as never)
+  bound.emit({ kind: 'webview', message: { type: 'network', problem: null } as unknown as ExtensionToWebview, surface: 'panel' })
+  await tab.waitFor(e => e.data.type === 'network' && (e.data as { problem: unknown }).problem === null)
   expect(JSON.stringify(tab.events)).not.toContain('secret')
   await tab.stop()
 
@@ -193,6 +198,8 @@ test('T-1987: a bound page says so on its body and an unbound one does not; its 
   const own = await stream(unbound.base, unbound.front.token, 'a')
   expect((await unbound.post('a', { type: 'ready' })).status).toBe(204)
   expect(((await own.waitFor(e => e.data.type === 'editor')).data as { settings: { proxy: string } }).settings.proxy).toBe(proxy)
+  unbound.emit({ kind: 'webview', message: { type: 'network', problem: { text: 'fetch failed', proxy, service: 'Cursor' } } as unknown as ExtensionToWebview, surface: 'panel' })
+  expect(((await own.waitFor(e => e.data.type === 'network')).data as { problem: { proxy: string } }).problem.proxy).toBe(proxy)
   await own.stop()
 })
 
