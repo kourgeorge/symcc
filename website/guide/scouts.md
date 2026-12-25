@@ -137,7 +137,9 @@ the list; when it's empty, the first line of the instructions is used.
 
 The name is the file's name, so you can't change it on the edit page: to rename a scout,
 rename its file. Saving writes the file (other front matter keys are kept), and the new timing
-applies at once. `/symcc-scout <name>` runs a scout now.
+applies at once. `/symcc-scout <name>` runs a scout now. `/symcc-scout <name> remove` deletes a
+scout: it asks first, and `/symcc-scout <name> remove yes` deletes its file (the same as the lead's
+remove below).
 
 Or just ask the lead. It has a `scouts` tool that can:
 
