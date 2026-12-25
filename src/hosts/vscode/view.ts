@@ -476,7 +476,7 @@ function panelBranches(view: Parameters<typeof liveBranchBlocks>[0], nowMs: numb
     commits: b.commits.length,
     right: b.right,
     drops: b.drops,
-    rows: b.rows.map(r => ({ ...(r.id ? { id: r.id } : {}), kind: r.kind, ...(r.cells.length ? { cells: r.cells } : {}), segs: panelSegs(r.label) })),
+    rows: b.rows.map(r => ({ ...(r.id ? { id: r.id } : {}), kind: r.kind, ...(r.cells.length ? { cells: r.cells } : {}), segs: panelSegs(r.label), ...(r.tone === 'dim' ? { dim: true as const } : {}) })),
   }))
 }
 

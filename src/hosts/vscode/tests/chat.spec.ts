@@ -14,7 +14,7 @@ import { TURN_START, addStep, turnSteps } from '../steps'
 import { pageNav, panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
-import { LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
+import { LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, liveBranchBlocks, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
 import { taskBranchTitle, type TaskBranchFacts } from '../../../engine/core/task-branch'
 import { todayAt } from '../../../tests/day-clock'
 
@@ -3081,6 +3081,48 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const main = html.slice(html.indexOf('class="branch-main"'), html.indexOf('</li>', html.indexOf('class="branch-main"')))
     expect(slots(main)).toEqual(['', 'drop', '', '', '', 'drop', 'drop'])
     expect(main.match(/class="branch-commit"/g)?.length).toBe(7)
+  })
+
+  test('T-1955: a just-merged branch row is drawn dim as a whole (core\'s row tone), an open branch row keeps its colours', async () => {
+    await loadChat()
+    const { BranchesView } = await import('../extension/webview/now-branches')
+    const nowMs = Date.now()
+    const iso = (ms: number) => new Date(nowMs - ms).toISOString()
+    const sha = (n: number) => String(n).repeat(40)
+    const commits = Array.from({ length: 4 }, (_, i) => ({ sha: sha(i + 1), at: nowMs - (2 + i * 10) * 60_000 }))
+    const doing = { id: 'T-1950', title: 'open', status: 'doing', branch: 'symcc/T-1950', created_at: iso(3_600_000), updated_at: iso(60_000), files: ['src/'], attempts: 1, runs: [{ started: iso(600_000) }], timeline: [] }
+    const merged = { id: 'T-1948', title: 'merged', status: 'done', branch: 'symcc/T-1948', merged: sha(1), created_at: iso(3_600_000), updated_at: iso(420_000), files: ['src/'], attempts: 1, timeline: [{ kind: 'merged', at: iso(420_000), text: 'try 1 → merged into main' }] }
+    const board = { ...emptyBoard(), tasks: [doing, merged], branches: { into: 'main', commits, tasks: { 'T-1950': { ahead: 1, behind: 0, base: sha(1) } }, at: nowMs } }
+    const v = panelView(board as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const core = liveBranchBlocks(board as never, nowMs, 200)[0]!.rows
+    expect(core.map(r => [r.id, r.tone])).toEqual([['T-1950', 'text'], ['T-1948', 'dim']])
+    expect(v.branches![0]!.rows.map(r => [r.id, !!r.dim])).toEqual([['T-1950', false], ['T-1948', true]])
+    const html = renderToHtml(BranchesView({ blocks: v.branches, onTask: () => undefined }))
+    const li = (id: string) => {
+      const at = html.lastIndexOf('<li', html.indexOf(`>${id}<`))
+      return html.slice(at, html.indexOf('>', at))
+    }
+    expect(li('T-1948')).toContain('is-dim')
+    expect(li('T-1950')).not.toContain('is-dim')
+    expect(html).toContain('merged 7m ago (1111111)')
+
+    // an open branch started further back runs its line through the merged row (a pass cell): that line keeps its colour
+    const back = { ...board, branches: { ...board.branches, tasks: { 'T-1950': { ahead: 1, behind: 3, base: sha(4) } } } }
+    const v2 = panelView(back as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const row = v2.branches![0]!.rows.find(r => r.id === 'T-1948')!
+    expect(row.dim).toBe(true)
+    expect(row.cells).toContain('pass')
+    const html2 = renderToHtml(BranchesView({ blocks: v2.branches, onTask: () => undefined }))
+    const mergedLi = html2.slice(html2.lastIndexOf('<li', html2.indexOf('>T-1948<')), html2.indexOf('</li>', html2.indexOf('>T-1948<')))
+    expect(mergedLi).toContain('branch-at is-pass')
+    const css = (await webviewCss('now.css')).replace(/\/\*[\s\S]*?\*\//g, '')
+    const dimRules = [...css.matchAll(/([^{}]*\.is-dim[^{}]*)\{([^}]*)\}/g)].map(m => [m[1]!.trim(), m[2]!] as const)
+    expect(dimRules.length).toBeGreaterThan(0)
+    for (const [sel, body] of dimRules) {
+      if (!/--branch\s*:|border(-left)?(-color)?\s*:/.test(body)) continue
+      expect(sel).not.toContain('is-pass')
+      for (const one of sel.split(',')) expect(one.trim()).toMatch(/is-line|is-corner|is-tee::after|branch-tail|branch-dot/)
+    }
   })
 
   test('T-1899: a task waiting on a running one is drawn inside that lane, with no floating tooltip over the Branches under it', async () => {
