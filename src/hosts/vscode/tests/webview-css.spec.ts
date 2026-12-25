@@ -170,10 +170,10 @@ test('T-1991: the task page title is 14px, one step smaller than before', async 
   expect(body).toContain('font-size: 14px;')
 })
 
-/** chat.css split in its top-level rules and the body of its `@media (min-width: 480px)` block (T-2002: a wide pane) */
+/** chat.css split in its top-level rules and the body of its `@container stream (min-width: 560px)` block (T-2002: a wide chat column) */
 const chatCss = async () => {
   const all = (await readFile(join(webview, 'chat.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
-  const at = all.indexOf('\n@media (min-width: 480px) {')
+  const at = all.indexOf('\n@container stream (min-width: 560px) {')
   if (at < 0) return { top: all, wide: '' }
   const end = all.indexOf('\n}\n', at)
   return { top: all.slice(0, at) + all.slice(end + 2), wide: all.slice(all.indexOf('{', at) + 1, end) }
@@ -202,7 +202,10 @@ test('T-2002: a news row keeps the chip whole: nothing draws over its id or filt
   expect(title).toContain('margin-left: 2px;')
   expect(title).not.toMatch(/margin-left:\s*-|position:/)
   for (const part of ['.news > .task-chips', '.news-word', '.news time']) expect(`${part}: ${rule(top, part)}`).toContain('flex: none;')
-  // a wide pane: one line, the title takes what is left and is cut with "…", the detail is cut before it
+  // a wide chat column (its own width, not the window's: the Now pane can sit beside it): one line, the title
+  // takes what is left and is cut with "…", the detail is cut before it
+  expect(rule(top, '.stream')).toContain('container: stream / inline-size;')
+  for (const m of top.matchAll(/@media[^{]*\{([\s\S]*?)\n\}/g)) expect(m[1]).not.toMatch(/\.news\b/)
   expect(wide).not.toBe('')
   expect(rule(wide, '.news')).toContain('flex-wrap: nowrap;')
   const wideTitle = rule(wide, '.news-title')

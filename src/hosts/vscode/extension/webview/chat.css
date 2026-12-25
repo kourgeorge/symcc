@@ -15,6 +15,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* T-2002: news rows pick one line or wrapping by the chat column's own width (the Now pane can sit beside it) */
+  container: stream / inline-size;
 }
 .stream-in {
   max-width: 860px;
@@ -504,10 +506,11 @@
   padding-left: 8px;
   font-variant-numeric: tabular-nums;
 }
-/* T-2002: on a wide pane a news row is one line: [icon] [chips] 8px [title …] [event word] [detail …] [time].
-   The chips, word and time keep their size; the detail is cut first, then the title. Below 480px the
-   T-1997 wrapping above applies. Many chips still wrap, inside at most half the row. */
-@media (min-width: 480px) {
+/* T-2002: on a wide chat column a news row is one line: [icon] [chips] 8px [title …] [event word] [detail …] [time].
+   The chips, word and time keep their size; the detail is cut first, then the title. It goes by the column's
+   width, not the window's, so a narrow chat beside the Now pane keeps the T-1997 wrapping above. Many chips
+   still wrap, inside at most half the row. */
+@container stream (min-width: 560px) {
   .news {
     flex-wrap: nowrap;
   }
