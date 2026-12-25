@@ -111,8 +111,13 @@ export const register: Register = on => {
   // Only the message's own opening frame counts (a report that quotes the starter's frame must still arrive).
   const starterFrame = (text: string) => isStarterName(S.N.name, fromOf(text))
 
+  // A peer message's text without Claude Code's optional "Another Claude session sent a message:" lead-in.
+  const PEER = /^\s*Another Claude session sent a message:\s*/
+  const framed = (text: string) => text.replace(PEER, '').trimStart()
+  const isAgentMessage = (text: string) => framed(text).startsWith('<agent-message ')
+
   // The sender named in the message's own opening frame ('' when it does not open with one).
-  const fromOf = (text: string) => text.replace(/^\s*Another Claude session sent a message:\s*/, '').trimStart().match(/^<agent-message from="([^"]*)"/)?.[1] ?? ''
+  const fromOf = (text: string) => framed(text).match(/^<agent-message from="([^"]*)"/)?.[1] ?? ''
 
   const agentReportFrame = (text: string) => isOwnAgentName(S.N.name, fromOf(text))
 
@@ -121,7 +126,9 @@ export const register: Register = on => {
     useName(claudeHost($))
     const kind = e.origin?.kind
     // T-922: an "sdk" prompt is the owner's too (a Slack message through DAM), unless it is symcc's own board update or an agent's message
-    const owners = kind === 'composer' || kind === 'bridge' || kind === 'channel' || (kind === 'sdk' && !isOwnUpdate(e.text) && !/^\s*(Another Claude session sent a message:\s*)?<agent-message /.test(e.text))
+    const owners = kind === 'composer' || kind === 'bridge' || kind === 'channel' || (kind === 'sdk' && !isOwnUpdate(e.text) && !isAgentMessage(e.text))
+    // The owner's own visible words: not a slash command, not a hidden prompt
+    const ownersWords = owners && !e.command && !e.isMeta
     // T-837: the hidden starter's end ("OK") reaches the lead's chat as a message; dropped here so it wakes no turn
     if (!owners && !e.command && starterFrame(e.text)) return { drop: '▸ agent started' }
     // T-1173: a symcc agent's report (worker, checker, scout, also a debrief answer) is muted while symcc is on: the board
@@ -130,7 +137,7 @@ export const register: Register = on => {
     // T-968: the owner's board actions waiting as "Meanwhile" lines go beside their prompt (its context, kept in the chat
     // once, not in the system prompt); attached on the way down, as context added after next() is not
     // (put back on the queue when the prompt never reaches the chat: a drop, or a later hook throws)
-    const meanwhile = owners && !e.command && !e.isMeta ? meanwhileForPrompt() : undefined
+    const meanwhile = ownersWords ? meanwhileForPrompt() : undefined
     let r: Awaited<ReturnType<typeof next>>
     try {
       r = await next(meanwhile?.text ? { ...e, context: [...(e.context ?? []), meanwhile.text] } : e)
@@ -139,7 +146,7 @@ export const register: Register = on => {
       throw err
     }
     if (r && typeof r === 'object' && 'drop' in r) meanwhile?.back()
-    if (owners && !e.command && !e.isMeta && 'text' in r && typeof r.text === 'string') {
+    if (ownersWords && 'text' in r && typeof r.text === 'string') {
       // T-929: in a DAM image, an owner's sdk prompt means this is a Slack session (not a DAM terminal window)
       if (kind === 'sdk') damOwnerPrompt()
       // T-1098: a chat app's message turns chat mode on (its server's name); the next terminal prompt turns it off

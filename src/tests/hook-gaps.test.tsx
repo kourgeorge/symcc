@@ -443,6 +443,13 @@ test("T-925: an sdk agent-message with the \"Another Claude session sent a messa
   expect(await ownerAdd($, w, 'add a search box')).toContain('“add a search box”')
 })
 
+test("T-1993: an sdk agent-message whose prefix has no newline before the frame is not taken as the owner's words", async ($, on) => {
+  const w = world(on)
+  await say($, 'add a search box', { origin: { kind: 'sdk' } })
+  await say($, 'Another Claude session sent a message:' + agentMsg('symcc-worker', '[Subagent hand-back] done'), { origin: { kind: 'sdk' } })
+  expect(await ownerAdd($, w, 'add a search box')).toContain('“add a search box”')
+})
+
 test("T-925: the starter's OK sent with origin sdk is dropped, with and without the prefix", async ($, on) => {
   world(on)
   const ok = agentMsg('symcc-starter', '[Subagent hand-back] OK')
