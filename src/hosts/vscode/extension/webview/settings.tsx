@@ -16,6 +16,7 @@ import { ScoutsPart, SafetyPart, AlertsPart, AdvancedPart } from './settings-sco
 import { ModelsPart } from './settings-models'
 import { PROVIDER_TEMPLATES } from '../../providers'
 import { TYPE_WORDS } from './models'
+import { BOUND_SET } from '../../../web/web-words'
 import './settings.css'
 
 /** The page's sections in order; the `section` prop names one to show. */
@@ -245,7 +246,12 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
           <Toc parts={parts} current={at} counts={!!terms.length} onPick={jump} />
           <div className={`set-list${scrolled ? ' scrolled' : ''}`} ref={list} onScroll={spy} onWheel={unpin} onPointerDown={unpin} onKeyDown={unpin}>
             <div className="set-in">
-              {editor?.web && (
+              {editor?.bound ? (
+                <p className="set-note-line">
+                  <Icon name="link" />
+                  <span>{boundSettingsLine()}</span>
+                </p>
+              ) : editor?.web && (
                 <p className="set-note-line">
                   <Icon name="info" />
                   <span>{WEB_HOST_LINE}</span>
@@ -386,6 +392,8 @@ function PartBody({ ctx, part }: { ctx: Ctx; part: Part }) {
  */
 export const WEB_HOST_LINE =
   'This board runs in the browser as a host of its own, like any other client of this project. Its agents, models, safety and connection are kept on this machine in ~/.symcc/web-settings.json; a change restarts its symcc, so the next lead turn runs with it. Which symcc it runs and editor notifications are set in VS Code or Cursor.'
+/** T-1987: what a web board bound to VS Code's chat says first on its Settings page. */
+export const boundSettingsLine = () => `This board is VS Code's own chat, so its settings are VS Code's: each is ${BOUND_SET}, and shows here read-only.`
 
 /* ---------- how a change goes ---------- */
 

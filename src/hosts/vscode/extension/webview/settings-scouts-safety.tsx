@@ -225,7 +225,8 @@ export function Writable({ ctx }: { ctx: Ctx }) {
   const row = MACHINE['safety.sandboxWritable']
   const live = ctx.view.settings?.safety.writable ?? []
   const set = editorSettings(ctx)
-  if (!set)
+  // T-1987: a page bound to VS Code shows the folders VS Code's symcc runs with, read-only
+  if (!set || ctx.editor?.bound)
     return live.length ? (
       <p className="set-ro">
         It may also write {live.map((f, i) => [i ? ', ' : '', <code key={f}>{f}</code>])}.

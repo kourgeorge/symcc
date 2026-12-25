@@ -11,6 +11,7 @@ import { Icon, tokensWord } from './parts'
 import { Button, Checkbox, Textfield, focusMe, valueOf } from './ui'
 import { RESTART_WAIT_MS, plural, same, domId, Ctx, Said, useSaid, useSent, SaidLine, Confirm, Item, Select } from './settings-controls'
 import { Warning } from './settings-projects'
+import { BOUND_SET } from '../../../web/web-words'
 
 type OwnModels = NonNullable<EditorInfo['models']>
 type CheckWhat = 'models' | 'test'
@@ -38,6 +39,13 @@ export const WEB_KEYS_LINE =
 export function ModelsPart({ ctx }: { ctx: Ctx }) {
   const own = ctx.editor?.models
   const [made, setMade] = useState<string | null>(null)
+  if (ctx.editor?.bound)
+    return (
+      <p className="set-note-line set-in-sec">
+        <Icon name="info" />
+        <span>Model providers and their keys: {BOUND_SET}.</span>
+      </p>
+    )
   if (ctx.editor?.web)
     return (
       <p className="set-note-line set-in-sec">

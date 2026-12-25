@@ -369,6 +369,17 @@ button.task-ref:focus-visible {
   display: flex;
   flex-direction: column;
 }
+/* T-1987: a web board bound to VS Code's chat says so above its tabs */
+.bound-badge {
+  margin: 0;
+  padding: 3px 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+  border-bottom: 1px solid var(--vscode-panel-border, transparent);
+}
 vscode-tabs.pages {
   flex: 1;
   min-height: 0;

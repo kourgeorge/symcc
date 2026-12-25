@@ -13,6 +13,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { hostname, networkInterfaces } from 'node:os'
 import { extname, resolve, sep } from 'node:path'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
+import { BOUND_CLOSED, BOUND_SET } from './web-words'
 
 /** What serve says, as the front gets it from the backend. */
 export type WebEvent =
@@ -54,6 +55,11 @@ export type WebFrontOptions = {
   network?: () => Network
   /** the token (default: a random one) */
   token?: string
+  /**
+   * T-1987: the page is an editor's own chat (web-bind.ts): it says so (data-bound, with `folder`), shows the editor's
+   * settings with proxy blank, and changes none of them
+   */
+  bound?: { folder: string }
   log?: (line: string) => void
 }
 
@@ -138,6 +144,16 @@ const MAX_POST = 1024 * 1024
  * taken from the browser, which may reach this server over plain http on the network (T-1843).
  */
 const EDITOR_ONLY = new Set(['log', 'open-settings', 'choose-symcc', 'update-symcc', 'providers-set', 'api-key'])
+/** T-1987: what a page bound to an editor's chat may not change either: the editor's settings, whose agents run, its proxy. */
+const BOUND_ONLY = new Set(['editor-setting', 'agents-set', 'proxy'])
+
+const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** T-1987: the editor's message with the proxy blank: it may hold a user name and password, and the page is a browser's. */
+function proxyBlank(m: ExtensionToWebview): ExtensionToWebview {
+  if (m.type === 'editor') return { ...m, settings: { ...m.settings, proxy: '' } }
+  return m
+}
 /** T-1985: serve's messages that answer one request (its id): they go to the tab that asked only. */
 const REPLIES = new Set(['reply', 'provider-checked', 'session-data'])
 /** T-1985: the first id the front gives a tab's request; below it are the ids an editor's own webviews use. */
@@ -197,7 +213,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       if (e.surface === 'side') return
       const m = e.message as { type?: unknown; id?: unknown } | null
       if (m && typeof m.type === 'string' && REPLIES.has(m.type) && typeof m.id === 'number') return toTab(m as { type: string; id: number })
-      return toAll(e.message)
+      return toAll(o.bound && m ? proxyBlank(m as ExtensionToWebview) : e.message)
     }
     const a = e.action
     if (a.do === 'confirm') {
@@ -217,9 +233,14 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     if (m.type === 'ready') {
       if (client) {
         write(client, { type: 'engine', engine: backend.state() })
-        if (backend.editorInfo) write(client, backend.editorInfo())
+        if (backend.editorInfo) write(client, o.bound ? proxyBlank(backend.editorInfo()) : backend.editorInfo())
       }
     } else if (m.type === 'restart') return void backend.restart?.()
+    else if (o.bound && BOUND_ONLY.has(m.type)) {
+      log(`${m.type}: a board bound to the editor's chat changes none of its settings; ignored`)
+      if (client && typeof m.id === 'number') write(client, { type: 'reply', id: m.id, ok: false, text: `This board is bound to VS Code's chat: that is ${BOUND_SET}.` })
+      return
+    }
     else if (m.type === 'editor-setting') return void backend.setting?.(m.key, m.value)
     else if (m.type === 'open-board') {
       if (client) write(client, { type: 'go', page: typeof m.page === 'string' ? m.page : 'tasks', ...(typeof m.task === 'string' ? { task: m.task } : {}) })
@@ -287,7 +308,9 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     const clientId = (url.searchParams.get('client') ?? '').slice(0, 64)
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       const nonce = randomBytes(16).toString('base64')
-      const html = o.page.replaceAll('{{NONCE}}', nonce).replaceAll('{{TOKEN}}', token)
+      let html = o.page.replaceAll('{{NONCE}}', nonce).replaceAll('{{TOKEN}}', token)
+      // T-1987: page.html's script and the webview read these off the body (web-words.ts has the words)
+      if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-bound="${attr(o.bound!.folder)}" data-closed="${attr(BOUND_CLOSED)}">`)
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
       return send(res, 200, html, 'text/html; charset=utf-8', {
         'content-security-policy': csp,

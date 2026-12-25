@@ -275,9 +275,22 @@
   const post = m => fetch('/post?' + q, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m) }).catch(() => undefined)
   const send = m => (open ? post(m) : waiting.push(m))
   const events = new EventSource('/events?' + q)
+  // T-1987: a page bound to VS Code's chat (web-front.ts sets data-closed, from web-words.ts) says once its stream drops
+  // that VS Code closed, and asks for the board again when the stream comes back; it takes over nothing
+  const closed = document.body.dataset.closed
+  let dropped = false
   events.onopen = () => {
     open = true
+    if (dropped) {
+      dropped = false
+      post({ type: 'ready' })
+    }
     for (const m of waiting.splice(0)) post(m)
+  }
+  events.onerror = () => {
+    if (closed === undefined || dropped) return
+    dropped = true
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'engine', engine: { state: 'stopped', text: closed } } }))
   }
   events.onmessage = e => window.dispatchEvent(new MessageEvent('message', { data: JSON.parse(e.data) }))
   // what serve asks of the editor that a browser tab can do

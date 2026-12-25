@@ -10,6 +10,7 @@ import { Button, Checkbox, Option, SingleSelect, Textfield, focusMe, valueOf } f
 import { modelOf } from '../../providers'
 import { modelGroups } from './models'
 import { isWebKey } from '../../../web/web-settings'
+import { BOUND_SET } from '../../../web/web-words'
 
 /** The extension's own settings as symcc.* holds them when the owner set none (../package.json). */
 export const MACHINE_DEFAULT: Required<EditorSettings> = {
@@ -663,7 +664,7 @@ export const editable = (ctx: Ctx): boolean => !!ctx.editor && !ctx.editor.web
  * Whether machine setting `k` can change here: in an editor, each one; in the web board (T-1843), the ones it keeps in
  * its own settings file (src/hosts/web/web-settings.ts WEB_KEYS).
  */
-export const canSet = (ctx: Ctx, k: EditorSettingKey): boolean => editable(ctx) || (!!ctx.editor?.web && isWebKey(k))
+export const canSet = (ctx: Ctx, k: EditorSettingKey): boolean => !ctx.editor?.bound && (editable(ctx) || (!!ctx.editor?.web && isWebKey(k)))
 /** The machine settings as they hold (the editor's, or the web board's own), when the host sent them. */
 export const editorSettings = (ctx: Ctx): EditorSettings | undefined => ctx.editor?.settings
 /** The web board's line for what only VS Code or Cursor sets. */
@@ -673,6 +674,10 @@ export const defaultWords = (k: EditorSettingKey) => {
   const d = MACHINE_DEFAULT[k]
   return typeof d === 'boolean' ? (d ? 'on' : 'off') : Array.isArray(d) ? 'none' : d || 'empty'
 }
+
+/** T-1987: a setting's value as a bound page shows it, read-only. */
+const valueWords = (v: unknown): string =>
+  typeof v === 'boolean' ? (v ? 'on' : 'off') : Array.isArray(v) ? v.join(', ') || 'none' : typeof v === 'string' ? v || 'empty' : v === undefined || v === null ? 'empty' : JSON.stringify(v)
 
 /**
  * A setting of the extension's, drawn by `control`; with an extension from before these messages it shows `readOnly`
@@ -686,6 +691,12 @@ export function MachineItem<K extends EditorSettingKey>({ ctx, k, about = true, 
     <Item id={`machine-${k}`} label={row.label} scope="machine" about={about || !can ? row.about : undefined} modified={can && m.modified} reset={can ? m.reset : undefined} resetTitle={`Reset to the default: ${defaultWords(k)}`} said={m.said}>
       {can ? (
         children(m)
+      ) : ctx.editor?.bound ? (
+        // T-1987: VS Code's value (the front sends its proxy blank, as it may hold a password)
+        <p className="set-ro set-ro-line">
+          {k !== 'proxy' && <code>{valueWords(m.value)}</code>}
+          <span>{BOUND_SET}</span>
+        </p>
       ) : ctx.editor?.web ? (
         <p className="set-ro">
           {WEB_ONLY_EDITOR} <code>symcc.{k}</code>

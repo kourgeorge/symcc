@@ -156,6 +156,8 @@ let lastMessages: { id?: string; metadata?: { custom?: Record<string, unknown> }
 let lastOnNew: ((m: { content: { type: string; text?: string }[]; attachments?: unknown[] }) => Promise<void>) | undefined
 /** What the webview's bridge last listened with (App's useSymcc): a test sends the extension's messages through it. */
 let toWebview: ((m: Record<string, unknown>) => void) | undefined
+/** The folder the mocked bridge says this page is bound to (T-1987: a web board bound to VS Code's chat) */
+let boundFolder: string | undefined
 let loadedChat: Promise<ChatExports> | undefined
 let loadedTimeline: Promise<TimelineExports> | undefined
 
@@ -273,6 +275,7 @@ function loadChat(): Promise<ChatExports> {
       setTimelineOpen: () => undefined,
       surface: 'panel' as const,
       webBoard: false,
+      boundTo: () => boundFolder,
     }
     const uiMock = {
       Badge: passthrough('span'),
@@ -2297,6 +2300,24 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     expect(html).toContain('Set in the symcc extension in VS Code or Cursor. <code>symcc.notify</code>')
     for (const control of ['Show log', 'Open in VS Code Settings', 'Choose…', 'Update<']) expect(html).not.toContain(control)
     expect(html).toContain('Restart symcc')
+  })
+
+  test('T-1987: a page bound to VS Code shows VS Code\'s settings read-only, each "set in VS Code", and never the proxy', async () => {
+    await loadChat()
+    const { BOUND_SET } = await import('../../web/web-words')
+    const bound = { ...web, bound: 'proj', settings: { ...editorSettings, leadModel: 'opus', proxy: 'http://user:secret@corp-proxy.internal' } }
+    const html = await machineHtml(ctxWith(bound))
+    expect(html).toContain(BOUND_SET)
+    expect(html).toContain('<code>opus</code>')
+    // no control changes a setting here, the web board's own ones included
+    for (const control of ['aria-label="Lead agents"', 'aria-label="Node path"', 'aria-label="Proxy"', '<vscode-checkbox', '<input', '<select', 'Choose…']) expect(html).not.toContain(control)
+    for (const secret of ['secret', 'corp-proxy.internal']) expect(html).not.toContain(secret)
+    const { ModelsPart } = await import('../extension/webview/settings-models')
+    const models = renderToHtml(ModelsPart({ ctx: ctxWith({ ...bound, models: { providers: [], keys: [] } }) }))
+    expect(models).toContain(BOUND_SET)
+    expect(models).not.toContain('<input')
+    const unbound = await machineHtml(ctxWith(web))
+    expect(unbound).not.toContain(BOUND_SET)
   })
 
   test('T-1843: the web board says on its Settings page that it is a host of its own, where its settings are kept, and when a change counts', async () => {
@@ -4538,6 +4559,50 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       expect(b.calls).toEqual([])
     } finally {
       g.requestAnimationFrame = hadFrame
+    }
+  })
+
+  test('T-1987: a page bound to VS Code says it is the same chat as VS Code; an unbound page does not', async () => {
+    const { boundBadge } = await import('../../web/web-words')
+    const unbound = await app()
+    try {
+      const html = renderToHtml(unbound.render())
+      expect(html).not.toContain('bound-badge')
+      expect(html).not.toContain('the same chat as VS Code')
+    } finally {
+      unbound.done()
+    }
+    boundFolder = 'proj'
+    const bound = await app()
+    try {
+      const html = renderToHtml(bound.render())
+      expect(html).toContain('bound-badge')
+      expect(html).toContain(boundBadge('proj'))
+      expect(boundBadge('proj')).toBe('Bound to VS Code · proj — the same chat as VS Code')
+    } finally {
+      boundFolder = undefined
+      bound.done()
+    }
+  })
+
+  test('T-1987: when its event stream drops, a bound page says VS Code closed, with no Start symcc again', async () => {
+    const { BOUND_CLOSED } = await import('../../web/web-words')
+    boundFolder = 'proj'
+    const { render, done } = await app()
+    try {
+      expect(renderToHtml(render())).not.toContain(BOUND_CLOSED)
+      // what page.html dispatches when the stream of a bound page fails
+      toWebview!({ type: 'engine', engine: { state: 'stopped', text: BOUND_CLOSED } })
+      const html = renderToHtml(render())
+      expect(html).toContain('VS Code closed — this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.')
+      expect(html).not.toContain('Start symcc again')
+      expect(html).not.toContain('bound-badge')
+      // back once the stream is (its board's ready news)
+      toWebview!({ type: 'engine', engine: { state: 'ready' } })
+      expect(renderToHtml(render())).not.toContain(BOUND_CLOSED)
+    } finally {
+      boundFolder = undefined
+      done()
     }
   })
 })

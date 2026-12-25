@@ -2,7 +2,7 @@
 // turns run on (with its options and whose agents run), and the lead's mode (Agent or Plan).
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, LeadSettings, ModelInfo } from '../../protocol'
-import { tell } from './bridge'
+import { boundTo, tell } from './bridge'
 import { setOpenModels } from './chat-commands'
 import { modelGroups } from './models'
 import { Icon } from './parts'
@@ -140,7 +140,7 @@ export function ModelPicker({ settings, models, agents }: { settings: LeadSettin
           {variant?.maxMode && <p className="menu-note">Max mode: this choice costs more per turn.</p>}
         </div>
       )}
-      {agents.list.length > 1 && (
+      {agents.list.length > 1 && !boundTo() && (
         <div className="menu-options" aria-label="Agents">
           <div className="menu-option">
             <span>Agents</span>

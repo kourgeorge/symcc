@@ -63,3 +63,5 @@ export const surface: 'panel' | 'side' = document.body.dataset.surface === 'side
 
 /** T-1840: the page runs in the web board (src/hosts/web/page.html says so), with no editor behind it. */
 export const webBoard: boolean = document.body.dataset.host === 'web'
+/** T-1987: the project folder of the VS Code chat this web board is bound to (web-front.ts sets data-bound), or none. */
+export const boundTo = (): string | undefined => document.body.dataset.bound || undefined

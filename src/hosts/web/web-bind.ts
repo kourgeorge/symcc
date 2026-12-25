@@ -8,7 +8,7 @@
 
 import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
 import { LAN_WARNING, startWebFront, type Network, type WebEvent, type WebFront } from './web-front'
 
@@ -164,6 +164,8 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
       page: o.page,
       webview: o.webview,
       local: o.local,
+      // T-1987: the page says it is VS Code's chat, shows VS Code's settings read-only and says so when VS Code closes
+      bound: { folder: basename(root) },
       ...(o.port !== undefined ? { port: o.port } : {}),
       ...(o.network ? { network: o.network } : {}),
       ...(o.token !== undefined ? { token: o.token } : {}),
