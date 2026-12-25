@@ -38,18 +38,36 @@ export function NeedItem({ need, task, first = false, focus, onSay, onTask, onOp
   )
 }
 
-export function NeedBody({ need, task: of, onSay, onTask, onOpenSession }: { need: PanelNeed; task?: PanelTask; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
-  const [box, setBox] = useState<{ action?: PanelAction; hint: string } | null>(null)
-  const [text, setText] = useState('')
+/** What the owner has typed and picked on a question so far: the open action's box, the words, the ticked choices. */
+export type NeedDraft = { box: { action?: PanelAction; hint: string } | null; text: string; picks: string[] }
+export const EMPTY_DRAFT: NeedDraft = { box: null, text: '', picks: [] }
+
+/**
+ * T-1959: `draft` and `onDraft` make the draft controlled, so it outlives the body (the question dock keeps one per
+ * question across tab switches); `onDraft` gets only the fields that change. Without them the body keeps its own.
+ */
+export function NeedBody({ need, task: of, onSay, onTask, onOpenSession, draft, onDraft }: { need: PanelNeed; task?: PanelTask; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void; draft?: NeedDraft; onDraft?: (change: Partial<NeedDraft>) => void }) {
+  const [ownBox, setOwnBox] = useState<NeedDraft['box']>(null)
+  const [ownText, setOwnText] = useState('')
   const [sending, setSending] = useState<string | null>(null)
   const [nudge, setNudge] = useState(false)
   // T-1794: the choices ticked so far on a multiSelect question
-  const [picks, setPicks] = useState<string[]>([])
+  const [ownPicks, setOwnPicks] = useState<string[]>([])
+  const held = draft && onDraft ? { draft, onDraft } : null
+  const { box, text, picks } = held ? held.draft : { box: ownBox, text: ownText, picks: ownPicks }
+  const change = (c: Partial<NeedDraft>) => {
+    if (held) return held.onDraft(c)
+    if ('box' in c) setOwnBox(c.box ?? null)
+    if (c.text !== undefined) setOwnText(c.text)
+    if (c.picks) setOwnPicks(c.picks)
+  }
+  const setBox = (b: NeedDraft['box']) => change({ box: b })
+  const setText = (t: string) => change({ text: t })
 
   const run = (label: string, p: Promise<string>) => {
     setSending(label)
     p.then(
-      t => (t && onSay(t), setBox(null), setText(''), setPicks([])),
+      t => (t && onSay(t), change(EMPTY_DRAFT)),
       (e: Error) => onSay(e.message, true),
     ).finally(() => setSending(null))
   }
@@ -66,7 +84,7 @@ export function NeedBody({ need, task: of, onSay, onTask, onOpenSession }: { nee
   const multi = !!need.multiSelect
   /** a multiSelect answer: the ticked choices in their order, then the owner's own words, joined with ", " (as the pop-up joins them) */
   const joined = (typed = '') => [...choices.filter(c => picks.includes(c)), typed.trim()].filter(Boolean).join(', ')
-  const toggle = (c: string) => setPicks(p => (p.includes(c) ? p.filter(x => x !== c) : [...p, c]))
+  const toggle = (c: string) => change({ picks: picks.includes(c) ? picks.filter(x => x !== c) : [...picks, c] })
   const ownAnswer = need.choices.includes('Answer…') || (!need.choices.length && !need.actions.length)
   const isTask = /^T-\d+$/.test(need.id)
   const spin = (label: string) => (sending === label ? { icon: 'loading', iconSpin: true } : {})

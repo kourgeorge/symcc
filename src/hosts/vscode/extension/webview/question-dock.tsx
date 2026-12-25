@@ -2,10 +2,10 @@
 // Code shows its questions: one question is just its body; several are tabs (id and a short label, oldest first) over
 // the selected one's body, switched with a click or Left/Right. The body is NeedBody, as on the question's stream card
 // and on Needs you. Which questions are open and their words come from the view's asks (said: none means open).
-import type { KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import type { PanelChatAsk } from '../../protocol'
 import type { Say } from './chat-commands'
-import { NeedBody } from './now-needs'
+import { EMPTY_DRAFT, NeedBody, type NeedDraft } from './now-needs'
 import { Icon, Linked, TaskId, clock } from './parts'
 
 /** The tab picked last: its ask's key, and where it stood, so the one after it is picked once it is answered. */
@@ -26,6 +26,11 @@ const isTask = (id: string) => /^T-\d+$/.test(id)
 
 export function QuestionDock({ asks, pick, onPick, onSay, onTask }: { asks: readonly PanelChatAsk[]; pick: DockPick; onPick: (p: DockPick) => void; onSay: Say; onTask: (id: string) => void }) {
   const open = openAsks(asks)
+  // T-1959: each open question's draft, by ask key, so a tab switch (which remounts NeedBody) keeps it; an answered or
+  // gone question's draft is dropped
+  const [drafts, setDrafts] = useState<Record<string, NeedDraft>>({})
+  const gone = Object.keys(drafts).filter(k => !open.some(a => a.key === k))
+  if (gone.length) setDrafts(d => Object.fromEntries(Object.entries(d).filter(([k]) => !gone.includes(k))))
   if (!open.length) return null
   const sel = pickedIndex(open, pick)
   const a = open[sel]!
@@ -75,7 +80,14 @@ export function QuestionDock({ asks, pick, onPick, onSay, onTask }: { asks: read
         <p className="ask-title">
           <Linked text={a.need.title} onTask={onTask} />
         </p>
-        <NeedBody key={a.key} need={a.need} onSay={onSay} onTask={onTask} />
+        <NeedBody
+          key={a.key}
+          need={a.need}
+          onSay={onSay}
+          onTask={onTask}
+          draft={drafts[a.key] ?? EMPTY_DRAFT}
+          onDraft={c => setDrafts(d => ({ ...d, [a.key]: { ...(d[a.key] ?? EMPTY_DRAFT), ...c } }))}
+        />
       </div>
     </section>
   )

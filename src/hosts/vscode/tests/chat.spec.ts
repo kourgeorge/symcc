@@ -6017,14 +6017,23 @@ describe('T-1954: the open questions are pinned above the running agents and the
     }
     if (!node || typeof node !== 'object') return out
     const v = node as VNode
-    if (typeof v.type === 'function') return all((v.type as (p: unknown) => Renderable)(v.props), match, out)
+    if (typeof v.type === 'function') {
+      // T-1959: a keyed NeedBody whose key changed is a new one, as React remounts it: its hook slots (and all after it) start over
+      if ((v.type as { name?: string }).name === 'NeedBody' && hookSlots) {
+        if (bodyKey !== undefined && v.props.key !== bodyKey) hookSlots.length = hookIndex
+        bodyKey = v.props.key
+      }
+      return all((v.type as (p: unknown) => Renderable)(v.props), match, out)
+    }
     if (match(v)) out.push(v)
     return all(v.props?.children as Renderable, match, out)
   }
+  let bodyKey: unknown
   /** LeadChat drawn the way React would (hooks keep their slots), with the asks `asks()` gives at each draw. */
   async function chatWith(asks: () => PanelChatAsk[]) {
     const { LeadChat } = await loadChat()
     hookSlots = []
+    bodyKey = undefined
     askCalls.length = 0
     composerText = ''
     const tree = () => {
@@ -6141,6 +6150,66 @@ describe('T-1954: the open questions are pinned above the running agents and the
         expect(html).not.toContain('question-dock')
         expect(html).toContain('class="agents-strip"')
       }
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  // T-1959: what the owner typed and ticked on a question outlives a switch to another tab
+  const dockDraft = (c: Awaited<ReturnType<typeof chatWith>>) => {
+    const dock = all(c.tree(), v => v.props?.className === 'question-dock')[0]!
+    const input = all(dock, v => v.type === 'input' && v.props['aria-label'] === 'Your answer')[0]!
+    const ticked = all(dock, v => v.type === 'button' && v.props['aria-pressed'] === true).map(words)
+    return { text: input.props.value, ticked, type: (t: string) => (input.props.onInput as (e: unknown) => void)({ target: { value: t } }) }
+  }
+  const several = { options: ['A', 'B', 'C'], multiSelect: true }
+
+  test('T-1959: text typed and choices ticked on tab 1 are still there after a switch to tab 2 and back', async () => {
+    const asks = asksOf([q('Q-3', 'Which parts?', 12, several), q('Q-4', 'Ship it?', 13)])
+    try {
+      const c = await chatWith(() => asks)
+      dockDraft(c).type('and the docs')
+      c.press('B')
+      c.press('C')
+      expect(dockDraft(c)).toMatchObject({ text: 'and the docs', ticked: ['B', 'C'] })
+      c.clickTab('Q-4')
+      expect(c.body()).toBe('Q-4')
+      expect(dockDraft(c)).toMatchObject({ text: '', ticked: [] })
+      dockDraft(c).type('not yet')
+      c.clickTab('Q-3')
+      expect(c.body()).toBe('Q-3')
+      expect(dockDraft(c)).toMatchObject({ text: 'and the docs', ticked: ['B', 'C'] })
+      c.key('ArrowRight')
+      expect(dockDraft(c)).toMatchObject({ text: 'not yet', ticked: [] })
+      c.key('ArrowLeft')
+      c.press('Send picks')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-3', text: 'B, C' }])
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('T-1959: a question answered (here or elsewhere) leaves no draft behind', async () => {
+    let questions = [q('Q-3', 'Which parts?', 12, several), q('Q-4', 'Ship it?', 13)]
+    try {
+      const c = await chatWith(() => asksOf(questions))
+      // answered here: Answer sends the words, and the draft is emptied once the answer went through
+      c.clickTab('Q-4')
+      dockDraft(c).type('later')
+      c.press('Answer')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'later' }])
+      await new Promise(r => setTimeout(r, 0))
+      expect(dockDraft(c).text).toBe('')
+      // answered on the board: the view comes back with Q-3 closed, so its draft goes; were it open again, it starts empty
+      c.clickTab('Q-3')
+      dockDraft(c).type('half typed')
+      c.press('A')
+      const open = questions
+      questions = questions.map(x => (x.id === 'Q-3' ? { ...x, answer: 'B', answered_at: iso(14), answered_by: 'board' } : x))
+      expect(c.body()).toBe('Q-4')
+      questions = open
+      c.clickTab('Q-3')
+      expect(dockDraft(c)).toMatchObject({ text: '', ticked: [] })
     } finally {
       hookSlots = null
     }
