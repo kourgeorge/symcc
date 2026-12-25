@@ -5173,7 +5173,7 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(blinking).not.toContain('failed')
   })
 
-  test('the colours are theme colours, the current dot blinks only without reduced motion, the lanes have a divider', async () => {
+  test('the colours are theme colours, the current dot blinks only without reduced motion, the lanes have no divider', async () => {
     const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
     for (const v of ['--vscode-testing-iconPassed', '--vscode-progressBar-background', '--vscode-editorWarning-foreground', '--vscode-disabledForeground']) expect(css).toContain(v)
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.track-stop\.is-active \.track-dot,\s*\.track-stop\.is-waiting \.track-dot \{\s*animation: trackBlink /)
@@ -5189,7 +5189,9 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(css).toMatch(/\.track-stop\.is-waiting \.track-dot,\s*\.track-stop\.is-paused \.track-dot \{[^}]*background: var\(--track-wait\);/)
     expect(css).toMatch(/\.track-stop\.is-failed \.track-dot \{[^}]*background: var\(--vscode-testing-iconFailed/)
     expect(css).not.toContain('trackPulse')
-    expect(css).toMatch(/\.lanes-running > \.lane-divided \{[^}]*border-bottom: 1px solid var\(--vscode-panel-border/)
+    // T-1978: running lanes keep a little room but no line between them
+    expect(css).toMatch(/\.lanes-running > \.lane-divided \{[^}]*padding: 3px 0 4px;/)
+    expect(css).not.toMatch(/\.lane-divided[^{]*\{[^}]*border/)
     expect(css).toMatch(/\.lane-head \{[^}]*white-space: nowrap;/)
     expect(css).toMatch(/@container lanes \(max-width: [0-9]+px\) \{[^@]*\.lane-head \.stage-name\.w2 \{\s*display: inline;/)
   })

@@ -10,6 +10,7 @@
 - **Now pane and task page**: the current stage on the stage track keeps its circle (same size and colour edge as the
   other stages) and only its fill blinks, fading empty and back; failed and paused stages stay steady, and so does
   everything with reduced motion.
+- **Now pane**: no horizontal line between running tasks; the lanes keep a little room between them.
 
 ## 0.7.25
 
