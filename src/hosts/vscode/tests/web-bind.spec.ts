@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { openBoard, type BoardSession } from '../board'
 import type { EditorAction, EngineState, ExtensionLine, Surface } from '../contract'
 import type { ChatItem, PanelView, PanelWorktree, ToWebview } from '../protocol'
-import { startWebBind, type WebBind } from '../../web/web-bind'
+import { bindSlot, startWebBind, type WebBind } from '../../web/web-bind'
 import { until } from './fake-sdk'
 
 type WebResponse = {
@@ -232,4 +232,57 @@ test('T-1986: one web board per project: a second bind while one is bound by ano
   binds.push(next)
   expect(JSON.parse(await readFile(w.info, 'utf8')).port).toBe(next.port)
   await next.close()
+})
+
+/** A fake start for bindSlot: each call makes one server, after `ms`. */
+function fakeStarts(ms = 30) {
+  const servers: { urls: () => string[]; closed: number; close: () => Promise<void> }[] = []
+  const start = async () => {
+    const n = servers.length + 1
+    const s = { urls: () => [`http://127.0.0.1:${4000 + n}/?token=t${n}`], closed: 0, close: async () => void s.closed++ }
+    servers.push(s)
+    await new Promise<void>(done => setTimeout(done, ms))
+    return s
+  }
+  return { servers, start }
+}
+
+test('T-1992: two Opens at once start one web board; both get its links', async () => {
+  const slot = bindSlot<ReturnType<typeof fakeStarts>['servers'][number]>()
+  const f = fakeStarts()
+  let calls = 0
+  const start = () => (calls++, f.start())
+  const [a, b] = await Promise.all([slot.bind(start), slot.bind(start)])
+  expect(calls).toBe(1)
+  expect(f.servers.length).toBe(1)
+  expect(a?.web.urls()).toEqual(f.servers[0]!.urls())
+  expect(b?.web.urls()).toEqual(f.servers[0]!.urls())
+  expect(a?.fresh).toBe(true)
+  expect(b?.fresh).toBe(false)
+  expect(slot.current()).toBe(f.servers[0])
+  // once bound, Open shows the same board again
+  expect((await slot.bind(start))?.web).toBe(f.servers[0])
+  expect(calls).toBe(1)
+})
+
+test('T-1992: Stop during a start waits for it, closes what it started and leaves nothing bound; the next Open starts anew', async () => {
+  const slot = bindSlot<ReturnType<typeof fakeStarts>['servers'][number]>()
+  const f = fakeStarts()
+  const opening = slot.bind(f.start)
+  const stopped = await slot.stop()
+  expect(stopped).toBe(true)
+  expect(f.servers.length).toBe(1)
+  expect(f.servers[0]!.closed).toBe(1)
+  expect(slot.current()).toBe(undefined)
+  expect(await opening).toBe(undefined)
+  expect(await slot.stop()).toBe(false)
+  // a start that fails, then one that works
+  const err = await slot.bind(async () => Promise.reject(new Error('no port'))).then(() => '', (e: Error) => e.message)
+  expect(err).toBe('no port')
+  const next = await slot.bind(f.start)
+  expect(next?.fresh).toBe(true)
+  expect(slot.current()).toBe(f.servers[1])
+  expect(await slot.stop()).toBe(true)
+  expect(f.servers[1]!.closed).toBe(1)
+  expect(slot.current()).toBe(undefined)
 })

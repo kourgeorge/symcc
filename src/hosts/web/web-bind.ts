@@ -219,3 +219,65 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
     close,
   }
 }
+
+/**
+ * T-1992: the window's one bound board, while it starts too. A second bind during a start waits for that start and gets
+ * its board (no second server: startWebBind passes web.json naming this same pid); a stop during a start waits for it,
+ * then closes what it started.
+ */
+export type BindSlot<T extends { close(): Promise<void> }> = {
+  /** the bound board, once started */
+  current: () => T | undefined
+  /**
+   * The bound board (`fresh`: false), the one a running start gives (false), or `start`'s (true). Undefined when the start
+   * gave none, failed for another caller, or was stopped. Throws `start`'s error to its own caller.
+   */
+  bind: (start: () => Promise<T | undefined>) => Promise<{ web: T; fresh: boolean } | undefined>
+  /** closes the bound board, waiting for a running start first; false when there was none */
+  stop: () => Promise<boolean>
+}
+
+export function bindSlot<T extends { close(): Promise<void> }>(): BindSlot<T> {
+  let bound: T | undefined
+  let pending: Promise<T | undefined> | undefined
+  let stopAsked = false
+  return {
+    current: () => bound,
+    async bind(start) {
+      if (bound) return { web: bound, fresh: false }
+      if (pending) {
+        const web = await pending.catch(() => undefined)
+        return web && web === bound ? { web, fresh: false } : undefined
+      }
+      stopAsked = false
+      const run = (async () => {
+        const web = await start()
+        // a stop asked meanwhile closes it (stop() does), so it is never bound
+        if (web && !stopAsked) bound = web
+        return web
+      })()
+      pending = run
+      try {
+        const web = await run
+        return web && web === bound ? { web, fresh: true } : undefined
+      } finally {
+        if (pending === run) pending = undefined
+      }
+    },
+    async stop() {
+      if (pending) {
+        stopAsked = true
+        const web = await pending.catch(() => undefined)
+        if (web && web !== bound) {
+          await web.close()
+          return true
+        }
+      }
+      const web = bound
+      if (!web) return false
+      bound = undefined
+      await web.close()
+      return true
+    },
+  }
+}
