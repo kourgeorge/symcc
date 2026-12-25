@@ -4,7 +4,7 @@
 // Node CLI it stays open: agents start any time, and a board update reaches the lead at once (wakeLead 'now'), so an
 // idle lead wakes up for it.
 import type { SymccScout, SymccView, Host, HostFeatures, PanelValues } from '../../engine/engine'
-import { noUi, sessionStarting, sessionStart, sessionEnd, logsWritten, leadNewsWritten, toolCall, runCommand, agentFinished, ownerTyped, leadTurnEnded, leadGuideText, meanwhileForPrompt, COMMANDS, S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns, scoutState, type PaneView, stopForQuit, TOOLS, saveSettings, ANSWER_COMMAND, answerCommand, changedFiles, orgMemNow, changeRole, roleLists, changeKind, kindLists, projectNames, workspaceNow, addProject, publish, findRoot, load, startingText, refreshFresh, brief, noteForLead, defNamed, type DiffFile, intoOf, isAnswered, type BoardTask, type KindDef, type RoleDef, NEW_KIND_TEMPLATE, NEW_ROLE_TEMPLATE, SCOUT_FILE_NAME, SETTING_NAMES, canPickWorkflow, everyMinutesOf, notSetUpAnswer, parseCommand, parseSettingsCommand, scoutFileNameError, scoutProjectNames, settingInfo } from '../../engine/engine'
+import { noUi, sessionStarting, sessionStart, sessionEnd, logsWritten, leadNewsWritten, toolCall, runCommand, agentFinished, ownerTyped, leadTurnEnded, leadGuideText, meanwhileForPrompt, COMMANDS, S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns, scoutState, type PaneView, stopForQuit, TOOLS, saveSettings, ANSWER_COMMAND, answerCommand, changedFiles, orgMemNow, changeRole, roleLists, changeKind, kindLists, projectNames, workspaceNow, addProject, publish, findRoot, load, startingText, refreshFresh, brief, noteForLead, defNamed, type DiffFile, intoOf, isAnswered, type BoardTask, type KindDef, type RoleDef, NEW_KIND_TEMPLATE, NEW_ROLE_TEMPLATE, SCOUT_FILE_NAME, SETTING_NAMES, canPickWorkflow, everyMinutesOf, notSetUpAnswer, parseCommand, parseSettingsCommand, scoutFileNameError, scoutProjectNames, settingInfo, hasMergedChanges, mergedChanges } from '../../engine/engine'
 import { nodeHost } from '../node/host'
 import { sdkAgents, type SdkAgents } from './agents'
 import { leadChat, type LeadChat, type LeadChoice, type LeadEvent, type LeadSent } from './lead'
@@ -15,7 +15,8 @@ import { panelSettings, type DefLists } from './settings'
 import { LEAD_AGENT, addStep, isWords, sessionPath } from './steps'
 import { listSkills, skillMessage } from './skills'
 import { noSandboxText, workerSandboxes, type WorkerSandboxesOptions } from './sandboxes'
-import { projectWorktrees, type Worktrees } from './worktrees'
+import { diffRefFiles, projectWorktrees, type Worktrees } from './worktrees'
+import type { EditorAction } from './contract'
 import type { AgentChoice, BoardPage, DefFields, FromWebview, PanelActionId, PanelMode, PanelSafety, PanelStep, PanelView, SlashItem } from './protocol'
 import { appendFile, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -53,6 +54,25 @@ export function actionCommand(name: string, task: string, action: PanelActionId,
 
 /** The empty view, as a panel starts with. */
 const emptyView = (): SymccView => ({ tasks: [], working: [], scouts: [], mode: 'auto' })
+
+/** T-1953: how many of the newest done tasks' merged changes each draw reads (the others' when their page asks) */
+const MERGED_READ = 20
+
+/**
+ * T-1953: done task `t`'s merged change as the editor's diff-ref opens it (engine's mergedChanges: main before the merge
+ * against the merged commit, in the task's repo, else `root`): file `file` alone (by its path, or a rename's old path),
+ * or all its files; throws, in the owner's words, when there's nothing to open.
+ */
+export async function mergedDiffRef(host: Host, t: BoardTask | undefined, task: string, root: string, file?: string): Promise<Omit<Extract<EditorAction, { do: 'diff-ref' }>, 'do'>> {
+  if (!t || !hasMergedChanges(t)) throw new Error(`${task} has no merged change to show`)
+  const c = await mergedChanges(host, t, { editor: true })
+  if (!c || c.gone || !c.files.length) throw new Error(`${task}'s commits are no longer in this repo`)
+  const repo = c.repo ?? root
+  const files = await diffRefFiles(host, repo, c.before, c.merged, c.files.map(f => f.file))
+  const picked = file ? files.filter(f => f.path === file || f.old === file) : files
+  if (file && !picked.length) throw new Error(`${file} isn't one of ${task}'s files`)
+  return { repo, before: c.before, after: c.merged, title: `${task} (merged ${c.merged.slice(0, 7)})`, files: file ? picked.slice(0, 1) : picked }
+}
 
 /** Review-task changed files, cached once per task update; each uncached read publishes its own result. */
 export async function reviewDiffs(host: Host, tasks: readonly BoardTask[], changes: Map<string, { at: string; files: DiffFile[] }>): Promise<void> {
@@ -161,6 +181,10 @@ export type CursorSession = {
   scoutSet: (m: Omit<ScoutSetMessage, 'type' | 'id'>) => Promise<OwnerAnswer>
   /** the project's git worktrees: the workers' folders, the project itself and the owner's other checkouts */
   worktrees: Worktrees
+  /** T-1953: reads done task `task`'s merged changes (its page's Changes section), then draws the board again */
+  mergedRead: (task: string) => Promise<void>
+  /** T-1953: done task `task`'s merged change as the editor's diff-ref opens it: file `file` alone, or all its files */
+  diffRef: (task: string, file?: string) => Promise<Omit<Extract<EditorAction, { do: 'diff-ref' }>, 'do'>>
   /** whether nothing of symcc's runs or waits now (no agent, start, check or merge; the lead's turn done) */
   quiet: () => boolean
   close: (why?: string) => Promise<void>
@@ -360,6 +384,17 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
   let shown = panelView(published as PaneView, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now() })
   const changes = new Map<string, { at: string; files: DiffFile[] }>()
   const checkers = new Map<string, string>()
+  // T-1953: the done tasks' merged changes (engine's mergedChanges, which keeps its answers): the newest done tasks', and
+  // any other a task page asked for (merged-read)
+  const merged = new Map<string, Awaited<ReturnType<typeof mergedChanges>>>()
+  const mergedWanted = new Set<string>()
+  const readMerged = async (tasks: readonly BoardTask[]) => {
+    const done = tasks.filter(t => hasMergedChanges(t)).sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')))
+    const read = done.filter((t, i) => i < MERGED_READ || mergedWanted.has(t.id))
+    const got = await Promise.all(read.map(t => mergedChanges(ref.host!, t, { editor: true }).then(c => [t.id, c] as const, () => null)))
+    merged.clear()
+    for (const g of got) if (g) merged.set(g[0], g[1])
+  }
   // the role and task type files as last read, and the engine's lists (S.roles, S.kinds) they were read with: read
   // again only once the engine has loaded them again (it does after each change to one)
   let defs: { roles: DefLists<RoleDef>; kinds: DefLists<KindDef>; of: readonly [RoleDef[], KindDef[]] } | undefined
@@ -375,6 +410,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
   const draw = async () => {
     const v = published as PaneView
     await reviewDiffs(ref.host!, v.tasks ?? [], changes)
+    await readMerged((v.tasks ?? []) as BoardTask[])
     for (const t of v.tasks ?? []) {
       const c = checkerOf(t)
       if (!c || checkers.has(c.file)) continue
@@ -398,7 +434,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     const rawScouts = new Map((v.scouts ?? []).map(s => [s.name, s]))
     // each scout's recent runs, for its page (the runs history Claude Code's scout page shows)
     const scoutRuns = await panelScoutRuns(ref.host!, v).catch(() => undefined)
-    const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers), ...(scoutRuns ? { scoutRuns } : {}) })
+    const baseView = panelView(v, { project, dir: S.N.dir, name: S.N.name, nowMs: Date.now(), changes: Object.fromEntries([...changes].map(([id, c]) => [id, c.files])), ...(orgMem ? { orgMem } : {}), checkers: Object.fromEntries(checkers), merged: Object.fromEntries(merged), ...(scoutRuns ? { scoutRuns } : {}) })
     const scouts = baseView.scouts.map(s => {
       const raw = rawScouts.get(s.name)
       return raw?.agents ? { ...s, agents: raw.agents } : s
@@ -597,6 +633,14 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       return { ok: scoutHolds(scoutState.get(name), field, v), text }
     },
     worktrees,
+    mergedRead: async task => {
+      const t = (published.tasks ?? []).find(x => x.id === task) as BoardTask | undefined
+      if (!t || !hasMergedChanges(t)) return
+      mergedWanted.add(task)
+      redraw()
+      await drawing
+    },
+    diffRef: async (task, file) => mergedDiffRef(ref.host!, (published.tasks ?? []).find(x => x.id === task) as BoardTask | undefined, task, o.root, file),
     quiet: () =>
       (S.startupDone || S.guardOnly) && agents.running() === 0 && !lead.busy() && workers.size === 0 && starting.size === 0 && queuedWorkers.size === 0 && finishing.size === 0 && approving.size === 0 && scoutRuns.size === 0 && checkerRuns.size === 0,
     close: why =>

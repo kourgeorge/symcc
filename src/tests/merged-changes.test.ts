@@ -187,6 +187,27 @@ test('T-1086: a done task\'s page shows Changes (N files, merged <sha>) with the
   expect(taskSections(task({ merged: t.merged!, kind: 'errand' }), facts({ changes })).map(x => x.id)).not.toContain('changes')
 })
 
+test('T-1953: for an editor, the answer names the repo, and commits git no longer has answer gone (core: one dim line, no files)', async () => {
+  const merged = sha('a')
+  const w = gitWorld({ commits: { [merged]: { parents: [sha('b'), sha('c')], message: 'T-7: Do it\n\nSymcc-Task: T-7' } }, numstat: NUMSTAT })
+  const got = await mergedChanges(w.$, task({ merged }), { editor: true })
+  expect(got?.repo).toBe(S.root)
+  expect(got?.files.length).toBe(2)
+  expect(got?.gone).toBeUndefined()
+  const lost = task({ merged: sha('9') })
+  // Claude Code's and OpenCode's pages still get nothing for it
+  expect(await mergedChanges(w.$, lost)).toBe(null)
+  const gone = await mergedChanges(w.$, lost, { editor: true })
+  expect(gone).toEqual({ files: [], error: '', merged: sha('9'), before: '', repo: S.root, gone: true })
+  const sec = taskSections(lost, facts({ changes: gone, dataDir: '.symcc' })).find(x => x.id === 'changes')!
+  expect(sec.title).toBe('Changes')
+  expect(text(sec)).toEqual(['  its commits are no longer in this repo'])
+  expect(sec.lines.map(l => [l.action, l.segs.map(s => s.color)])).toEqual([[undefined, ['inactive']]])
+  // an investigation's or an errand's never reads
+  expect(await mergedChanges(w.$, task({ merged, kind: 'investigation' }), { editor: true })).toBe(null)
+  expect(await mergedChanges(w.$, task({ merged, kind: 'errand' }), { editor: true })).toBe(null)
+})
+
 test('T-1086: a done change task offers Show changes (d); an investigation does not', () => {
   const ids = (t: BoardTask) => taskActions(t).map(a => a.id)
   expect(ids(task({ merged: sha('c') }))).toContain('show-changes')

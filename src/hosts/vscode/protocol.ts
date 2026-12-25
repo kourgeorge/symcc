@@ -131,6 +131,12 @@ export type PanelDoneDay = { day: string; label: string; tasks: PanelTask[] }
 
 /** T-1917: a piece of a Details row's value, in core's colour name (details.ts Seg: 'success', 'inactive', 'ide', …). */
 export type PanelDetailSeg = { text: string; color: string; bold?: boolean; italic?: boolean }
+/**
+ * T-1953: a done task's Changes section, core's words: its heading ("Changes (4 files, merged e0b0271)"), one row per
+ * file (name, +added -removed or "binary"), the hint under them; `gone`: git no longer has its commits (`note` says so);
+ * `unread`: not read from git yet (the page asks with merged-read)
+ */
+export type PanelTaskChanges = { title: string; rows: { file: string; segs: PanelDetailSeg[] }[]; hint: string; note?: string; gone?: boolean; unread?: boolean }
 export type PanelDetailRow = { label: string; segs: PanelDetailSeg[] }
 
 /** T-1917: one point of the task's branch picture (core's TaskBranchPoint), oldest first. */
@@ -174,6 +180,8 @@ export type PanelTask = {
   rows?: PanelDetailRow[]
   /** T-1917: its branch against the one it merges into (core's Branch section: title and picture); absent: no branch */
   branch?: PanelTaskBranch
+  /** T-1953: a done change task's Changes (core's section: the files its merge brought in); absent: no section */
+  changes?: PanelTaskChanges
   /** its timeline, newest first: the latest lines, out of `timelineCount` */
   timeline?: PanelTimeline[]
   timelineCount?: number
@@ -614,6 +622,10 @@ export type FromWebview =
   | { type: 'read-file'; id: number; path: string }
   | { type: 'worktrees' }
   | { type: 'worktree'; id: number; path: string; action: WorktreeAction; file?: string }
+  /** T-1953: a done task's merged files (its Changes section), read when the page opens a task the view has none for yet */
+  | { type: 'merged-read'; id: number; task: string }
+  /** T-1953: a done task's merged change in the editor's own diff: file `file` side by side, or (no file) all its files */
+  | { type: 'diff-ref'; id: number; task: string; file?: string }
   /** a board setting, as the owner changes it (/symcc-settings NAME VALUE): `value` as typed ("5", "on", "review", test sets as their JSON list), or the lines of test commands */
   | { type: 'setting'; id: number; name: string; value: string | string[] }
   /** a role's or task type's file, as the owner: add one, save its fields, turn it on or off, put symcc's back (reset), or remove the project's own */

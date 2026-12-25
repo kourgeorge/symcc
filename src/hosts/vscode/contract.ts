@@ -66,6 +66,12 @@ export type EditorAction =
   | { do: 'show-text'; name: string; language: 'diff' | 'markdown'; content: string }
   /** compare `file` in worktree `dir` with its base (the extension asks for it with worktree-base); only the base when the file is gone */
   | { do: 'diff'; dir: string; file: string; title: string; gone?: boolean }
+  /**
+   * T-1953: a done task's merged files in the editor's own diff, `before` (main before the merge) against `after` (the
+   * merged commit) of repository `repo`, each side read with git-show: one file in the side-by-side diff, `all` of them
+   * in the multi-file diff
+   */
+  | { do: 'diff-ref'; repo: string; before: string; after: string; title: string; files: DiffRefFile[]; all?: boolean }
   /** a terminal named `name` in folder `cwd` */
   | { do: 'terminal'; cwd: string; name: string }
   /** a folder in a new window */
@@ -85,6 +91,9 @@ export type EditorAction =
   | { do: 'confirm'; id: number; text: string; detail?: string; button: string }
   /** change one of symcc's settings (symcc.proxy, symcc.agents): serve restarts with it */
   | { do: 'setting'; key: 'proxy' | 'agents'; value: string }
+
+/** T-1953: a file of a diff-ref, by its path after (`old`: before, when renamed); an added file has no left side, a deleted one no right side. */
+export type DiffRefFile = { path: string; old?: string; status: 'added' | 'deleted' | 'modified' | 'renamed' }
 
 /** A line serve writes on stdout. */
 export type ServeLine =
@@ -106,6 +115,8 @@ export type ExtensionLine =
   | { op: 'say'; text: string }
   /** file `file` as it was where worktree `path` is compared from (a diff's left side); answers text and ref */
   | { id: number; op: 'worktree-base'; path: string; file: string }
+  /** T-1953: file `file` at commit `ref` of repository `path` (a diff-ref's side); answers its text, '' when the commit has no such file */
+  | { id: number; op: 'git-show'; path: string; ref: string; file: string }
   /** a slash command of symcc's (without the slash, e.g. symcc-init); answers its text */
   | { id: number; op: 'command'; name: string; args?: string }
   /**

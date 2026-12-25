@@ -71,7 +71,7 @@ export type TaskSectionFacts = {
   /** the report picked by the owner in the Runs section (default: the latest try's worker report) */
   shown?: ReportPick
   /** a task in review's changed files, or why they can't be read (left out: not known) */
-  changes?: { files: DiffFile[]; error: string } | null
+  changes?: { files: DiffFile[]; error: string; gone?: boolean } | null
   /** the branch its changes are against */
   target?: string
   /** the data folder, as the page names the task's own folder under it (".symcc": ".symcc/worktrees/T-3") */
@@ -135,6 +135,9 @@ export const changesTitle = (files: readonly DiffFile[], target: string) =>
 
 /** T-1086: the heading of a done task's Changes section: how many files and the short id of the commit that merged them. */
 export const mergedChangesTitle = (files: readonly DiffFile[], merged: string) => `Changes (${files.length} ${files.length === 1 ? 'file' : 'files'}, merged ${merged.slice(0, 7)})`
+
+/** T-1953: said under a done task's Changes when git no longer has the commits it merged. */
+const MERGED_GONE = 'its commits are no longer in this repo'
 
 /** A changed file's line: its name (padded to `width`), +added -removed (or "binary"), and "edited by you". */
 export function changedFileSegs(f: DiffFile, width: number): Seg[] {
@@ -241,7 +244,9 @@ export function taskSections(t: SymccTask, f: TaskSectionFacts): TaskSection[] {
   if ((doneChanges || (t.status === 'review' && !isAnswered(bt))) && f.changes) {
     const files = f.changes.files
     const fileWidth = Math.max(4, ...files.map(x => x.file.length))
-    out.push({
+    // T-1953: a done task whose commits git no longer has (gc'd, rewritten): one dim line, no files
+    if (doneChanges && f.changes.gone) out.push({ id: 'changes', title: 'Changes', lines: [plainLine(`  ${MERGED_GONE}`, 'inactive')] })
+    else out.push({
       id: 'changes',
       title: doneChanges ? mergedChangesTitle(files, bt.merged!) : changesTitle(files, f.target ?? 'main'),
       lines: [

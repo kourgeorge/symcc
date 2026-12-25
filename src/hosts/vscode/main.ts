@@ -83,7 +83,7 @@ export function sdkFor(agents: string | undefined, models: () => ModelsConfig = 
   throw new Error(`--agents is one of ${AGENT_CHOICES.map(c => c.id).join(', ')}, not ${agents}`)
 }
 
-type Request = { id?: unknown; op?: unknown; name?: unknown; input?: unknown; args?: unknown; text?: unknown; task?: unknown; action?: unknown; need?: unknown; mode?: unknown; model?: unknown; images?: unknown; path?: unknown; file?: unknown; n?: unknown; key?: unknown; surface?: unknown; message?: unknown; ok?: unknown; providers?: unknown; keys?: unknown }
+type Request = { id?: unknown; op?: unknown; name?: unknown; input?: unknown; args?: unknown; text?: unknown; task?: unknown; action?: unknown; need?: unknown; mode?: unknown; model?: unknown; images?: unknown; path?: unknown; file?: unknown; ref?: unknown; n?: unknown; key?: unknown; surface?: unknown; message?: unknown; ok?: unknown; providers?: unknown; keys?: unknown }
 
 /** Whether `r` is the extension's models line (contract.ts ExtensionLine "models"), not the debug request that lists the models. */
 const isModelsLine = (r: Request): boolean => r.op === 'models' && (r.providers !== undefined || r.keys !== undefined)
@@ -337,6 +337,7 @@ async function main() {
       if (r.op === 'models') return answer(s.models().then(list => ({ models: list })))
       if (r.op === 'worktrees') return answer(s.worktrees.list().then(worktrees => ({ worktrees })))
       if (r.op === 'worktree-base') return answer(Promise.resolve().then(() => s.worktrees.base(word(r.path, 'path'), word(r.file, 'file'))))
+      if (r.op === 'git-show') return answer(Promise.resolve().then(async () => ({ text: await s.worktrees.show(word(r.path, 'path'), word(r.ref, 'ref'), word(r.file, 'file')) })))
       if (r.op === 'lead-set') return answer(Promise.resolve({ lead: s.lead.configure(choiceOf(r)) }))
       handle(s, r, () => stop())
         .then(text => out({ id: r.id ?? null, ok: true, text }))

@@ -244,6 +244,16 @@ export function activate(ctx: vscode.ExtensionContext) {
       if (a.gone) return void (await vscode.window.showTextDocument(base, { viewColumn: vscode.ViewColumn.Beside, preview: true }))
       return void (await vscode.commands.executeCommand('vscode.diff', base, vscode.Uri.file(path.join(a.dir, a.file)), a.title, { viewColumn: vscode.ViewColumn.Beside, preview: true }))
     }
+    if (a.do === 'diff-ref') {
+      // T-1953: each side is the file as git has it at a commit (read-only); an added file's left and a deleted one's right are empty
+      const side = (ref: string, file: string) => vscode.Uri.from({ scheme: BASE_SCHEME, path: `/${file}`, query: JSON.stringify({ repo: a.repo, ref }) })
+      const sides = (f: (typeof a.files)[number]) => [side(f.status === 'added' ? '' : a.before, f.old ?? f.path), side(f.status === 'deleted' ? '' : a.after, f.path)] as const
+      if (a.all || a.files.length !== 1) return void (await vscode.commands.executeCommand('vscode.changes', a.title, a.files.map(f => [vscode.Uri.file(path.join(a.repo, f.path)), ...sides(f)])))
+      const f = a.files[0]!
+      const [left, right] = sides(f)
+      const name = f.old && f.old !== f.path ? `${f.old} → ${f.path}` : f.path
+      return void (await vscode.commands.executeCommand('vscode.diff', left, right, `${name} (${a.title})`, { viewColumn: vscode.ViewColumn.Beside, preview: true }))
+    }
     if (a.do === 'terminal') return vscode.window.createTerminal({ name: a.name, cwd: a.cwd }).show()
     if (a.do === 'open-folder') return void (await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(a.path), { forceNewWindow: true }))
     if (a.do === 'reveal') return void (await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(a.path)))
@@ -548,8 +558,13 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.workspace.registerTextDocumentContentProvider(TEXT_SCHEME, { onDidChange: textChanged.event, provideTextDocumentContent: uri => texts.get(uri.path) ?? '' }),
     vscode.workspace.registerTextDocumentContentProvider(BASE_SCHEME, {
       provideTextDocumentContent: async uri => {
-        const { dir } = JSON.parse(uri.query) as { dir: string }
-        const a = await engine.request({ op: 'worktree-base', path: dir, file: uri.path.slice(1) })
+        const q = JSON.parse(uri.query) as { dir?: string; repo?: string; ref?: string }
+        if (typeof q.ref === 'string') {
+          if (!q.ref || typeof q.repo !== 'string') return ''
+          const g = await engine.request({ op: 'git-show', path: q.repo, ref: q.ref, file: uri.path.slice(1) })
+          return typeof g.text === 'string' ? g.text : ''
+        }
+        const a = await engine.request({ op: 'worktree-base', path: q.dir ?? '', file: uri.path.slice(1) })
         return typeof a.text === 'string' ? a.text : ''
       },
     }),

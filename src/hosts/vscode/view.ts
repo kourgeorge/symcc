@@ -1,10 +1,10 @@
 // The board panel's view for the Cursor extension, worked out from the view each publish hands the host
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
-import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns, LiveLane } from '../../engine/engine'
-import { laneRight, scoutListRows, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S, detailRows, taskSections, when } from '../../engine/engine'
+import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns, LiveLane, SectionLine } from '../../engine/engine'
+import { laneRight, scoutListRows, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S, detailRows, taskSections, when, hasMergedChanges, type mergedChanges } from '../../engine/engine'
 import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf, messageTasks, closedAsks, whereLine, taskStateGroups, sessionNote } from '../../engine/engine'
-import type { PanelAction, PanelActionId, PanelBranches, PanelChatAsk, PanelChecker, PanelDepRef, PanelDetailRow, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelTrack, PanelView, PanelPageNav } from './protocol'
+import type { PanelAction, PanelActionId, PanelBranches, PanelChatAsk, PanelChecker, PanelDepRef, PanelDetailRow, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelTaskChanges, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelTrack, PanelView, PanelPageNav } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
@@ -236,7 +236,11 @@ function taskDeps(t: BoardTask, deps: DepIndex | undefined): Pick<PanelTask, 'af
 
 type TrackBoard = { maxMinutes?: number; checker?: unknown; mode?: unknown; working?: readonly { task: string; since?: number | string }[]; runningLanes?: readonly LiveLane[]; page?: TaskPageFacts }
 /** T-1917: what the task page's Details rows and Branch section are worked out from (as Claude Code's task page has them). */
-type TaskPageFacts = { all: BoardTask[]; archivedDone?: string[]; driving?: boolean; branches?: PaneView['task_branches']; autoRetries?: number }
+type TaskPageFacts = { all: BoardTask[]; archivedDone?: string[]; driving?: boolean; branches?: PaneView['task_branches']; autoRetries?: number; merged?: Record<string, MergedRead> }
+/** T-1953: a done task's merged changes as session.ts read them (engine's mergedChanges, for an editor); null: nothing to show */
+type MergedRead = Awaited<ReturnType<typeof mergedChanges>>
+/** T-1953: the hint under a done task's files on this page, where a click opens the editor's diff */
+export const MERGED_HINT = 'Click a file to see its diff · All files'
 
 /** Wide enough that core cuts no Branch title (the webview wraps its own lines). */
 const PAGE_COLS = 400
@@ -245,7 +249,7 @@ const PAGE_COLS = 400
  * T-1917: task `t`'s Details rows and Branch section, core's own: the rows of Claude Code's task page (detailRows, in its
  * order and words) and its Branch section's title and picture (taskSections, from the branch facts the view has).
  */
-function taskPage(t: BoardTask, nowMs: number, board: TrackBoard): Pick<PanelTask, 'rows' | 'branch' | 'state' | 'phase'> {
+function taskPage(t: BoardTask, nowMs: number, board: TrackBoard): Pick<PanelTask, 'rows' | 'branch' | 'state' | 'phase' | 'changes'> {
   const p = board.page
   if (!p) return {}
   const detail = { roles: S.roles, kinds: S.kinds, all: p.all, when, nowMs, board: { mode: board.mode, checker: board.checker }, driving: p.driving ?? false, ...(p.archivedDone ? { archivedDone: p.archivedDone } : {}) }
@@ -258,7 +262,28 @@ function taskPage(t: BoardTask, nowMs: number, board: TrackBoard): Pick<PanelTas
   const facts = p.branches?.[t.id]
   const section = facts ? taskSections(full, { width: PAGE_COLS, nowMs, detail, branch: facts }).find(s => s.id === 'branch') : undefined
   const branch: PanelTaskBranch | undefined = section?.graph ? { title: section.title, ...section.graph } : undefined
-  return { rows, state, ...(phase ? { phase } : {}), ...(branch ? { branch } : {}) }
+  const changes = mergedSection(full, nowMs, detail, p.merged)
+  return { rows, state, ...(phase ? { phase } : {}), ...(branch ? { branch } : {}), ...(changes ? { changes } : {}) }
+}
+
+/**
+ * T-1953: done task `t`'s Changes section, core's (taskSections from the merged changes session.ts read): its heading,
+ * one row per file and the hint; `gone` with core's one dim line when git no longer has its commits; `unread` when they
+ * weren't read yet. None for a task with no merged change (an investigation, an errand, no commits) or nothing to show.
+ */
+function mergedSection(t: BoardTask, nowMs: number, detail: Parameters<typeof taskSections>[1]['detail'], merged: Record<string, MergedRead> | undefined): PanelTaskChanges | undefined {
+  if (!hasMergedChanges(t)) return undefined
+  if (!merged || !(t.id in merged)) return { title: '', rows: [], hint: '', unread: true }
+  const m = merged[t.id]
+  if (!m) return undefined
+  const section = taskSections(t, { width: PAGE_COLS, nowMs, detail, changes: { files: m.files, error: m.error, ...(m.gone ? { gone: true } : {}) }, changesHint: `  ${MERGED_HINT}` }).find(s => s.id === 'changes')
+  if (!section) return undefined
+  const text = (l: SectionLine) => l.segs.map(s => s.text).join('').trim()
+  if (m.gone) return { title: section.title, rows: [], hint: '', note: section.lines.map(text).join(' '), gone: true }
+  const rows = section.lines.filter(l => l.action?.diff).map(l => ({ file: l.action!.diff!, segs: l.segs.map(s => ({ text: s.text, color: s.color })) }))
+  const last = section.lines[section.lines.length - 1]
+  const note = section.lines.filter(l => !l.action?.diff && l !== last).map(text).filter(Boolean).join(' ')
+  return { title: section.title, rows, hint: last ? text(last) : '', ...(note ? { note } : {}) }
 }
 
 /**
@@ -522,9 +547,10 @@ const PAGE_NAV = pageNav()
  * with git by the caller, see session.ts); `project` is the project folder's name; `name` the plugin's (its commands'
  * prefix); `orgMem` org-mem's notes and file (src/engine/app/org-mem.ts orgMemNow, also read by the caller); `checkers` the
  * texts of the checker reports (checkerOf) read so far, by file; `scoutRuns` each scout's recent runs (panelScoutRuns,
- * read by the caller; else the view's own scout_runs), for its page.
+ * read by the caller; else the view's own scout_runs), for its page; `merged` the done tasks' merged changes read so far
+ * (session.ts, engine's mergedChanges), for their Changes sections (a done task left out: not read yet).
  */
-export function panelView(v: PaneView, o: { project: string; dir: string; nowMs: number; name?: string; changes?: Record<string, DiffFile[]>; orgMem?: { notes: OrgMemNote[]; file: string }; checkers?: Record<string, string>; scoutRuns?: ScoutRuns }): PanelView {
+export function panelView(v: PaneView, o: { project: string; dir: string; nowMs: number; name?: string; changes?: Record<string, DiffFile[]>; orgMem?: { notes: OrgMemNote[]; file: string }; checkers?: Record<string, string>; scoutRuns?: ScoutRuns; merged?: Record<string, MergedRead> }): PanelView {
   const nowMs = o.nowMs
   const follows = followsOf(v, o.name ?? DEFAULT_NAME, nowMs)
   const tasks = (v.tasks ?? []) as BoardTask[]
@@ -556,7 +582,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   )
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const deps = depIndex(tasks, open, v.archived_done ?? [])
-  const rowBoard: TrackBoard = { ...(typeof v.max_minutes === 'number' ? { maxMinutes: v.max_minutes } : {}), checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map(x => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...(typeof v.auto_retries === 'number' ? { autoRetries: v.auto_retries } : {}), ...(v.archived_done ? { archivedDone: v.archived_done } : {}), ...(v.task_branches ? { branches: v.task_branches } : {}) } }
+  const rowBoard: TrackBoard = { ...(typeof v.max_minutes === 'number' ? { maxMinutes: v.max_minutes } : {}), checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map(x => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...(typeof v.auto_retries === 'number' ? { autoRetries: v.auto_retries } : {}), ...(v.archived_done ? { archivedDone: v.archived_done } : {}), ...(v.task_branches ? { branches: v.task_branches } : {}), ...(o.merged ? { merged: o.merged } : {}) } }
   const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, tasks: day.tasks.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)) }))
   const rawScouts = sortScouts(v.scouts ?? [])
   const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0)

@@ -62,7 +62,7 @@ export function statusOf(v: PanelView): Extract<EditorAction, { do: 'status' }> 
   return { do: 'status', text: r ? `$(pulse) symcc: ${r} running` : 'symcc', tooltip: r ? v.lanes.map(l => `${l.id} ${l.title}`).join('  \n') : 'Nothing needs you. Open the board', needs: 0 }
 }
 
-export type BoardSession = Pick<CursorSession, 'lead' | 'message' | 'slash' | 'models' | 'view' | 'steps' | 'act' | 'answer' | 'mode' | 'runScout' | 'forget' | 'command' | 'worktrees' | 'setting' | 'def' | 'project' | 'scoutSet'>
+export type BoardSession = Pick<CursorSession, 'lead' | 'message' | 'slash' | 'models' | 'view' | 'steps' | 'act' | 'answer' | 'mode' | 'runScout' | 'forget' | 'command' | 'worktrees' | 'setting' | 'def' | 'project' | 'scoutSet' | 'mergedRead' | 'diffRef'>
 
 /** What a webview that asks for a folder is told by serve: only the extension can show the editor's folder picker, and one from before it passes the message on. */
 export const NO_FOLDER_PICKER = 'Update the symcc extension to pick a folder here.'
@@ -422,6 +422,15 @@ export function openBoard(o: BoardOptions): Board {
     }
     if (m.type === 'command') return s().command(m.name, m.args ?? '')
     if (m.type === 'worktree') return worktreeAction(m.path, m.action, m.file)
+    // T-1953: a done task's merged files: read for its page; opened in the editor's own diff (one file, or all of them)
+    if (m.type === 'merged-read') {
+      await s().mergedRead(m.task)
+      return ''
+    }
+    if (m.type === 'diff-ref') {
+      o.editor({ do: 'diff-ref', ...(await s().diffRef(m.task, m.file)), ...(m.file ? {} : { all: true }) })
+      return ''
+    }
     // the Settings page's changes, each as the owner; one that wasn't made answers not ok, with the engine's words
     const made = (a: OwnerAnswer) => {
       if (!a.ok) throw new Error(a.text)

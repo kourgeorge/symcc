@@ -428,6 +428,12 @@ export function TaskBody({ task, tasks, lane, stages, news, steps, onTask, onOpe
           )}
         </DetailSection>
       )}
+      {task.changes && !task.changes.unread && (
+        <DetailSection task={task} part="changes" title={task.changes.title}>
+          <MergedChanges task={task} changes={task.changes} />
+        </DetailSection>
+      )}
+      {task.changes?.unread && <MergedRead task={task.id} />}
       {!!(task.after?.length || task.blocks?.length) && (
         <DetailSection task={task} part="deps" title="Dependencies">
           <TaskDepChips task={task} tasks={tasks} onTask={onTask} />
@@ -458,6 +464,59 @@ export function TaskBody({ task, tasks, lane, stages, news, steps, onTask, onOpe
 
 /** The heading of the worker's summary: what the task's state makes it (the Claude Code task page's words). */
 const workTitle = (t: PanelTask): string => (t.status === 'done' ? 'Done' : t.status === 'dropped' ? 'Dropped' : t.status === 'failed' ? 'Failed' : 'Work so far')
+
+/** T-1953: asks serve once for a done task's merged files the view has none of yet (it sends the view again with them). */
+function MergedRead({ task }: { task: string }) {
+  useEffect(() => void ask({ type: 'merged-read', task }).catch(() => undefined), [task])
+  return null
+}
+
+/**
+ * T-1953: a done task's Changes, core's section: a button per file (its name, +added in green, -removed in red) that
+ * opens the file's side-by-side diff in the editor, and All files for the editor's multi-file diff; one dim line when
+ * git no longer has the task's commits. The web board (no editor) lists the files only.
+ */
+export function MergedChanges({ task, changes, web = webBoard }: { task: PanelTask; changes: NonNullable<PanelTask['changes']>; web?: boolean }) {
+  const [problem, setProblem] = useState('')
+  const open = (file?: string) => {
+    setProblem('')
+    ask({ type: 'diff-ref', task: task.id, ...(file ? { file } : {}) }).catch((e: Error) => setProblem(e.message))
+  }
+  if (changes.gone) return <p className="dim merged-gone">{changes.note}</p>
+  const segs = (r: (typeof changes.rows)[number]) =>
+    r.segs.map((s, j) => (
+      <span key={j} className={`dseg-${s.color}${s.bold ? ' is-bold' : ''}`}>
+        {s.text}
+      </span>
+    ))
+  return (
+    <div className="merged-changes">
+      {changes.note && <p className="dim">{changes.note}</p>}
+      <div className="merged-files">
+        {changes.rows.map(r =>
+          web ? (
+            <div key={r.file} className="merged-file">
+              {segs(r)}
+            </div>
+          ) : (
+            <button key={r.file} type="button" className="merged-file" data-file={r.file} title={`Show ${r.file}'s diff`} onClick={() => open(r.file)}>
+              {segs(r)}
+            </button>
+          ),
+        )}
+      </div>
+      {!web && !!changes.rows.length && (
+        <p className="merged-hint">
+          <Button secondary onClick={() => open()}>
+            All files
+          </Button>{' '}
+          <span className="dim">{changes.hint}</span>
+        </p>
+      )}
+      {problem && <p className="empty">{problem}</p>}
+    </div>
+  )
+}
 
 
 /** T-1917: the Branch section's heading: core's title line (taskBranchTitle) and the change's size after it; with no

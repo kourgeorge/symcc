@@ -5,6 +5,9 @@
 - **Tasks tab**: the Dependencies graph hides done tasks at first; its **Done** button shows them.
 - **Running agents strip** above the prompt: each task row starts with its stage icon, as Claude Code's band does
   (▶ worker, ✎ prep, ⌕ checker, ⧗ queue, ⊛ tests, ⇢ merging), in place of the spinner; the stage word stays at the end.
+- **Done task page**: a **Changes** section lists the files the task merged, each with +added −removed, as Claude
+  Code's page does. Click a file to open VS Code's side-by-side diff (before ↔ after the merge), or **All files** for the
+  multi-file diff. A task whose commits are gone says so.
 
 ## 0.7.24
 

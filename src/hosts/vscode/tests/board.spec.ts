@@ -46,6 +46,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
     ['reports', 'Report files'],
     ['facts', 'Details'],
     ['branch', 'branchTitle(task)'],
+    ['changes', 'task.changes.title'],
     ['deps', 'Dependencies'],
     ['what', 'What to do'],
     ['checker', 'Checker report'],

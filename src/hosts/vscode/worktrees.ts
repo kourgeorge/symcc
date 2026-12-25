@@ -10,6 +10,7 @@ import { homedir } from 'node:os'
 import type { Host, SymccTask } from '../../engine/engine'
 import { git, removeWorktree, S, workers, starting, finishing, approving, intoOf, isFinished } from '../../engine/engine'
 import type { PanelFile, PanelWorktree } from './protocol'
+import type { DiffRefFile } from './contract'
 
 /** How many of a worktree's commits and changed files the page gets. */
 const COMMITS_SHOWN = 8
@@ -120,6 +121,39 @@ export type Worktrees = {
   base: (path: string, file: string) => Promise<{ text: string; ref: string }>
   /** removes a finished task's leftover folder; answers what happened */
   remove: (path: string) => Promise<string>
+  /** T-1953: file `file` at commit `ref` of the project's repository `repo` ('' when the commit has no such file) */
+  show: (repo: string, ref: string, file: string) => Promise<string>
+}
+
+/**
+ * T-1953: the files of a done task's merge (the engine's mergedChanges list, `files`, in its order) as the editor's diff
+ * opens them: `git diff --name-status -M` between `before` and `after` says which were added, deleted or renamed; a
+ * rename's two rows (its old path deleted, its new path added) are one file, by its new path.
+ */
+export async function diffRefFiles($: Host, repo: string, before: string, after: string, files: readonly string[]): Promise<DiffRefFile[]> {
+  const r = await git($, ['diff', '--name-status', '-M', '-z', before, after], repo, 30_000).catch(() => null)
+  const words = r && r.exitCode === 0 ? String(r.stdout ?? '').split('\0') : []
+  const status = new Map<string, DiffRefFile>()
+  const renamedFrom = new Set<string>()
+  for (let i = 0; i < words.length; ) {
+    const s = words[i++] ?? ''
+    if (!s) continue
+    if (s[0] === 'R' || s[0] === 'C') {
+      const old = words[i++] ?? ''
+      const path = words[i++] ?? ''
+      if (s[0] === 'R') renamedFrom.add(old)
+      status.set(path, s[0] === 'R' ? { path, old, status: 'renamed' } : { path, status: 'added' })
+      continue
+    }
+    const path = words[i++] ?? ''
+    status.set(path, { path, status: s[0] === 'A' ? 'added' : s[0] === 'D' ? 'deleted' : 'modified' })
+  }
+  const listed = new Set(files)
+  return files.flatMap(path => {
+    const s = status.get(path)
+    if (renamedFrom.has(path) && !s && [...status.values()].some(x => x.old === path && listed.has(x.path))) return []
+    return [s ?? { path, status: 'modified' as const }]
+  })
 }
 
 /**
@@ -190,6 +224,15 @@ export function projectWorktrees($: Host, root: string, tasks: () => readonly Sy
       // removeWorktree asks git in its task's repository, the board's own for a task no longer on the board
       if (await stat(path).catch(() => null)) return `${w.where} couldn't be removed: it is still there.`
       return `Removed ${w.where}.${w.branch ? ` Its branch ${w.branch} is kept.` : ''}`
+    },
+    async show(repo, ref, file) {
+      if (!/^[0-9a-f]{4,64}$/i.test(ref)) throw new Error('no such commit')
+      if (!file || file.startsWith('-') || file.includes('\0')) throw new Error('no such file')
+      const at = await real(repo)
+      const ours = await Promise.all([...new Set([root, ...repos()])].map(real))
+      if (!ours.includes(at)) throw new Error(`${repo} is not one of this project's repositories`)
+      const r = await git($, ['show', `${ref}:${file}`], repo, 30_000)
+      return r.exitCode === 0 ? r.stdout : ''
     },
   }
 }

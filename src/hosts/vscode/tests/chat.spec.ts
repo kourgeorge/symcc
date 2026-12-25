@@ -5304,6 +5304,50 @@ describe('T-1845: an investigation\'s report files on the board', () => {
   })
 })
 
+describe("T-1953: a done task's Changes open in the editor's own diff", () => {
+  const task = sampleTask('T-7', 'done', 'done')
+  const seg = (text: string, color: string) => ({ text, color })
+  const changes = {
+    title: 'Changes (3 files, merged e0b0271)',
+    rows: [
+      { file: 'a.txt', segs: [seg('a.txt    ', 'muted'), seg('+2', 'success'), seg(' ', 'muted'), seg('-1', 'error')] },
+      { file: 'add.txt', segs: [seg('add.txt  ', 'muted'), seg('+1', 'success'), seg(' ', 'muted'), seg('-0', 'error')] },
+      { file: 'del.txt', segs: [seg('del.txt  ', 'muted'), seg('+0', 'success'), seg(' ', 'muted'), seg('-2', 'error')] },
+    ],
+    hint: 'Click a file to see its diff · All files',
+  }
+
+  test('each file is a button that asks for its diff-ref, All files asks for all of them; the web board only lists them', async () => {
+    await loadChat()
+    const { MergedChanges } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/board-page.tsx'))) as typeof import('../extension/webview/board-page')
+    const tree = MergedChanges({ task, changes, web: false }) as unknown as Renderable
+    const html = renderToHtml(tree)
+    expect(html).toContain('<span class="dseg-success">+2</span>')
+    expect(html).toContain('<span class="dseg-error">-1</span>')
+    expect(html).toContain('Click a file to see its diff · All files')
+    askCalls.length = 0
+    for (const f of ['a.txt', 'add.txt', 'del.txt']) (findVNode(tree, v => v.type === 'button' && v.props['data-file'] === f)!.props.onClick as () => void)()
+    ;(findVNode(tree, v => v.props.children === 'All files')!.props.onClick as () => void)()
+    expect(askCalls).toEqual([
+      { type: 'diff-ref', task: 'T-7', file: 'a.txt' },
+      { type: 'diff-ref', task: 'T-7', file: 'add.txt' },
+      { type: 'diff-ref', task: 'T-7', file: 'del.txt' },
+      { type: 'diff-ref', task: 'T-7' },
+    ])
+    const web = renderToHtml(MergedChanges({ task, changes, web: true }) as unknown as Renderable)
+    expect(web).toContain('+2')
+    expect(web).not.toContain('<button')
+    expect(web).not.toContain('All files')
+  })
+
+  test('a task whose commits are gone shows only the dim note', async () => {
+    await loadChat()
+    const { MergedChanges } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/board-page.tsx'))) as typeof import('../extension/webview/board-page')
+    const html = renderToHtml(MergedChanges({ task, changes: { title: 'Changes', rows: [], hint: '', note: 'its commits are no longer in this repo', gone: true }, web: false }) as unknown as Renderable)
+    expect(html).toBe('<p class="dim merged-gone">its commits are no longer in this repo</p>')
+  })
+})
+
 describe('T-1885: every task id in the panel has the one id look (.task-ref), its title never does', () => {
   /** The ids drawn in the id look: an element whose class is task-ref and whose own text is the id. */
   const styledIds = (html: string) => [...html.matchAll(/<(?:span|button)[^>]*class="task-ref"[^>]*>(T-\d+)<\/(?:span|button)>/g)].map(m => m[1])

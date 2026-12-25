@@ -131,21 +131,34 @@ export async function mergedBefore($: Host, t: Pick<SymccTask, 'id' | 'runs'>, m
 }
 
 /** What a done task's page shows under Changes: its files, the commit it merged as, and what main was before it. */
-export type MergedChanges = { files: DiffFile[]; error: string; merged: string; before: string }
+export type MergedChanges = { files: DiffFile[]; error: string; merged: string; before: string; repo?: string; gone?: boolean }
 
 /** T-1086: the answers kept in memory for the page (nothing is saved in the data folder); null: nothing to show. */
 const mergedMemo = new Map<string, MergedChanges | null>()
+/** T-1953: the tasks (by memo key) whose merged commit git no longer has */
+const mergedGone = new Set<string>()
 
 /** Forgets the answers kept in memory (a plugin reload; tests). */
 export function resetMergedChanges() {
   mergedMemo.clear()
+  mergedGone.clear()
 }
 
 /**
  * T-1086: a done change task's Changes: `git diff --numstat <main before> <merged commit>`, read from the commits
  * the task recorded; null for an investigation or errand, a task with no merged commit, or when git has none of it.
+ * T-1953: with `editor`, an editor's page (VS Code's native diffs): the answer names the task's repo, and a task whose
+ * commits git no longer has answers `gone` with no files (in place of null).
  */
-export async function mergedChanges($: Host, t: SymccTask): Promise<MergedChanges | null> {
+export async function mergedChanges($: Host, t: SymccTask, o: { editor?: boolean } = {}): Promise<MergedChanges | null> {
+  const got = await mergedRead($, t)
+  if (!o.editor || !hasMergedChanges(t)) return got
+  const merged = (t as BoardTask).merged!
+  if (got) return { ...got, repo: repoOf(t) }
+  return mergedGone.has(`${t.id}:${merged}`) ? { files: [], error: '', merged, before: '', repo: repoOf(t), gone: true } : null
+}
+
+async function mergedRead($: Host, t: SymccTask): Promise<MergedChanges | null> {
   if (!hasMergedChanges(t) || projectGone(t)) return null
   const merged = (t as BoardTask).merged!
   const key = `${t.id}:${merged}`
@@ -157,6 +170,7 @@ export async function mergedChanges($: Host, t: SymccTask): Promise<MergedChange
   const got = files.length ? { files, error: '', merged, before } : null
   // a missing commit or an empty diff is a final answer (kept); a failed git diff is tried again next time
   if (!before || r?.exitCode === 0) mergedMemo.set(key, got)
+  if (!before) mergedGone.add(key)
   return got
 }
 

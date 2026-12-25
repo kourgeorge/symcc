@@ -197,6 +197,40 @@
 .dseg-suggestion {
   color: var(--ask);
 }
+/* T-1953: a done task's Changes: its heading as core writes it (a sha in it), one button per file in the aligned
+   columns core pads (name, +added, -removed), All files and the hint under them */
+.task-body > .is-changes .part-head {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.merged-files {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.merged-file {
+  font-family: var(--vscode-editor-font-family, monospace);
+  white-space: pre;
+  background: none;
+  border: 0;
+  padding: 1px 4px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+div.merged-file {
+  cursor: default;
+}
+button.merged-file:hover,
+button.merged-file:focus-visible {
+  background: var(--vscode-list-hoverBackground);
+}
+.merged-hint {
+  margin-top: 6px;
+}
 /* T-1917: the Branch section: core's title line (normal case, it names the branch) and its picture, which scrolls in
    its own box when wider than the pane. Columns are the fork and each point; rows: main, marks, the task's line, sha, try. */
 .task-body > .detail-section .part-head .branch-title {
