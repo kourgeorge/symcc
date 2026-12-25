@@ -395,7 +395,11 @@ test("the lead chat on Cursor: it loads the project's and plugins' settings, a t
 
     const slash = await s.slash()
     expect(slash.find(c => c.name === 'symcc')?.kind).toBe('symcc')
-    expect(slash.some(c => c.name === 'symcc-answer')).toBe(true)
+    expect(slash.filter(c => c.name === 'symcc-answer').length).toBe(1)
+    // T-1967: the typed /symcc-answer (now from COMMANDS(), not a Cursor-only addition) answers the owner itself
+    const noId = await s.message('/symcc-answer')
+    expect(noId.said).toContain('/symcc-answer T-5')
+    expect(leadTurns().some(t => t.text.includes('symcc-answer'))).toBe(false)
     expect(slash.find(c => c.name === 'tidy')).toEqual({ name: 'tidy', description: 'Tidy the code before a review.', kind: 'skill', scope: 'project' })
     expect(slash.find(c => c.name === 'grill-me')).toEqual({ name: 'grill-me', description: 'A relentless interview.', kind: 'skill', scope: 'user', hint: 'the plan' })
 
@@ -430,6 +434,26 @@ test("the lead chat on Cursor: it loads the project's and plugins' settings, a t
     await s.close()
     await rm(repo, { recursive: true, force: true })
     await rm(home, { recursive: true, force: true })
+  }
+}, 120_000)
+
+test('T-1967: on Cursor the typed /symcc-answer (from COMMANDS()) answers a waiting task and a question for you', async () => {
+  const repo = await scratchRepo()
+  const sdk = fakeSdk(async () => ({ status: 'finished', result: 'none' }))
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-t1967' })
+  try {
+    await s.command('symcc-init')
+    await s.message('/symcc-settings mode paused')
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await s.tool('ask', { task: 'T-1', question: 'Which greeting?' })
+    expect((await board(repo)).tasks[0]?.status).toBe('waiting')
+    expect((await s.message('/symcc-answer T-1 hi')).said).toBeTruthy()
+    expect((await board(repo)).tasks[0]?.status).not.toBe('waiting')
+    await s.tool('question', { action: 'add', text: 'Add a scout?', options: ['yes', 'no'] })
+    expect((await s.message('/symcc-answer Q-1 yes')).said).toContain('Q-1 answered: yes')
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
   }
 }, 120_000)
 
