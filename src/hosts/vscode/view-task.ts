@@ -2,7 +2,7 @@
 // actions, needs, timeline, checker report, dependencies and page sections, in the board's own words.
 import type { SymccTask, PaneView, LiveLane, SectionLine } from '../../engine/engine'
 import { laneRight, S, detailRows, taskSections, when, hasMergedChanges, type mergedChanges } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, needsYou, taskAsks, taskActions, whyFailed, shownStatus, roleOf, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, sizeSegs, checkerReportOf, normId, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, STAGE_IDS, STAGE_FALLBACK, type StageId, modeOf, workflowOf, closedAsks, taskStateGroups, sessionNote } from '../../engine/engine'
+import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, needsYou, taskAsks, taskActions, whyFailed, shownStatus, roleOf, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, sizeSegs, checkerReportOf, normId, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, STAGE_IDS, STAGE_FALLBACK, type StageId, modeOf, workflowOf, closedAsks, taskStateGroups } from '../../engine/engine'
 import type { PanelAction, PanelActionId, PanelChatAsk, PanelChecker, PanelDepRef, PanelDetailRow, PanelTimeline, PanelNeed, PanelReportResult, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelTaskChanges, PanelStation, PanelTrack } from './protocol'
 
 export const ms = (iso: unknown): number | undefined => {
@@ -215,21 +215,20 @@ const PAGE_COLS = 400
  * T-1917: task `t`'s Details rows and Branch section, core's own: the rows of Claude Code's task page (detailRows, in its
  * order and words) and its Branch section's title and picture (taskSections, from the branch facts the view has).
  */
-function taskPage(t: BoardTask, nowMs: number, board: TrackBoard): Pick<PanelTask, 'rows' | 'branch' | 'state' | 'phase' | 'changes'> {
+function taskPage(t: BoardTask, nowMs: number, board: TrackBoard): Pick<PanelTask, 'rows' | 'branch' | 'state' | 'changes'> {
   const p = board.page
   if (!p) return {}
   const detail = { roles: S.roles, kinds: S.kinds, all: p.all, when, nowMs, board: { mode: board.mode, checker: board.checker }, driving: p.driving ?? false, ...(p.archivedDone ? { archivedDone: p.archivedDone } : {}) }
   const full: BoardTask = { ...t, files: t.files ?? [], after: t.after ?? [], details: t.details ?? '' }
   const seg = (s: Seg) => ({ text: s.text, color: s.color, ...(s.bold ? { bold: true } : {}), ...(s.italic ? { italic: true } : {}) })
   const rows: PanelDetailRow[] = detailRows(full, detail).map(r => ({ label: r.label, segs: r.segs.map(seg) }))
-  // T-1945: the state line of Claude Code's task page (core's taskStateGroups); its note (sessionNote) goes on a line of its own
+  // T-1945: the state line of Claude Code's task page (core's taskStateGroups); T-1964: no phase line under it
   const state = taskStateGroups(full, { nowMs, ...(p.autoRetries !== undefined ? { autoRetries: p.autoRetries } : {}) }).map(g => g.map(seg))
-  const phase = sessionNote(full, p.driving ?? false, nowMs).trim()
   const facts = p.branches?.[t.id]
   const section = facts ? taskSections(full, { width: PAGE_COLS, nowMs, detail, branch: facts }).find(s => s.id === 'branch') : undefined
   const branch: PanelTaskBranch | undefined = section?.graph ? { title: section.title, ...section.graph } : undefined
   const changes = mergedSection(full, nowMs, detail, p.merged)
-  return { rows, state, ...(phase ? { phase } : {}), ...(branch ? { branch } : {}), ...(changes ? { changes } : {}) }
+  return { rows, state, ...(branch ? { branch } : {}), ...(changes ? { changes } : {}) }
 }
 
 /**

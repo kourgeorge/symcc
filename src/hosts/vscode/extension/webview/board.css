@@ -71,7 +71,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 2px 8px;
+  font-size: 12px;
 }
 .task-page-state.is-doing .codicon {
   color: var(--run);
@@ -92,12 +93,13 @@
 .task-page-state.is-failed .codicon {
   color: var(--bad);
 }
-/* T-1945: core's state line, its groups a wide gap apart (Claude Code's three spaces); the phase on a dim line under it */
+/* T-1945: core's state line, its groups a wide gap apart (Claude Code's three spaces); T-1964: compact, on one
+   wrapping line between the title and the buttons, no phase line */
 .task-page-state .state-group {
   white-space: pre-wrap;
 }
 .task-page-state .state-group + .state-group {
-  margin-left: 1em;
+  margin-left: 0.5em;
 }
 .task-page-state .is-bold {
   font-weight: 600;
@@ -105,26 +107,41 @@
 .task-page-state .is-italic {
   font-style: italic;
 }
-.task-page-phase {
-  margin-top: 2px;
-}
-/* T-1918: the task's buttons in the page header, core's groups set apart by a wider gap; they wrap on a narrow pane */
+/* T-1918: the task's buttons in the page header, core's groups set apart by a wider gap; they wrap on a narrow pane.
+   T-1964: small and quiet: a low height, a smaller font, the non-primary ones ghost-like (no fill until hovered) */
 .task-page-actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 8px 0 4px;
+  gap: 6px;
+  margin: 6px 0 4px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
 }
 .task-page-actions .action-groups {
-  gap: 6px 18px;
+  gap: 4px 14px;
 }
 .task-page-actions .action-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+}
+.task-page-actions vscode-button {
+  --vscode-font-size: 11px;
+}
+.task-page-actions vscode-button::part(base) {
+  min-height: 20px;
+  line-height: 18px;
+  padding: 0 8px;
+  border-radius: 3px;
+}
+.task-page-actions vscode-button[secondary] {
+  --vscode-button-secondaryBackground: transparent;
+  --vscode-button-border: var(--vscode-widget-border, var(--vscode-panel-border, transparent));
+  --vscode-button-secondaryForeground: var(--vscode-descriptionForeground, var(--vscode-foreground));
+}
+.task-page-actions vscode-button[secondary]:hover {
+  --vscode-button-secondaryForeground: var(--vscode-foreground);
 }
 .task-page-actions .task-ask {
   margin: 0 0 6px;

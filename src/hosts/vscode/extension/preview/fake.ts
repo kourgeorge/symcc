@@ -385,7 +385,6 @@ function busyView(): PanelView {
           [{ text: 'change', color: 'suggestion' }, { text: ' · ', color: 'inactive' }, { text: 'general', color: 'ide' }, { text: ' · ', color: 'inactive' }, { text: 'try 1/3', color: 'inactive' }],
           [{ text: '♟ from you', color: 'claude' }],
         ],
-        phase: 'worker on it',
         timelineCount: 3,
         timeline: [
           { mark: '●', tone: 'step', at: hm(m(3.7)), who: 'worker', label: 'try 1', said: 'asked owner for issued_at date format' },
@@ -414,7 +413,6 @@ function busyView(): PanelView {
           [{ text: 'bug', color: 'suggestion' }, { text: ' · ', color: 'inactive' }, { text: 'general', color: 'ide' }, { text: ' · ', color: 'inactive' }, { text: 'try 1/3', color: 'inactive' }],
           [{ text: '◆ lead', color: 'success' }],
         ],
-        phase: 'running the tests',
       }),
       task('T-45', 'Webhook retry backoff', 'doing', 'running', {
         attempts: 2,

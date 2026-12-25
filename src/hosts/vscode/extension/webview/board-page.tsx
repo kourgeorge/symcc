@@ -278,7 +278,6 @@ export function TaskPage({ id, task, order, nav, tasks, lane, stages, news, step
               </>
             )}
           </p>
-          {task.phase && <p className="task-page-phase dim">{task.phase}</p>}
           <TaskHeadActions key={`${task.id}-actions`} task={task} onSay={onSay} onTask={onTask} />
           <TaskBody key={task.id} task={task} tasks={tasks} lane={lane} stages={stages} news={news} steps={steps} onTask={onTask} onOpenSession={onOpenSession} />
         </>

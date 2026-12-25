@@ -201,7 +201,7 @@ export function bashOutsideFolder(command: unknown, worktree: Folders, root: Fol
 /** The reason a worker reads when its shell command naming project path `rel` (or BASH_DOTDOT) is refused. */
 export const bashOutsideText = (rel: string, worktree: string): string =>
   rel === BASH_DOTDOT
-    ? `Refused: this command has a ".." path piece. Use full paths inside your own folder ${worktree} instead.`
+    ? `Refused: this command has a ".." path piece. Use full paths inside your own folder ${worktree} instead. If the ".." is inside file text (an import like '../x'), make that change with the Edit or Write tool instead of Bash.`
     : rel === BASH_ABOVE
       ? `Refused: this command changes to a folder above the project, from where a relative path reaches the owner's copy. Stay in your own folder ${worktree} and use full paths.`
       : `Refused: this command names ${rel || 'the project folder'} in the owner's copy of the project, outside your own folder. Work only in your own folder ${worktree}: use paths inside it, never the owner's copy, even to read.`
