@@ -1211,7 +1211,7 @@ test('diff lines are colored: added in success, removed in error, headers and hu
 })
 
 test('slash commands all start with the plugin name: open, one task, scout, settings, help', () => {
-  expect(commandNames()).toEqual(['symcc', 'symcc-task', 'symcc-scout', 'symcc-settings', 'symcc-help', 'symcc-disable', 'symcc-enable', 'symcc-init', 'symcc-drive'])
+  expect(commandNames()).toEqual(['symcc', 'symcc-task', 'symcc-scout', 'symcc-settings', 'symcc-help', 'symcc-disable', 'symcc-enable', 'symcc-init', 'symcc-drive', 'symcc-stats', 'symcc-doctor', 'symcc-update', 'symcc-web', 'symcc-answer'])
   expect(commandNames('crew')[0]).toBe('crew')
   expect(commandNames('crew')).toContain('crew-help')
   expect(parseCommand('symcc', '')).toEqual({ kind: 'open' })
