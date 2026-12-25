@@ -107,8 +107,12 @@ export type ServeLine =
 
 /** A line the extension writes on serve's stdin. */
 export type ExtensionLine =
-  /** a message from the board's webview `surface`, passed on unread */
-  | { op: 'webview'; surface: Surface; message: unknown }
+  /**
+   * a message from the board's webview `surface`, passed on unread. `web` (T-1999): it came from a web board's browser
+   * tab (src/hosts/web/web-front.ts), which opens pages itself, maybe on another device: a page a command writes is
+   * not opened on serve's machine.
+   */
+  | { op: 'webview'; surface: Surface; message: unknown; web?: true }
   /** the owner's answer to a confirm */
   | { op: 'confirmed'; id: number; ok: boolean }
   /** the owner's message to the lead from an editor command */

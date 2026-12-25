@@ -91,7 +91,8 @@ export type BoardOptions = {
 export type Board = {
   /** loads what was kept, then tells the session the lead's settings and lists the models and the slash commands */
   start: () => Promise<void>
-  fromWebview: (m: FromWebview, surface: Surface) => Promise<void>
+  /** `web` (T-1999): it came from a web board's tab, which opens a page a command writes itself (none is opened here) */
+  fromWebview: (m: FromWebview, surface: Surface, how?: { web?: boolean }) => Promise<void>
   /** the owner's answer to a confirm */
   confirmed: (id: number, ok: boolean) => void
   /** the owner's message to the lead from an editor command */
@@ -198,9 +199,9 @@ export function openBoard(o: BoardOptions): Board {
    * Sends the owner's message to the lead (into its running turn, or for its next with `queue`); a /command that
    * answered the owner itself adds its answer.
    */
-  const sendLead = async (text: string, images: readonly ChatImage[] = [], queue = false) => {
+  const sendLead = async (text: string, images: readonly ChatImage[] = [], queue = false, web = false) => {
     const key = addChat('owner', text, images.length ? { images: images.map(i => `data:${i.mimeType};base64,${i.data}`) } : {})
-    const a = await s().message(text, images, queue)
+    const a = await s().message(text, images, queue, web ? { opens: false } : {})
     if (a.sent === 'steered' || a.sent === 'queued') markChat(key, { sent: a.sent })
     if (typeof a.said === 'string') addChat('note', a.said)
     return a.said ?? ''
@@ -425,7 +426,7 @@ export function openBoard(o: BoardOptions): Board {
     }
   }
 
-  const answerOf = async (m: Extract<FromWebview, { id: number }>, surface: Surface): Promise<string> => {
+  const answerOf = async (m: Extract<FromWebview, { id: number }>, surface: Surface, web: boolean): Promise<string> => {
     if (m.type === 'provider-check') return providerCheck(m, surface)
     if (m.type === 'copy-task') return copyTask(m.task)
     if (m.type === 'session-read') return readSession(m, surface)
@@ -435,7 +436,7 @@ export function openBoard(o: BoardOptions): Board {
       o.editor({ do: 'setting', key: 'proxy', value: p })
       return p ? 'symcc restarts with the new proxy.' : 'symcc restarts without a proxy.'
     }
-    if (m.type === 'send') return sendLead(m.text, m.images, m.queue)
+    if (m.type === 'send') return sendLead(m.text, m.images, m.queue, web)
     if (m.type === 'summarize') {
       const said = (await s().lead.summarize()) ?? 'summarizing'
       if (said !== 'summarizing') addChat('note', `${said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}`)
@@ -456,7 +457,7 @@ export function openBoard(o: BoardOptions): Board {
       if (!note) throw new Error(`Note ${m.n} is gone from organizational memory.`)
       return (await confirm(note.ask, 'Delete', note.text)) ? s().forget(note.n, note.key) : ''
     }
-    if (m.type === 'command') return s().command(m.name, m.args ?? '')
+    if (m.type === 'command') return s().command(m.name, m.args ?? '', web ? { opens: false } : {})
     // T-1976: a report's View in the editor too: a project file's text, read-only (never one outside the project)
     if (m.type === 'read-file') {
       const text = await projectText(m.path)
@@ -520,7 +521,7 @@ export function openBoard(o: BoardOptions): Board {
           () => undefined,
         )
     },
-    async fromWebview(m, surface) {
+    async fromWebview(m, surface, how = {}) {
       if (m.type === 'ready') return sendAll(surface)
       if (m.type === 'lead-set') return setLead(m.settings)
       if (m.type === 'lead-stop') return void s().lead.stop().catch(() => undefined)
@@ -535,7 +536,7 @@ export function openBoard(o: BoardOptions): Board {
       if (!('id' in m)) return
       const reply = (ok: boolean, text: string) => post({ type: 'reply', id: m.id, ok, text }, surface)
       try {
-        reply(true, await answerOf(m, surface))
+        reply(true, await answerOf(m, surface, how.web === true))
       } catch (err) {
         reply(false, (err as Error).message)
       }

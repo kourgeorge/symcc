@@ -5573,7 +5573,8 @@ describe('T-1845: an investigation\'s report files on the board', () => {
         expect(askCalls).toEqual([{ type: 'command', name: 'symcc-task', args: 'T-7 report 2' }])
         const after = renderToHtml(draw(slots, files[1]!, web))
         expect(after).toContain('as a formatted page')
-        // an editor's engine opened it in the browser; the web board's server can't open this browser, so the page does
+        // an editor's engine opened it in the browser; for a web tab the engine only writes it (T-1999: the tab may be on
+        // another device, and opening it here too would open it twice), so the page opens it in a tab of its own
         expect(opened).toEqual(web ? [[reportPageHref(page(2)), '_blank', 'noopener']] : [])
         expect(after.includes('Open the formatted page')).toBe(web)
       }

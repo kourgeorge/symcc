@@ -109,11 +109,16 @@ function taskDoLine(id: string, c: TaskDo): string {
 /** What a slash command answers: its text, and whether it is only shown to the owner (not given to the lead). */
 export type CommandAnswer = { text: string; isTextDisplayOnly?: true }
 
+/** How a slash command runs. `opens: false` (T-1999): it came from a web board's tab, which opens pages itself (maybe on
+ *  another device), so a page it writes is not opened on this machine and its answer has no "opened" note. */
+export type CommandRun = { opens?: boolean }
+
 /**
  * A slash command runs (`command` without the slash, and its arguments). Every one of symcc's starts with its name
  * (see parseCommand): /<name> opens the panel, /<name>-<word> does one thing. null: not symcc's, the host runs it.
  */
-export async function runCommand(host: Host, command: string, args: string): Promise<CommandAnswer | null> {
+export async function runCommand(host: Host, command: string, args: string, how: CommandRun = {}): Promise<CommandAnswer | null> {
+  const opens = how.opens !== false
   if (!commandNames(S.N.name).includes(command)) return null
   const cmd = parseCommand(command, args, S.N.name)
   if (!cmd) return null
@@ -166,7 +171,7 @@ export async function runCommand(host: Host, command: string, args: string): Pro
       // T-902: the Live tab's picture as text in the chat, in every client; no panel opens
       return say(await viewText(host, b, 'status'))
     case 'board':
-      return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, true).catch((err: Error) => `Could not build the board page: ${err.message}`))
+      return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, opens).catch((err: Error) => `Could not build the board page: ${err.message}`))
     case 'open':
       // a host with no panel: the text board, as the board tool answers it (or why the board can't be read)
       if (!host.features.panel) return say(loaded.board ? boardText(b, Date.now(), shortHome(S.root, S.home), S.N.name, undefined, { driving: S.driving, chat: !!S.chat }, S.version) : `${loaded.broken} Then try again.`)
@@ -313,7 +318,7 @@ export async function runCommand(host: Host, command: string, args: string): Pro
       // T-1972: the report as a formatted page, opened in the browser; its full path where nothing opens
       const t = find(b, cmd.id) ?? (await findArchived(host, cmd.id))
       if (!t) return say(`${cmd.id} is not on the board.`)
-      return say(await reportHtmlText(host, t, cmd.try, true).catch((err: Error) => `Could not build the report page: ${err.message}`))
+      return say(await reportHtmlText(host, t, cmd.try, opens).catch((err: Error) => `Could not build the report page: ${err.message}`))
     }
     case 'diff': {
       const t = find(b, cmd.id)

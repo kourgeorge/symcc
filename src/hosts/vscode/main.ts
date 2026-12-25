@@ -83,7 +83,7 @@ export function sdkFor(agents: string | undefined, models: () => ModelsConfig = 
   throw new Error(`--agents is one of ${AGENT_CHOICES.map(c => c.id).join(', ')}, not ${agents}`)
 }
 
-type Request = { id?: unknown; op?: unknown; name?: unknown; input?: unknown; args?: unknown; text?: unknown; task?: unknown; action?: unknown; need?: unknown; mode?: unknown; model?: unknown; images?: unknown; path?: unknown; file?: unknown; ref?: unknown; n?: unknown; key?: unknown; surface?: unknown; message?: unknown; ok?: unknown; providers?: unknown; keys?: unknown }
+type Request = { id?: unknown; op?: unknown; name?: unknown; input?: unknown; args?: unknown; text?: unknown; task?: unknown; action?: unknown; need?: unknown; mode?: unknown; model?: unknown; images?: unknown; path?: unknown; file?: unknown; ref?: unknown; n?: unknown; key?: unknown; surface?: unknown; message?: unknown; web?: unknown; ok?: unknown; providers?: unknown; keys?: unknown }
 
 /** Whether `r` is the extension's models line (contract.ts ExtensionLine "models"), not the debug request that lists the models. */
 const isModelsLine = (r: Request): boolean => r.op === 'models' && (r.providers !== undefined || r.keys !== undefined)
@@ -319,7 +319,7 @@ async function main() {
       if (isModelsLine(r)) return takeModels(models, r, debug)
       if (r.op === 'webview') {
         if ((r.surface !== 'panel' && r.surface !== 'side') || !r.message || typeof r.message !== 'object') return
-        return void board.fromWebview(r.message as FromWebview, r.surface).catch(err => debug?.(`a webview message failed: ${(err as Error).message}`))
+        return void board.fromWebview(r.message as FromWebview, r.surface, { web: r.web === true }).catch(err => debug?.(`a webview message failed: ${(err as Error).message}`))
       }
       if (r.op === 'confirmed') return typeof r.id === 'number' && board.confirmed(r.id, r.ok === true)
       if (r.op === 'say') {

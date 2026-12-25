@@ -142,15 +142,16 @@ export type CursorSession = {
   lead: LeadChat
   /** runs one of the lead's tools (in symcc's plain words, e.g. "add") as the lead and answers its text */
   tool: (name: string, input: Record<string, unknown>) => Promise<string>
-  /** runs a slash command (without the slash, e.g. "symcc-init") and answers its text */
-  command: (name: string, args?: string) => Promise<string>
+  /** runs a slash command (without the slash, e.g. "symcc-init") and answers its text; `opens: false` (T-1999, a web
+   *  board's tab): a page it writes is not opened on this machine */
+  command: (name: string, args?: string, how?: CommandRun) => Promise<string>
   /**
    * the owner typed a message to the lead, with pictures. A /command of symcc's runs: its answer for the owner comes
    * back as `said` (nothing goes to the lead), any other goes to the lead; /<skill> tells the lead to use the skill.
    * While the lead works, a message goes into its running turn, or waits for its next one with `queue` (or when it
    * can't go in: it has pictures, or the turn just ended); `sent` says which.
    */
-  message: (text: string, images?: readonly SdkImage[], queue?: boolean) => Promise<{ said?: string; sent?: LeadSent }>
+  message: (text: string, images?: readonly SdkImage[], queue?: boolean, how?: CommandRun) => Promise<{ said?: string; sent?: LeadSent }>
   /** the slash commands the lead chat offers: symcc's and the skills */
   slash: () => Promise<SlashItem[]>
   /** the models the account can use (none where the SDK can't list them), and the owner's own; optional `agentId` lists another SDK's models */
@@ -189,6 +190,9 @@ export type CursorSession = {
   quiet: () => boolean
   close: (why?: string) => Promise<void>
 }
+
+/** How a slash command runs (the engine's runCommand option): `opens: false` writes a page without opening it. */
+export type CommandRun = { opens?: boolean }
 
 type SettingMessage = Extract<FromWebview, { type: 'setting' }>
 type DefMessage = Extract<FromWebview, { type: 'def' }>
@@ -493,7 +497,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
   }
   // what a waiting task shows depends on the time too (a merge that just ended, a lane that has been merged a while)
   const ticks = host.clock.every(30_000, redraw)
-  const command = async (name: string, args = '') => (await runCommand(host, name, args))?.text ?? `/${name} is not one of ${S.N.name}'s commands`
+  const command = async (name: string, args = '', how: CommandRun = {}) => (await runCommand(host, name, args, how))?.text ?? `/${name} is not one of ${S.N.name}'s commands`
   /** Why the owner can't change the board here now, in the words the engine's slash commands answer then, or nothing. */
   const ownerRefusal = async (): Promise<string | undefined> => {
     if (!(await findRoot(host))) return startingText()
@@ -529,12 +533,12 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     lead,
     tool: async (name, input) => answerText(name, await toolCall(host, toolName(name), undefined, input)),
     command,
-    async message(text, images, queue) {
+    async message(text, images, queue, run = {}) {
       const how = { ...(images?.length ? { images } : {}), ...(queue ? {} : { urgent: true }) }
       const slash = /^\/([\w.:-]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
       if (slash) {
         const [, name, rest = ''] = slash as unknown as [string, string, string | undefined]
-        const answer = await runCommand(host, name, rest)
+        const answer = await runCommand(host, name, rest, run)
         if (answer?.isTextDisplayOnly) return { said: answer.text }
         const skill = answer ? undefined : (await skills()).find(s => s.name === name)
         if (answer || skill) {
