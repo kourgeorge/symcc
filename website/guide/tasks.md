@@ -1051,7 +1051,11 @@ The life of an investigation:
    mode `auto`**: an answer is for you, so it never ends on its own. The lead tells you the
    answer in the chat, short and plain, and offers the four choices.
 4. You pick one of four buttons, in this order (on the task page, or tell the lead). The answer
-   stays in the task's report files (`.symcc/reports/T-n-try-N.md`) whichever you pick:
+   stays in the task's report files (`.symcc/reports/T-n-try-N.md`) whichever you pick. To
+   read a long answer formatted (headings, tables, lists, code), run `/symcc-task T-5 report`
+   (or `report 2` for try 2) in any client: it writes the report as a web page
+   (`T-5-try-N.html`, next to the `.md`) and opens it in your browser, or answers its path; or
+   ask the lead for it. The four buttons:
    - **Done** ("T-5 is done", tool `symcc approve`; on the Claude Code board a button with
      no letter key, so a word typed while a box is open can't press it; `a` in OpenCode): the task ends `done` with the note
      "answered". Nothing is merged; its folder is removed, and its branch too, unless it
