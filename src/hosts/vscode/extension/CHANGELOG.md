@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Now pane**: no row stays highlighted as selected once you open its task; only the row under the mouse turns grey,
+  and a click still opens the task's page.
+
+- **Now pane**: a task waiting under a running lane shows its whole title, cut only at the panel's edge (hover for
+  all of it), and its state ("waits", "+ also T-690") sits at the row's right edge, under the lane's right column.
 - **Tasks tab**: the Dependencies graph hides done tasks at first; its **Done** button shows them.
 - **Running agents strip** above the prompt: each task row starts with its stage icon, as Claude Code's band does
   (▶ worker, ✎ prep, ⌕ checker, ⧗ queue, ⊛ tests, ⇢ merging), in place of the spinner; the stage word stays at the end.

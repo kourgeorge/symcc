@@ -227,7 +227,8 @@ export function projectWorktrees($: Host, root: string, tasks: () => readonly Sy
     },
     async show(repo, ref, file) {
       if (!/^[0-9a-f]{4,64}$/i.test(ref)) throw new Error('no such commit')
-      if (!file || file.startsWith('-') || file.includes('\0')) throw new Error('no such file')
+      // git reads `<ref>:<file>` as one word, so a file named `-x` can't pass for an option
+      if (!file || file.includes('\0')) throw new Error('no such file')
       const at = await real(repo)
       const ours = await Promise.all([...new Set([root, ...repos()])].map(real))
       if (!ours.includes(at)) throw new Error(`${repo} is not one of this project's repositories`)

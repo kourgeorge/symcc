@@ -145,7 +145,7 @@ export function App() {
   const [focus, setFocus] = useState<Focus | null>(null)
   const [section, setSection] = useState<string | undefined>()
   const [draft, setDraftState] = useState<string>(() => getDraft())
-  const [selectedTask, setSelectedTaskState] = useState<string | null>(() => getSelectedTask())
+  const [, setSelectedTaskState] = useState<string | null>(() => getSelectedTask())
   const [timelineOpen, setTimelineOpenState] = useState<boolean | null>(() => getTimelineOpen())
   const [activeSession, setActiveSession] = useState<SessionRequest | null>(null)
   const [loadedSession, setLoadedSession] = useState<LoadedSession | null>(null)
@@ -274,7 +274,6 @@ export function App() {
         focus={focus}
         draft={draft}
         onDraftChange={onDraftChange}
-        selectedTask={selectedTask}
         onSelectTask={onSelectTask}
         timelineOpen={timelineOpen}
         onTimelineOpenChange={onTimelineOpenChange}

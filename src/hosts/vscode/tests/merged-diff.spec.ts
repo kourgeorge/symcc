@@ -10,6 +10,7 @@ import { resetMergedChanges } from '../../../engine/app/changes'
 import { mergedDiffRef } from '../session'
 import { MERGED_HINT, panelView } from '../view'
 import { openBoard, type BoardSession } from '../board'
+import { projectWorktrees } from '../worktrees'
 import type { EditorAction } from '../contract'
 
 const git = (repo: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
@@ -111,6 +112,22 @@ test("T-1953: a done task whose commits git no longer has shows one dim line, no
     const changes = pageOf(panelView({ tasks: [t], mode: 'auto' } as never, { project: 'p', dir: '.symcc', nowMs: Date.parse(at), merged }), 'T-7')!.changes
     expect(changes).toEqual({ title: 'Changes', rows: [], hint: '', note: 'its commits are no longer in this repo', gone: true })
     expect(await failure(mergedDiffRef(w.host, t, 'T-7', w.repo))).toBe("T-7's commits are no longer in this repo")
+  } finally {
+    await w.done()
+  }
+})
+
+test('T-1953: a merged file whose name starts with a dash opens: git reads <ref>:<file> as one word', async () => {
+  const w = await repoWithTask()
+  try {
+    await writeFile(join(w.repo, '-dash.txt'), 'dashed\n')
+    await git(w.repo, 'add', '--', '-dash.txt')
+    await git(w.repo, 'commit', '--no-verify', '-qm', 'T-7: dash')
+    const sha = await head(w.repo)
+    const wt = projectWorktrees(w.host, w.repo, () => [], () => 'main')
+    expect(await wt.show(w.repo, sha, '-dash.txt')).toBe('dashed\n')
+    expect(await wt.show(w.repo, w.before, '-dash.txt')).toBe('')
+    expect(await failure(wt.show(w.repo, sha, 'a\0b'))).toBe('no such file')
   } finally {
     await w.done()
   }

@@ -115,8 +115,10 @@ export type PanelLane = {
   reportResult?: PanelReportResult
 }
 
-/** T-1792: a row under a running lane: a task waiting on it (`id`, at `depth`), or the "+N more waiting" row (no id). */
-export type PanelTrain = { id?: string; depth: number; segs: PanelSeg[] }
+/** T-1792: a row under a running lane: a task waiting on it (`id`, at `depth`), or the "+N more waiting" row (no id).
+ *  T-1956: a task's row also carries its `title` uncut (the client cuts it to the panel) and `state`, core's words
+ *  after the title ("waits", "+ also T-690"), drawn at the row's right edge; `segs` stays core's whole line. */
+export type PanelTrain = { id?: string; depth: number; segs: PanelSeg[]; title?: string; state?: PanelSeg[] }
 
 /** Status of a referenced prerequisite task (including archived done or missing tasks not in PanelView.tasks). */
 export type PanelDepStatus = PanelTask['status'] | 'missing'

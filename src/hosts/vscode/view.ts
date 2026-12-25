@@ -4,7 +4,7 @@
 import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns, LiveLane, SectionLine } from '../../engine/engine'
 import { laneRight, scoutListRows, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S, detailRows, taskSections, when, hasMergedChanges, type mergedChanges } from '../../engine/engine'
 import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, isFinished, needsYou, newestFirst, taskAsks, taskActions, whyFailed, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, shownStatus, roleOf, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, DEFAULT_NAME, sizeSegs, checkerReportOf, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, normId, liveIdle, liveIdleFacts, liveTrains, trainRows, laneLines, liveLayout, ORG_MEM_EMPTY, ORG_MEM_MAX_LINES, ORG_MEM_SUBTITLE, ORG_MEM_TITLE, orgMemAbout, orgMemDeleteAsk, orgMemNoteHead, orgMemNoteKey, orgMemTopicCounts, type OrgMemNote, panelSections, localOffset, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, liveBranchBlocks, liveTodayRows, TODAY_RANGES, type LiveSeg, liveNowSegs, emptyBoard, LANE_STAGES, STAGE_LABEL_SETS, STAGE_IDS, STAGE_FALLBACK, type StageId, liveColumns, modeOf, workflowOf, messageTasks, closedAsks, whereLine, taskStateGroups, sessionNote } from '../../engine/engine'
-import type { PanelAction, PanelActionId, PanelBranches, PanelChatAsk, PanelChecker, PanelDepRef, PanelDetailRow, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelTaskChanges, PanelToday, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelTrack, PanelView, PanelPageNav } from './protocol'
+import type { PanelAction, PanelActionId, PanelBranches, PanelChatAsk, PanelChecker, PanelDepRef, PanelDetailRow, PanelDoneDay, PanelFollows, PanelTimeline, PanelIdle, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelReportResult, PanelScout, PanelScoutRun, PanelSeg, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelTaskChanges, PanelToday, PanelTrain, PanelUpNext, PanelNow, PanelStage, PanelStation, PanelTrack, PanelView, PanelPageNav } from './protocol'
 
 const ms = (iso: unknown): number | undefined => {
   const n = typeof iso === 'string' ? Date.parse(iso) : NaN
@@ -399,6 +399,25 @@ type LiveTrain = Parameters<typeof trainRows>[0][number]
 /** Wide enough that core's laneLines keeps every part of a lane's second line (the webview cuts it to fit). */
 const META_WIDTH = 1000
 
+/** Every train under a lane, at any depth, by its task's id. */
+function trainsById(trains: readonly LiveTrain[], out = new Map<string, LiveTrain>()): Map<string, LiveTrain> {
+  for (const x of trains) {
+    out.set(x.id, x)
+    trainsById(x.trains, out)
+  }
+  return out
+}
+
+/** T-1956: a waiting row: core's line, plus the train's uncut title and core's words after the title (its tone `wait`). */
+function panelTrain(r: ReturnType<typeof trainRows>[number], byId: ReadonlyMap<string, LiveTrain>): PanelTrain {
+  const segs = panelSegs(r.segs)
+  const x = r.id ? byId.get(r.id) : undefined
+  if (!r.id || !x) return { ...(r.id ? { id: r.id } : {}), depth: r.depth, segs }
+  const at = r.segs.findIndex(s => s.tone === 'wait')
+  const state = panelSegs(at < 0 ? r.segs.slice(r.segs.findIndex(s => s.text === r.id) + 1) : r.segs.slice(at + 1))
+  return { id: r.id, depth: r.depth, segs, title: x.title, ...(state.length ? { state } : {}) }
+}
+
 function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undefined, nowMs: number, trains: readonly LiveTrain[] = []): PanelLane {
   const now = t ? taskSessions(t).find(x => x.running) : undefined
   const reportResult = reportResultOf(t)
@@ -411,7 +430,8 @@ function panelLane(l: ReturnType<typeof liveLanes>[number], t: BoardTask | undef
   // T-1951: and its stage's icon, the one Claude Code's band shows (rowMark: the check step's icon, else ▶)
   const icon = running && t ? rowMark(t, nowMs) : undefined
   // T-1792: the tasks waiting on it, as the Live tab hangs them under its lane (same depth limit, "+N more waiting")
-  const waiting = l.done ? [] : trainRows(trains, META_WIDTH).map(r => ({ ...(r.id ? { id: r.id } : {}), depth: r.depth, segs: panelSegs(r.segs) }))
+  const byId = trainsById(trains)
+  const waiting = l.done ? [] : trainRows(trains, META_WIDTH).map(r => panelTrain(r, byId))
   return {
     id: l.id,
     title: l.title,
