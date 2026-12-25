@@ -876,8 +876,10 @@ recorded time). A process that took over a reused number is never stopped.
 - **OK:** the task joins the merge queue: catch up, tests, then review or merge, once.
 - **Problems found:** the checker's report goes to a new worker, like a failed test run. It counts
   as one of the `auto_retries`. The task never joins the merge queue, so no tests run for that try.
-  After 2 send-backs there is no new try on its own: the task waits for you with Merge as is (on
-  to the tests, no checker), Keep fixing (one more try with the checker's report) or Drop. The
+  After 2 send-backs there is no new try on its own: the task waits. In mode review it waits for
+  you with Merge as is (on to the tests, no checker), Keep fixing (one more try with the checker's
+  report) or Drop; in mode auto it waits for the lead, who answers Keep fixing or hands it to you
+  (only you decide Merge as is or Drop). The
   count starts over when you retry, change, reject or answer Keep fixing.
 - **Stopped:** symcc stopped the checker (in this copy of symcc or another one, for example after a
   reload), or its whole answer is just `stopped`. The task gets a fresh checker on the same try. No

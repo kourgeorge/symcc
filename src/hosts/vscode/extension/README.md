@@ -107,6 +107,9 @@ The **Worktrees** page shows the folder each piece of work is in, on its branch,
 
 ![The Worktrees page](https://raw.githubusercontent.com/kourgeorge/symcc/main/docs/vscode/worktrees.png)
 
+To use this chat from a browser or your phone, run **symcc: Open this chat on the web**: the window serves the web
+board itself and shows its links. **symcc: Stop web board** stops it (it also stops when the window closes).
+
 The sidebar shows the board at a glance. Its badge counts what needs you.
 
 The question mark at the top right of the board opens the **Guide**, "How symcc works". It shows the path a piece of

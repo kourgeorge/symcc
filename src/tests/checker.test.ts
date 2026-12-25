@@ -2317,7 +2317,7 @@ test('T-1095: the change tool refuses an answer naming two choices; the task kee
 
 test('T-1120: the tool texts say a task waits for the owner after 2 checker send-backs, and task gives the chat text in chat mode', () => {
   const settings = TOOLS().find(t => t.name === 'settings')?.description ?? ''
-  expect(settings.includes('after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop')).toBe(true)
+  expect(settings.includes('in mode review for the owner (Merge as is / Keep fixing / Drop), in mode auto for the lead')).toBe(true)
   expect(settings.includes('fails it once those are used up')).toBe(false)
   const board = TOOLS().find(t => t.name === 'board') as { inputSchema: { properties: { task: { description: string } } } } | undefined
   expect(board?.inputSchema.properties.task.description.includes('In chat mode')).toBe(true)
