@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.7.26
 
+- Carries symcc 0.7.26 (see symcc's CHANGELOG).
+- **symcc: Open this chat on the web**: the window serves the web board on its own engine, so a browser tab (or your
+  phone, with "Also phone on Wi-Fi") and VS Code share one lead, one chat and one queue; no second symcc runs. A
+  question symcc asks first goes to the open tabs too, and the first answer counts. **symcc: Stop web board** stops
+  it, and it stops when the window closes. The bound page shows a "Bound to VS Code · <folder> — the same chat as VS
+  Code" badge, shows VS Code's settings read-only ("set in VS Code") and says clearly when VS Code has closed.
+- **Web board**: two browser tabs no longer get each other's replies.
+- **Commands**: `/symcc-answer` is registered here from the shared command list, and `/symcc-help` lists it.
 - **Task page**: each investigation report file has "Open formatted" (T-1976): it runs `/symcc-task T-n report N`,
   the one engine path every client uses, and opens the formatted page (on the web board in a new browser tab). View
   shows the report inline in the editor too, and "Open source" still opens the raw file. Claude Code's task page has

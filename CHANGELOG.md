@@ -2,12 +2,48 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
-## Unreleased
+## 0.7.26 (2026-12-25)
+
+The board's data shape stays 4; nothing is migrated. No change since 0.7.25 touches the fields of `board.json`
+(lead-usage.json and scouts.json gained finer time keys, and older files still load).
+
+### Added
+- VS Code/Cursor: **symcc: Open this chat on the web** serves the web board on the window's own engine, so the
+  browser and VS Code share one lead, one chat and one queue (no second symcc); **symcc: Stop web board** stops it,
+  and it stops with the window (T-1986). The bound page shows a "Bound to VS Code · <folder> — the same chat as VS
+  Code" badge, VS Code's settings read-only ("set in VS Code"), and a clear notice when VS Code closes (T-1987).
+  serve-web is split into a reusable front and a backend for this (T-1985).
+- `/symcc-task T-n report [N]` turns a worker's report into a formatted page and opens it from every client, or
+  gives its path where nothing can open (T-1972); every client's task page has "Open formatted" on each
+  investigation report file (T-1976).
+- `/symcc-scout <name> remove` (confirm with `remove yes`), and on hosts without a panel `/symcc-settings roles`,
+  `types`, `role <name>` and `type <name>` list the roles and task types as text (T-1968).
+- VS Code/Cursor task page: a Copy button (or `y`), as on Claude Code's task page (T-1977).
+
+### Changed
+- `/symcc-answer T-n|Q-n <answer>` is in every host (Claude Code, Copilot, OpenCode, VS Code/Cursor, Node) and in
+  `/symcc-help`; the commands' docs are fixed (answer hosts, settings hint, agents word, reference table) (T-1967).
+- VS Code/Cursor and the web board use Claude Code's colour meanings via theme colours: task ids orange, branch
+  lines grey, commit dots blue, merges green (T-1979).
+- VS Code/Cursor chat: a message's task tags are smaller and sit in its title line, with "+N" past three (T-1980).
+- VS Code/Cursor task page header: title, tags, then smaller, quieter buttons; the phase line is gone (T-1964).
+- VS Code/Cursor stage track: the current stage is a normal circle whose fill blinks (T-1971); the Now pane draws
+  no line between running tasks (T-1978).
+- Live tab "Per task" row: "median 2.6M tokens", no "/task" (T-1965).
+- The ".." path refusal says to use Edit/Write when the ".." is inside file text (T-1963).
 
 ### Fixed
 - Live tab: "Yesterday" and "7 days" count the lead's and the scouts' tokens and the scouts' time by your local days,
   as the tasks' figures in the same rows do, not over one UTC day too many. lead-usage.json and scouts.json also keep
-  the last days per UTC hour; older files still load and count each day once (T-1962).
+  the last days per UTC hour; older files still load and count each day once (T-1962). They are now kept per 15
+  minutes, so half-hour time zones (+05:30, +05:45) get exact local days too (T-1981).
+- Web board: two browser tabs no longer get each other's replies; each tab has its own reply ids (T-1985).
+- `/symcc-answer` in a folder with no board points to `/symcc-init` and writes nothing (T-1982).
+
+### Internal
+- Every chat command goes through one list and one parser (`stats`, `doctor`, `update`, `web` and `answer` too)
+  (T-1969); rebuilt bundles.
+- Research note: whether each client's lead can take a message typed in another symcc screen (T-1989).
 
 ## 0.7.25 (2026-12-25)
 
