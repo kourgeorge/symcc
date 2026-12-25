@@ -170,8 +170,50 @@ test('T-1991: the task page title is 14px, one step smaller than before', async 
   expect(body).toContain('font-size: 14px;')
 })
 
+/** chat.css split in its top-level rules and the body of its `@media (min-width: 480px)` block (T-2002: a wide pane) */
+const chatCss = async () => {
+  const all = (await readFile(join(webview, 'chat.css'), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
+  const at = all.indexOf('\n@media (min-width: 480px) {')
+  if (at < 0) return { top: all, wide: '' }
+  const end = all.indexOf('\n}\n', at)
+  return { top: all.slice(0, at) + all.slice(end + 2), wide: all.slice(all.indexOf('{', at) + 1, end) }
+}
+/** the body of the rules in `css` whose selector list (a whole line or lines before " {") includes `selector` */
+const rulesOf = (css: string, selector: string) =>
+  [...css.matchAll(/(?:^|\n)\s*([^{}\s][^{}]*?) \{([^}]*)\}/g)].filter(m => m[1]!.split(',').map(s => s.trim()).includes(selector)).map(m => m[2]!).join('\n')
+
+test('T-2002: a news row keeps the chip whole: nothing draws over its id or filter button, the title starts 8px after it', async () => {
+  const { top, wide } = await chatCss()
+  const rule = (css: string, selector: string) => {
+    const body = rulesOf(css, selector)
+    expect(`${selector}: ${body}`).not.toBe(`${selector}: `)
+    return body
+  }
+  // every chip row: a chip and its filter button never shrink and sit in the chip's own box
+  for (const part of ['.task-chip', '.chip-only']) expect(`${part}: ${rule(top, part)}`).toContain('flex: none;')
+  for (const part of ['.task-chips', '.task-chip', '.chip-only', '.news > .task-chips']) {
+    const body = rulesOf(top, part) + rulesOf(wide, part)
+    expect(`${part}: ${body}`).not.toMatch(/position:\s*(absolute|fixed)|margin[\w-]*:\s*-/)
+  }
+  // the row's gap plus the title's own margin: 6px + 2px
+  expect(rule(top, '.news')).toContain('gap: 6px;')
+  const title = rule(top, '.news-title')
+  expect(title).toContain('min-width: 0;')
+  expect(title).toContain('margin-left: 2px;')
+  expect(title).not.toMatch(/margin-left:\s*-|position:/)
+  for (const part of ['.news > .task-chips', '.news-word', '.news time']) expect(`${part}: ${rule(top, part)}`).toContain('flex: none;')
+  // a wide pane: one line, the title takes what is left and is cut with "…", the detail is cut before it
+  expect(wide).not.toBe('')
+  expect(rule(wide, '.news')).toContain('flex-wrap: nowrap;')
+  const wideTitle = rule(wide, '.news-title')
+  for (const d of ['flex: 1 1 auto;', 'white-space: nowrap;', 'overflow: hidden;', 'text-overflow: ellipsis;']) expect(wideTitle).toContain(d)
+  expect(rule(wide, '.news-more')).toContain('flex: 0 1000 auto;')
+  // the chips, word and time keep `flex: none` there too: the wide block never gives them a shrink
+  for (const part of ['.news > .task-chips', '.task-chip', '.chip-only', '.news-word', '.news time']) expect(`${part}: ${rulesOf(wide, part)}`).not.toMatch(/flex(-shrink)?:/)
+})
+
 test('T-1997: a board news row wraps; a long title shrinks and wraps, never drawing over the task chips, event word or time', async () => {
-  const css = await readFile(join(webview, 'chat.css'), 'utf8')
+  const css = (await chatCss()).top
   // the body of the rule whose selector list (a whole line or lines before " {") includes `selector`
   const rule = (selector: string) => {
     const bodies = [...css.matchAll(/(?:^|\n)([^{}\n][^{}]*?) \{([^}]*)\}/g)].filter(m => m[1]!.split(',').map(s => s.trim()).includes(selector)).map(m => m[2]!)

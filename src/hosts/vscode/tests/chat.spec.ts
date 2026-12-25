@@ -6062,6 +6062,17 @@ describe('T-1928: each chat message shows the tasks it is about as chips, and th
     expect(savedChat(chat).some(c => 'tasks' in c)).toBe(false)
   })
 
+  test('T-2002: a news row is [event icon] [chip: id + filter button] [title] [event word] [detail] [time], the button inside the chip', async () => {
+    const { NewsLine } = await loadChat()
+    const long = 'One "stuck" rule in core: the dependency map, the health check and the stuck search all use it (backlog and waiting count)'
+    const html = renderToHtml(NewsLine({ n: { key: 'n1', atMs: 1, task: 'T-1998', title: long, tone: 'bad', kind: 'checker-problems', text: 'sent back', why: 'the checker found problems' } }))
+    const order = [...html.matchAll(/class="(codicon codicon-[\w-]+|task-chips|task-chip|task-ref|chip-only|codicon codicon-filter|news-title|news-word|news-more)"|<time/g)].map(m => m[1] ?? 'time')
+    expect(order.map(c => (c.startsWith('codicon') && c !== 'codicon codicon-filter' ? 'event-icon' : c))).toEqual(['event-icon', 'task-chips', 'task-chip', 'task-ref', 'chip-only', 'codicon codicon-filter', 'news-title', 'news-word', 'news-more', 'time'])
+    // the filter button closes inside the chip, before the title opens
+    const chip = html.slice(html.indexOf('class="task-chip"'), html.indexOf('class="news-title"'))
+    expect(chip).toContain('data-only="T-1998"')
+  })
+
   test('a chip opens its task; its filter button shows only that task', async () => {
     const { TaskChips } = await loadChat()
     const opened: string[] = []

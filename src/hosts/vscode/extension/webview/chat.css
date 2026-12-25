@@ -484,6 +484,8 @@
 .news-title {
   flex: 1 1 12em;
   min-width: 0;
+  /* T-2002: the row's 6px gap + 2px: the title always starts 8px after the chip, never under its filter button */
+  margin-left: 2px;
   color: var(--fg);
   overflow-wrap: anywhere;
 }
@@ -501,6 +503,28 @@
   margin-left: auto;
   padding-left: 8px;
   font-variant-numeric: tabular-nums;
+}
+/* T-2002: on a wide pane a news row is one line: [icon] [chips] 8px [title …] [event word] [detail …] [time].
+   The chips, word and time keep their size; the detail is cut first, then the title. Below 480px the
+   T-1997 wrapping above applies. Many chips still wrap, inside at most half the row. */
+@media (min-width: 480px) {
+  .news {
+    flex-wrap: nowrap;
+  }
+  .news > .task-chips {
+    max-width: 50%;
+  }
+  .news-title {
+    flex: 1 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .news-more {
+    /* cut before the title (a big shrink; title 1), but its start ("the checker fo…") stays */
+    flex: 0 1000 auto;
+    min-width: 4em;
+  }
 }
 
 .pictures {
@@ -1023,6 +1047,11 @@ button.agent-btn:focus-visible {
   font-size: 10px;
   line-height: 14px;
   font-weight: normal;
+}
+/* T-2002: in every chip row a chip never shrinks: its id and filter button keep their full width, inside its box */
+.task-chip,
+.chip-only {
+  flex: none;
 }
 .chips-more {
   display: inline-flex;
