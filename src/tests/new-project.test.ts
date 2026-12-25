@@ -450,7 +450,7 @@ test('T-1458: every literal word in a command argumentHint parses to something o
       // null: not parseCommand's (stats and doctor read their own words in runCommand)
       if (cmd && cmd.kind === 'bad') {
         // a hint word that is only valid deeper in (e.g. "off" after "review") is tried with its neighbour
-        const tries = [word + ' off', 'review ' + word, 'x ' + word, 'run ' + word, 'git ' + word, 'findings ' + word, 'fix ' + word, word + ' tester on', word + ' setup','role tester ' + word,'role tester add ' + word, 'role tester ' + word + ' model x', 'role tester ' + word + ' {"description":"x"}', word + ' x test_sets none', word + ' delete 1', 'orgmem ' + word + ' 1']
+        const tries = [word + ' off', 'review ' + word, 'x ' + word, 'remove ' + word, 'run ' + word, 'git ' + word, 'findings ' + word, 'fix ' + word, word + ' tester on', word + ' setup','role tester ' + word,'role tester add ' + word, 'role tester ' + word + ' model x', 'role tester ' + word + ' {"description":"x"}', word + ' x test_sets none', word + ' delete 1', 'orgmem ' + word + ' 1']
         const ok = tries.some(t => { const a = parseCommand(c.name, prefix + t, S.N.name); return !a || a.kind !== 'bad' })
         expect(`${c.name} ${word} ${ok}`).toBe(`${c.name} ${word} true`)
       }
