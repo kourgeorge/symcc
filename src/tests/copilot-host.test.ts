@@ -182,6 +182,25 @@ test('/symcc writes the text board to the Copilot timeline (session.log) and sen
   await w.run.end()
 })
 
+test('T-1967: Copilot registers /symcc-answer from COMMANDS(), and it answers a waiting task and a question for you (Copilot has no board panel)', async () => {
+  const w = await started()
+  expect(w.opts.commands!.filter(c => c.name === 'symcc-answer').length).toBe(1)
+  const inv = { sessionId: 'cp-1', toolCallId: 'c1', toolName: 'x', arguments: {} }
+  await w.tool('symcc_ask').handler({ task: 'T-1', question: 'Which database?' }, inv)
+  expect((await load(w.run.host)).tasks.find(t => t.id === 'T-1')!.status).toBe('waiting')
+  const answer = (args: string) => w.command('symcc-answer').handler({ sessionId: 'cp-1', command: `/symcc-answer ${args}`, commandName: 'symcc-answer', args })
+  await answer('T-1 postgres')
+  const t1 = (await load(w.run.host)).tasks.find(t => t.id === 'T-1')!
+  expect(t1.status).not.toBe('waiting')
+  expect(JSON.stringify(t1)).toContain('postgres')
+  await w.tool('symcc_question').handler({ action: 'add', text: 'Add a scout?', options: ['yes', 'no'] }, inv)
+  expect(((await load(w.run.host)).questions ?? []).length).toBe(1)
+  await answer('Q-1 yes')
+  expect(w.logs.at(-1)!).toContain('Q-1 answered: yes')
+  expect(((await load(w.run.host)).questions ?? [])[0]!.answered_at).toBeTruthy()
+  await w.run.end()
+})
+
 test('T-965: a command whose answer is for the lead sends it once through host.lead (enqueue, symcc\'s source), and it is not taken for the owner\'s', async () => {
   const w = await started()
   w.sends.length = 0

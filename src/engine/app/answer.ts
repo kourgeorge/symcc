@@ -15,11 +15,12 @@ import { asksAllow } from '../core/questions'
 import { answeredLeadLine } from '../core/commands'
 
 /**
- * The slash command for a board panel's answers (T-466): a panel that runs apart from the engine sends what the owner
- * chose as "/<name>-answer <T-id or Q-id> <answer>". Claude Code's panel calls the same handlers directly
- * (task-page.tsx's sendAnswer and choicePress, question-page.tsx).
+ * The slash command that answers a waiting task or a board question (T-466), in every host's COMMANDS (T-1967): the
+ * owner types it, and a panel that runs apart from the engine sends what the owner chose as "/<name>-answer <T-id or
+ * Q-id> <answer>". Claude Code's panel calls the same handlers directly (task-page.tsx's sendAnswer and choicePress,
+ * question-page.tsx).
  */
-export const ANSWER_COMMAND = () => ({ name: `${S.N.name}-answer`, description: `Answer a waiting task or a question for you: /${S.N.name}-answer T-5 <answer> (what the board panel sends)` })
+export const ANSWER_COMMAND = () => ({ name: `${S.N.name}-answer`, description: `Answer a waiting task or a question for you: /${S.N.name}-answer T-5 <answer>, or /${S.N.name}-answer Q-3 <answer> (the board panel sends the same)`, argumentHint: '<T-id|Q-id> <answer>' })
 
 /**
  * Runs /<name>-answer: a question (Q-3) is answered on the board (answerOnBoard: the lead is told at once); a waiting
