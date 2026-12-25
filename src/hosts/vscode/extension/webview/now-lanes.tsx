@@ -15,7 +15,7 @@ const NEXT_SHOWN = 3
  * T-1770: the Running view's Next up, under all the running tasks, like the Live tab's next up: the tasks free to start
  * and the stuck ones ("waits T-3, failed"), in start order, at most NEXT_SHOWN, then "+N more" for the other todo tasks.
  */
-export function UpNextList({ view, selectedTask, onTask }: { view: PanelView; selectedTask: string | null; onTask: (id: string) => void }) {
+export function UpNextList({ view, onTask }: { view: PanelView; onTask: (id: string) => void }) {
   const up = view.upNext ?? { tasks: view.next.map(t => ({ id: t.id, title: t.title })), more: 0 }
   if (!up.tasks.length && !up.more) return null
   const shown = up.tasks.slice(0, NEXT_SHOWN)
@@ -29,7 +29,7 @@ export function UpNextList({ view, selectedTask, onTask }: { view: PanelView; se
       <ul className="rows" aria-label="Up next">
         {shown.map(t => (
           <li key={t.id}>
-            <button type="button" className={`row${selectedTask === t.id ? ' selected' : ''}`} onClick={() => onTask(t.id)} title={t.stuck ? `${t.id} ${t.title} (${t.stuck})` : `${t.id} ${t.title}`}>
+            <button type="button" className="row" onClick={() => onTask(t.id)} title={t.stuck ? `${t.id} ${t.title} (${t.stuck})` : `${t.id} ${t.title}`}>
               <Icon name="circle-large-outline" />
               <span className="task-ref">{t.id}</span>
               <span className="title"><Linked text={t.title} /></span>
@@ -90,7 +90,7 @@ export function LaneHeader({ stages, columns }: { stages?: readonly PanelStage[]
  * T-1888: a running one draws its stage track on that title row (the title is cut to make room), lined up with the
  * header's `columns`; each running lane is its own block with a divider under it.
  */
-export function LaneRow({ lane, step, task, stages, columns, selected = false, onSay, onTask }: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: readonly PanelStage[]; columns?: readonly PanelStation[]; selected?: boolean; onSay: Say; onTask: (id: string) => void }) {
+export function LaneRow({ lane, step, task, stages, columns, onSay, onTask }: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: readonly PanelStage[]; columns?: readonly PanelStation[]; onSay: Say; onTask: (id: string) => void }) {
   const now = useNow(1000)
   const [confirm, setConfirm] = useState(false)
   const [why, setWhy] = useState('')
@@ -114,9 +114,9 @@ export function LaneRow({ lane, step, task, stages, columns, selected = false, o
       .finally(() => setSending(null))
   }
   return (
-    <li className={`lane${done ? ' merged' : ' lane-divided'}${selected ? ' selected' : ''}${!done && lane.waiting?.length ? ' has-waiting' : ''}`}>
+    <li className={`lane${done ? ' merged' : ' lane-divided'}${!done && lane.waiting?.length ? ' has-waiting' : ''}`}>
       <div className="row-line">
-        <button type="button" className="row" aria-pressed={selected} onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${tracked && what ? ` · ${what}` : ''}${facts ? ` · ${facts}` : ''}`}>
+        <button type="button" className="row" onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${tracked && what ? ` · ${what}` : ''}${facts ? ` · ${facts}` : ''}`}>
           {/* T-1942: one play mark for every active lane, as Claude Code's Live tab's "▶"; the track shows the stage */}
           <Icon name={done ? 'check' : 'play'} />
           <span className="task-ref">{lane.id}</span>

@@ -42,7 +42,6 @@ export function Now({
   focus,
   draft,
   onDraftChange,
-  selectedTask,
   onSay,
   onTask,
   onOpenSession,
@@ -63,7 +62,6 @@ export function Now({
   focus: Focus | null
   draft: string
   onDraftChange: (text: string) => void
-  selectedTask: string | null
   onSelectTask: (id: string) => void
   /** the old inline task timeline's open state; the work pane no longer has one (a task click opens it on the board) */
   timelineOpen?: boolean | null
@@ -176,7 +174,7 @@ export function Now({
         }}
       />}
       <aside className="now-views" aria-label="Now" ref={viewsRef}>
-        <WorkViews view={view} steps={steps} focus={focus} selectedTask={selectedTask} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
+        <WorkViews view={view} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
       </aside>
     </div>
   )
@@ -197,7 +195,6 @@ export function WorkViews({
   view,
   steps,
   focus,
-  selectedTask,
   onSay,
   onTask,
   onOpenSession,
@@ -209,7 +206,6 @@ export function WorkViews({
   view: PanelView
   steps: Steps
   focus: Focus | null
-  selectedTask: string | null
   onSay: Say
   onTask: (id: string) => void
   onOpenSession?: (req: SessionRequest) => void
@@ -248,7 +244,7 @@ export function WorkViews({
             <LaneHeader stages={view.stages} columns={view.laneColumns} />
             <ul className="rows lanes-running">
               {running.map(l => (
-                <LaneRow key={l.id} lane={l} step={l.agentId ? latestStep(steps[l.agentId]) : undefined} task={view.tasks.find(t => t.id === l.id)} stages={view.stages} columns={view.laneColumns} selected={selectedTask === l.id} onSay={onSay} onTask={onTask} />
+                <LaneRow key={l.id} lane={l} step={l.agentId ? latestStep(steps[l.agentId]) : undefined} task={view.tasks.find(t => t.id === l.id)} stages={view.stages} columns={view.laneColumns} onSay={onSay} onTask={onTask} />
               ))}
             </ul>
           </div>
@@ -259,11 +255,11 @@ export function WorkViews({
         {!!merged.length && (
           <ul className="rows lanes-merged" aria-label="Just merged">
             {merged.map(l => (
-              <LaneRow key={l.id} lane={l} task={view.tasks.find(t => t.id === l.id)} selected={selectedTask === l.id} onSay={onSay} onTask={onTask} />
+              <LaneRow key={l.id} lane={l} task={view.tasks.find(t => t.id === l.id)} onSay={onSay} onTask={onTask} />
             ))}
           </ul>
         )}
-        <UpNextList view={view} selectedTask={selectedTask} onTask={onTask} />
+        <UpNextList view={view} onTask={onTask} />
       </Collapsible>
       <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
       <TodayView today={view.today} now={view.now} onScouts={onScouts} stacked={stacked} {...(todayRange ? { range: todayRange } : {})} {...(onTodayRange ? { onRange: onTodayRange } : {})} />

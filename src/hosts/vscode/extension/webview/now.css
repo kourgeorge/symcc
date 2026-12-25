@@ -135,11 +135,6 @@ vscode-collapsible.view > [slot='decorations'] {
   color: var(--hover-fg);
   background: var(--hover);
 }
-.row.selected,
-.lane.selected > .row-line > .row {
-  background: var(--vscode-list-inactiveSelectionBackground, var(--hover));
-  box-shadow: inset 2px 0 0 var(--vscode-contrastActiveBorder, var(--focus));
-}
 .row:focus-visible {
   outline-offset: -1px;
 }

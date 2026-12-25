@@ -313,7 +313,7 @@ type PageExports = {
   TaskBody: (props: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedItem: (props: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedBody: (props: { need: PanelNeed; task?: PanelTask; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
-  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: PanelView['stages']; columns?: readonly PanelStation[]; selected?: boolean; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: PanelView['stages']; columns?: readonly PanelStation[]; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   matchesTaskFilter: (t: PanelTask, filter: string) => boolean
 }
 
@@ -594,7 +594,7 @@ describe('T-1932: the Chat tab has no Tasks strip above the chat', () => {
         view, chat: [], busy: false, steps: {},
         lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
         ready: true, focus: null, draft: '', onDraftChange: () => undefined,
-        selectedTask: null, onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+        onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
         onSay: () => undefined, onTask: () => undefined,
       }))
       expect(html).not.toContain('Active task progress')
@@ -648,7 +648,7 @@ describe("T-1951: the agents strip starts each task row with core's stage icon",
         view: panel(), chat: [], busy: false, steps: {},
         lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
         ready: true, focus: null, draft: '', onDraftChange: () => undefined,
-        selectedTask: null, onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+        onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
         onSay: () => undefined, onTask: () => undefined,
       }))
       const strip = html.slice(html.indexOf('aria-label="Running agents"'))
@@ -695,7 +695,7 @@ describe('Now work pane resizing', () => {
       view, chat: [], busy: false, steps: {},
       lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
       ready: true, focus: null, draft: '', onDraftChange: () => undefined,
-      selectedTask: null, onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+      onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
       onSay: () => undefined, onTask: () => undefined,
     }
     const makeTree = (stacked: boolean) => {
@@ -1578,7 +1578,6 @@ describe('extension task timeline, stage stepper, conversation context, and acce
       view: makeLiveView({ stage: 'tests', extraEvent: 'live refresh', extraTask: true }),
       steps: { 'cursor-1': [{ atMs: 1_700_000_010_000, kind: 'status', text: 'running' }] },
       focus: null,
-      selectedTask: 'T-45',
       onSay: () => undefined,
       onTask: () => undefined,
     })
@@ -2738,7 +2737,6 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
       view: mkView(tasks),
       steps: {},
       focus: null,
-      selectedTask: 'T-2',
       onSay: () => undefined,
       onTask: id => opened.push(id),
     })
@@ -2969,7 +2967,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
   test('sections: Needs you, Running, Branches, Today in that order; no Paused, Backlog or task timeline', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
-    const html = renderToHtml(WorkViews({ view: view(), steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const html = renderToHtml(WorkViews({ view: view(), steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     const headings = [...html.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
     // T-1931: with nothing waiting for the owner, Needs you is not drawn at all
     expect(headings.slice(0, 3)).toEqual(['Running', 'Branches', 'Today'])
@@ -2977,7 +2975,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(html).not.toContain('Nothing needs you')
     // ...and with one need it comes first, open, with its count and the need's row
     const need: PanelNeed = { id: 'T-2', kind: 'question', title: 'Which format?', meta: 'T-2 · asks', choices: [], actions: [] }
-    const withNeed = renderToHtml(WorkViews({ view: { ...view(), needs: [need], counts: { ...view().counts, needs: 1 } }, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const withNeed = renderToHtml(WorkViews({ view: { ...view(), needs: [need], counts: { ...view().counts, needs: 1 } }, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     const needHeadings = [...withNeed.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
     expect(needHeadings.slice(0, 4)).toEqual(['Needs you', 'Running', 'Branches', 'Today'])
     const needsSection = withNeed.slice(withNeed.indexOf('<section heading="Needs you"'), withNeed.indexOf('<section heading="Running"'))
@@ -2997,7 +2995,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(html).toContain('first try 10%')
     expect(html).toContain('<dt class="dim">7 days</dt>')
     // no branch figures and no Today: neither section shows
-    const bare = renderToHtml(WorkViews({ view: { ...view(), branches: undefined, today: undefined }, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const bare = renderToHtml(WorkViews({ view: { ...view(), branches: undefined, today: undefined }, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     expect(bare).not.toContain('heading="Branches"')
     expect(bare).not.toContain('heading="Today"')
   })
@@ -3006,7 +3004,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
     const opened: string[] = []
-    const tree = WorkViews({ view: view(), steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: id => opened.push(id) })
+    const tree = WorkViews({ view: view(), steps: {}, focus: null, onSay: () => undefined, onTask: id => opened.push(id) })
     const running = findVNode(tree, v => typeof v.type === 'function' && (v.type as { name?: string }).name === 'LaneRow')
     ;(running!.props.onTask as (id: string) => void)('T-2')
     const lane = findVNode(running, v => v.type === 'button' && String(v.props.title ?? '').startsWith('T-2 Busy one'))
@@ -3135,7 +3133,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const branches = { into: 'main', commits: [{ sha: 'a'.repeat(40), at: nowMs - 600_000 }], tasks: { 'T-1': { ahead: 1, behind: 0, base: 'a'.repeat(40) } }, at: nowMs }
     const v = panelView({ ...emptyBoard(), tasks: [busy, t('T-2', 'VS Code Tasks tab: Running lanes', 'todo', { after: ['T-1'] })], branches, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
     expect(v.branches?.length).toBe(1)
-    const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined })
+    const tree = WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined })
     const html = renderToHtml(tree)
     const train = findVNode(tree, x => x.type === 'button' && String(x.props.className ?? '').includes('train'))!
     // the row's words are its own text, never a hover tooltip that floats over the rows below
@@ -3154,7 +3152,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
   test('T-1793: the Now pane ends with one dim line saying what ⌀ and ⌕ mean', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
-    const html = renderToHtml(WorkViews({ view: view(), steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const html = renderToHtml(WorkViews({ view: view(), steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     expect(html).toContain('<p class="dim now-legend">⌀ = tokens · ⌕ = checker</p>')
     expect(html.trimEnd().endsWith('<p class="dim now-legend">⌀ = tokens · ⌕ = checker</p></div>')).toBe(true)
     expect(html).not.toContain('✧')
@@ -3182,7 +3180,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     // T-1792: T-2 hangs under T-1's lane, so Up next's "+N more" no longer counts it
     expect(v.upNext.more).toBe(0)
     const opened: string[] = []
-    const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: id => opened.push(id) })
+    const tree = WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: id => opened.push(id) })
     const html = renderToHtml(tree)
     const headings = [...html.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
     expect(headings).toContain('Running')
@@ -3215,7 +3213,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
       { id: 'T-7', title: 'CSV export', status: 'done', created_at: iso(90), updated_at: iso(3), files: ['src/'], attempts: 1, merged: '1a2b3c4', size: { files: 25, added: 539, removed: 3722 }, timeline: [{ kind: 'merged', at: iso(3), text: 'merged' }] },
     ]
     const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
-    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     const headings = [...html.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
     expect(headings).not.toContain('Just merged')
     const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
@@ -3225,6 +3223,40 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(text).toContain('+539 −3,722')
     expect(running.indexOf('CSV export')).toBeGreaterThan(running.indexOf('Busy one'))
     expect(running).toContain('class="lane merged"')
+  })
+
+  test('T-1957: no Now row stays selected when its task is the open one; hover greys it and a click still opens it', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const { panelView } = await import('../view')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const tasks = [
+      { id: 'T-1', title: 'Busy one', status: 'doing', created_at: iso(60), updated_at: iso(5), files: ['src/'], timeline: [], attempts: 1, runs: [{ started: iso(5) }] },
+      { id: 'T-5', title: 'Free A', status: 'todo', created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [] },
+      { id: 'T-7', title: 'CSV export', status: 'done', created_at: iso(90), updated_at: iso(3), files: ['src/'], attempts: 1, merged: '1a2b3c4', timeline: [{ kind: 'merged', at: iso(3), text: 'merged' }] },
+    ]
+    const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    for (const open of ['T-1', 'T-5', 'T-7']) {
+      const opened: string[] = []
+      // the open task as the old selectedTask prop carried it; the Now pane must ignore it
+      const props = { view: v, steps: {}, focus: null, onSay: () => undefined, onTask: (id: string) => opened.push(id), selectedTask: open }
+      const tree = WorkViews(props)
+      const html = renderToHtml(tree)
+      const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+      expect(running).toContain('class="lane lane-divided"')
+      expect(running).toContain('class="lane merged"')
+      expect(running).toContain('Free A')
+      expect(running).not.toMatch(/class="[^"]*\bselected\b/)
+      expect(running).not.toContain('aria-pressed')
+      const row = findVNode(tree, x => x.type === 'button' && String(x.props.title ?? '').startsWith(`${open} `))!
+      ;(row.props.onClick as () => void)()
+      expect(opened).toEqual([open])
+    }
+    const css = (await webviewCss('now.css')).replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).not.toContain('.selected')
+    expect(css).toMatch(/\.row:hover \{[^}]*background: var\(--hover\)/)
+    expect(await webviewCss('styles.css')).toContain('--hover: var(--vscode-list-hoverBackground')
   })
 
   test('T-1792: the tasks waiting on a running task hang under its lane (3 deep, then "+N more waiting"); a click opens one; Up next does not count them', async () => {
@@ -3242,7 +3274,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(lane.waiting?.map(w => [w.id, w.depth])).toEqual([['T-2', 1], ['T-3', 1]])
     expect(two.upNext).toEqual({ tasks: [], more: 0 })
     const opened: string[] = []
-    const tree = WorkViews({ view: two, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: id => opened.push(id) })
+    const tree = WorkViews({ view: two, steps: {}, focus: null, onSay: () => undefined, onTask: id => opened.push(id) })
     const running = runningOf(renderToHtml(tree))
     const text = running.replace(/<[^>]+>/g, '')
     // T-1934: the "└─" is drawn as CSS tree lines, not text; the row's accessible label keeps core's whole line
@@ -3262,7 +3294,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(rows.map(w => [w.id, w.depth])).toEqual([['T-2', 1], ['T-3', 2], ['T-4', 3], [undefined, 1]])
     expect(rows[3]!.segs.map(s => s.text).join('')).toBe('└─ +1 more waiting')
     expect(four.upNext).toEqual({ tasks: [], more: 0 })
-    const html4 = runningOf(renderToHtml(WorkViews({ view: four, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined })))
+    const html4 = runningOf(renderToHtml(WorkViews({ view: four, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined })))
     expect(html4).toContain('+1 more waiting')
     // T-1934: the "+N more waiting" row hangs on the same line, as the last at depth 1 (its line stops there)
     const moreAt = html4.lastIndexOf('<li', html4.indexOf('+1 more waiting'))
@@ -3296,7 +3328,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(two.state?.map(s => s.text).join('')).toBe('waits')
     expect(three.title).toBe('Also waits on two')
     expect(three.state?.map(s => s.text).join('')).toMatch(/^waits {2}\+ also T-\d+$/)
-    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     const list = html.split('<li').filter(r => r.includes('class="row train"')).join('<li')
     const row = ('<li' + list).split('<li').find(r => r.includes('>T-2<'))!
     expect(row).toContain(`<span class="train-title" title="${long}">${long}</span>`)
@@ -3320,7 +3352,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const tasks = [busy, t('T-2', 'Wait A', 'todo', { after: ['T-1'] }), t('T-3', 'Wait B', 'todo', { after: ['T-2'] }), t('T-4', 'Wait C', 'todo', { after: ['T-1'] })]
     const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
     expect(v.lanes.find(l => l.id === 'T-1')!.waiting!.map(w => [w.id, w.depth])).toEqual([['T-2', 1], ['T-3', 2], ['T-4', 1]])
-    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     expect(html).toContain('has-waiting')
     const list = html.slice(html.indexOf('class="rows lane-waiting"'), html.indexOf('</ul>', html.indexOf('class="rows lane-waiting"')))
     const rows = list.split('<li').slice(1)
@@ -3345,7 +3377,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
     expect(v.upNext).toEqual({ tasks: [{ id: 'T-4', title: 'Free one' }], more: 1, firstMore: 'T-5' })
     const opened: string[] = []
-    const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: id => opened.push(id) })
+    const tree = WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: id => opened.push(id) })
     expect(renderToHtml(tree)).toContain('+1 more')
     ;(findVNode(tree, x => x.type === 'button' && typeof x.props.className === 'string' && x.props.className.includes('more'))!.props.onClick as () => void)()
     expect(opened).toEqual(['T-5'])
@@ -3366,7 +3398,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(v.now?.max).toBe(3)
     expect(v.now!.scouts.map(s => s.text).join('')).toBe('⌕ gaps-bot 4m · next: simplify in 40m')
     const opened: string[] = []
-    const tree = WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined, onScouts: () => opened.push('scouts') })
+    const tree = WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined, onScouts: () => opened.push('scouts') })
     const html = renderToHtml(tree)
     // T-1897: the Now line is Today's first row (as the terminal's ▍Today), not on its own above Needs you
     const today = html.slice(html.indexOf('<section heading="Today"'))
@@ -3389,7 +3421,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     // no scouts at all: no scout part, no button
     const none = panelView(board([]), { project: 'p', dir: '/tmp/p', nowMs })
     expect(none.now).toEqual({ busy: 1, max: 3, scouts: [] })
-    const bare = WorkViews({ view: none, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined })
+    const bare = WorkViews({ view: none, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined })
     expect(findVNode(bare, x => x.type === 'button' && x.props.className === 'now-line-scouts')).toBeUndefined()
     expect(renderToHtml(bare).replace(/<[^>]+>/g, '')).toContain('Nowagents 1/3 busy')
   })
@@ -3402,7 +3434,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const iso = new Date(nowMs - 60_000).toISOString()
     const tasks = [{ id: 'T-9', title: 'Waiting work', status: 'todo', created_at: iso, updated_at: iso, files: ['src/'], timeline: [] }]
     const v = panelView({ tasks, mode: 'paused', max_parallel: 3 } as never, { project: 'p', dir: '/tmp/p', nowMs })
-    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
     expect(running).toContain(v.idle.text)
     expect(running.indexOf('Waiting work')).toBeGreaterThan(running.indexOf(v.idle.text))
@@ -3675,7 +3707,6 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
       }),
       steps: {},
       focus: { id: 'T-12', seq: 1 },
-      selectedTask: null,
       onSay: () => undefined,
       onTask: id => navCalls.push(id),
     })
@@ -4397,7 +4428,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
   })
 
   for (const [where, pick] of [
-    ['the Running row', (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && 'aria-pressed' in v.props],
+    ['the Running row', (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && v.props.className === 'row'],
     ['the Up next row', (v: VNode) => v.type === 'button' && v.props.title === 'T-5 Next work'],
   ] as const) {
     test(`a click on ${where} switches to the Tasks tab with that task's page open`, async () => {
@@ -5032,7 +5063,7 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
     const v = coreView()
-    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     expect(html.match(/class="lane-head"/g)?.length).toBe(1)
     const head = html.slice(html.indexOf('class="lane-head"'), html.indexOf('class="lane-head-end"'))
     // one row: spans only, the w0 names are core's, in the columns' order
@@ -5361,7 +5392,7 @@ describe('T-1885: every task id in the panel has the one id look (.task-ref), it
     const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
     const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
     const v = panelView({ tasks: [t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] }), t('T-2', 'First waiter', 'todo', { after: ['T-1'] })], mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
-    const now = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, selectedTask: null, onSay: () => undefined, onTask: () => undefined }))
+    const now = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
     const running = now.slice(now.indexOf('<section heading="Running"'), now.indexOf('</section>', now.indexOf('<section heading="Running"')))
     expect(running.replace(/<[^>]+>/g, '')).toContain('◇T-2First waiter')
     expect(styledIds(running).sort()).toEqual(['T-1', 'T-2'])
