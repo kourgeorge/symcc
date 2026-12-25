@@ -242,3 +242,52 @@ test('T-1962: old files with no hours still load and count each UTC day once; ne
   // the mixed file counts the new call in its local day
   expect(leadSpanTotals(parseLeadUsage(lead1), z.sp.yesterday).tokens.input).toBe(utc(1) + 7)
 })
+
+// T-1981: in +05:30 / +05:45 local midnight falls inside a UTC hour; 15-minute slots keep each call on its own local day
+for (const [off, zone, mins] of [[330, '+05:30', 15], [345, '+05:45', 10]] as const)
+  test(`T-1981: at ${zone}, a call / scout run at local 00:${mins} counts in today, one at 23:50 the day before in Yesterday`, () => {
+    const day = localPastSpans(now, off).dayStart
+    const noon = day + 12 * HOUR
+    const sp = localPastSpans(noon, off)
+    const today = { from: sp.dayStart, to: sp.dayStart + DAY }
+    const early = sp.dayStart + mins * 60_000
+    const late = sp.dayStart - 10 * 60_000
+    const lead = parseLeadUsage(addLeadCalls(null, [{ session: 's', id: 'a', atMs: early, tokens: { input: 1 } }, { session: 's', id: 'b', atMs: late, tokens: { input: 10 } }], noon)!)
+    expect(leadSpanTotals(lead, today)).toEqual({ calls: 1, tokens: { input: 1 } })
+    expect(leadSpanTotals(lead, sp.yesterday)).toEqual({ calls: 1, tokens: { input: 10 } })
+    let text: string | null = addScoutRun(null, 'a', { endMs: early, ms: 1, tokens: { input: 1 } })
+    text = addScoutRun(text, 'a', { endMs: late, ms: 10, tokens: { input: 10 } })
+    const u = parseScoutUsage(text)
+    expect(scoutSpanTotals(u, today)).toEqual({ runs: 1, tokens: { input: 1 }, ms: 1 })
+    expect(scoutSpanTotals(u, sp.yesterday)).toEqual({ runs: 1, tokens: { input: 10 }, ms: 10 })
+    expect(Object.keys(u.a!.hours!).every(k => /T\d{2}:(00|15|30|45)$/.test(k))).toBe(true)
+  })
+
+test('T-1981: a file with old whole-hour keys gives the same totals as before, and new calls / runs add on top once', () => {
+  const off = 330
+  const noon = localPastSpans(now, off).dayStart + 12 * HOUR
+  const sp = localPastSpans(noon, off)
+  // UTC day d: local midnight of today is 18:30 UTC of the day before
+  const d = dayOf(sp.dayStart - 12 * HOUR, 0)!
+  // hour 18 starts at local 23:30 (Yesterday), hour 20 at local 01:30 (today); the rest of d by the day's start (Yesterday)
+  const oldLead = JSON.stringify({ days: { [d]: { calls: 6, tokens: { input: 111 } } }, sessions: { s: { lo: 0, hi: 1 } }, hours: { [`${d}T18`]: { calls: 1, tokens: { input: 10 } }, [`${d}T20`]: { calls: 2, tokens: { input: 100 } } } }) + '\n'
+  const today = { from: sp.dayStart, to: sp.dayStart + DAY }
+  const f = parseLeadUsage(oldLead)
+  expect(Object.keys(f.hours!).sort()).toEqual([`${d}T18`, `${d}T20`])
+  expect(leadSpanTotals(f, sp.yesterday)).toEqual({ calls: 4, tokens: { input: 11 } })
+  expect(leadSpanTotals(f, today)).toEqual({ calls: 2, tokens: { input: 100 } })
+  const scoutsOld = JSON.stringify({ scouts: {}, usage: { a: { runs: 6, tokens: { input: 111 }, ms: 111, days: { [d]: { runs: 6, tokens: { input: 111 }, ms: 111 } }, hours: { [`${d}T18`]: { runs: 1, tokens: { input: 10 }, ms: 10 }, [`${d}T20`]: { runs: 2, tokens: { input: 100 }, ms: 100 } } } } })
+  const u = parseScoutUsage(scoutsOld)
+  expect(scoutSpanTotals(u, sp.yesterday)).toEqual({ runs: 4, tokens: { input: 11 }, ms: 11 })
+  expect(scoutSpanTotals(u, today)).toEqual({ runs: 2, tokens: { input: 100 }, ms: 100 })
+  // a new call / run at local 00:15 today, inside old hour 18 of d: saved in its own slot, counted in today only
+  const at = sp.dayStart + 15 * 60_000
+  const lead1 = addLeadCalls(oldLead, [{ session: 's2', id: 'n', atMs: at, tokens: { input: 1000 } }], noon)!
+  expect(addLeadCalls(lead1, [{ session: 's2', id: 'n', atMs: at, tokens: { input: 1000 } }], noon)).toBe(null)
+  const f1 = parseLeadUsage(lead1)
+  expect(leadSpanTotals(f1, sp.yesterday)).toEqual({ calls: 4, tokens: { input: 11 } })
+  expect(leadSpanTotals(f1, today)).toEqual({ calls: 3, tokens: { input: 1100 } })
+  const u1 = parseScoutUsage(addScoutRun(scoutsOld, 'a', { endMs: at, ms: 1000, tokens: { input: 1000 } }))
+  expect(scoutSpanTotals(u1, sp.yesterday)).toEqual({ runs: 4, tokens: { input: 11 }, ms: 11 })
+  expect(scoutSpanTotals(u1, today)).toEqual({ runs: 3, tokens: { input: 1100 }, ms: 1100 })
+})
