@@ -5173,7 +5173,7 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(blinking).not.toContain('failed')
   })
 
-  test('the colours are theme colours, the current dot blinks only without reduced motion, the lanes have a divider', async () => {
+  test('the colours are theme colours, the current dot blinks only without reduced motion, the lanes have no divider', async () => {
     const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
     for (const v of ['--vscode-testing-iconPassed', '--vscode-progressBar-background', '--vscode-editorWarning-foreground', '--vscode-disabledForeground']) expect(css).toContain(v)
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.track-stop\.is-active \.track-dot,\s*\.track-stop\.is-waiting \.track-dot \{\s*animation: trackBlink /)
@@ -5189,7 +5189,9 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(css).toMatch(/\.track-stop\.is-waiting \.track-dot,\s*\.track-stop\.is-paused \.track-dot \{[^}]*background: var\(--track-wait\);/)
     expect(css).toMatch(/\.track-stop\.is-failed \.track-dot \{[^}]*background: var\(--vscode-testing-iconFailed/)
     expect(css).not.toContain('trackPulse')
-    expect(css).toMatch(/\.lanes-running > \.lane-divided \{[^}]*border-bottom: 1px solid var\(--vscode-panel-border/)
+    // T-1978: running lanes keep a little room but no line between them
+    expect(css).toMatch(/\.lanes-running > \.lane-divided \{[^}]*padding: 3px 0 4px;/)
+    expect(css).not.toMatch(/\.lane-divided[^{]*\{[^}]*border/)
     expect(css).toMatch(/\.lane-head \{[^}]*white-space: nowrap;/)
     expect(css).toMatch(/@container lanes \(max-width: [0-9]+px\) \{[^@]*\.lane-head \.stage-name\.w2 \{\s*display: inline;/)
   })
@@ -5730,8 +5732,8 @@ describe("T-1918: the task page's buttons are in its header, as on Claude Code's
     const head = html.indexOf('<div class="task-page-actions">')
     expect(head).toBeGreaterThan(html.indexOf('<p class="task-page-state'))
     expect(firstSection(html)).toBeGreaterThan(head)
-    expect(headGroups(html)).toEqual(['main: Pause', 'task: Run now', 'danger: Drop'])
-    expect(headGroups(html)).toEqual(coreGroups('T-1', view().tasks.find(x => x.id === 'T-1')!.actions.map(a => a.id)))
+    expect(headGroups(html)).toEqual(['main: Pause', 'task: Run now', 'danger: Drop', 'page: Copy'])
+    expect(headGroups(html)).toEqual(coreGroups('T-1', [...view().tasks.find(x => x.id === 'T-1')!.actions.map(a => a.id), 'copy']))
     const rest = html.slice(firstSection(html))
     expect(rest).not.toContain('is-actions')
     for (const word of ['Pause', 'Run now', 'Drop']) expect(rest).not.toContain(`>${word}</`)
@@ -5739,7 +5741,7 @@ describe("T-1918: the task page's buttons are in its header, as on Claude Code's
 
   test('an answered investigation shows its four choices in the header: Done, Analyze by leader, Keep as a note in repo, Ask more', async () => {
     const html = await page('T-2')
-    expect(headGroups(html)).toEqual(['main: Done', 'task: Analyze by leader, Keep as a note in repo, Ask more…', 'danger: Drop'])
+    expect(headGroups(html)).toEqual(['main: Done', 'task: Analyze by leader, Keep as a note in repo, Ask more…', 'danger: Drop', 'page: Copy'])
     expect(html.slice(firstSection(html))).not.toContain('>Analyze by leader</')
   })
 
@@ -5779,6 +5781,35 @@ describe("T-1918: the task page's buttons are in its header, as on Claude Code's
     slots.length = 0
     press(draw('T-4'), x => x.props['data-choice'] === 'Right')
     expect(askCalls).toEqual([{ type: 'answer', need: 'T-4', text: 'Right' }])
+  })
+
+  test("T-1977: every task page has Claude Code's Copy, last in the header; pressing it asks serve for the copy and shows its toast", async () => {
+    await loadChat()
+    const { TaskHeadActions } = await import('../extension/webview/board-page')
+    const v = view()
+    const said: string[] = []
+    const slots: unknown[] = []
+    const draw = (id: string) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return TaskHeadActions({ task: v.tasks.find(x => x.id === id)!, onSay: t => void said.push(t), onTask: () => undefined })
+      } finally {
+        hookSlots = null
+      }
+    }
+    for (const id of ['T-1', 'T-2', 'T-3', 'T-4']) expect(headGroups(renderToHtml(draw(id))).at(-1)).toBe('page: Copy')
+    askCalls.length = 0
+    slots.length = 0
+    askReply = m => (m.type === 'copy-task' ? `${String(m.task)} copied` : undefined)
+    try {
+      ;(findVNode(draw('T-3'), x => x.props['data-act'] === 'copy')!.props.onClick as () => void)()
+      await new Promise(r => setTimeout(r, 0))
+    } finally {
+      askReply = () => undefined
+    }
+    expect(askCalls).toEqual([{ type: 'copy-task', task: 'T-3' }])
+    expect(said).toEqual(['T-3 copied'])
   })
 })
 

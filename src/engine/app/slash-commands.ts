@@ -23,7 +23,7 @@ import { noteForLead, tellLead, brief } from './tell'
 import { boardAnswered } from './questions'
 import { playable } from './voice'
 import { chatTaskText } from '../core/chat-text'
-import { runTool, viewText, boardHtmlText, type In, taskText, chatArchivedTaskText, latestReport, statsText } from './tools'
+import { runTool, viewText, boardHtmlText, reportHtmlText, type In, taskText, chatArchivedTaskText, latestReport, statsText } from './tools'
 import { ownerSettings } from './settings-save'
 import { manual } from './manual'
 import { openPane } from './open'
@@ -42,7 +42,7 @@ export const boardOpened = (): string => (S.W.backToBoard ? `${BOARD_OPENED} (${
 export function COMMANDS(features: HostFeatures = ALL_FEATURES): { name: string; description: string; argumentHint?: string }[] {
   return [
     { name: S.N.name, description: (features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board")`) + `; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`, argumentHint: '[tasks|status|html]' },
-    { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, analyze (an answered investigation: Analyze by leader), note (an answered investigation: Keep as a note in repo), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: '<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]]' },
+    { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), report [N] (its latest report, or try N's, as a formatted page in your browser), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, analyze (an answered investigation: Analyze by leader), note (an answered investigation: Keep as a note in repo), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: '<T-id> [approve|reject <reason>|diff [file]|report [N]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]]' },
     ANSWER_COMMAND(),
     { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|none> (only the VS Code/Cursor extension uses it), model <model|none>, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>; delete one: /${S.N.name}-scout <name> remove (it asks first; remove yes deletes its file)`, argumentHint: '[<name> [pause|resume|every N|cron CRON|agents A|model M|projects NAMES|prompt TEXT|new TEXT|remove [yes]]]' },
     { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, roles (or types) lists them as a table, role <name> (or type <name>) shows one in full, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings project <name> test_sets <JSON|none> sets one project's own test sets (none clears them); /${S.N.name}-settings orgmem delete N deletes org-mem note number N; /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: '[name value | roles|types | role|type <name> | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | project <name> test_sets <JSON|none> | orgmem delete N | git setup]' },
@@ -313,6 +313,12 @@ export async function runCommand(host: Host, command: string, args: string): Pro
       if (r.startsWith('error')) noteForLead(line)
       else if (!boardAnswered(t.id, cmd.kind === 'approve' ? 'Approve' : `Reject: ${cmd.reason}`, () => noteForLead(line))) noteForLead(line)
       return say(r)
+    }
+    case 'report': {
+      // T-1972: the report as a formatted page, opened in the browser; its full path where nothing opens
+      const t = find(b, cmd.id) ?? (await findArchived(host, cmd.id))
+      if (!t) return say(`${cmd.id} is not on the board.`)
+      return say(await reportHtmlText(host, t, cmd.try, true).catch((err: Error) => `Could not build the report page: ${err.message}`))
     }
     case 'diff': {
       const t = find(b, cmd.id)

@@ -2,12 +2,15 @@
 
 ## Unreleased
 
+- **Task page**: a Copy button (or `y`), as on Claude Code's task page: it copies the task as plain text, with its
+  latest worker report, to the clipboard (also on the web board) and says "T-n copied".
 - **Task page**: the header is the title, then the task's tags on one wrapping line, then its buttons; the dim phase
   line ("running the tests") is gone (Progress shows the step). The header's buttons are smaller and quieter: a lower
   height and smaller font, the non-primary ones outlined with no fill until hovered.
 - **Now pane and task page**: the current stage on the stage track keeps its circle (same size and colour edge as the
   other stages) and only its fill blinks, fading empty and back; failed and paused stages stay steady, and so does
   everything with reduced motion.
+- **Now pane**: no horizontal line between running tasks; the lanes keep a little room between them.
 
 ## 0.7.25
 

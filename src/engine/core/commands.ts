@@ -29,6 +29,8 @@ export type Command =
   | { kind: 'approve'; id: string }
   | { kind: 'reject'; id: string; reason: string }
   | { kind: 'diff'; id: string; file?: string }
+  /** /<name>-task T-5 report [N] (T-1972): writes the latest report (or try N's) as a formatted page and opens it */
+  | { kind: 'report'; id: string; try?: number }
   | { kind: 'scout'; name: string }
   | { kind: 'scout-pause'; name: string; paused: boolean }
   /** /<name>-scout <name> every N | model M | prompt TEXT: changes one part of the scout's file (model none clears it) */
@@ -124,7 +126,7 @@ export const TASK_VERBS = ['pause', 'resume', 'retry', 'drop', 'merged', 'review
 export type TaskVerb = (typeof TASK_VERBS)[number]
 
 /** The usage line of /<name>-task. */
-export const taskUsage = (name: string = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]`
+export const taskUsage = (name: string = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 approve|reject <reason>|diff [file]|report [N]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]`
 
 /** The words after the plugin's name, one per command: /<name>-task, /<name>-scout, ... */
 export const COMMAND_WORDS = ['task', 'scout', 'settings', 'help', 'disable', 'enable', 'init', 'drive'] as const
@@ -168,6 +170,11 @@ export function parseCommand(command: string, args: string, name: string = DEFAU
       if (w1 === 'diff') {
         const file = s.replace(/^\S+\s+\S+\s*/, '').trim()
         return file ? { kind: 'diff', id: normId(id!), file } : { kind: 'diff', id: normId(id!) }
+      }
+      if (w1 === 'report') {
+        if (words.length === 2) return { kind: 'report', id: normId(id!) }
+        const n = /^(?:try-?)?(\d+)$/i.exec(words[2] ?? '')
+        return words.length === 3 && n && Number(n[1]) >= 1 ? { kind: 'report', id: normId(id!), try: Number(n[1]) } : use(`/${name}-task ${normId(id!)} report [N]`)
       }
       const verb = w1 as TaskVerb
       if (!TASK_VERBS.includes(verb)) return use(taskUsage(name))
