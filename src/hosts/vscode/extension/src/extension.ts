@@ -16,6 +16,8 @@ import { editorSettingValue, editorSettings, isEditorSettingKey } from './editor
 import { CURSOR_KEY, KEPT, addressProblem, editorModels, keyIdProblem, keptIds, modelIdsOf, modelsLine, placeholderAt, providersToWrite, secretId, secretName, suggestedId, suggestedName, takenIds, templateProvider, withProvider } from './models'
 import { PROTOCOL, type BoardPage, type EditorAction, type EngineState, type ExtensionToWebview, type Provider, type ReadyEvent, type Surface } from '../../contract'
 import { PROVIDER_TEMPLATES, providerIdProblem, providersFrom } from '../../providers'
+import { LAN_WARNING } from '../../../web/web-front'
+import { startWebBind, type WebBind } from '../../../web/web-bind'
 
 /** Text serve shows read-only (a diff, an agent's session): closing it never asks to save. */
 const TEXT_SCHEME = 'symcc-text'
@@ -178,6 +180,9 @@ export function activate(ctx: vscode.ExtensionContext) {
 
   let panel: vscode.WebviewPanel | undefined
   let side: vscode.WebviewView | undefined
+  // T-1986: the web board this window serves on its own serve (symcc.webBind), while it runs
+  let bound: WebBind | undefined
+  unbind = () => bound?.close()
   // where the board panel goes once its page is up (the sidebar or serve opened it at a page)
   let panelGo: ExtensionToWebview | undefined
   // the status bar item and badge serve asked for, shown while it runs
@@ -275,8 +280,18 @@ export function activate(ctx: vscode.ExtensionContext) {
       return void (a.level === 'warning' ? vscode.window.showWarningMessage(a.text) : vscode.window.showInformationMessage(a.text))
     }
     if (a.do === 'confirm') {
-      const pick = await vscode.window.showWarningMessage(a.text, { modal: true, ...(a.detail ? { detail: a.detail } : {}) }, a.button)
-      return engine.send({ op: 'confirmed', id: a.id, ok: pick === a.button })
+      // T-1986: with a browser tab open the tabs are asked too, and VS Code's side is a notice code can leave: the first answer wins
+      const web = bound
+      const browser = web?.confirm(a)
+      if (!web || !browser) {
+        const pick = await vscode.window.showWarningMessage(a.text, { modal: true, ...(a.detail ? { detail: a.detail } : {}) }, a.button)
+        return engine.send({ op: 'confirmed', id: a.id, ok: pick === a.button })
+      }
+      const ANSWERED = Symbol('answered')
+      const pick = await Promise.race([vscode.window.showWarningMessage(a.detail ? `${a.text} ${a.detail}` : a.text, a.button, 'Cancel'), browser.then(() => ANSWERED)])
+      if (pick === ANSWERED) return void vscode.window.setStatusBarMessage('symcc: answered in the browser', 6000)
+      if (!web.answer(a.id, pick === a.button)) void vscode.window.setStatusBarMessage('symcc: answered in the browser first', 6000)
+      return
     }
     if (a.do === 'setting') {
       if (typeof a.value !== 'string') return void out.appendLine(`symcc asked to set symcc.${a.key} to ${JSON.stringify(a.value)}, which is no text`)
@@ -310,6 +325,7 @@ export function activate(ctx: vscode.ExtensionContext) {
         drawStatus(s)
         drawBadge()
         post({ type: 'engine', engine: s } satisfies ExtensionToWebview)
+        bound?.state(s)
         if (s.state === 'ready') for (const w of waiting.splice(0)) w()
       },
       ready: r => {
@@ -321,8 +337,14 @@ export function activate(ctx: vscode.ExtensionContext) {
         const from = copy?.from ?? ''
         tellUnheard([sandboxUnheard(conf().get<boolean>('safety.sandbox') === true, r, from), safetyUnheard(off, r, from), modelsUnheard(modelsWanted(), r, from)])
       },
-      webview: (m, surface) => post(m, surface),
-      editor: a => void editor(a).catch(err => out.appendLine(`couldn't ${a.do}: ${(err as Error).message}`)),
+      webview: (m, surface) => {
+        post(m, surface)
+        bound?.webview(m, surface)
+      },
+      editor: a => {
+        if (a.do !== 'confirm') bound?.editor(a)
+        void editor(a).catch(err => out.appendLine(`couldn't ${a.do}: ${(err as Error).message}`))
+      },
       log: line => out.appendLine(line),
     },
   )
@@ -861,7 +883,64 @@ export function activate(ctx: vscode.ExtensionContext) {
     ),
   )
 
+  /** T-1986: links of the bound board, with Copy and Open. */
+  const tellBound = async (web: WebBind, lead: string) => {
+    const urls = web.urls()
+    const pick = await vscode.window.showInformationMessage(`${lead}\n${urls.join('\n')}${web.warning ? `\n${web.warning}` : ''}`, 'Copy', 'Open')
+    if (pick === 'Copy') await vscode.env.clipboard.writeText(urls.join('\n'))
+    if (pick === 'Open') await vscode.env.openExternal(vscode.Uri.parse(web.url))
+  }
+  /** T-1986: serves the web board on this window's own serve: the browser shows and continues this chat. */
+  async function webBind() {
+    if (!folder) return void vscode.window.showWarningMessage('symcc: open a folder first.')
+    if (!copy || problem) return tellProblem()
+    if (bound) return void tellBound(bound, 'The web board of this chat is at:')
+    const LOCAL = 'This machine only'
+    const LAN = 'Also phone on Wi-Fi'
+    const how = await vscode.window.showQuickPick(
+      [
+        { label: LOCAL, detail: 'Only browsers on this computer can open it.' },
+        { label: LAN, detail: LAN_WARNING },
+      ],
+      { title: 'symcc: Open this chat on the web', placeHolder: 'Who can open the board?' },
+    )
+    if (!how) return
+    const at = copy
+    const page = await fs.promises.readFile(path.join(at.root, 'src', 'hosts', 'web', 'page.html'), 'utf8').catch(() => undefined)
+    if (page === undefined) return void vscode.window.showWarningMessage(`symcc: the symcc in use (${at.version}) has no web board; update it.`, 'Update').then(p => p && update())
+    try {
+      await up()
+      const web = await startWebBind({
+        root: folder.uri.fsPath,
+        page,
+        webview: at.webview,
+        local: how.label === LOCAL,
+        engine: { state: () => engine.state, send: line => engine.send(line) },
+        editorInfo,
+        restart: () => restart(),
+        replacing: i => void vscode.window.showInformationMessage(`symcc: replacing the web board /symcc-web started (pid ${i.pid}) with this window's.`),
+        log: line => out.appendLine(`web: ${line}`),
+      })
+      bound = web
+      out.appendLine(`web board bound to this window: ${web.urls().join(' ')}`)
+      void tellBound(web, 'This chat is on the web (it stops when this window closes):')
+    } catch (err) {
+      void vscode.window.showWarningMessage(`symcc couldn't open this chat on the web: ${(err as Error).message}`)
+    }
+  }
+  /** T-1986: stops the web board this window serves (/symcc-web stop never signals the editor). */
+  async function webStop() {
+    const web = bound
+    if (!web) return void vscode.window.showInformationMessage('symcc: this window serves no web board.')
+    bound = undefined
+    await web.close()
+    void vscode.window.showInformationMessage('symcc: the web board stopped.')
+  }
+
   ctx.subscriptions.push(
+    vscode.commands.registerCommand('symcc.webBind', () => webBind()),
+    vscode.commands.registerCommand('symcc.webStop', () => webStop()),
+    { dispose: () => void bound?.close() },
     vscode.commands.registerCommand('symcc.open', () => openPanel()),
     vscode.commands.registerCommand('symcc.worktrees', () => openBoard('trees')),
     vscode.commands.registerCommand('symcc.message', async () => {
@@ -927,7 +1006,12 @@ export function activate(ctx: vscode.ExtensionContext) {
   if (folder && fs.existsSync(path.join(folder.uri.fsPath, '.symcc'))) start()
 }
 
-export function deactivate() {}
+/** T-1986: closes this window's web board as the window goes (VS Code waits for it a little; the port closes anyway). */
+let unbind: (() => Promise<void> | undefined) | undefined
+
+export function deactivate() {
+  return unbind?.()
+}
 
 /** The webview's page: the copy's built script and styles, codicons, and a content policy that allows nothing else. */
 function boardHtml(webview: vscode.Webview, root: vscode.Uri, surface: Surface): string {

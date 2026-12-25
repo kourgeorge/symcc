@@ -1,6 +1,7 @@
 // Builds the extension (dist/extension.js, run by the editor), the board webview (dist/webview.js and .css) and the
 // browser preview of the webview with demo data (dist/preview.js, opened from preview/index.html); copies codicons.
-// `node build.mjs --watch` rebuilds on change.
+// `node build.mjs --watch` rebuilds on change. The web board's page (symcc.webBind, T-1986) is not built here: the
+// extension reads src/hosts/web/page.html from the symcc copy in use when it binds, next to that copy's webview files.
 import { build, context } from 'esbuild'
 import { cp, mkdir } from 'node:fs/promises'
 

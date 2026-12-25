@@ -10,13 +10,16 @@
 // runs in (host.processes.self: Claude Code, OpenCode or Copilot CLI's own program; in VS Code and Cursor the parent of
 // the editor's serve, the window's extension host, as serve restarts on a settings change), which it checks every 10 s. `/<name>-web keep` starts it with no owner (it runs until stop), or, on a running
 // one, drops the owner from web.json, which the server reads at its next check.
+// T-1986: VS Code and Cursor can serve the web board on the window's own serve (symcc: Open this chat on the web,
+// src/hosts/web/web-bind.ts): its web.json says `bound` and names the window's extension host, which /<name>-web stop
+// never signals; the board stops when that window closes, or with "symcc: Stop web board" there.
 
 import { etimeArgv, holderFromPs, type Host } from '../host'
 import { S } from './state'
 import { path, removeFile, safeWrite } from './store'
 
-/** What a running web board keeps in web.json (serve-web.ts writes it: its WebInfo). T-1858: `owner` is the pid it stops after (none: it runs until stop). */
-export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number }
+/** What a running web board keeps in web.json (serve-web.ts writes it: its WebInfo). T-1858: `owner` is the pid it stops after (none: it runs until stop). T-1986: `bound`, an editor window serves it (pid: the window's). */
+export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number; bound?: true }
 
 /** How long serve-web --background may take (it waits up to 25 s for the server). */
 const START_MS = 40_000
@@ -93,6 +96,7 @@ export function parseWebInfo(text: string): WebInfo | undefined {
     urls: i.urls.map(String),
     warning: typeof i.warning === 'string' ? i.warning : '',
     ...(Number.isInteger(i.owner) && i.owner! > 0 ? { owner: i.owner } : {}),
+    ...(i.bound === true ? { bound: true as const } : {}),
   }
 }
 
@@ -120,6 +124,10 @@ async function running(host: Host): Promise<WebInfo | undefined> {
 }
 
 const stopHint = () => `Stop it with /${S.N.name}-web stop.`
+/** T-1986: a board an editor window serves is stopped there, never by a signal to the window's pid */
+const BOUND_STOP = 'stop it from VS Code: symcc: Stop web board'
+const boundText = (info: WebInfo) =>
+  [`The web board is bound to VS Code for this project (pid ${info.pid}): it shows that window's chat. Open one of:`, urlsText(info), `It stops when that VS Code window closes; ${BOUND_STOP}.`].join('\n')
 /** T-1858: how long it runs, in one line */
 const lifeLine = (info: WebInfo) =>
   info.owner ? `It stops when the session that started it ends; /${S.N.name}-web keep keeps it running.` : `It keeps running until /${S.N.name}-web stop.`
@@ -159,6 +167,7 @@ async function keepRunning(host: Host, info: WebInfo): Promise<WebInfo> {
 async function start(host: Host, keep: boolean): Promise<string> {
   const now = await running(host)
   if (now) {
+    if (now.bound) return boundText(now)
     if (keep && now.owner) {
       const kept = await keepRunning(host, now).catch(() => undefined)
       const line = kept ? `Switched it to keep running after the session that started it ends; it runs until /${S.N.name}-web stop.` : `Could not switch it to keep running (${S.N.dir}/web.json could not be written).`
@@ -195,6 +204,7 @@ async function stop(host: Host): Promise<string> {
     if (info) await removeFile(host, webInfoFile())
     return `No web board is running for this project.`
   }
+  if (info.bound) return `The web board is bound to VS Code (pid ${info.pid}, the window's own); ${BOUND_STOP}.`
   const k = await host.run(['kill', String(info.pid)], { timeoutMs: 5_000 }).catch((e: unknown) => ({ exitCode: 1, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
   if (k.exitCode !== 0) return `Could not stop the web board (pid ${info.pid}): ${lastLine(k.stderr) || `exit ${k.exitCode}`}.`
   for (let waited = 0; (await alive(host, info)) && waited < STOP_WAIT_MS; waited += 200) await host.clock.sleep(200)

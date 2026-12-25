@@ -128,6 +128,50 @@ test('T-1829: /symcc-web stop stops it and removes web.json; the next /symcc-web
   expect(again).toContain('tok4102')
 })
 
+/** T-1986: web.json of a board a VS Code window serves on its own serve (src/hosts/web/web-bind.ts) */
+function boundWorld() {
+  const w = world()
+  const pid = 7777
+  w.live.add(pid)
+  const urls = ['http://127.0.0.1:6100/?token=bnd', 'http://192.168.1.7:6100/?token=bnd']
+  w.files.set(INFO, JSON.stringify({ pid, started: Date.now() - 1000, port: 6100, root: ROOT, urls, warning: 'Anyone on your network who has this link can control the board.', bound: true }))
+  return { ...w, pid, urls }
+}
+
+test('T-1986: /symcc-web stop on a board bound to VS Code never signals its pid (the extension host) and says to stop it from VS Code', async () => {
+  const w = boundWorld()
+  const said = await web(w, 'stop')
+  expect(said).toContain('bound to VS Code')
+  expect(said).toContain('symcc: Stop web board')
+  expect(w.kills).toEqual([])
+  expect(w.live.has(w.pid)).toBe(true)
+  expect(w.files.has(INFO)).toBe(true)
+  await web(w, 'stop')
+  expect(w.kills).toEqual([])
+})
+
+test('T-1986: /symcc-web (and keep) on a board bound to VS Code says so and shows its links; it starts no other board', async () => {
+  const w = boundWorld()
+  for (const args of ['', 'keep']) {
+    const said = await web(w, args)
+    expect(said).toContain('bound to VS Code')
+    for (const u of w.urls) expect(said).toContain(u)
+    expect(said).toContain('VS Code window closes')
+  }
+  expect(w.starts).toEqual([])
+  expect(JSON.parse(w.files.get(INFO)!).bound).toBe(true)
+})
+
+test('T-1986: a bound web.json whose window is gone is stale: /symcc-web starts its own board', async () => {
+  const w = boundWorld()
+  w.live.delete(w.pid)
+  expect(await web(w, 'stop')).toContain('No web board is running')
+  expect(w.kills).toEqual([])
+  w.files.set(INFO, JSON.stringify({ pid: w.pid, started: 1, port: 6100, root: ROOT, urls: w.urls, warning: '', bound: true }))
+  expect(await web(w)).toContain('Started the web board')
+  expect(w.starts.length).toBe(1)
+})
+
 test('T-1829: a web.json whose process is gone is ignored and replaced', async () => {
   const w = world()
   w.files.set(INFO, JSON.stringify({ pid: 999, started: Date.now() - 60_000, port: 7, root: ROOT, urls: ['http://127.0.0.1:7/?token=old'], warning: '' }))

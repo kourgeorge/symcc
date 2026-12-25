@@ -202,6 +202,16 @@
         "command": "symcc.setApiKey",
         "title": "Set an API key…",
         "category": "symcc"
+      },
+      {
+        "command": "symcc.webBind",
+        "title": "Open this chat on the web",
+        "category": "symcc"
+      },
+      {
+        "command": "symcc.webStop",
+        "title": "Stop web board",
+        "category": "symcc"
       }
     ],
     "configuration": {

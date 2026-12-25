@@ -9,6 +9,7 @@ declare module 'bun:test' {
   }
   /** sets what Date.now() answers (no argument: the real time again) */
   export function setSystemTime(time?: Date | number): void
+  export function afterAll(fn: () => unknown | Promise<unknown>): void
   export const mock: {
     module(specifier: string, factory: () => Record<string, unknown> | Promise<Record<string, unknown>>): void
   }

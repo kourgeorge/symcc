@@ -695,6 +695,27 @@ client that started it: it has its own lead chat and agents, and it keeps runnin
   another client drives, the web board follows. When that client is gone (no heartbeat for 3 minutes), any
   open client may take over, the web board included.
 
+#### VS Code's own chat on the web
+
+To continue VS Code's or Cursor's own chat from your phone, run **symcc: Open this chat on the web** from the
+command palette. It asks **This machine only** or **Also phone on Wi-Fi** (that one shows the network warning
+above). Then the window serves the web board itself and shows its links, token included, with **Copy** and
+**Open**. There is no second symcc:
+
+- **Shared:** one lead, one chat and one queue. A message typed in a browser tab is yours in the panel's chat,
+  and the lead's answer shows in both. A tab opened later gets the whole chat. The board, settings, agents and
+  keys are the window's.
+- **Questions:** while a browser tab is open, a question symcc asks first (such as removing a worktree) goes
+  to the tabs too. VS Code then asks with a notice instead of a dialog. The first answer counts and later
+  answers are dropped; when a tab answers first, the status bar says so (close the notice yourself).
+- **When VS Code closes:** the board stops with the window, and its `.symcc/web.json` is removed. To stop it
+  sooner, run **symcc: Stop web board**.
+- **One board per project:** a board `/symcc-web` started is stopped first, and you are told. `/symcc-web` on a
+  bound board shows its links and says it is bound to VS Code. `/symcc-web stop` never stops it: it tells you
+  to run **symcc: Stop web board** in VS Code.
+
+The page comes from the symcc copy in use (`src/hosts/web/page.html`). If that copy has none, update it first.
+
 ### Run symcc's own lead without an editor
 
 symcc's own daemon, `src/hosts/vscode/daemon.ts`, runs the engine and its own lead (on the Cursor or

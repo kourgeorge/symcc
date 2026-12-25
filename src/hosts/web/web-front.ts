@@ -64,6 +64,8 @@ export type WebFront = {
   token: string
   /** the address listened on: 127.0.0.1 with local, else :: (or 0.0.0.0 where there is no IPv6) */
   address: string
+  /** how many tabs are connected now (T-1986: a bound board sends confirms to them only then) */
+  tabs: () => number
   /** ends every tab's stream and stops listening (the backend is the caller's to stop) */
   close: () => Promise<void>
 }
@@ -386,5 +388,5 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     })())
   const url = (host: string) => `http://${host}:${port}/?token=${token}`
   const urls = () => [url('127.0.0.1'), ...(lan ? net().addresses.filter(a => address === '::' || !a.includes(':')).map(a => url(urlHost(a))) : [])]
-  return { url: url('127.0.0.1'), urls, port, token, address, close }
+  return { url: url('127.0.0.1'), urls, port, token, address, tabs: () => clients.size, close }
 }
