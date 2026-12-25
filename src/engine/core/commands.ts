@@ -72,6 +72,12 @@ export type Command =
   | { kind: 'settings' }
   | { kind: 'set'; setting: SettingName; input: SettingsInput }
   | { kind: 'bad'; message: string }
+  /** /<name>-stats, -doctor, -update, -web, -answer: their handlers read their own words; `args` as typed */
+  | { kind: OwnArgsWord; args: string }
+
+/** The commands whose handler reads its arguments itself (stats, doctor, web and answer check them there; update takes none). */
+export const OWN_ARGS_WORDS = ['stats', 'doctor', 'update', 'web', 'answer'] as const
+export type OwnArgsWord = (typeof OWN_ARGS_WORDS)[number]
 
 /** The parts of a scout's file /<name>-scout <name> <part> <value> changes: how often it runs, its agents SDK, its model, its instructions. */
 export const SCOUT_EDIT_FIELDS = ['every', 'cron', 'agents', 'model', 'prompt', 'projects'] as const
@@ -129,7 +135,7 @@ export type TaskVerb = (typeof TASK_VERBS)[number]
 export const taskUsage = (name: string = DEFAULT_NAME) => `/${name}-task T-3 (open it), or /${name}-task T-3 approve|reject <reason>|diff [file]|report [N]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]`
 
 /** The words after the plugin's name, one per command: /<name>-task, /<name>-scout, ... */
-export const COMMAND_WORDS = ['task', 'scout', 'settings', 'help', 'disable', 'enable', 'init', 'drive'] as const
+export const COMMAND_WORDS = ['task', 'scout', 'settings', 'help', 'disable', 'enable', 'init', 'drive', ...OWN_ARGS_WORDS] as const
 
 /** Every slash command's name (without the slash): "<name>" and "<name>-<word>". */
 export const commandNames = (name: string = DEFAULT_NAME): string[] => [name, ...COMMAND_WORDS.map(w => `${name}-${w}`)]
@@ -258,6 +264,12 @@ export function parseCommand(command: string, args: string, name: string = DEFAU
       return s ? use(`/${name}-init (set up ${name} in this folder; set up git afterwards with the board's Set up git button, /${name}-settings git setup, or ask the lead)`) : { kind: 'init' }
     case 'drive':
       return s ? use(`/${name}-drive (make this session drive the board)`) : { kind: 'drive' }
+    case 'stats':
+    case 'doctor':
+    case 'update':
+    case 'web':
+    case 'answer':
+      return { kind: c.slice(name.length + 1) as OwnArgsWord, args: String(args ?? '') }
   }
   return null
 }

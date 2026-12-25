@@ -114,47 +114,42 @@ export type CommandAnswer = { text: string; isTextDisplayOnly?: true }
  * (see parseCommand): /<name> opens the panel, /<name>-<word> does one thing. null: not symcc's, the host runs it.
  */
 export async function runCommand(host: Host, command: string, args: string): Promise<CommandAnswer | null> {
-  const isStats = command === `${S.N.name}-stats`
-  const isDoctor = command === `${S.N.name}-doctor`
-  const isUpdate = command === `${S.N.name}-update`
-  const isWeb = command === `${S.N.name}-web`
+  if (!commandNames(S.N.name).includes(command)) return null
+  const cmd = parseCommand(command, args, S.N.name)
+  if (!cmd) return null
+  const say = (text: string) => ({ text, isTextDisplayOnly: true as const })
   // T-1967: /<name>-answer T-5|Q-3 <answer>, in every host (answer.ts checks the project folder itself)
-  if (command === ANSWER_COMMAND().name) return answerCommand(host, command, args ?? '')
-  if (!isStats && !isDoctor && !isUpdate && !isWeb && !commandNames(S.N.name).includes(command)) return null
+  if (cmd.kind === 'answer') return answerCommand(host, command, cmd.args)
   // T-1284: needs no board and no project folder
-  if (isUpdate) {
+  if (cmd.kind === 'update') {
     await loadVersion(host)
-    return { text: await updateText(host).catch((err: Error) => `Could not update: ${err.message}`), isTextDisplayOnly: true }
+    return say(await updateText(host).catch((err: Error) => `Could not update: ${err.message}`))
   }
   // Before session start set the project folder (a plugin reload): learn it from the session first;
   // if it still isn't known, answer and write nothing (never a board or lock path from "/").
-  if (!(await findRoot(host))) return { text: startingText(), isTextDisplayOnly: true }
-  if (S.guardOnly) return { text: guardOnlyText(), isTextDisplayOnly: true }
+  if (!(await findRoot(host))) return say(startingText())
+  if (S.guardOnly) return say(guardOnlyText())
   // T-858: with no board nothing is read or written (no stats file, no git): both point to /<name>-init
-  if (isStats || isDoctor || isWeb) {
+  if (cmd.kind === 'stats' || cmd.kind === 'doctor' || cmd.kind === 'web') {
     await refreshFresh(host)
-    if (S.fresh) return { text: notSetUpAnswer(S.N.name), isTextDisplayOnly: true }
+    if (S.fresh) return say(notSetUpAnswer(S.N.name))
+    // /<name>-web (T-1829): starts the web board for this project (or answers the running one's URLs); stop stops it
+    if (cmd.kind === 'web') return say(await webBoardCommand(host, cmd.args).catch((err: Error) => `Could not run the web board: ${err.message}`))
+    // /<name>-stats: a read-only text report (see statsText); it changes nothing on the board.
+    if (cmd.kind === 'stats') return say(await statsText(host, cmd.args).catch((err: Error) => `Could not build the stats: ${err.message}`))
+    // /<name>-doctor (T-676): checks .<name>/ and git; cleans up only with "fix" (all) or "fix <id> ..." (those)
+    return say(await doctor(host, cmd.args).catch((err: Error) => `${S.N.name} doctor failed: ${err.message}`))
   }
-  // /<name>-web (T-1829): starts the web board for this project (or answers the running one's URLs); stop stops it
-  if (isWeb) return { text: await webBoardCommand(host, args ?? '').catch((err: Error) => `Could not run the web board: ${err.message}`), isTextDisplayOnly: true }
-  // /<name>-stats: a read-only text report (see statsText); it changes nothing on the board.
-  if (isStats) return { text: await statsText(host, args ?? '').catch((err: Error) => `Could not build the stats: ${err.message}`), isTextDisplayOnly: true }
-  // /<name>-doctor (T-676): checks .<name>/ and git; cleans up only with "fix" (all) or "fix <id> ..." (those)
-  if (isDoctor) return { text: await doctor(host, args ?? '').catch((err: Error) => `${S.N.name} doctor failed: ${err.message}`), isTextDisplayOnly: true }
   // A broken board.json makes load throw (it is never written over): the commands that don't need the
   // board (help, opening the panel, a usage line) still work; the others answer with the reason.
-  // T-844: /<name>-init comes before anything reads the session's board: a broken board above never blocks it
-  const early = parseCommand(command, args, S.N.name)
   // T-844: a window that started with no board looks again: another window may have made the board since
-  if (early && early.kind !== 'bad' && early.kind !== 'help') await refreshFresh(host)
-  if (early?.kind === 'init') return { text: await initProject(host, t => tellLead(host, t)), isTextDisplayOnly: true }
+  if (cmd.kind !== 'bad' && cmd.kind !== 'help') await refreshFresh(host)
+  // T-844: /<name>-init comes before anything reads the session's board: a broken board above never blocks it
+  if (cmd.kind === 'init') return say(await initProject(host, t => tellLead(host, t)))
   const loaded = await load(host).then(
     board => ({ board, broken: '' }),
     (err: Error) => ({ board: null, broken: err.message }),
   )
-  const cmd = parseCommand(command, args, S.N.name)
-  if (!cmd) return null
-  const say = (text: string) => ({ text, isTextDisplayOnly: true as const })
   if (!loaded.board && !['bad', 'help', 'open', 'board'].includes(cmd.kind)) return say(`${loaded.broken} Then try again.`)
   const b = loaded.board!
   // T-795: in a folder with no board only /<name>-init (and help) work; everything else points to it

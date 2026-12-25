@@ -5,7 +5,8 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { CLAUDE_WORDS } from '../hosts/claude/host'
 import { fakeHost } from './fake-host'
-import { commandNames } from '../engine/board'
+import { commandNames, parseCommand } from '../engine/board'
+import { COMMAND_WORDS } from '../engine/core/commands'
 import { ALL_FEATURES } from '../engine/host'
 import { S, heard, stopped, toolName, useName } from '../engine/app/state'
 import * as app from '../engine/app/symcc'
@@ -29,6 +30,16 @@ test('the slash commands symcc registers are the ones runCommand takes', () => {
   const names = app.COMMANDS().map(c => c.name)
   expect(names).toContain(S.N.name)
   for (const n of names) expect(commandNames(S.N.name).includes(n) || n === `${S.N.name}-stats` || n === `${S.N.name}-doctor` || n === `${S.N.name}-update` || n === `${S.N.name}-web` || n === `${S.N.name}-answer`).toBe(true)
+})
+
+test('T-1969: every name in COMMANDS() is in COMMAND_WORDS and parses through parseCommand, and commandNames() is exactly them', () => {
+  const names = app.COMMANDS().map(c => c.name)
+  expect([...commandNames(S.N.name)].sort()).toEqual([...names].sort())
+  for (const n of names) {
+    if (n !== S.N.name) expect((COMMAND_WORDS as readonly string[]).includes(n.slice(S.N.name.length + 1))).toBe(true)
+    expect(parseCommand(n, '', S.N.name)).not.toBeNull()
+  }
+  for (const w of ['stats', 'doctor', 'update', 'web', 'answer']) expect(parseCommand(`${S.N.name}-${w}`, ' fix  b-T-5 ', S.N.name)).toEqual({ kind: w, args: ' fix  b-T-5 ' })
 })
 
 test('T-1967: /symcc-answer is in COMMANDS() once, so every host registers it from there', () => {
