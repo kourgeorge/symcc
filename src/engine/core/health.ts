@@ -27,7 +27,7 @@ import type { Board, BoardTask } from './board-file'
 import { asBlockers, blockerFiles, find, idNumber, intoOf, isFinished, waitsForFiles, waitsForLead } from './board-file'
 import { AFTER_CHANGED, ranNow } from './timeline'
 import { fixWays } from './review'
-import { BLOCKING_STATES } from './search'
+import { holdsBack } from './dep-facts'
 import { ready } from './task'
 
 export const STARVE_AFTER_CHANGES = 3
@@ -74,19 +74,19 @@ export function shareFiles(a: readonly string[], b: readonly string[]): boolean 
 /** How many times task `t`'s after list was changed, by its timeline lines. */
 export const afterChanges = (t: Pick<BoardTask, 'timeline'>) => (t.timeline ?? []).filter(l => l.text.startsWith(AFTER_CHANGED)).length
 
-/** What is wrong with one of `t`'s after tasks `a`, as a finding, or undefined when it is fine (see BLOCKING_STATES). */
+/** What is wrong with one of `t`'s after tasks `a`, as a finding, or undefined when it is fine (see holdsBack, the one stuck rule). */
 function blockedBy(b: Board, t: BoardTask, a: string): HealthFinding | undefined {
   const d = find(b, a)
   if (!d) {
     if ((b.archived_done ?? []).includes(a)) return undefined
     return finding(b, 'stuck', [t.id, a], `${t.id} waits on ${a}, which is not on the board — it will never start`, `remove ${a} from ${t.id}'s after, or drop ${t.id}`)
   }
-  if (!BLOCKING_STATES.includes(d.status)) return undefined
+  if (!holdsBack(t.status, d.status)) return undefined
   const ids = [t.id, d.id]
   if (d.status === 'dropped') return finding(b, 'stuck', ids, `${t.id} waits on ${d.id}, which was dropped — it will never start`, `remove ${d.id} from ${t.id}'s after, or drop ${t.id}`)
   if (d.status === 'failed') return finding(b, 'stuck', ids, `${t.id} waits on ${d.id}, which failed — it won't start until ${d.id} is retried and done`, `retry ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`)
   if (d.status === 'paused') return finding(b, 'stuck', ids, `${t.id} waits on ${d.id}, which is paused — it won't start until ${d.id} is resumed and done`, `resume ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`)
-  if (t.status === 'backlog') return undefined // a backlog task waiting on a backlog task is fine
+  if (d.status === 'waiting') return finding(b, 'stuck', ids, `${t.id} waits on ${d.id}, which waits for you — it won't start until ${d.id} is answered and done`, `answer ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`)
   return finding(b, 'stuck', ids, `${t.id} waits on ${d.id}, which is in the backlog — it won't start until ${d.id} is moved to todo and done`, `move ${d.id} to todo, take it out of ${t.id}'s after, or put ${t.id} in the backlog too`)
 }
 

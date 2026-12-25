@@ -3,6 +3,7 @@ import { byRunOrder, idNumber, kindOf, OPEN, STATUS_WORD } from './board-file'
 import { localOffset } from './days'
 import { originOf } from './origin'
 import { roleOf } from './roles'
+import { holdsBack } from './dep-facts'
 
 /** The status words a search (status:) and the lead's board tool take; "open" stands for every OPEN status (not done, dropped or backlog). */
 export const BOARD_STATUSES: SymccStatus[] = ['todo', 'doing', 'review', 'waiting', 'failed', 'paused', 'done', 'dropped', 'backlog']
@@ -22,7 +23,7 @@ export type SearchQuery = {
   waitsOn?: string[]
   /** blocks:T-n: only the not-done tasks one of these ids waits for, directly or through a chain. */
   blocks?: string[]
-  /** stuck: only todo tasks that can't start: something they wait for is failed, paused, in the backlog, waiting, dropped or missing. */
+  /** stuck: only todo or backlog tasks that can't start: something they wait for holds them back (holdsBack in dep-facts.ts). */
   stuck?: boolean
   /** What's wrong with a status: or type: word (an unknown status or task type); the panel ignores these and keeps the word plain. */
   errors: string[]
@@ -97,12 +98,6 @@ export function parseSearch(query: string, nowMs: number = Date.now(), offsetMin
   return q
 }
 
-/** The statuses of a task that keeps a to-do task waiting on it from ever starting on its own (a missing task does too).
- *  The health check's stuck rule and the `stuck` search use this one list. */
-export const BLOCKING_STATES: readonly SymccStatus[] = ['dropped', 'failed', 'backlog', 'paused']
-/** The `stuck` search also counts "waiting" (for the owner); the health check reports those tasks on its own. */
-const STUCK_ON: readonly SymccStatus[] = [...BLOCKING_STATES, 'waiting']
-
 /** The tasks of `tasks` that pass the search's dependency words (waits-on:, blocks:, stuck), as a set of ids;
  *  undefined when the search has none. A task id that isn't in `tasks` counts as missing, unless it is in
  *  `archivedDone` (the board's archived done ids, done as in depDone). */
@@ -137,7 +132,8 @@ function dependencyHits(tasks: readonly SymccTask[], q: SearchQuery, archivedDon
     const held = new Set(q.blocks.flatMap(x => [...holding(x)]))
     keep(t => held.has(t.id) && t.status !== 'done')
   }
-  if (q.stuck) keep(t => t.status === 'todo' && [...holding(t.id)].some(a => !byId.has(a) || STUCK_ON.includes(byId.get(a)!.status)))
+  // stuck: a todo or backlog task with something up its chain that holds it back (holdsBack, the one stuck rule)
+  if (q.stuck) keep(t => (t.status === 'todo' || t.status === 'backlog') && [...holding(t.id)].some(a => holdsBack(t.status, byId.get(a)?.status ?? 'missing')))
   return hits
 }
 

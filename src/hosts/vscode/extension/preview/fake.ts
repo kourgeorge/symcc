@@ -4,6 +4,7 @@ import type { BoardPage, Provider, ProviderModel } from '../../contract'
 import type { ChatItem, FromWebview, LeadSettings, ModelInfo, PanelLane, PanelNeed, PanelNews, PanelOrgMem, PanelOrgNote, PanelSettings, PanelStage, PanelStation, PanelStep, PanelTask, PanelTrack, PanelView, PanelWorktree, SlashItem, ToWebview } from '../../protocol'
 import { LANE_STAGES, STAGE_FALLBACK, STAGE_IDS, STAGE_LABEL_SETS } from '../../../../engine/core/stages'
 import { BAND_STAGE } from '../../../../engine/core/banner'
+import { depFacts } from '../../../../engine/core/dep-facts'
 import { copilotModels } from '../../copilot-models'
 import { providerModelInfos, providersFrom, type ProviderCheckStep } from '../../providers'
 import { keyWords } from '../webview/models'
@@ -301,9 +302,20 @@ const leadTurn = (): PanelStep[] => {
   ]
 }
 
+/** T-1998: the hand-built tasks get engine core's depFacts, as the real view does (view-task.ts depIndex), so the
+ *  preview's dependency map shows the same stuck and loop marks. */
+function withDepFacts(v: PanelView): PanelView {
+  const facts = depFacts(v.tasks.map(t => ({ id: t.id, status: t.status, after: t.after ?? [], blocks: t.blocks ?? [] })), () => 'missing')
+  const add = (t: PanelTask): PanelTask => {
+    const f = facts.get(t.id)
+    return f && Object.keys(f).length ? { ...t, depFacts: f } : t
+  }
+  return { ...v, tasks: v.tasks.map(add), next: v.next.map(add) }
+}
+
 /** ?state=idle: all done, nothing running or waiting, a backlog left. */
 function view(): PanelView {
-  const v = busyView()
+  const v = withDepFacts(busyView())
   if (state !== 'idle') return v
   const backlog = v.tasks.filter(t => t.status === 'backlog')
   return {

@@ -2802,6 +2802,33 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(g.edges.filter(e => e.inCycle).map(e => e.id).sort()).toEqual(['T-3->T-4', 'T-4->T-3'])
   })
 
+  test('T-1998: the map draws a todo task after a backlog or waiting task stuck, with its word and a stuck edge; backlog after backlog is fine', async () => {
+    await loadChat()
+    const { buildDepGraph } = await import('../extension/webview/deps')
+    const nowMs = Date.now()
+    const iso = new Date(nowMs - 60_000).toISOString()
+    const base = { details: '', files: [], note: '', priority: 0, after: [] as string[], timeline: [], branch: null, created_at: iso, updated_at: iso, attempts: 0 }
+    const tasks = [
+      { ...base, id: 'T-1', title: 'In the backlog', status: 'backlog' },
+      { ...base, id: 'T-2', title: 'Waits on backlog', status: 'todo', after: ['T-1'] },
+      { ...base, id: 'T-4', title: 'Asks the owner', status: 'waiting' },
+      { ...base, id: 'T-3', title: 'Waits on waiting', status: 'todo', after: ['T-4'] },
+      { ...base, id: 'T-5', title: 'Backlog after backlog', status: 'backlog', after: ['T-1'] },
+    ]
+    const v = panelView({ ...emptyBoard(), tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const g = buildDepGraph(v.tasks)
+    const node = (id: string) => g.nodes.find(n => n.id === id)
+    expect(node('T-2')?.cue).toBe('stuck')
+    expect(node('T-2')?.cueDetail).toBe('Blocked by backlog T-1')
+    expect(node('T-3')?.cue).toBe('stuck')
+    expect(node('T-3')?.cueDetail).toBe('Blocked by T-4, which waits for you')
+    expect(node('T-5')?.cue).not.toBe('stuck')
+    expect(g.stuckCount).toBe(2)
+    expect(g.edges.find(e => e.id === 'T-1->T-2')?.isStuck).toBe(true)
+    expect(g.edges.find(e => e.id === 'T-4->T-3')?.isStuck).toBe(true)
+    expect(g.edges.find(e => e.id === 'T-1->T-5')?.isStuck).toBe(false)
+  })
+
   test('WorkViews has no Dependencies view, leaves Paused and Backlog to the board, and removes Organizational memory', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
