@@ -91,6 +91,7 @@ type ChatExports = {
     asks?: PanelChatAsk[]
   }) => Renderable
   ChatLine: (props: { c: ChatItem }) => Renderable
+  OneMessage: () => Renderable
   TaskChips: (props: { ids?: readonly string[]; onTask: (id: string) => void; onOnly: (id: string) => void }) => Renderable
   LiveTurn: (props: { steps: PanelStep[] }) => Renderable
   NewsLine: (props: { n: PanelNews; lane?: PanelLane }) => Renderable
@@ -159,6 +160,8 @@ let lastOnNew: ((m: { content: { type: string; text?: string }[]; attachments?: 
 let toWebview: ((m: Record<string, unknown>) => void) | undefined
 /** The folder the mocked bridge says this page is bound to (T-1987: a web board bound to VS Code's chat) */
 let boundFolder: string | undefined
+/** The message assistant-ui's mocked useAuiState hands a message part (T-2001: OneMessage) */
+let auiMessage: Record<string, unknown> = {}
 let loadedChat: Promise<ChatExports> | undefined
 let loadedTimeline: Promise<TimelineExports> | undefined
 
@@ -245,8 +248,8 @@ function loadChat(): Promise<ChatExports> {
           },
         }),
       }),
-      useAuiState: (sel: (s: { message: { isCopied: boolean }; composer: { text: string; attachments: unknown[] } }) => unknown) =>
-        sel({ message: { isCopied: false }, composer: { text: composerText, attachments: [] } }),
+      useAuiState: (sel: (s: { message: Record<string, unknown>; composer: { text: string; attachments: unknown[] } }) => unknown) =>
+        sel({ message: { isCopied: false, ...auiMessage }, composer: { text: composerText, attachments: [] } }),
       useExternalStoreRuntime: (opts: { messages?: unknown[]; onNew?: (m: { content: { type: string; text?: string }[]; attachments?: unknown[] }) => Promise<void> }) => {
         lastOnNew = opts.onNew
         lastMessages = (opts.messages ?? []) as typeof lastMessages
@@ -429,6 +432,43 @@ describe('T-1811: /clear hides the board news from before it', () => {
     expect(tasks()).toEqual(['T-1801', 'T-1802', 'T-1803'])
     expect(tasks(atMs)).toEqual(['T-1802', 'T-1803'])
     expect(tasks(atMs + 90_000)).toEqual(['T-1803'])
+  })
+})
+
+describe('T-2001: sending a picture never blanks the chat', () => {
+  const draw = (OneMessage: () => Renderable, message: Record<string, unknown>) => {
+    auiMessage = message
+    try {
+      return renderToHtml(OneMessage())
+    } finally {
+      auiMessage = {}
+    }
+  }
+
+  test("assistant-ui's submission row (metadata { custom: {} }, owner role) draws a dim sending line, not a crash", async () => {
+    const { OneMessage } = await loadChat()
+    // Shaped like assistant-ui 0.3.38's real row: the message's own attachments are empty, the pictures are on `submission`.
+    const one = draw(OneMessage, { role: 'user', content: [], attachments: [], submission: { attachments: [{ id: 'a' }] }, metadata: { custom: {} } })
+    expect(one).toContain('data-sending="owner"')
+    expect(one).toContain('You · sending picture…')
+    const said = draw(OneMessage, { role: 'user', content: [{ type: 'text', text: 'look at this' }], attachments: [], submission: { attachments: [{ id: 'a' }, { id: 'b' }] }, metadata: { custom: {} } })
+    expect(said).toContain('You · sending pictures… look at this')
+  })
+
+  test('a row with no symcc kind and no owner role draws nothing', async () => {
+    const { OneMessage } = await loadChat()
+    expect(draw(OneMessage, { role: 'assistant', content: [], metadata: { custom: {} } })).toBe('')
+    expect(draw(OneMessage, { role: 'system', content: [] })).toBe('')
+  })
+
+  test("symcc's own owner row with pictures still draws its bubble and pictures", async () => {
+    const { OneMessage, ChatLine } = await loadChat()
+    const item: ChatItem = { key: 'o1', who: 'owner', text: 'see the picture', images: ['data:image/png;base64,AAAA'], atMs: Date.UTC(2026, 3, 10, 14, 5) }
+    const html = draw(OneMessage, { role: 'user', content: [], metadata: { custom: { kind: 'chat', item } } })
+    expect(html).toContain('data-role="owner"')
+    expect(html).toContain('alt="Picture 1 you sent"')
+    expect(html).not.toContain('data-sending')
+    expect(renderToHtml(ChatLine({ c: item }))).toContain('alt="Picture 1 you sent"')
   })
 })
 
