@@ -59,6 +59,7 @@ export { joinedText, PARTS_KEY, safePartsFile, viewMarks, viewStubFilled, viewTa
 export { when } from './core/days'
 export { type BrokenDef, brokenLabel, brokenNamed, defNamed, type DefSource, defSource, sourceLabel } from './core/def-files'
 export { brokenTableRow, CODE_PICK_HINT, CODE_PICK_LABEL, CODE_PICKS, type CodePick, codePickOf, CURSOR_MARK, DEF_COL_HEADS, type DefCell, defCells, defCellTone, type DefCol, defLayout, defLineText, type DefRow, defsCountText, defWord, KIND_COLS, kindTableRow, newDefText, ROLE_COLS, roleTableRow, roleWritesLine, TABLE_GAP, TABLE_INDENT, WORKFLOW_HINT, workflowFixedText } from './core/def-table'
+export { type DepFact, depFacts, type DepState } from './core/dep-facts'
 export { type Seg, STATUS_MARK, wrapSegs } from './core/details'
 export { driverFacts } from './core/driver-notice'
 export { isUsageLimit } from './core/failure'

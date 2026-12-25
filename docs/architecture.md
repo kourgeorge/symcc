@@ -227,6 +227,8 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/core/def-table`**: `brokenTableRow`, `CODE_PICK_HINT`, `CODE_PICK_LABEL`, `CODE_PICKS`, `type CodePick`, `codePickOf`, `CURSOR_MARK`, `DEF_COL_HEADS`, `type DefCell`, `defCells`, `defCellTone`, `type DefCol`, `defLayout`, `defLineText`, `type DefRow`, `defsCountText`, `defWord`, `KIND_COLS`, `kindTableRow`, `newDefText`, `ROLE_COLS`, `roleTableRow`, `roleWritesLine`, `TABLE_GAP`, `TABLE_INDENT`, `WORKFLOW_HINT`, `workflowFixedText`
 
+**`src/engine/core/dep-facts`**: `type DepFact`, `depFacts`, `type DepState`
+
 **`src/engine/core/details`**: `type Seg`, `STATUS_MARK`, `wrapSegs`
 
 **`src/engine/core/driver-notice`**: `driverFacts`

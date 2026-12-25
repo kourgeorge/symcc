@@ -15,6 +15,7 @@ import { pageNav, panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
 import { LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, liveBranchBlocks, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
+import { depFacts } from '../../../engine/core/dep-facts'
 import { taskBranchTitle, type TaskBranchFacts } from '../../../engine/core/task-branch'
 import { todayAt } from '../../../tests/day-clock'
 
@@ -2644,6 +2645,15 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     sessions: [],
     ...extra,
   })
+  // T-1996: engine core's dependency facts on hand-made panel tasks, as view-task.ts sends them
+  const withFacts = (list: PanelTask[]): PanelTask[] => {
+    const refs = new Map(list.flatMap(t => Object.entries(t.afterInfo ?? {})))
+    const facts = depFacts(list, id => refs.get(id)?.status ?? 'missing')
+    return list.map(t => {
+      const f = facts.get(t.id)
+      return { ...t, ...(f && Object.keys(f).length ? { depFacts: f } : {}) }
+    })
+  }
 
   const mkView = (tasks: PanelTask[]): PanelView =>
     ({
@@ -2678,12 +2688,12 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     const { buildDepGraph, depHighlight } = await import('../extension/webview/deps')
 
     // 1. Linear chain: T-1 (done) -> T-2 (todo, ready) -> T-3 (todo, waiting) + standalone T-4
-    const chain = [
+    const chain = withFacts([
       mkTask('T-1', 'done', { blocks: ['T-2'] }),
       mkTask('T-2', 'todo', { after: ['T-1'], blocks: ['T-3'], afterInfo: { 'T-1': { status: 'done', title: 'Task T-1' } } }),
       mkTask('T-3', 'todo', { after: ['T-2'], afterInfo: { 'T-2': { status: 'todo', title: 'Task T-2' } } }),
       mkTask('T-4', 'todo'),
-    ]
+    ])
     const gChain = buildDepGraph(chain)
     expect(gChain.totalEdges).toBe(2)
     expect(gChain.hasCycles).toBe(false)
@@ -2701,12 +2711,12 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(gWithStandalone.doneCount).toBe(1)
 
     // 2. Diamond: T-1 -> T-2, T-3 -> T-4 + upstream/downstream path highlighting
-    const diamond = [
+    const diamond = withFacts([
       mkTask('T-1', 'doing', { blocks: ['T-2', 'T-3'] }),
       mkTask('T-2', 'todo', { after: ['T-1'], blocks: ['T-4'], afterInfo: { 'T-1': { status: 'doing' } } }),
       mkTask('T-3', 'todo', { after: ['T-1'], blocks: ['T-4'], afterInfo: { 'T-1': { status: 'doing' } } }),
       mkTask('T-4', 'todo', { after: ['T-2', 'T-3'], afterInfo: { 'T-2': { status: 'todo' }, 'T-3': { status: 'todo' } } }),
-    ]
+    ])
     const gDiamond = buildDepGraph(diamond)
     const byId = new Map(gDiamond.nodes.map(n => [n.id, n]))
     expect(byId.get('T-1')?.col).toBe(0)
@@ -2724,12 +2734,12 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(hi.edges.has('T-1->T-3')).toBe(false)
 
     // 3. Stuck prerequisites: paused, failed, dropped, missing propagate stuck downstream
-    const stuck = [
+    const stuck = withFacts([
       mkTask('T-10', 'paused', { blocks: ['T-11'] }),
       mkTask('T-11', 'todo', { after: ['T-10'], blocks: ['T-12'], afterInfo: { 'T-10': { status: 'paused' } } }),
       mkTask('T-12', 'todo', { after: ['T-11'], afterInfo: { 'T-11': { status: 'todo' } } }),
       mkTask('T-13', 'todo', { after: ['T-99'], afterInfo: { 'T-99': { status: 'missing' } } }),
-    ]
+    ])
     const gStuck = buildDepGraph(stuck)
     const stuckById = new Map(gStuck.nodes.map(n => [n.id, n]))
     expect(stuckById.get('T-11')?.cue).toBe('stuck')
@@ -2740,10 +2750,10 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(gStuck.stuckCount).toBe(3)
 
     // 4. Cycles: T-20 <-> T-21 detected with back-edge and cycle cue
-    const cyclic = [
+    const cyclic = withFacts([
       mkTask('T-20', 'todo', { after: ['T-21'], blocks: ['T-21'], afterInfo: { 'T-21': { status: 'todo' } } }),
       mkTask('T-21', 'todo', { after: ['T-20'], blocks: ['T-20'], afterInfo: { 'T-20': { status: 'todo' } } }),
-    ]
+    ])
     const gCycle = buildDepGraph(cyclic)
     expect(gCycle.hasCycles).toBe(true)
     expect(gCycle.cycleCount).toBe(1)
@@ -2751,11 +2761,52 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(gCycle.edges.some(e => e.isBackEdge && e.inCycle)).toBe(true)
   })
 
+  test("T-1996: stuck and loop come from engine core's depFacts, ride in the panel data, and the map draws them", async () => {
+    await loadChat()
+    const { buildDepGraph } = await import('../extension/webview/deps')
+    const nowMs = Date.now()
+    const iso = new Date(nowMs - 60_000).toISOString()
+    const base = { details: '', files: [], note: '', priority: 0, after: [] as string[], timeline: [], branch: null, created_at: iso, updated_at: iso, attempts: 0 }
+    const tasks = [
+      { ...base, id: 'T-1', title: 'Dropped one', status: 'dropped' },
+      { ...base, id: 'T-2', title: 'Waits on dropped', status: 'todo', after: ['T-1'] },
+      { ...base, id: 'T-3', title: 'Loop a', status: 'todo', after: ['T-4'] },
+      { ...base, id: 'T-4', title: 'Loop b', status: 'todo', after: ['T-3'] },
+    ]
+
+    // core's facts
+    const facts = depFacts(tasks.map(t => ({ id: t.id, status: t.status as PanelTask['status'], after: t.after })), () => 'missing')
+    expect(facts.get('T-2')).toEqual({ stuck: { id: 'T-1', status: 'dropped', loop: false }, held: ['T-1'] })
+    expect(facts.get('T-3')).toEqual({ loop: 'T-3' })
+    expect(facts.get('T-4')).toEqual({ loop: 'T-3' })
+    expect(facts.get('T-1')).toEqual({})
+
+    // the panel data carries them
+    const v = panelView({ ...emptyBoard(), tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const byId = (id: string) => v.tasks.find(t => t.id === id)
+    expect(byId('T-2')?.depFacts).toEqual({ stuck: { id: 'T-1', status: 'dropped', loop: false }, held: ['T-1'] })
+    expect(byId('T-3')?.depFacts).toEqual({ loop: 'T-3' })
+    expect(byId('T-4')?.depFacts).toEqual({ loop: 'T-3' })
+    expect(byId('T-1')?.depFacts).toBeUndefined()
+
+    // the map draws them
+    const g = buildDepGraph(v.tasks)
+    const node = (id: string) => g.nodes.find(n => n.id === id)
+    expect(node('T-2')?.cue).toBe('stuck')
+    expect(node('T-2')?.cueDetail).toBe('Blocked by dropped T-1')
+    expect(node('T-3')?.cue).toBe('cycle')
+    expect(node('T-4')?.cue).toBe('cycle')
+    expect(g.cycleCount).toBe(1)
+    expect(g.stuckCount).toBe(1)
+    expect(g.edges.find(e => e.id === 'T-1->T-2')?.isStuck).toBe(true)
+    expect(g.edges.filter(e => e.inCycle).map(e => e.id).sort()).toEqual(['T-3->T-4', 'T-4->T-3'])
+  })
+
   test('WorkViews has no Dependencies view, leaves Paused and Backlog to the board, and removes Organizational memory', async () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
 
-    const tasks = [
+    const tasks = withFacts([
       mkTask('T-1', 'done', { title: 'Schema migration', blocks: ['T-2'] }),
       mkTask('T-2', 'paused', {
         title: 'Webhook v2 worker',
@@ -2770,7 +2821,7 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
         afterInfo: { 'T-2': { status: 'paused', title: 'Webhook v2 worker' } },
       }),
       mkTask('T-4', 'backlog', { title: 'Someday idea' }),
-    ]
+    ])
     const opened: string[] = []
 
     const tree = WorkViews({
@@ -2801,12 +2852,12 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
   test('T-1908: the Tasks list page ends with the Dependencies view of every task; a node opens its page there; a task page has none', async () => {
     await loadChat()
     const { Board } = await import('../extension/webview/board-page')
-    const tasks = [
+    const tasks = withFacts([
       mkTask('T-1', 'done', { title: 'Schema migration', blocks: ['T-2'] }),
       mkTask('T-2', 'paused', { title: 'Webhook v2 worker', after: ['T-1'], blocks: ['T-3'], afterInfo: { 'T-1': { status: 'done', title: 'Schema migration' } } }),
       mkTask('T-3', 'todo', { title: 'Cleanup legacy routes', after: ['T-2'], afterInfo: { 'T-2': { status: 'paused', title: 'Webhook v2 worker' } } }),
       mkTask('T-4', 'backlog', { title: 'Someday idea' }),
-    ]
+    ])
     const view = mkView(tasks)
     const onTask: string[] = []
     // the Board's own state: filter, opened groups, open page, Back focus
@@ -2859,10 +2910,10 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
   test('T-1950: the Dependencies panel hides done tasks at first; the Done toggle shows them; all done shows the empty text', async () => {
     await loadChat()
     const { DependenciesPanel } = await import('../extension/webview/deps')
-    const tasks = [
+    const tasks = withFacts([
       mkTask('T-1', 'done', { title: 'Schema migration', blocks: ['T-2'] }),
       mkTask('T-2', 'todo', { title: 'Webhook v2 worker', after: ['T-1'], afterInfo: { 'T-1': { status: 'done', title: 'Schema migration' } } }),
-    ]
+    ])
     const slots: unknown[] = []
     const draw = (list = tasks) => {
       hookSlots = slots
@@ -2889,7 +2940,7 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
 
     // every linked task done: the open panel says so and keeps the Done toggle
     slots.length = 0
-    const allDone = [mkTask('T-1', 'done', { blocks: ['T-2'] }), mkTask('T-2', 'done', { after: ['T-1'], afterInfo: { 'T-1': { status: 'done', title: 'x' } } })]
+    const allDone = withFacts([mkTask('T-1', 'done', { blocks: ['T-2'] }), mkTask('T-2', 'done', { after: ['T-1'], afterInfo: { 'T-1': { status: 'done', title: 'x' } } })])
     const empty = draw(allDone)
     const emptyHtml = renderToHtml(empty)
     expect(emptyHtml).toContain('All linked tasks are done.')

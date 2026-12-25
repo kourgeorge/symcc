@@ -1,6 +1,8 @@
 // Task dependency layered DAG for the Now right-hand sidebar (`WorkViews`) and clickable dependency chips for Board rows.
-// Pure layout and cycle/stuck analysis live alongside the components so tests can exercise both directly.
+// Pure layout lives alongside the components so tests can exercise it directly; which tasks are stuck or in a loop is
+// engine core's (T-1996: core/dep-facts.ts, in each task's depFacts), drawn here as it comes.
 import { useState } from 'react'
+import { byTaskId, strongGroups } from '../../../../engine/core/dep-facts'
 import type { PanelDepStatus, PanelTask } from '../../protocol'
 import { Icon, Linked } from './parts'
 import { Badge, Collapsible } from './ui'
@@ -68,8 +70,6 @@ const PAD_X = 10
 const PAD_Y = 12
 const CYCLE_TOP_PAD = 24
 
-const STUCK_STATUSES: ReadonlySet<PanelDepStatus> = new Set(['paused', 'failed', 'dropped', 'missing'])
-
 export const DEP_STATUS_ICON: Record<PanelDepStatus, string> = {
   backlog: 'archive',
   todo: 'circle-large-outline',
@@ -95,65 +95,20 @@ export function depStatusWord(status: PanelDepStatus): string {
   return status
 }
 
-/** Deterministic comparator that sorts T-2 before T-10. */
-function compareTaskIds(a: string, b: string): number {
-  const ma = /^T-(\d+)$/i.exec(a)
-  const mb = /^T-(\d+)$/i.exec(b)
-  if (ma && mb) return Number(ma[1]) - Number(mb[1])
-  return a.localeCompare(b)
-}
-
 type RawNode = {
   id: string
   title: string
   status: PanelDepStatus
   word: string
   external: boolean
+  /** core's ids in its after list that hold it back */
+  held: readonly string[]
+  /** core's loop (its lowest id) this task is part of */
+  loop?: string
+  /** core's task up its chain that holds it back */
+  stuck?: { id: string; status: PanelDepStatus; loop: boolean }
   after: string[]
   blocks: string[]
-}
-
-/** Tarjan's strongly connected components, returning SCCs in reverse-topological order (sinks first). */
-function tarjanScc(nodeIds: readonly string[], outgoing: ReadonlyMap<string, readonly string[]>): string[][] {
-  let index = 0
-  const indices = new Map<string, number>()
-  const lowlink = new Map<string, number>()
-  const onStack = new Set<string>()
-  const stack: string[] = []
-  const sccs: string[][] = []
-
-  const visit = (v: string) => {
-    indices.set(v, index)
-    lowlink.set(v, index)
-    index++
-    stack.push(v)
-    onStack.add(v)
-
-    for (const w of outgoing.get(v) ?? []) {
-      if (!indices.has(w)) {
-        visit(w)
-        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!))
-      } else if (onStack.has(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!))
-      }
-    }
-
-    if (lowlink.get(v) === indices.get(v)) {
-      const comp: string[] = []
-      while (stack.length) {
-        const w = stack.pop()!
-        onStack.delete(w)
-        comp.push(w)
-        if (w === v) break
-      }
-      sccs.push(comp)
-    }
-  }
-
-  for (const id of nodeIds) {
-    if (!indices.has(id)) visit(id)
-  }
-  return sccs
 }
 
 function edgePath(from: { x: number; y: number; col: number }, to: { x: number; y: number; col: number }, isBackEdge: boolean): string {
@@ -179,7 +134,7 @@ function edgePath(from: { x: number; y: number; col: number }, to: { x: number; 
 
 /**
  * Builds a left-to-right layered DAG from `PanelTask[]`, handling finished/archived/missing prerequisites,
- * linear chains, diamonds, stuck propagation, cycles, and show/hide toggles for done & standalone tasks.
+ * linear chains, diamonds, core's stuck and loop facts, and show/hide toggles for done & standalone tasks.
  */
 export function buildDepGraph(tasks: readonly PanelTask[], options: { showStandalone?: boolean; showDone?: boolean } = {}): DepGraph {
   const showStandalone = options.showStandalone ?? false
@@ -193,6 +148,9 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
       status: t.status,
       word: t.word,
       external: false,
+      held: t.depFacts?.held ?? [],
+      ...(t.depFacts?.loop ? { loop: t.depFacts.loop } : {}),
+      ...(t.depFacts?.stuck ? { stuck: t.depFacts.stuck } : {}),
       after: [],
       blocks: [],
     })
@@ -219,6 +177,7 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
           status,
           word: status === 'done' ? 'archived' : depStatusWord(status),
           external: true,
+          held: [],
           after: [],
           blocks: [],
         })
@@ -230,7 +189,7 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
     }
   }
 
-  const allIds = [...rawNodes.keys()].sort(compareTaskIds)
+  const allIds = [...rawNodes.keys()].sort(byTaskId)
   const fullOut = new Map<string, string[]>()
   const fullIn = new Map<string, string[]>()
   for (const id of allIds) {
@@ -242,52 +201,26 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
     fullIn.get(e.to)!.push(e.from)
   }
   for (const id of allIds) {
-    fullOut.get(id)!.sort(compareTaskIds)
-    fullIn.get(id)!.sort(compareTaskIds)
+    fullOut.get(id)!.sort(byTaskId)
+    fullIn.get(id)!.sort(byTaskId)
     const node = rawNodes.get(id)!
     node.after = fullIn.get(id)!
     node.blocks = fullOut.get(id)!
   }
 
-  // Cycle detection on the full graph via Tarjan's SCC.
-  const fullSccs = tarjanScc(allIds, fullOut)
-  const cycleIds = new Set<string>()
-  const cycleSccOf = new Map<string, number>()
-  let cycleCount = 0
-  fullSccs.forEach((comp, idx) => {
-    const selfLoop = comp.length === 1 && (fullOut.get(comp[0]!) ?? []).includes(comp[0]!)
-    if (comp.length > 1 || selfLoop) {
-      cycleCount++
-      for (const id of comp) {
-        cycleIds.add(id)
-        cycleSccOf.set(id, idx)
-      }
-    }
-  })
-
-  // Classify each node's cue on the full graph before filtering so hidden done prerequisites still count as satisfied.
-  const findStuckBlocker = (startId: string): { id: string; status: PanelDepStatus; cycle: boolean } | null => {
-    const visited = new Set<string>([startId])
-    const queue = [...(fullIn.get(startId) ?? [])]
-    while (queue.length) {
-      const cur = queue.shift()!
-      if (visited.has(cur)) continue
-      visited.add(cur)
-      const n = rawNodes.get(cur)
-      if (!n || n.status === 'done') continue
-      if (cycleIds.has(cur)) return { id: cur, status: n.status, cycle: true }
-      if (STUCK_STATUSES.has(n.status)) return { id: cur, status: n.status, cycle: false }
-      for (const prev of fullIn.get(cur) ?? []) {
-        if (!visited.has(prev)) queue.push(prev)
-      }
-    }
-    return null
+  // core's loops: the ids in one, and how many there are
+  const loopOf = new Map<string, string>()
+  for (const id of allIds) {
+    const loop = rawNodes.get(id)!.loop
+    if (loop) loopOf.set(id, loop)
   }
+  const cycleCount = new Set(loopOf.values()).size
 
+  // Each node's cue on the full graph before filtering so hidden done prerequisites still count as satisfied.
   const cueMap = new Map<string, { cue: DepNodeCue; cueLabel: string; cueDetail?: string }>()
   for (const id of allIds) {
     const n = rawNodes.get(id)!
-    if (cycleIds.has(id)) {
+    if (loopOf.has(id)) {
       cueMap.set(id, { cue: 'cycle', cueLabel: 'cycle', cueDetail: 'Part of a dependency cycle' })
       continue
     }
@@ -315,13 +248,13 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
       cueMap.set(id, { cue: 'active', cueLabel: n.status === 'doing' ? 'running' : n.status === 'review' ? 'review' : 'asks' })
       continue
     }
-    // todo or backlog: classify by prerequisite state
-    const stuck = findStuckBlocker(id)
+    // todo or backlog: by core's stuck word, else by its prerequisites' state
+    const stuck = n.stuck
     if (stuck) {
       cueMap.set(id, {
         cue: 'stuck',
         cueLabel: 'stuck',
-        cueDetail: stuck.cycle ? `Blocked by cycle involving ${stuck.id}` : `Blocked by ${depStatusWord(stuck.status)} ${stuck.id}`,
+        cueDetail: stuck.loop ? `Blocked by cycle involving ${stuck.id}` : `Blocked by ${depStatusWord(stuck.status)} ${stuck.id}`,
       })
       continue
     }
@@ -388,10 +321,10 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
   }
 
   // Topological layering on condensation DAG of visible subgraph (SCCs in reverse-topo order -> reverse for roots first)
-  const visSccs = tarjanScc(visibleIds, visOut).reverse()
+  const visSccs = strongGroups(visibleIds, visOut).reverse()
   const sccOfNode = new Map<string, number>()
   visSccs.forEach((comp, idx) => {
-    comp.sort(compareTaskIds)
+    comp.sort(byTaskId)
     for (const id of comp) sccOfNode.set(id, idx)
   })
 
@@ -421,7 +354,7 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
     const aLinked = linkedIds.has(a) ? 0 : 1
     const bLinked = linkedIds.has(b) ? 0 : 1
     if (aLinked !== bLinked) return aLinked - bLinked
-    return compareTaskIds(a, b)
+    return byTaskId(a, b)
   })
   columns[0]!.forEach((id, r) => rowOf.set(id, r))
 
@@ -434,7 +367,7 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
     }
     col.sort((a, b) => {
       const diff = bary(a) - bary(b)
-      return diff !== 0 ? diff : compareTaskIds(a, b)
+      return diff !== 0 ? diff : byTaskId(a, b)
     })
     col.forEach((id, r) => rowOf.set(id, r))
   }
@@ -465,7 +398,7 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
         ...(cueInfo.cueDetail ? { cueDetail: cueInfo.cueDetail } : {}),
         external: raw.external,
         standalone: !linkedIds.has(id),
-        inCycle: cycleIds.has(id),
+        inCycle: loopOf.has(id),
         after: raw.after,
         blocks: raw.blocks,
         col: c,
@@ -481,9 +414,9 @@ export function buildDepGraph(tasks: readonly PanelTask[], options: { showStanda
   const edges: DepEdge[] = visEdgesRaw.map(e => {
     const from = nodeMap.get(e.from)!
     const to = nodeMap.get(e.to)!
-    const inCycle = cycleIds.has(e.from) && cycleIds.has(e.to) && cycleSccOf.get(e.from) === cycleSccOf.get(e.to)
+    const inCycle = loopOf.has(e.from) && loopOf.get(e.from) === loopOf.get(e.to)
     const isBackEdge = from.col >= to.col
-    const isStuck = !inCycle && to.status !== 'done' && to.status !== 'dropped' && (STUCK_STATUSES.has(from.status) || from.cue === 'stuck')
+    const isStuck = !inCycle && to.status !== 'done' && to.status !== 'dropped' && (rawNodes.get(e.to)!.held.includes(e.from) || from.cue === 'stuck')
     return {
       id: `${e.from}->${e.to}`,
       from: e.from,
@@ -766,7 +699,8 @@ export function TaskDepChips({ task, tasks, onTask }: { task: PanelTask; tasks?:
               const ref = task.afterInfo?.[depId]
               const status: PanelDepStatus = live?.status ?? ref?.status ?? 'missing'
               const title = live?.title ?? ref?.title
-              const stuck = STUCK_STATUSES.has(status)
+              // core's word that it holds this task back
+              const stuck = !!task.depFacts?.held?.includes(depId)
               const clickable = live ? true : byId ? false : status !== 'missing'
               const tip = `${depId}${title ? ` · ${title}` : ''} (${depStatusWord(status)})`
               const content = (

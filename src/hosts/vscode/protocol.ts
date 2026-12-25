@@ -129,6 +129,11 @@ export type PanelDepRef = {
   title?: string
 }
 
+/** T-1996: a task's dependency facts, engine core's (core/dep-facts.ts depFacts): `loop` the lowest id of the loop it is
+ *  part of (the same for every task in that loop); `stuck` the task up its chain that holds it back (`loop`: that one is
+ *  in a loop); `held` the ids in its after list whose state keeps it from starting on its own. */
+export type PanelDepFacts = { loop?: string; stuck?: { id: string; status: PanelDepStatus; loop: boolean }; held?: string[] }
+
 export type PanelDoneDay = { day: string; label: string; tasks: PanelTask[] }
 
 /** T-1917: a piece of a Details row's value, in core's colour name (details.ts Seg: 'success', 'inactive', 'ide', …). */
@@ -174,6 +179,8 @@ export type PanelTask = {
   blocks?: string[]
   /** status (and title when known) for each prerequisite in `after`, including finished/archived or missing tasks */
   afterInfo?: Record<string, PanelDepRef>
+  /** T-1996: its dependency facts, engine core's; absent when it has none */
+  depFacts?: PanelDepFacts
   /** its change's size: where the change is, its files, the lines added and removed */
   size?: PanelSize
   /** T-1917: the task page's Details rows, core's detailRows (labels, order and words); '' continues the row above */

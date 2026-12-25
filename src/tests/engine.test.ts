@@ -52,6 +52,7 @@ import * as m_core_board_parts from '../engine/core/board-parts'
 import * as m_core_days from '../engine/core/days'
 import * as m_core_def_files from '../engine/core/def-files'
 import * as m_core_def_table from '../engine/core/def-table'
+import * as m_core_dep_facts from '../engine/core/dep-facts'
 import * as m_core_details from '../engine/core/details'
 import * as m_core_driver_notice from '../engine/core/driver-notice'
 import * as m_core_live from '../engine/core/live'
@@ -140,6 +141,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./core/days', m_core_days],
   ['./core/def-files', m_core_def_files],
   ['./core/def-table', m_core_def_table],
+  ['./core/dep-facts', m_core_dep_facts],
   ['./core/details', m_core_details],
   ['./core/driver-notice', m_core_driver_notice],
   ['./core/live', m_core_live],

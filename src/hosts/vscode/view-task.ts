@@ -1,7 +1,7 @@
 // The task rows and task page of the board panel's view (split out of view.ts, T-1960): each task's row, its
 // actions, needs, timeline, checker report, dependencies and page sections, in the board's own words.
 import type { SymccTask, PaneView, LiveLane, SectionLine } from '../../engine/engine'
-import { laneRight, S, detailRows, taskSections, when, hasMergedChanges, type mergedChanges } from '../../engine/engine'
+import { laneRight, S, detailRows, taskSections, when, hasMergedChanges, type mergedChanges, depFacts, type DepFact, type DepState } from '../../engine/engine'
 import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, needsYou, taskAsks, taskActions, whyFailed, shownStatus, roleOf, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, sizeSegs, checkerReportOf, normId, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, STAGE_IDS, STAGE_FALLBACK, type StageId, modeOf, workflowOf, closedAsks, taskStateGroups } from '../../engine/engine'
 import type { PanelAction, PanelActionId, PanelChatAsk, PanelChecker, PanelDepRef, PanelDetailRow, PanelTimeline, PanelNeed, PanelReportResult, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelTaskChanges, PanelStation, PanelTrack } from './protocol'
 
@@ -153,6 +153,20 @@ export type DepIndex = {
   byId: ReadonlyMap<string, BoardTask>
   archivedDone: ReadonlySet<string>
   blocksById: ReadonlyMap<string, string[]>
+  /** T-1996: each open task's dependency facts, engine core's depFacts */
+  facts: ReadonlyMap<string, DepFact>
+}
+
+/** The ids task `t` waits on: normalised, each once, never itself. */
+function afterIds(t: BoardTask): string[] {
+  const selfId = normId(t.id)
+  const after: string[] = []
+  for (const raw of t.after ?? []) {
+    const depId = normId(raw)
+    if (!depId || depId === selfId || after.includes(depId)) continue
+    after.push(depId)
+  }
+  return after
 }
 
 export function depIndex(allTasks: readonly BoardTask[], openTasks: readonly BoardTask[], archivedDone: readonly string[] = []): DepIndex {
@@ -161,10 +175,7 @@ export function depIndex(allTasks: readonly BoardTask[], openTasks: readonly Boa
   const archivedSet = new Set(archivedDone.map(normId))
   const blocksSets = new Map<string, Set<string>>()
   for (const t of openTasks) {
-    const selfId = normId(t.id)
-    for (const raw of t.after ?? []) {
-      const depId = normId(raw)
-      if (!depId || depId === selfId) continue
+    for (const depId of afterIds(t)) {
       let set = blocksSets.get(depId)
       if (!set) blocksSets.set(depId, (set = new Set()))
       set.add(t.id)
@@ -172,21 +183,16 @@ export function depIndex(allTasks: readonly BoardTask[], openTasks: readonly Boa
   }
   const blocksById = new Map<string, string[]>()
   for (const [k, set] of blocksSets) blocksById.set(k, [...set])
-  return { byId, archivedDone: archivedSet, blocksById }
+  const stateOf = (id: string): DepState => byId.get(id)?.status ?? (archivedSet.has(id) ? 'done' : 'missing')
+  // the open tasks, as the dependency map draws them (view.ts: PanelView.tasks)
+  const facts = depFacts(openTasks.map(t => ({ id: t.id, status: t.status, after: afterIds(t), blocks: blocksById.get(normId(t.id)) ?? [] })), stateOf)
+  return { byId, archivedDone: archivedSet, blocksById, facts }
 }
 
-function taskDeps(t: BoardTask, deps: DepIndex | undefined): Pick<PanelTask, 'after' | 'blocks' | 'afterInfo'> {
+function taskDeps(t: BoardTask, deps: DepIndex | undefined): Pick<PanelTask, 'after' | 'blocks' | 'afterInfo' | 'depFacts'> {
   if (!deps) return {}
-  const selfId = normId(t.id)
-  const after: string[] = []
-  const seen = new Set<string>()
-  for (const raw of t.after ?? []) {
-    const depId = normId(raw)
-    if (!depId || depId === selfId || seen.has(depId)) continue
-    seen.add(depId)
-    after.push(depId)
-  }
-  const blocks = deps.blocksById.get(selfId)
+  const after = afterIds(t)
+  const blocks = deps.blocksById.get(normId(t.id))
   const afterInfo: Record<string, PanelDepRef> = {}
   for (const depId of after) {
     const target = deps.byId.get(depId)
@@ -194,9 +200,11 @@ function taskDeps(t: BoardTask, deps: DepIndex | undefined): Pick<PanelTask, 'af
     else if (deps.archivedDone.has(depId)) afterInfo[depId] = { status: 'done' }
     else afterInfo[depId] = { status: 'missing' }
   }
+  const facts = deps.facts.get(t.id)
   return {
     ...(after.length ? { after, afterInfo } : {}),
     ...(blocks?.length ? { blocks } : {}),
+    ...(facts && Object.keys(facts).length ? { depFacts: facts } : {}),
   }
 }
 
