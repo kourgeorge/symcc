@@ -146,6 +146,7 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 | `/symcc-task T-5 approve` | Merge a task that is ready for review (an answered investigation: Done) |
 | `/symcc-task T-5 reject <reason>` | Send a task in review back to `todo` with the reason (an answered investigation: Ask more, the reason is your follow-up question) |
 | `/symcc-task T-5 diff [file]` | The files a task in review changed (+/- lines), or one file's full diff |
+| `/symcc-task T-5 report [N]` | Write the task's latest worker report (or try N's) as a formatted web page (`.symcc/reports/T-5-try-N.html`, next to the `.md`) and open it in your browser; where nothing can be opened it answers the file's full path. The lead's board tool does the same with `view: "report"` and `task` (`try` for an older try) and answers the path (scouts and checkers are refused) |
 | `/symcc-scout` | With no name: open the panel on the scouts view and reload the scout files (a text list if the panel can't be shown) |
 | `/symcc-scout <name>` | Run a scout now |
 | `/symcc-scout <name> pause` / `resume` | Pause a scout's timer (it doesn't run on its timer until you resume it; run now still runs it once and it stays paused), or resume it. `p` on the scout's page in the panel does the same |
