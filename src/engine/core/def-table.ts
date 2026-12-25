@@ -6,8 +6,8 @@
 // When narrow the columns go in this order: MODEL, WEB, WRITES (the Task types table: FROM); then the description is cut. The name never cuts.
 // Also what a role writes (code, prose only, or nothing), as its WRITES cell and as the "Writes: ..." line of its page.
 import { type RoleDef, isCheckerRole, isProseRole } from './roles'
-import type { KindDef } from './kinds'
-import { type DefSource, type BrokenDef, brokenLabel } from './def-files'
+import { type KindDef, findKind } from './kinds'
+import { type DefSource, type BrokenDef, brokenLabel, brokenNamed, defNamed, defSource } from './def-files'
 import { textWidth, padWidth, cutTitle } from './width'
 import { plural } from './text'
 import { workflowOfKind } from './workflows'
@@ -101,6 +101,40 @@ export const brokenTableRow = (b: BrokenDef): DefRow => ({ name: b.name, off: fa
 
 /** What the owner reads for a role or a kind: "role" or "task type". */
 export const defWord = (noun: 'role' | 'kind'): string => (noun === 'kind' ? 'task type' : 'role')
+
+/** The rows of the Roles table: each role (a file that can't be read by its name), then the other files that can't be
+ *  read. The same rows as the boards' Roles page. */
+export function roleTableRows(roles: readonly RoleDef[], builtIn: readonly RoleDef[], project: readonly RoleDef[], broken: readonly BrokenDef[]): DefRow[] {
+  return [
+    ...roles.map(r => {
+      const bad = brokenNamed(broken, r.name)
+      return bad ? brokenTableRow(bad) : roleTableRow(r, defSource(r.name, builtIn, project))
+    }),
+    ...broken.filter(b => !defNamed(roles, b.name)).map(brokenTableRow),
+  ]
+}
+
+/** The rows of the Task types table, as roleTableRows. */
+export function kindTableRows(kinds: readonly KindDef[], builtIn: readonly KindDef[], project: readonly KindDef[], broken: readonly BrokenDef[]): DefRow[] {
+  return [
+    ...kinds.map(k => {
+      const bad = brokenNamed(broken, k.name)
+      return bad ? brokenTableRow(bad) : kindTableRow(k, defSource(k.name, builtIn, project))
+    }),
+    ...broken.filter(b => !findKind(kinds, b.name)).map(brokenTableRow),
+  ]
+}
+
+/** The width of the table as text, for a chat answer (/<name>-settings roles|types). */
+export const DEF_TEXT_WIDTH = 100
+
+/** The Roles or Task types page as text, for a host without a panel: the count, the head line and one line a row, then
+ *  how to see one in full. */
+export function defTableText(noun: 'role' | 'kind', rows: readonly DefRow[], name: string, width = DEF_TEXT_WIDTH): string {
+  const layout = defLayout(rows, noun === 'kind' ? KIND_COLS : ROLE_COLS, width)
+  const word = noun === 'kind' ? 'type' : 'role'
+  return [defsCountText(noun, rows), '', defLineText(layout, 'head'), ...rows.map(r => defLineText(layout, r)), '', `One in full: /${name}-settings ${word} <name>`].join('\n')
+}
 
 /** The heading's count: "8 roles · 2 changed by you · 1 off" (changed: the owner's own files, changed or added, off ones too). */
 export function defsCountText(noun: 'role' | 'kind', rows: readonly DefRow[]): string {

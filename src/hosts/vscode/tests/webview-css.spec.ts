@@ -101,3 +101,63 @@ test('a Memory note is one line, its text cut with an ellipsis, and wraps whole 
   for (const part of ['overflow: hidden;', 'text-overflow: ellipsis;', 'white-space: nowrap;', 'min-width: 0;']) expect(cut).toContain(part)
   expect(rule('.mem-text')).toContain('white-space: normal;')
 })
+
+test("T-1979: Claude Code's colour names map to theme colours; Branch parts are grey/blue/green and task ids orange", async () => {
+  const read = (name: string) => readFile(join(webview, name), 'utf8')
+  // a top-level rule's body, by its whole selector (not a line of a longer selector list)
+  const rule = (css: string, selector: string) => {
+    const at = Math.max(css.indexOf(`}\n${selector} {`), css.indexOf(`*/\n${selector} {`), css.indexOf(`\n\n${selector} {`))
+    expect(`${selector}: ${at >= 0}`).toBe(`${selector}: true`)
+    const rest = css.slice(css.indexOf(`\n${selector} {`, at) + selector.length + 3)
+    return rest.slice(0, rest.indexOf('}'))
+  }
+  const shared = await read('styles.css')
+  const root = rule(shared, ':root')
+  // a variable's value in :root
+  const tone = (name: string) => new RegExp(`\\n\\s*${name}: ([^;]+);`).exec(root)?.[1] ?? ''
+  expect(tone('--tone-claude')).toContain('var(--vscode-charts-orange')
+  expect(tone('--tone-ide')).toMatch(/^var\(--vscode-charts-blue/)
+  expect(tone('--tone-success')).toMatch(/^var\(--vscode-charts-green/)
+  expect(tone('--tone-inactive')).toMatch(/^var\(--vscode-descriptionForeground/)
+  // the old names point at the map, not at their own theme colours
+  expect(tone('--task-id')).toBe('var(--tone-claude)')
+  expect(tone('--dim')).toBe('var(--tone-inactive)')
+  expect(tone('--good')).toBe('var(--tone-success)')
+  expect(tone('--ask')).toBe('var(--tone-ide)')
+  // every --tone-* is a theme colour (or another tone), a hex only as a var()'s fallback
+  for (const m of root.matchAll(/--tone-[\w]+: ([^;]+);/g)) expect(m[1]!.replace(/, #[0-9a-f]{3,6}\)/gi, ')')).not.toMatch(/#[0-9a-f]{3,6}/i)
+
+  const board = await read('board.css')
+  const now = await read('now.css')
+  expect(board).not.toContain('scmGraph')
+  expect(now).not.toContain('scmGraph')
+  // the task page's Branch, as core's task-branch.ts colours it
+  const tb = rule(board, '.task-branch')
+  expect(tb).toContain('--tb-line: var(--tone-inactive);')
+  expect(tb).toContain('--tb-main: var(--tone-ide);')
+  expect(tb).toContain('--tb-own: var(--tone-ide);')
+  expect(tb).toContain('--tb-merge: var(--tone-success);')
+  expect(rule(board, '.tb-main::before,\n.tb-line.is-line::before')).toContain('border-top: 2px solid var(--tb-line);')
+  expect(rule(board, '.tb-line::before')).toContain('border-color: var(--tb-line) !important;')
+  expect(rule(board, '.tb-line.is-corner::before')).toContain('border-left: 2px solid var(--tb-line);')
+  expect(rule(board, '.tb-line.is-up:not(.has-dot)::after')).toContain('border-left: 2px solid var(--tb-line);')
+  expect(rule(board, '.tb-mark.is-drop::before')).toContain('border-left: 2px solid var(--tb-line);')
+  expect(rule(board, '.tb-main.has-dot::after,\n.tb-line.has-dot::after')).toContain('background: var(--tb-main);')
+  expect(rule(board, '.tb-line.has-dot::after')).toContain('background: var(--tb-own);')
+  expect(rule(board, '.tb-line.is-up.is-merge:not(.has-dot)::after')).toContain('border-left-color: var(--tb-merge);')
+  expect(rule(board, '.tb-mark.is-drop.is-merge::before')).toContain('border-left-color: var(--tb-merge);')
+  expect(rule(board, '.tb-arrow')).toContain('color: var(--tb-own);')
+  // a dim branch is grey but for main, as core's bTone
+  expect(rule(board, '.task-branch.is-dim')).toContain('--tb-own: var(--tone-inactive);')
+  expect(rule(board, '.task-branch.is-dim')).toContain('--tb-merge: var(--tone-inactive);')
+  // the Now pane's Branches, as core's live-branches.ts: lines grey, main's dots blue, a row's ○ grey
+  const graph = rule(now, '.branch-graph')
+  expect(graph).toContain('--branch: var(--tone-inactive);')
+  expect(graph).toContain('--branch-commit: var(--tone-ide);')
+  expect(graph).toContain('--branch-own: var(--tone-inactive);')
+  expect(rule(now, '.branch-commit')).toContain('background: var(--branch-commit);')
+  expect(rule(now, '.branch-dot')).toContain('border: 1.5px solid var(--branch-own);')
+  // a Details word in core's colour name takes that tone
+  expect(rule(board, '.dseg-inactive,\n.dseg-subtle')).toContain('color: var(--tone-inactive);')
+  for (const name of ['claude', 'ide', 'success', 'warning', 'error', 'suggestion', 'permission', 'autoAccept']) expect(rule(board, `.dseg-${name}`)).toContain(`color: var(--tone-${name});`)
+})

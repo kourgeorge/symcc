@@ -71,8 +71,12 @@ test('a session in a folder with no board: no lead prompt, no board update, tool
   expect((await runCommand(w.host, 'symcc-enable', ''))?.text).toBe(notSetUpAnswer(S.N.name))
   expect((await runCommand(w.host, 'symcc-disable', ''))?.text).toBe(notSetUpAnswer(S.N.name))
   expect((await runCommand(w.host, 'symcc-settings', 'mode review'))?.text).toBe(notSetUpAnswer(S.N.name))
+  // T-1982: /symcc-answer too, for a question and for a task, and takes no board lock
+  expect(await runCommand(w.host, 'symcc-answer', 'Q-1 yes')).toEqual({ text: notSetUpAnswer(S.N.name), isTextDisplayOnly: true })
+  expect(await runCommand(w.host, 'symcc-answer', 'T-1 yes')).toEqual({ text: notSetUpAnswer(S.N.name), isTextDisplayOnly: true })
   await sessionEnd(w.host)
   expect([...w.files.keys()]).toEqual([])
+  expect(w.ran.filter(r => r.args.includes('board.lock'))).toEqual([])
 })
 
 test('/symcc-init in a folder with its own .git creates board.json with symcc on, the session becomes the lead, the panel opens', async () => {
@@ -450,7 +454,7 @@ test('T-1458: every literal word in a command argumentHint parses to something o
       // null: not parseCommand's (stats and doctor read their own words in runCommand)
       if (cmd && cmd.kind === 'bad') {
         // a hint word that is only valid deeper in (e.g. "off" after "review") is tried with its neighbour
-        const tries = [word + ' off', 'review ' + word, 'x ' + word, 'run ' + word, 'git ' + word, 'findings ' + word, 'fix ' + word, word + ' tester on', word + ' setup','role tester ' + word,'role tester add ' + word, 'role tester ' + word + ' model x', 'role tester ' + word + ' {"description":"x"}', word + ' x test_sets none', word + ' delete 1', 'orgmem ' + word + ' 1']
+        const tries = [word + ' off', 'review ' + word, 'x ' + word, 'remove ' + word, 'run ' + word, 'git ' + word, 'findings ' + word, 'fix ' + word, word + ' tester on', word + ' setup','role tester ' + word,'role tester add ' + word, 'role tester ' + word + ' model x', 'role tester ' + word + ' {"description":"x"}', word + ' x test_sets none', word + ' delete 1', 'orgmem ' + word + ' 1']
         const ok = tries.some(t => { const a = parseCommand(c.name, prefix + t, S.N.name); return !a || a.kind !== 'bad' })
         expect(`${c.name} ${word} ${ok}`).toBe(`${c.name} ${word} true`)
       }

@@ -15,6 +15,11 @@
 - **Now pane and task page**: the current stage on the stage track keeps its circle (same size and colour edge as the
   other stages) and only its fill blinks, fading empty and back; failed and paused stages stay steady, and so does
   everything with reduced motion.
+- **Now pane**: no horizontal line between running tasks; the lanes keep a little room between them.
+- **Colours**: the same colour meanings as Claude Code, each a theme colour so every theme (high contrast too) still
+  fits: task ids are orange (no longer yellowish), a task page's Branch lines and fork/catch-up marks grey, its commit
+  dots and catch-up arrow blue and the merge green; the Now pane's Branches lines grey with blue commit dots; the
+  task page's Details words in Claude Code's colours (from you orange, doing blue).
 
 ## 0.7.25
 

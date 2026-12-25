@@ -1306,6 +1306,15 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(branch).toContain('class="task-branch-box"')
   })
 
+  test("T-1979: the Branch picture marks only the merge's parts is-merge (green), not a catch-up's", async () => {
+    const { BranchGraph } = await import('../extension/webview/task-branch')
+    const html = renderToHtml(BranchGraph({ branch: { title: '', into: 'main', tip: 'abc', fork: '10:00', dim: false, points: [{ kind: 'own', sha: 'a1' }, { kind: 'catch', sha: 'c1', label: 'caught up' }, { kind: 'own', sha: 'a2' }, { kind: 'merged', sha: 'm1', label: 'merged' }] } }))
+    const marks = [...html.matchAll(/class="tb-cell tb-mark ([^"]*)"/g)].map(m => m[1])
+    const lines = [...html.matchAll(/class="tb-cell tb-line ([^"]*)"/g)].map(m => m[1])
+    expect(marks).toEqual(['is-drop', 'is-catch', 'is-drop is-merge'])
+    expect(lines).toEqual(['is-corner', 'is-line has-dot', 'is-line is-up', 'is-line has-dot', 'is-end is-up is-merge'])
+  })
+
   test('T-1917: a task with no branch has no Branch section', async () => {
     const { v, shown } = pageTask(false)
     expect(shown.branch).toBeUndefined()
@@ -5173,7 +5182,7 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(blinking).not.toContain('failed')
   })
 
-  test('the colours are theme colours, the current dot blinks only without reduced motion, the lanes have a divider', async () => {
+  test('the colours are theme colours, the current dot blinks only without reduced motion, the lanes have no divider', async () => {
     const css = await readFile(join(root, 'src/hosts/vscode/extension/webview/timeline.css'), 'utf8')
     for (const v of ['--vscode-testing-iconPassed', '--vscode-progressBar-background', '--vscode-editorWarning-foreground', '--vscode-disabledForeground']) expect(css).toContain(v)
     expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.track-stop\.is-active \.track-dot,\s*\.track-stop\.is-waiting \.track-dot \{\s*animation: trackBlink /)
@@ -5189,7 +5198,9 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(css).toMatch(/\.track-stop\.is-waiting \.track-dot,\s*\.track-stop\.is-paused \.track-dot \{[^}]*background: var\(--track-wait\);/)
     expect(css).toMatch(/\.track-stop\.is-failed \.track-dot \{[^}]*background: var\(--vscode-testing-iconFailed/)
     expect(css).not.toContain('trackPulse')
-    expect(css).toMatch(/\.lanes-running > \.lane-divided \{[^}]*border-bottom: 1px solid var\(--vscode-panel-border/)
+    // T-1978: running lanes keep a little room but no line between them
+    expect(css).toMatch(/\.lanes-running > \.lane-divided \{[^}]*padding: 3px 0 4px;/)
+    expect(css).not.toMatch(/\.lane-divided[^{]*\{[^}]*border/)
     expect(css).toMatch(/\.lane-head \{[^}]*white-space: nowrap;/)
     expect(css).toMatch(/@container lanes \(max-width: [0-9]+px\) \{[^@]*\.lane-head \.stage-name\.w2 \{\s*display: inline;/)
   })
@@ -5568,7 +5579,8 @@ describe('T-1885: every task id in the panel has the one id look (.task-ref), it
     const rule = /\.task-ref,\s*\.task-ref code,\s*\.row \.task-ref,\s*\.dim \.task-ref \{([^}]*)\}/.exec(css)?.[1] ?? ''
     expect(rule).toContain('color: var(--task-id)')
     expect(rule).toContain('font-weight: 700')
-    expect(css).toMatch(/--task-id: var\(--vscode-charts-orange/)
+    expect(css).toMatch(/--task-id: var\(--tone-claude\)/)
+    expect(css).toMatch(/--tone-claude: color-mix\(in srgb, var\(--vscode-charts-orange/)
   })
 })
 
