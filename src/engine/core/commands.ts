@@ -36,6 +36,13 @@ export type Command =
   /** /<name>-scout <name> new <instructions>: a new scout (its file), run every NEW_SCOUT_EVERY minutes, as the lead's
    *  scouts tool's add (the name comes first, as in every scout form, so any name works) */
   | { kind: 'scout-new'; name: string; prompt: string }
+  /** /<name>-scout <name> remove [yes]: without yes it only asks (as the board's Remove), with yes it deletes the
+   *  scout's file as the lead's scouts tool's remove */
+  | { kind: 'scout-remove'; name: string; yes: boolean }
+  /** /<name>-settings roles|types: the Roles or Task types page's table as text */
+  | { kind: 'def-list'; def: 'role' | 'kind' }
+  /** /<name>-settings role|type <name>: one role or task type in full, as the lead's roles or kinds tool's list with a name */
+  | { kind: 'def-show'; def: 'role' | 'kind'; name: string }
   /** /<name>-settings role|type <name> on|off|reset|remove: turns a role or task type on or off, back to the built-in one, or
    *  deletes an added one (the boards ask for a yes first) */
   | { kind: 'def'; def: 'role' | 'kind'; name: string; action: DefAction }
@@ -87,7 +94,7 @@ export const defEditFields = (def: 'role' | 'kind'): readonly DefEditField[] => 
 
 /** The usage line of /<name>-settings role|type. */
 export const defUsage = (def: 'role' | 'kind', name: string = DEFAULT_NAME, word = def === 'kind' ? 'type' : 'role') =>
-  `/${name}-settings ${word} <name> on, off, reset or remove; /${name}-settings ${word} <name> add (a new one); /${name}-settings ${word} <name> edit ${defEditFields(def).join('|')} <value>; or /${name}-settings ${word} <name> save {"<field>":"<value>",...}`
+  `/${name}-settings ${word}s (all of them); /${name}-settings ${word} <name> (one in full); /${name}-settings ${word} <name> on, off, reset or remove; /${name}-settings ${word} <name> add (a new one); /${name}-settings ${word} <name> edit ${defEditFields(def).join('|')} <value>; or /${name}-settings ${word} <name> save {"<field>":"<value>",...}`
 
 /** The fields of a save's JSON text (`{"description":"...","tools":"web"}`), or null when it is not an object of
  *  known fields with text values, or it empties the description. */
@@ -180,6 +187,7 @@ export function parseCommand(command: string, args: string, name: string = DEFAU
       if (words.length === 1) return { kind: 'scout', name: id! }
       if (words.length === 2 && /^(pause|resume)$/i.test(words[1]!)) return { kind: 'scout-pause', name: id!, paused: words[1]!.toLowerCase() === 'pause' }
       const field = (words[1] ?? '').toLowerCase() as ScoutEditField
+      if (field === ('remove' as string) && (words.length === 2 || (words.length === 3 && words[2]!.toLowerCase() === 'yes'))) return { kind: 'scout-remove', name: id!, yes: words.length === 3 }
       // <name> new <instructions>: the name comes first, so a new scout may have any name
       if (words.length >= 3 && field === ('new' as string)) return { kind: 'scout-new', name: id!, prompt: s.replace(/^\S+\s+\S+\s*/, '').trim() }
       if (words.length >= 3 && SCOUT_EDIT_FIELDS.includes(field)) {
@@ -187,12 +195,14 @@ export function parseCommand(command: string, args: string, name: string = DEFAU
         const value = s.replace(/^\S+\s+\S+\s*/, '').trim()
         return { kind: 'scout-edit', name: id!, field, value: (field === 'model' || field === 'cron' || field === 'agents') && value.toLowerCase() === 'none' ? '' : value }
       }
-      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>`)
+      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>; to delete it: /${name}-scout <name> remove`)
     }
     case 'settings': {
       const defWord = (id ?? '').toLowerCase()
+      if (words.length === 1 && (defWord === 'roles' || defWord === 'types')) return { kind: 'def-list', def: defWord === 'types' ? 'kind' : 'role' }
       if (defWord === 'role' || defWord === 'type') {
         const def: 'role' | 'kind' = defWord === 'type' ? 'kind' : 'role'
+        if (words.length === 2) return { kind: 'def-show', def, name: words[1]! }
         const action = (words[2] ?? '').toLowerCase()
         if (words.length === 3 && DEF_ACTIONS.includes(action as DefAction)) return { kind: 'def', def, name: words[1]!, action: action as DefAction }
         if (words.length === 3 && action === 'add') return { kind: 'def-add', def, name: words[1]! }

@@ -62,6 +62,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
   /${S.N.name}-scout NAME prompt TEXT  change what it does
   /${S.N.name}-scout NAME projects a,b  the projects it looks at (none: every project)
   /${S.N.name}-scout NAME new TEXT make a new scout that does TEXT
+  /${S.N.name}-scout NAME remove   delete a scout's file (it asks first; remove yes deletes it)
   /${S.N.name}-settings mode paused|review|auto  set the board mode
                        paused: stop every worker and scout now, start nothing new
                        review (shown as approve merge): work runs; finished tasks wait for your approve or reject
@@ -71,6 +72,8 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        /${S.N.name}-settings mode review · /${S.N.name}-settings test_minutes 20
                        (test_sets takes a JSON list of {name, when, commands}; "none" clears them)
                        a value over its limit is cut to it, and the answer says so
+  /${S.N.name}-settings roles|types  list the roles or task types as a table (name, from, model, writes, what it's for)
+  /${S.N.name}-settings role|type NAME  show one role or task type in full
   /${S.N.name}-settings role|type NAME on|off|reset|remove|add
                        turn a role or task type on or off, put a built-in one back, remove or add one
   /${S.N.name}-settings role|type NAME edit FIELD VALUE  change one field of it

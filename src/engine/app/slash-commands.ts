@@ -1,6 +1,6 @@
 // symcc's slash commands, split out of symcc.ts (T-877): the list a host registers (COMMANDS) and what each one does
 // (runCommand). symcc.ts re-exports them; this file imports session-start.ts, never symcc.ts.
-import { type Command, hasMergedChanges, boardText, shortHome, notSetUpAnswer, commandNames, parseCommand, settingsText, notifyOf, find, STATUS_WORD, statText, cutDiff, everyText, intoOf, NEW_ROLE_TEMPLATE, NEW_KIND_TEMPLATE, NEW_SCOUT_EVERY } from '../board'
+import { type Command, hasMergedChanges, boardText, shortHome, notSetUpAnswer, commandNames, parseCommand, settingsText, notifyOf, find, STATUS_WORD, statText, cutDiff, everyText, intoOf, NEW_ROLE_TEMPLATE, NEW_KIND_TEMPLATE, NEW_SCOUT_EVERY, safeScoutFile } from '../board'
 import { type Host, type HostFeatures, ALL_FEATURES } from '../host'
 import { findArchived } from './archive'
 import { ANSWER_COMMAND, answerCommand } from './answer'
@@ -8,10 +8,13 @@ import { deleteOrgMem } from './org-mem'
 import { setupGit, recheckGit } from './git'
 import { publish, driveHere, disableHere, enableHere } from './lead'
 import { changedFiles, changesText, DIFF_GONE, mergedChanges, mergedDiff } from './changes'
-import { changeRole } from './roles'
-import { changeKind } from './kinds'
+import { changeRole, leadRoles, roleLists } from './roles'
+import { changeKind, leadKinds, kindLists } from './kinds'
 import { scheduleScouts, runScoutNow, setScoutPaused, unreadableScoutsText } from './scouts'
-import { leadScouts } from './scout-edit'
+import { leadScouts, readScoutFile } from './scout-edit'
+import { defTableText, roleTableRows, kindTableRows } from '../core/def-table'
+import { mergeRoles } from '../core/roles'
+import { mergeKinds } from '../core/kinds'
 import { S, scoutState, hasWorker, loadVersion } from './state'
 import { updateText } from './update-check'
 import { load, startingText } from './store'
@@ -41,8 +44,8 @@ export function COMMANDS(features: HostFeatures = ALL_FEATURES): { name: string;
     { name: S.N.name, description: (features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board")`) + `; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`, argumentHint: '[tasks|status|html]' },
     { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, analyze (an answered investigation: Analyze by leader), note (an answered investigation: Keep as a note in repo), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: '<T-id> [approve|reject <reason>|diff [file]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]]' },
     ANSWER_COMMAND(),
-    { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|none> (only the VS Code/Cursor extension uses it), model <model|none>, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>`, argumentHint: '[<name> [pause|resume|every N|cron CRON|agents A|model M|projects NAMES|prompt TEXT|new TEXT]]' },
-    { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings project <name> test_sets <JSON|none> sets one project's own test sets (none clears them); /${S.N.name}-settings orgmem delete N deletes org-mem note number N; /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: '[name value | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | project <name> test_sets <JSON|none> | orgmem delete N | git setup]' },
+    { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|none> (only the VS Code/Cursor extension uses it), model <model|none>, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>; delete one: /${S.N.name}-scout <name> remove (it asks first; remove yes deletes its file)`, argumentHint: '[<name> [pause|resume|every N|cron CRON|agents A|model M|projects NAMES|prompt TEXT|new TEXT|remove [yes]]]' },
+    { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, roles (or types) lists them as a table, role <name> (or type <name>) shows one in full, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings project <name> test_sets <JSON|none> sets one project's own test sets (none clears them); /${S.N.name}-settings orgmem delete N deletes org-mem note number N; /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: '[name value | roles|types | role|type <name> | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | project <name> test_sets <JSON|none> | orgmem delete N | git setup]' },
     { name: `${S.N.name}-stats`, description: `Show ${S.N.name} time and token stats: the whole team (lead, workers, scouts), totals, averages per task and per try, time per stage, outcomes, by role, origin and day, with bar charts; inside (with a day range) counts only the work inside it; html writes them as a web page with charts and opens it: /${S.N.name}-stats [full|html] [7d [inside]|T-100..T-130]`, argumentHint: '[full|html] [7d [inside]|T-1..T-9]' },
     { name: `${S.N.name}-doctor`, description: `Check ${S.N.dir}/ and git: old migration backups, task branches already merged, leftover task folders, files near the 4 MB limit, a stuck board; lists them with sizes and cleans up only with /${S.N.name}-doctor fix (all) or fix b-T-5 m-1101-1000 (the items with those ids); for a dropped task, fix also deletes its folder with unsaved changes and its unmerged branch (they can't be got back); for other tasks such work is only listed`, argumentHint: '[fix [all|id ...]]' },
     { name: `${S.N.name}-disable`, description: `Disable ${S.N.name} for this project: ${S.W.assistant} works as normal, nothing runs; the board is kept; "here" turns it off in this window only`, argumentHint: '[here]' },
@@ -201,6 +204,30 @@ export async function runCommand(host: Host, command: string, args: string): Pro
       if (r.startsWith('added')) noteForLead(`The owner added scout ${cmd.name}: ${brief(r)}`)
       return say(r)
     }
+    case 'scout-remove': {
+      // as the board's Remove: ask first; with yes, the lead's scouts tool's remove (the file goes, the scouts are rescheduled)
+      if (cmd.yes) {
+        const r = await leadScouts(host, { action: 'remove', name: cmd.name })
+        if (r.startsWith('removed')) noteForLead(`The owner removed scout ${cmd.name}: ${brief(r)}`)
+        return say(r)
+      }
+      const file = safeScoutFile(cmd.name, S.N.name)
+      if (file === null) return say(await leadScouts(host, { action: 'remove', name: cmd.name }))
+      const defs = await scheduleScouts(host)
+      if ((await readScoutFile(host, cmd.name)) === null && !defs.some(d => d.name === cmd.name)) return say(`no scout named ${cmd.name} (have: ${defs.map(d => d.name).join(', ') || 'none'})`)
+      return say(`Remove scout ${cmd.name} and delete ${file}? yes: /${S.N.name}-scout ${cmd.name} remove yes`)
+    }
+    case 'def-list': {
+      // the Roles or Task types page's table, as text (a host without a panel)
+      const text =
+        cmd.def === 'role'
+          ? await roleLists(host).then(l => defTableText('role', roleTableRows(mergeRoles(l.builtIn, l.project), l.builtIn, l.project, l.broken), S.N.name))
+          : await kindLists(host).then(l => defTableText('kind', kindTableRows(mergeKinds(l.builtIn, l.project), l.builtIn, l.project, l.broken), S.N.name))
+      return say(text)
+    }
+    case 'def-show':
+      // one in full: the lead's roles or kinds tool's list with a name
+      return say(cmd.def === 'role' ? await leadRoles(host, { action: 'list', name: cmd.name }) : await leadKinds(host, { action: 'list', name: cmd.name }))
     case 'def':
     case 'def-add':
     case 'def-edit':
