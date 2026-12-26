@@ -109,7 +109,9 @@ When something about them looks wrong:
 - **A note is wrong:** delete it on the board's memory page (or `/symcc-settings orgmem delete N`,
   N being its number there; exactly that line is taken out of the file), or tell the lead to
   replace it. You may also edit `.symcc/org-mem.md` by hand at any time; any line counts, with or
-  without a date.
+  without a date. A note's details file is named after its headline, so changing a headline by hand
+  cuts it off its details (the lead's `orgmem list` then names the file under "Details files with no
+  note"); to reword a note that has details, tell the lead to replace it.
 - **A suggestion never came:** an agent that doesn't answer the follow-up question within about
   3 minutes leaves nothing, and a dropped task's suggestions are thrown away.
 - **Notes go missing from a prompt:** a note whose topic has file patterns reaches only tasks whose
