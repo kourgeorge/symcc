@@ -8,6 +8,7 @@ import { Icon } from './parts'
 import { Button, Textarea, valueOf } from './ui'
 import { MACHINE, SOURCES, SAFETY, same, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, updateWords, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editable, editorSettings } from './settings-controls'
 import { Warning } from './settings-projects'
+import { APPEARANCE_ABOUT, APPEARANCES, type Appearance, type AppearanceApi } from '../../../web/web-words'
 
 export function ScoutsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup | undefined }) {
   return (
@@ -308,7 +309,20 @@ export function AlertsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup 
     <>
       {xs.map(x => [ctx.show(`board-${x.name}`) && <BoardItem key={x.name} ctx={ctx} x={x} />, x.name === 'notify' && ctx.show('machine-notify') && notify])}
       {!xs.some(x => x.name === 'notify') && ctx.show('machine-notify') && notify}
+      {ctx.editor?.web && ctx.show('web-appearance') && <AppearanceItem />}
     </>
+  )
+}
+
+const appearanceApi = (): AppearanceApi | undefined => (globalThis as { symccAppearance?: AppearanceApi }).symccAppearance
+
+/** T-2038: the web board's own Appearance (System, Dark, Light), kept in this browser by page.html; VS Code follows its theme, so never there. */
+export function AppearanceItem() {
+  const [look, setLook] = useState<Appearance>(() => appearanceApi()?.get() ?? 'system')
+  return (
+    <Item id="web-appearance" label="Appearance" about={APPEARANCE_ABOUT}>
+      <Select label="Appearance" value={look} options={APPEARANCES} onChange={v => setLook(appearanceApi()?.set(v as Appearance) ?? (v as Appearance))} />
+    </Item>
   )
 }
 

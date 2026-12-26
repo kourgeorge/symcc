@@ -785,9 +785,11 @@ describe('Now work pane resizing', () => {
       const aside = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-views') as VNode
       // T-1909: the right pane is called Now: its label and its resize handle
       expect(aside.props['aria-label']).toBe('Now')
-      // T-1931: no "Now" title is drawn above the views; the pane holds only WorkViews
+      // T-1931: no "Now" title is drawn above the views; the pane holds WorkViews and (T-2035) the legend under them
       const asideKids = ([] as Renderable[]).concat(aside.props.children as Renderable).filter(node => typeof node === 'object' && node !== null)
-      expect(asideKids.length).toBe(1)
+      expect(asideKids.length).toBe(2)
+      expect(((asideKids[0] as VNode).type as { name?: string }).name).toBe('WorkViews')
+      expect((asideKids[1] as VNode).props.className).toBe('dim now-legend')
       expect(asideKids.some(node => !Array.isArray(node) && ((node as VNode).type === 'h2' || (node as VNode).props.className === 'now-title'))).toBe(false)
       expect(divider.props['aria-label']).toBe('Resize Now pane')
       const lead = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-chat') as VNode
@@ -1046,7 +1048,7 @@ describe('T-2018: on a phone the chat fills the page and Now opens as a drawer f
         expect(byClass(tree, 'now-scrim')).toBeUndefined()
         const aside = byClass(tree, 'now-views')!
         expect(aside.props.id).toBeUndefined()
-        expect(kids(aside).length).toBe(1)
+        expect(kids(aside).length).toBe(2)
         ;(findVNode(aside, v => (v.type as { name?: string }).name === 'WorkViews')!.props.onTask as (id: string) => void)('T-2')
         expect(tasks).toEqual(['T-1', 'T-2'])
       })
@@ -2898,8 +2900,10 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     const html = await machineHtml(ctxWith(bound))
     expect(html).toContain(BOUND_SET)
     expect(html).toContain('<code>opus</code>')
-    // no control changes a setting here, the web board's own ones included
-    for (const control of ['aria-label="Lead agents"', 'aria-label="Node path"', 'aria-label="Proxy"', '<vscode-checkbox', '<input', '<select', 'Choose…']) expect(html).not.toContain(control)
+    // no control changes a setting here, the web board's own ones included (T-2038: the browser's own Appearance aside, which is no setting of VS Code's)
+    const shown = html.replace(/<div class="set-item" id="settings-web-appearance">[\s\S]*?<\/select>/, '')
+    expect(shown).not.toBe(html)
+    for (const control of ['aria-label="Lead agents"', 'aria-label="Node path"', 'aria-label="Proxy"', '<vscode-checkbox', '<input', '<select', 'Choose…']) expect(shown).not.toContain(control)
     for (const secret of ['secret', 'corp-proxy.internal']) expect(html).not.toContain(secret)
     const { ModelsPart } = await import('../extension/webview/settings-models')
     const models = renderToHtml(ModelsPart({ ctx: ctxWith({ ...bound, models: { providers: [], keys: [] } }) }))
@@ -2907,6 +2911,31 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     expect(models).not.toContain('<input')
     const unbound = await machineHtml(ctxWith(web))
     expect(unbound).not.toContain(BOUND_SET)
+  })
+
+  test('T-2038: the web board has an Appearance row (System, Dark, Light) under Board and alerts that sets the page\'s own; VS Code has none', async () => {
+    await loadChat()
+    const { AlertsPart } = await import('../extension/webview/settings-scouts-safety')
+    const g = globalThis as { symccAppearance?: unknown }
+    const was = g.symccAppearance
+    const picked: string[] = []
+    g.symccAppearance = { get: () => 'dark', set: (v: string) => (picked.push(v), v) }
+    try {
+      const html = renderToHtml(AlertsPart({ ctx: ctxWith(web), group: undefined }))
+      expect(html).toContain('id="settings-web-appearance"')
+      expect(html).toContain('aria-label="Appearance"')
+      for (const label of ['System', 'Dark', 'Light']) expect(html).toContain(`>${label}<`)
+      expect(html).toContain('value="dark"')
+      const bound = renderToHtml(AlertsPart({ ctx: ctxWith({ ...web, bound: 'proj' }), group: undefined }))
+      expect(bound).toContain('id="settings-web-appearance"')
+      for (const editor of [{ ...web, web: undefined }, oldExtension, null]) {
+        const vscode = renderToHtml(AlertsPart({ ctx: ctxWith(editor as never), group: undefined }))
+        expect(vscode).not.toContain('settings-web-appearance')
+        expect(vscode).not.toContain('Appearance')
+      }
+    } finally {
+      g.symccAppearance = was
+    }
   })
 
   test('T-1843: the web board says on its Settings page that it is a host of its own, where its settings are kept, and when a change counts', async () => {
@@ -3855,12 +3884,14 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(html.slice(branchesAt)).not.toContain('title="└─◇')
   })
 
-  test('T-1793: the Now pane ends with one dim line saying what ⌀ and ⌕ mean', async () => {
+  test('T-1793/T-2035: the Now pane ends with one dim line saying what ⌀ and ⌕ mean, outside the views that scroll', async () => {
     await loadChat()
-    const { WorkViews } = await import('../extension/webview/now')
+    const { WorkViews, NOW_LEGEND } = await import('../extension/webview/now')
     const html = renderToHtml(WorkViews({ view: view(), steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
-    expect(html).toContain('<p class="dim now-legend">⌀ = tokens · ⌕ = checker</p>')
-    expect(html.trimEnd().endsWith('<p class="dim now-legend">⌀ = tokens · ⌕ = checker</p></div>')).toBe(true)
+    // the scrolling views hold no legend: it is the pane's own last child (see the Now pane test)
+    expect(html).not.toContain('now-legend')
+    expect(html.startsWith('<div class="views">')).toBe(true)
+    expect(NOW_LEGEND).toBe('⌀ = tokens · ⌕ = checker')
     expect(html).not.toContain('✧')
   })
 

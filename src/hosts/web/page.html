@@ -267,8 +267,37 @@
   const client = Math.random().toString(36).slice(2) + Date.now().toString(36)
   const q = 'token=' + encodeURIComponent(token) + '&client=' + client
   const stateKey = 'symcc-web-state:' + location.port
-  const dark = !window.matchMedia || !window.matchMedia('(prefers-color-scheme: light)').matches
-  document.body.classList.add(dark ? 'vscode-dark' : 'vscode-light')
+  // T-2038: the Appearance the owner picked in Settings (web-words.ts APPEARANCE_KEY): system (the default) follows the
+  // device's light or dark setting live, dark and light hold whatever the device says; kept in this browser
+  const looks = ['system', 'dark', 'light']
+  const lookKey = 'symcc-web-appearance'
+  const light = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : undefined
+  let look = 'system'
+  try {
+    const kept = localStorage.getItem(lookKey)
+    if (looks.includes(kept)) look = kept
+  } catch {}
+  const paint = () => {
+    const dark = look === 'dark' || (look === 'system' && !(light && light.matches))
+    document.body.classList.remove(dark ? 'vscode-light' : 'vscode-dark')
+    document.body.classList.add(dark ? 'vscode-dark' : 'vscode-light')
+  }
+  paint()
+  if (light && light.addEventListener) light.addEventListener('change', paint)
+  else if (light && light.addListener) light.addListener(paint)
+  window.symccAppearance = {
+    get: () => look,
+    set: next => {
+      if (!looks.includes(next)) return look
+      look = next
+      try {
+        if (next === 'system') localStorage.removeItem(lookKey)
+        else localStorage.setItem(lookKey, next)
+      } catch {}
+      paint()
+      return look
+    },
+  }
   // messages wait until the stream is open, so serve's answer to ready is never sent before this tab listens
   let open = false
   const waiting = []
