@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import type { SymccTask } from '../types'
 import { type Board, type BoardTask, emptyBoard, boardHealth, healthText, searchTasks } from '../engine/board'
 import { depFacts, type DepState } from '../engine/core/dep-facts'
+import { TOOLS } from '../engine/app/tools'
 
 // T-1998: one "stuck" rule in core (holdsBack). The dependency map (depFacts), the health check and the board's
 // `stuck` search give the same answer for the same board.
@@ -49,4 +50,13 @@ test('T-1998: the map, the health check and the stuck search agree for every pre
   }
   // the health check says why for a waiting prerequisite too
   expect(healthText(boardHealth(board([task('T-4', 'waiting'), task('T-3', 'todo', ['T-4'])]), NOW))).toContain('T-3 waits on T-4, which waits for you')
+})
+
+// T-2003: the lead's board tool says what stuck finds now (T-1998): todo or backlog tasks, by holdsBack's rule
+test("the board tool's search description names backlog tasks for stuck, and the backlog-on-backlog exception", () => {
+  const tool = TOOLS().find(t => t.name === 'board')!
+  const search = (tool.inputSchema.properties as Record<string, { description: string }>).search!.description
+  const stuck = search.slice(search.indexOf('stuck ('))
+  expect(stuck).toContain("todo or backlog tasks that can't start")
+  expect(stuck).toContain('a backlog task waiting only on another backlog task does not count')
 })

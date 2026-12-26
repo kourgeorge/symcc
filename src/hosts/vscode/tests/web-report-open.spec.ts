@@ -169,3 +169,41 @@ test("T-1999: a web tab's \"Open formatted\" (and /symcc-task T-n report N typed
   expect(opened.length).toBe(1)
   await tab.stop()
 }, 60_000)
+
+test('T-2003: /symcc-stats html with opens: false (a web tab) writes stats.html and answers its path only, opening nothing here; without it, it still opens', async () => {
+  const repo = await mkdtemp(join(tmpdir(), 'symcc-stats-open-'))
+  dirs.push(repo)
+  await git(repo, 'init', '-q', '-b', 'main')
+  await writeFile(join(repo, '.gitignore'), '.symcc/\n')
+  await git(repo, 'add', '.')
+  await git(repo, 'commit', '--no-verify', '-qm', 'init')
+  const s = await openCursorSession({ root: repo, sdk: fakeSdk(async () => ({ status: 'finished', result: 'ok' })), pluginRoot: PLUGIN_ROOT, sessionId: 'stats-open', features: CURSOR_FEATURES })
+  sessions.push(s)
+  const opened: string[][] = []
+  const run = s.host.run.bind(s.host)
+  Object.assign(s.host, {
+    run: async (argv: readonly string[], init?: Parameters<typeof run>[1]) => {
+      if (opensBrowser(argv)) return (opened.push([...argv]), { exitCode: 0, stdout: '', stderr: '' })
+      return run(argv, init)
+    },
+  })
+  await s.command('symcc-init')
+  await s.tool('add', { title: 'Count me', details: 'Done when: x.', why: 'a test', origin_by: 'owner' })
+
+  // from a web tab: the page is written, its path answered, nothing opens on this machine
+  const web = await s.command('symcc-stats', 'html', { opens: false })
+  expect(web).toContain('/.symcc/stats.html')
+  expect(web).not.toContain('opened in your browser')
+  expect(web).not.toContain('open it in your browser')
+  expect(opened).toEqual([])
+
+  // the editor's own ask (no option): it still opens on this machine
+  const editor = await s.command('symcc-stats', 'html')
+  expect(editor).toContain('opened in your browser')
+  expect(opened.length).toBe(1)
+  expect(opened[0]!.at(-1)!.endsWith('/.symcc/stats.html')).toBe(true)
+
+  // and a web tab's next ask still opens nothing
+  expect(await s.command('symcc-stats', 'html', { opens: false })).not.toContain('opened in your browser')
+  expect(opened.length).toBe(1)
+}, 60_000)
