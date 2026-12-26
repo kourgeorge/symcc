@@ -82,7 +82,7 @@ Where:
 - `task.checker`, the checker running now (`board-file.ts:130`).
 - `run.agent` and `run.checkers` (T-479).
 - `run.agents[].id` with `.kind` (T-774).
-- `run.restarts[].agent` (T-743). This type, `TryRun` / `RunRestart` in `runs.ts:18-20`, is not in `types/index.d.ts` at all.
+- `run.restarts[].agent` (T-743). Since then `restarts` is a field of `SymccRun` and `RunRestart` lives in `types/index.d.ts`; there is one run type.
 
 Why it is a problem:
 - `patchTask` copies between them (`engine/core/task.ts:68-72`): `task.agent` to `run.agent`, `patch.agent` to both `run.agent` and `agents[]`, `patch.checker` to both `run.checkers` and `agents[]`.

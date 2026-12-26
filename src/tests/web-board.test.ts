@@ -128,6 +128,39 @@ test('T-1829: /symcc-web stop stops it and removes web.json; the next /symcc-web
   expect(again).toContain('tok4102')
 })
 
+test('T-2006: a board still running after the stop wait keeps web.json and says so; a following /symcc-web starts no second board', async () => {
+  const w = world()
+  await web(w)
+  const run = w.host.run
+  // kill is recorded but the server keeps running (it is still saving)
+  w.host.run = async (argv, o) => (argv[0] === 'kill' ? (w.kills.push(Number(argv[1])), done()) : run(argv, o))
+  const said = await web(w, 'stop')
+  expect(said).toContain('Asked the web board (pid 4101) to stop; it is still running after 5 s. Run /symcc-web stop again in a moment.')
+  expect(said).not.toContain('Stopped')
+  expect(w.kills).toEqual([4101])
+  expect(w.files.has(INFO)).toBe(true)
+  expect(await web(w)).toContain('already running')
+  expect(w.starts.length).toBe(1)
+  // once it really ends, the next stop says Stopped and removes web.json
+  w.host.run = run
+  expect(await web(w, 'stop')).toContain('Stopped the web board (pid 4101)')
+  expect(w.files.has(INFO)).toBe(false)
+})
+
+test('T-2006: a kill that fails keeps web.json and says why; the next stop still works', async () => {
+  const w = world()
+  await web(w)
+  const run = w.host.run
+  w.host.run = async (argv, o) => (argv[0] === 'kill' ? done({ exitCode: 1, stderr: 'Operation not permitted\n' }) : run(argv, o))
+  expect(await web(w, 'stop')).toBe('Could not stop the web board (pid 4101): Operation not permitted.')
+  expect(w.files.has(INFO)).toBe(true)
+  expect(w.live.has(4101)).toBe(true)
+  expect(w.starts.length).toBe(1)
+  w.host.run = run
+  expect(await web(w, 'stop')).toContain('Stopped the web board (pid 4101)')
+  expect(w.files.has(INFO)).toBe(false)
+})
+
 /** T-1986: web.json of a board a VS Code window serves on its own serve (src/hosts/web/web-bind.ts) */
 function boundWorld() {
   const w = world()

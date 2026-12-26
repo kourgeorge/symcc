@@ -38,7 +38,7 @@ import { workerFinished, pump, startWorker, lateHandBack, WORKER_PROMPT, unclaim
 import { type TurnEnd, notThisTry } from '../engine/app/limits'
 import { workerQuestionText } from '../engine/app/finish'
 import { stopOrphans, formerWorker, ownerTimeState, sameTryTime, stuckTry } from '../engine/app/cleanup'
-import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentRows, type TryRun } from '../engine/core/runs'
+import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentRows } from '../engine/core/runs'
 import { statsData } from '../engine/core/stats'
 import { setSymcc, setBoardMode } from '../engine/app/board-mode'
 import { taskStage, stageText } from '../engine/core/details'
@@ -7838,7 +7838,7 @@ test('T-743: a worker restarted after a reopen keeps the same try: no new try nu
   expect(t.attempts).toBe(1)
   expect(t.test_tries ?? 0).toBe(0)
   expect(t.runs!.length).toBe(1)
-  const r = t.runs![0]! as TryRun
+  const r = t.runs![0]!
   expect(r.started).toBe(ISO)
   expect(r.ended).toBeUndefined()
   expect(r.ended_by).toBeUndefined()

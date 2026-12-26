@@ -12,7 +12,7 @@ export const startRun = (runs: SymccRun[] | undefined, now: string, mergeMain = 
 // reloaded, the driving session changed, the old worker ended) is not a send-back: the next worker goes on with the
 // SAME try (no new run, attempts stays), and the try keeps a record of each such restart.
 
-export type { RunRestart, TryRun } from '../../types'
+export type { RunRestart } from '../../types'
 
 /** The restarts symcc did itself on try `r` ([] for none). */
 export const restartsOf = (r: SymccRun | undefined): RunRestart[] => {
