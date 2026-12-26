@@ -14,6 +14,10 @@ When a set of user-facing changes is ready to release, bump the version in both 
 - Web board on a phone: the chat now fills the screen. A slim bar above it sums up Now ("Now · 1 needs you · 2
   running"), with the needs-you count in the warning colour. Tapping the bar opens the Now pane as a side drawer; its
   close button, a tap outside, Esc or opening a task closes it. VS Code's panel and sidebar look as before (T-2018).
+- The owner's profile: `.symcc/owner.md` in the board's folder holds your confirmed preferences, and every lead
+  (Claude Code, Copilot, OpenCode, VS Code/Cursor, the MCP `guide` tool) gets it at the end of its guide, read fresh
+  each time and cut at 4,000 characters with a note. The lead adds a line when you state a preference, and asks Apply
+  or Skip for each line org-reflection proposes. Workers, checkers and scouts don't get it (T-2015).
 
 ### Changed
 - `examples/scouts/` no longer has `org-mem-review.md` and `org-reflection.md`: they are built in now. A board that
