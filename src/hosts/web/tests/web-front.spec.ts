@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EngineState, ExtensionLine, ExtensionToWebview } from '../../vscode/contract'
-import { FRONT_IDS, startWebFront, type WebEvent, type WebFront } from '../web-front'
+import { BEAT_MS, FRONT_IDS, startWebFront, type WebEvent, type WebFront } from '../web-front'
 import { BOUND_CLOSED, BOUND_SET } from '../web-words'
 
 type WebResponse = {
@@ -229,29 +229,48 @@ test("T-1987: a bound page changes none of VS Code's settings, whose agents run 
   expect(webviewSent(own.sent).map(m => m.type)).toEqual(['agents-set'])
 })
 
-/** page.html's own script, run on fakes of the browser bits it uses: what it tells the webview, and its stream. */
+/** page.html's own script, run on fakes of the browser bits it uses: what it tells the webview, its streams and timer. */
 function runPageScript(html: string) {
   const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(html)![1]!
   const told: unknown[] = []
   const posted: unknown[] = []
-  const streams: { onopen?: () => void; onerror?: () => void; addEventListener: () => void }[] = []
+  type FakeStream = { onopen?: () => void; onerror?: () => void; onmessage?: (e: { data: string }) => void; on: Record<string, (e: { data: string }) => void>; closed: boolean }
+  const streams: FakeStream[] = []
   const body = /<body\b([^>]*)>/.exec(html)![1]!
   const dataset: Record<string, string> = {}
   for (const [, k, v] of body.matchAll(/data-([a-z]+)="([^"]*)"/g)) dataset[k!] = v!.replace(/&quot;/g, '"').replace(/&amp;/g, '&')
   const win: Record<string, unknown> = { dispatchEvent: (e: { data: unknown }) => void told.push(e.data), matchMedia: () => ({ matches: false }) }
+  const doc: Record<string, unknown> = {}
+  const document = {
+    body: { dataset, classList: { add: () => undefined } },
+    visibilityState: 'visible',
+    addEventListener: (k: string, f: () => void) => void (doc[k] = f),
+  }
+  // one fake clock: the watchdog's timer, run by `wait`
+  let now = 0
+  let timer: { at: number; f: () => void } | undefined
   const fakes = {
     window: win,
-    document: { body: { dataset, classList: { add: () => undefined } } },
+    document,
     location: { port: '1' },
     localStorage: { getItem: () => null, setItem: () => undefined },
     fetch: (_: string, init: { body: string }) => (posted.push(JSON.parse(init.body)), Promise.resolve()),
+    setTimeout: (f: () => void, ms: number) => ((timer = { at: now + ms, f }), 1),
+    clearTimeout: () => void (timer = undefined),
     EventSource: class {
       onopen?: () => void
       onerror?: () => void
+      on: Record<string, (e: { data: string }) => void> = {}
+      closed = false
       constructor() {
         streams.push(this as never)
       }
-      addEventListener() {}
+      addEventListener(k: string, f: (e: { data: string }) => void) {
+        this.on[k] = f
+      }
+      close() {
+        this.closed = true
+      }
     },
     MessageEvent: class {
       data: unknown
@@ -261,7 +280,20 @@ function runPageScript(html: string) {
     },
   }
   new Function(...Object.keys(fakes), script)(...Object.values(fakes))
-  return { told, posted, stream: streams[0]! }
+  const wait = (ms: number) => {
+    now += ms
+    while (timer && timer.at <= now) {
+      const t = timer
+      timer = undefined
+      t.f()
+    }
+  }
+  const visible = (state: 'visible' | 'hidden') => {
+    document.visibilityState = state
+    ;(doc.visibilitychange as () => void)()
+  }
+  const send = (win.acquireVsCodeApi as () => { postMessage: (m: unknown) => void })().postMessage
+  return { told, posted, streams, get stream() { return streams.at(-1)! }, wait, visible, send }
 }
 
 test('T-1987: when its event stream drops, a bound page says VS Code closed (once), and asks for the board again when it is back', async () => {
@@ -276,13 +308,101 @@ test('T-1987: when its event stream drops, a bound page says VS Code closed (onc
   // nothing taken over: no restart, no lead of its own; only the board asked for again once the stream is back
   run.stream.onopen!()
   expect(run.posted).toEqual([{ type: 'ready' }])
+})
 
-  // an own web board's page says nothing when its stream drops (EventSource retries, as before)
+test('T-2017: an unbound page, after its stream errors and reopens, asks for everything again and holds posts while down', async () => {
+  const page = await readFile(pageFile, 'utf8')
   const own = await fake({ page })
-  const plain = runPageScript(await (await fetch(`${own.base}/?token=${own.front.token}`)).text())
-  plain.stream.onopen!()
-  plain.stream.onerror!()
-  plain.stream.onopen!()
-  expect(plain.told).toEqual([])
-  expect(plain.posted).toEqual([])
+  const run = runPageScript(await (await fetch(`${own.base}/?token=${own.front.token}`)).text())
+  run.send({ type: 'ready' })
+  run.stream.onopen!()
+  run.send({ type: 'send', text: 'up' })
+  expect(run.posted).toEqual([{ type: 'ready' }, { type: 'send', text: 'up' }])
+  run.posted.length = 0
+  run.stream.onerror!()
+  run.stream.onerror!()
+  // said nothing (it is not bound), and what is typed while down waits for the stream
+  expect(run.told).toEqual([])
+  run.send({ type: 'send', text: 'from the phone' })
+  expect(run.posted).toEqual([])
+  run.stream.onopen!()
+  expect(run.posted).toEqual([{ type: 'ready' }, { type: 'send', text: 'from the phone' }])
+  // a plain reopen after that asks for nothing more
+  run.posted.length = 0
+  run.stream.onopen!()
+  expect(run.posted).toEqual([])
+})
+
+test('T-2017: a stream silent for 35 s is closed and reopened, then asks again; a beat or a message keeps it', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  for (const bound of [undefined, { folder: 'proj' }]) {
+    const f = await fake({ page, ...(bound ? { bound } : {}) })
+    const run = runPageScript(await (await fetch(`${f.base}/?token=${f.front.token}`)).text())
+    run.stream.onopen!()
+    run.wait(30_000)
+    run.stream.on.beat!({ data: '{}' })
+    run.wait(30_000)
+    run.stream.onmessage!({ data: '{"type":"view"}' })
+    run.wait(30_000)
+    expect(run.streams.length).toBe(1)
+    expect(run.posted).toEqual([])
+    run.wait(6_000)
+    expect(run.streams.length).toBe(2)
+    expect(run.streams[0]!.closed).toBe(true)
+    run.send({ type: 'send', text: 'wait' })
+    expect(run.posted).toEqual([])
+    run.stream.onopen!()
+    expect(run.posted).toEqual([{ type: 'ready' }, { type: 'send', text: 'wait' }])
+    expect(run.told).toEqual([{ type: 'view' }, ...(bound ? [{ type: 'engine', engine: { state: 'stopped', text: BOUND_CLOSED } }] : [])])
+    // a reopen that never opens is tried again
+    run.stream.onerror!()
+    run.wait(35_000)
+    expect(run.streams.length).toBe(3)
+  }
+})
+
+test('T-2017: a tab shown again after being hidden asks for everything again; one never hidden does not', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const own = await fake({ page })
+  const run = runPageScript(await (await fetch(`${own.base}/?token=${own.front.token}`)).text())
+  run.stream.onopen!()
+  run.visible('visible')
+  expect(run.posted).toEqual([])
+  run.visible('hidden')
+  run.visible('visible')
+  expect(run.posted).toEqual([{ type: 'ready' }])
+  run.visible('visible')
+  expect(run.posted).toEqual([{ type: 'ready' }])
+  // shown again while the stream is down: it asks once the stream is back
+  run.visible('hidden')
+  run.stream.onerror!()
+  run.visible('visible')
+  run.stream.onopen!()
+  expect(run.posted).toEqual([{ type: 'ready' }, { type: 'ready' }])
+})
+
+test('T-2017: a stream starts with retry: 1000 and gets a beat event every beatMs (15 s by default)', async () => {
+  expect(BEAT_MS).toBe(15_000)
+  const webview = await mkdtemp(join(tmpdir(), 'symcc-front-'))
+  dirs.push(webview)
+  const front = await startWebFront(
+    { state: () => ({ state: 'ready' }), send: () => undefined, onEvent: () => undefined },
+    { page: '', webview, local: true, log: () => undefined, beatMs: 100 },
+  )
+  fronts.push(front)
+  const res = await fetch(`http://127.0.0.1:${front.port}/events?token=${front.token}&client=a`)
+  const reader = res.body!.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  const started = Date.now()
+  while ((text.match(/event: beat\n/g) ?? []).length < 3) {
+    const { done, value } = await reader.read()
+    if (done) break
+    text += decoder.decode(value, { stream: true })
+  }
+  const took = Date.now() - started
+  await reader.cancel().catch(() => undefined)
+  expect(text.startsWith(': symcc\nretry: 1000\n\n')).toBe(true)
+  expect(text).toContain('event: beat\ndata: {}\n\n')
+  expect(took >= 250 && took < 5_000).toBe(true)
 })

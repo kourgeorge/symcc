@@ -61,6 +61,8 @@ export type WebFrontOptions = {
    */
   bound?: { folder: string }
   log?: (line: string) => void
+  /** how often a tab's stream gets a heartbeat (default BEAT_MS; tests) */
+  beatMs?: number
 }
 
 export type WebFront = {
@@ -175,6 +177,11 @@ function proxyBlank(m: ExtensionToWebview): ExtensionToWebview {
 const REPLIES = new Set(['reply', 'provider-checked', 'session-data'])
 /** T-1985: the first id the front gives a tab's request; below it are the ids an editor's own webviews use. */
 export const FRONT_IDS = 1e9
+/**
+ * T-2017: how often each tab's stream gets a `beat` event, well under page.html's 35 s watchdog, which reopens a
+ * stream it heard nothing on; `retry: 1000` makes a browser reconnect a dropped stream after 1 s
+ */
+export const BEAT_MS = 15_000
 
 /** Same length and same characters, in a time that does not tell how much of it matched. */
 function sameText(a: string, b: string): boolean {
@@ -349,7 +356,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     if (req.method === 'GET' && url.pathname === '/events') {
       if (!clientId) return send(res, 400, 'no client\n')
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', connection: 'keep-alive' })
-      res.write(': symcc\n\n')
+      res.write(': symcc\nretry: 1000\n\n')
       const client = { id: clientId, res }
       clients.get(clientId)?.res.end()
       clients.set(clientId, client)
@@ -420,9 +427,8 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   }
   const at = server.address()
   port = typeof at === 'object' && at ? at.port : 0
-  const beat = setInterval(() => {
-    for (const c of clients.values()) c.res.write(': beat\n\n')
-  }, 25_000)
+  // an event, not a comment: EventSource tells the page nothing of comments, and its watchdog must hear the beat
+  const beat = setInterval(() => toAll({}, 'beat'), o.beatMs ?? BEAT_MS)
 
   let closed: Promise<void> | undefined
   const close = () =>

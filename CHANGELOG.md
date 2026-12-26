@@ -2,6 +2,13 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## Unreleased
+
+### Fixed
+- Web board: after its event stream drops (a phone tab that slept), the page asks for the whole board and chat
+  again once it reconnects or is shown again, bound or not, so a message no longer waits for the next chat post;
+  a stream silent for 35 s is reopened, with a heartbeat every 15 s (T-2017).
+
 ## 0.7.28 (2026-12-26)
 
 The board's data shape stays 4; nothing is migrated.
