@@ -6611,3 +6611,61 @@ describe('T-1980: a message\'s task chips are 10px and sit in its title line, wi
     expect(chipIds(headOf(ask, 'note-head'))).toEqual(['T-8'])
   })
 })
+
+describe('T-2008: a collapsed section stays collapsed across board updates', () => {
+  type CollapsibleExports = { Collapsible: (props: Record<string, unknown>) => VNode }
+  const loadCollapsible = async (): Promise<CollapsibleExports> => {
+    await loadChat()
+    mockPackage('@vscode-elements/react-elements/dist/components/VscodeCollapsible.js', () => ({ default: 'vscode-collapsible' }))
+    return (await import(resolve(root, 'src/hosts/vscode/extension/webview/collapsible.ts'))) as CollapsibleExports
+  }
+  // one mounted section: its hooks keep their slots between draws, as React keeps them; its element hears the header's toggle
+  const mount = (Collapsible: CollapsibleExports['Collapsible']) => {
+    const slots: unknown[] = []
+    const listeners: Record<string, (e: unknown) => void> = {}
+    const el = { addEventListener: (type: string, fn: (e: unknown) => void) => void (listeners[type] = fn), removeEventListener: () => undefined }
+    const draw = (props: Record<string, unknown>) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        const node = Collapsible(props)
+        const ref = node.props.ref as ((e: unknown) => void) | { current: unknown }
+        if (typeof ref === 'function') ref(el)
+        else ref.current = el
+        return node
+      } finally {
+        hookSlots = null
+      }
+    }
+    return { draw, click: (open: boolean) => listeners['vsc-collapsible-toggle']?.({ detail: { open } }) }
+  }
+
+  test("a section drawn with a fixed open (Now's Needs you, Running, …) is not opened again by the next board view", async () => {
+    const { Collapsible } = await loadCollapsible()
+    const s = mount(Collapsible)
+    expect(s.draw({ heading: 'Needs you', open: true, children: 'Q-1' }).props.open).toBe(true)
+    s.click(false)
+    // a new board state is pushed: the page draws again with the same open
+    expect(s.draw({ heading: 'Needs you', open: true, children: 'Q-1 Q-2' }).props.open).toBe(false)
+    expect(s.draw({ heading: 'Needs you', open: true, children: 'Q-2' }).props.open).toBe(false)
+    // the owner opens it again: it stays open
+    s.click(true)
+    expect(s.draw({ heading: 'Needs you', open: true }).props.open).toBe(true)
+  })
+
+  test("a change of the caller's open (a forced open, a following caller) still wins", async () => {
+    const { Collapsible } = await loadCollapsible()
+    const s = mount(Collapsible)
+    const heard: boolean[] = []
+    const onVscCollapsibleToggle = (e: { detail: { open: boolean } }) => heard.push(e.detail.open)
+    expect(s.draw({ heading: 'Done', open: false, onVscCollapsibleToggle }).props.open).toBe(false)
+    s.click(true)
+    expect(heard).toEqual([true])
+    expect(s.draw({ heading: 'Done', open: true, onVscCollapsibleToggle }).props.open).toBe(true)
+    s.click(false)
+    expect(s.draw({ heading: 'Done', open: true, onVscCollapsibleToggle }).props.open).toBe(false)
+    expect(s.draw({ heading: 'Done', open: false, onVscCollapsibleToggle }).props.open).toBe(false)
+    expect(s.draw({ heading: 'Done', open: true, onVscCollapsibleToggle }).props.open).toBe(true)
+    expect(heard).toEqual([true, false])
+  })
+})
