@@ -4362,6 +4362,40 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     }
   })
 
+  test('T-2028: Reset to built-in on a replaced scout\'s page asks first; only Yes, reset sends scout-set reset, Cancel sends nothing', async () => {
+    await loadChat()
+    const { Scouts } = await import('../extension/webview/scouts-page')
+    const scoutList = [{ name: 'org-mem-review', summary: '', every: 'every day', running: false, paused: false, canReset: true, file: '.symcc/scouts/org-mem-review.md' }]
+    const question = 'Reset scout org-mem-review to the built-in one and delete .symcc/scouts/org-mem-review.md?'
+    const isBtn = (label: string) => (v: VNode) => typeof v.props.onClick === 'function' && v.props.children === label
+    // Scouts' hooks: now, running, open; then the page's own: asking
+    hookSlots = [Date.now(), null, 'org-mem-review']
+    const draw = () => {
+      hookIndex = 0
+      return Scouts({ scouts: scoutList as never, onSay: () => undefined, onTask: () => undefined }) as VNode
+    }
+    try {
+      askCalls.length = 0
+      // every look draws afresh so the page's useState gets the same slot each time
+      const html = () => renderToHtml(draw())
+      const press = (m: (v: VNode) => boolean) => (findVNode(draw(), m)!.props.onClick as () => void)()
+      const resetBtn = (v: VNode) => v.props['data-action'] === 'scout-reset' && typeof v.props.onClick === 'function'
+      expect(html()).not.toContain(question)
+      press(resetBtn)
+      expect(html()).toContain(question)
+      expect(askCalls).toEqual([])
+      press(isBtn('Cancel'))
+      expect(html()).not.toContain(question)
+      expect(askCalls).toEqual([])
+      press(resetBtn)
+      press(isBtn('Yes, reset'))
+      expect(askCalls).toEqual([{ type: 'scout-set', name: 'org-mem-review', field: 'reset' }])
+      expect(html()).not.toContain(question)
+    } finally {
+      hookSlots = null
+    }
+  })
+
   test('Lead session is always reachable when idle or busy, and task/lead triggers open structured sessions', async () => {
     const { Composer, LeadChat, LiveTurn } = await loadChat()
     const [sessionMod, timelineMod] = await Promise.all([

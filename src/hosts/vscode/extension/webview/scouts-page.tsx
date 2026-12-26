@@ -4,6 +4,7 @@ import type { Say } from './App'
 import { ask, tell } from './bridge'
 import { Icon, Linked, Markdown, ago, duration, useNow } from './parts'
 import { Button } from './ui'
+import { Confirm } from './settings-controls'
 import './scouts.css'
 
 /* ---------- Scouts ---------- */
@@ -25,7 +26,7 @@ export function Scouts({ scouts, onSay, onTask }: { scouts: PanelScout[]; onSay:
       t => onSay(t),
       (e: Error) => onSay(e.message, true),
     )
-  if (shown) return <ScoutPage s={shown} now={now} busy={running === shown.name} onRun={run} onReset={reset} onBack={() => setOpen(null)} onTask={onTask} />
+  if (shown) return <ScoutPage key={shown.name} s={shown} now={now} busy={running === shown.name} onRun={run} onReset={reset} onBack={() => setOpen(null)} onTask={onTask} />
   return (
     <div className="page scouts">
       <p className="page-about dim">Scouts look over the project on a timer and report what they find; the lead turns findings into tasks. Ask the lead to add or change one.</p>
@@ -70,6 +71,8 @@ const lastRunText = (s: PanelScout, now: number) => (s.lastRunMs ? `last run ${a
 
 /** One scout's page, as Claude Code's: its facts, what it looks for, its recent runs and its last report. */
 function ScoutPage({ s, now, busy, onRun, onReset, onBack, onTask }: { s: PanelScout; now: number; busy: boolean; onRun: (name: string) => void; onReset: (name: string) => void; onBack: () => void; onTask: (id: string) => void }) {
+  // T-2028: Reset to built-in deletes the project's file (.symcc/ isn't in git), so it asks first, as roles and OpenCode do
+  const [asking, setAsking] = useState(false)
   return (
     <div className="page scouts scout-page" data-scout={s.name}>
       <div className="item-head scout-page-head">
@@ -83,11 +86,12 @@ function ScoutPage({ s, now, busy, onRun, onReset, onBack, onTask }: { s: PanelS
           Run now
         </Button>
         {s.canReset && (
-          <Button secondary data-action="scout-reset" title={s.file ? `Delete ${s.file}, so the built-in scout comes back` : undefined} onClick={() => onReset(s.name)} icon="discard">
+          <Button secondary data-action="scout-reset" title={s.file ? `Delete ${s.file}, so the built-in scout comes back` : undefined} aria-expanded={asking} onClick={() => setAsking(a => !a)} icon="discard">
             Reset to built-in
           </Button>
         )}
       </div>
+      {s.canReset && asking && <Confirm text={`Reset scout ${s.name} to the built-in one and delete ${s.file ?? `.symcc/scouts/${s.name}.md`}?`} yes="Yes, reset" onYes={() => (setAsking(false), onReset(s.name))} onNo={() => setAsking(false)} />}
       {s.summary && (
         <p>
           <Linked text={s.summary} onTask={onTask} />
