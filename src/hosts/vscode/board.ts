@@ -97,6 +97,8 @@ export type Board = {
   confirmed: (id: number, ok: boolean) => void
   /** the owner's message to the lead from an editor command */
   say: (text: string) => Promise<string>
+  /** T-2023: the extension's note in the chat, with links each on its own line (ExtensionLine "note") */
+  note: (text: string, links?: string[], after?: string) => void
   onLead: (e: LeadEvent) => void
   onView: (v: PanelView) => void
   onStep: (agent: string, step: PanelStep) => void
@@ -546,6 +548,11 @@ export function openBoard(o: BoardOptions): Board {
       confirms.delete(id)
     },
     say: text => sendLead(text),
+    note(text, links = [], after = '') {
+      const urls = links.filter(l => /^https?:\/\//i.test(l))
+      if (!text.trim() && !urls.length) return
+      addChat('note', text, { ...(urls.length ? { links: urls } : {}), ...(after.trim() ? { after } : {}) })
+    },
     onLead(e) {
       if (e.type === 'busy') {
         if ((e.busy && !busy) || !e.busy) turnLog = []

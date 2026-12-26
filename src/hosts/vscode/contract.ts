@@ -57,9 +57,10 @@ export type BoardPage = 'now' | 'board' | 'trees' | 'scouts' | 'memory' | 'setti
  * that asked for it then tells the owner. `safety` says what became of --tool-list, --check-calls and --undo-check
  * (true: on); a symcc from before them sends none and keeps all three on, which an extension that turned one off tells
  * the owner. `models` true: serve takes models lines; a symcc from before them sends none and runs only the agents'
- * own models, which an extension with providers or a Cursor API key set tells the owner.
+ * own models, which an extension with providers or a Cursor API key set tells the owner. `notes` true (T-2023): serve
+ * takes note lines; to a symcc from before them the extension says it in a notice instead.
  */
-export type ReadyEvent = { event: 'ready'; version: string; protocol: number; sandbox?: boolean; safety?: { toolList: boolean; checkCalls: boolean; undoCheck: boolean }; models?: boolean }
+export type ReadyEvent = { event: 'ready'; version: string; protocol: number; sandbox?: boolean; safety?: { toolList: boolean; checkCalls: boolean; undoCheck: boolean }; models?: boolean; notes?: boolean }
 
 /** What serve asks the editor to do. */
 export type EditorAction =
@@ -125,6 +126,12 @@ export type ExtensionLine =
   | { op: 'confirmed'; id: number; ok: boolean }
   /** the owner's message to the lead from an editor command */
   | { op: 'say'; text: string }
+  /**
+   * T-2023: a note of the extension's in the chat (Markdown `text`), such as the web board's links: then each of `links`
+   * on its own line with a Copy button and the first with Open, and `after` (Markdown) under them; only to a serve
+   * whose ready line had notes
+   */
+  | { op: 'note'; text: string; links?: string[]; after?: string }
   /** file `file` as it was where worktree `path` is compared from (a diff's left side); answers text and ref */
   | { id: number; op: 'worktree-base'; path: string; file: string }
   /** T-1953: file `file` at commit `ref` of repository `path` (a diff-ref's side); answers its text, '' when the commit has no such file */

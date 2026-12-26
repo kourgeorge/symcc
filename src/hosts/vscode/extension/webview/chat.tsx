@@ -303,6 +303,29 @@ export function TaskChips({ ids, onTask, onOnly, fold }: { ids?: readonly string
 const FOLD_AT = 3
 const FOLD_SHOWN = 2
 
+/** T-2023: a note's links (the web board's), each on its own line with Copy, then Open for the first. */
+function NoteLinks({ links }: { links: string[] }) {
+  const [copied, setCopied] = useState('')
+  const copy = (url: string) => void navigator.clipboard?.writeText(url).then(() => (setCopied(url), setTimeout(() => setCopied(''), 1500)))
+  return (
+    <div className="note-links">
+      {links.map(url => (
+        <div key={url} className="note-link">
+          <a href={url} title={url} target="_blank" rel="noopener noreferrer">
+            {url}
+          </a>
+          <button type="button" className="icon-btn" onClick={() => copy(url)} aria-label={copied === url ? 'Copied' : `Copy ${url}`} title={copied === url ? 'Copied' : 'Copy'}>
+            <Icon name={copied === url ? 'check' : 'copy'} />
+          </button>
+        </div>
+      ))}
+      <a className="note-open" href={links[0]} target="_blank" rel="noopener noreferrer">
+        Open
+      </a>
+    </div>
+  )
+}
+
 export function ChatLine({ c }: { c: ChatItem }) {
   const { onTask, onOnly } = useContext(ChatCtx)
   const chips = c.tasks?.length ? <TaskChips ids={c.tasks} onTask={onTask} onOnly={onOnly} fold /> : null
@@ -363,7 +386,11 @@ export function ChatLine({ c }: { c: ChatItem }) {
             {chips}
             <time className="msg-time">{clock(c.atMs)}</time>
           </div>
-          <div className="note-body">{c.who === 'error' ? <p><Linked text={c.text} onTask={onTask} /></p> : <Markdown text={c.text} onTask={onTask} />}</div>
+          <div className="note-body">
+            {c.who === 'error' ? <p><Linked text={c.text} onTask={onTask} /></p> : <Markdown text={c.text} onTask={onTask} />}
+            {!!c.links?.length && <NoteLinks links={c.links} />}
+            {!!c.after && <Markdown text={c.after} onTask={onTask} />}
+          </div>
         </div>
       </MessagePrimitive.Root>
     )

@@ -16,7 +16,7 @@ import { editorSettingValue, editorSettings, isEditorSettingKey } from './editor
 import { CURSOR_KEY, KEPT, addressProblem, editorModels, keyIdProblem, keptIds, modelIdsOf, modelsLine, placeholderAt, providersToWrite, secretId, secretName, suggestedId, suggestedName, takenIds, templateProvider, withProvider } from './models'
 import { PROTOCOL, type BoardPage, type EditorAction, type EngineState, type ExtensionToWebview, type Provider, type ReadyEvent, type Surface } from '../../contract'
 import { PROVIDER_TEMPLATES, providerIdProblem, providersFrom } from '../../providers'
-import { LAN_WARNING } from '../../../web/web-front'
+import { webBindToChat } from './web-bind-chat'
 import { bindSlot, startWebBind, type WebBind } from '../../../web/web-bind'
 
 /** Text serve shows read-only (a diff, an agent's session): closing it never asks to save. */
@@ -295,7 +295,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       if (!web.answer(a.id, pick === a.button)) void vscode.window.setStatusBarMessage('symcc: answered in the browser first', 6000)
       return
     }
-    if (a.do === 'web-bind') return webBind()
+    if (a.do === 'web-bind') return webBind(true)
     if (a.do === 'setting') {
       if (typeof a.value !== 'string') return void out.appendLine(`symcc asked to set symcc.${a.key} to ${JSON.stringify(a.value)}, which is no text`)
       // the owner's settings.json may hold anything there
@@ -886,57 +886,38 @@ export function activate(ctx: vscode.ExtensionContext) {
     ),
   )
 
-  /** T-1986: links of the bound board, with Copy and Open. */
-  const tellBound = async (web: WebBind, lead: string) => {
-    const urls = web.urls()
-    const pick = await vscode.window.showInformationMessage(`${lead}\n${urls.join('\n')}${web.warning ? `\n${web.warning}` : ''}`, 'Copy', 'Open')
-    if (pick === 'Copy') await vscode.env.clipboard.writeText(urls.join('\n'))
-    if (pick === 'Open') await vscode.env.openExternal(vscode.Uri.parse(web.url))
-  }
-  /** T-1986: serves the web board on this window's own serve: the browser shows and continues this chat. */
-  async function webBind() {
+  /** T-1986: serves the web board on this window's own serve: the browser shows and continues this chat; T-2023: it asks nothing and puts the links in the chat. */
+  async function webBind(fromChat = false) {
     if (!folder) return void vscode.window.showWarningMessage('symcc: open a folder first.')
     if (!copy || problem) return tellProblem()
     const root = folder.uri.fsPath
     const at = copy
-    const start = async (): Promise<WebBind | undefined> => {
-      const LOCAL = 'This machine only'
-      const LAN = 'Also phone on Wi-Fi'
-      const how = await vscode.window.showQuickPick(
-        [
-          { label: LOCAL, detail: 'Only browsers on this computer can open it.' },
-          { label: LAN, detail: LAN_WARNING },
-        ],
-        { title: 'symcc: Open this chat on the web', placeHolder: 'Who can open the board?' },
-      )
-      if (!how) return undefined
-      const page = await fs.promises.readFile(path.join(at.root, 'src', 'hosts', 'web', 'page.html'), 'utf8').catch(() => undefined)
-      if (page === undefined) {
-        void vscode.window.showWarningMessage(`symcc: the symcc in use (${at.version}) has no web board; update it.`, 'Update').then(p => p && update())
-        return undefined
-      }
-      await up()
-      return startWebBind({
-        root,
-        page,
-        webview: at.webview,
-        local: how.label === LOCAL,
-        engine: { state: () => engine.state, send: line => engine.send(line) },
-        editorInfo,
-        restart: () => restart(),
-        replacing: i => void vscode.window.showInformationMessage(`symcc: replacing the web board /symcc-web started (pid ${i.pid}) with this window's.`),
-        log: line => out.appendLine(`web: ${line}`),
-      })
-    }
-    try {
-      const got = await slot.bind(start)
-      if (!got) return
-      if (!got.fresh) return void tellBound(got.web, 'The web board of this chat is at:')
-      out.appendLine(`web board bound to this window: ${got.web.urls().join(' ')}`)
-      void tellBound(got.web, 'This chat is on the web (it stops when this window closes):')
-    } catch (err) {
-      void vscode.window.showWarningMessage(`symcc couldn't open this chat on the web: ${(err as Error).message}`)
-    }
+    await webBindToChat<WebBind>({
+      window: vscode.window,
+      notes: () => !!heard?.notes,
+      send: line => engine.send(line),
+      fromChat,
+      page: () => fs.promises.readFile(path.join(at.root, 'src', 'hosts', 'web', 'page.html'), 'utf8').catch(() => undefined),
+      version: at.version,
+      update: () => void update(),
+      up: () => up(),
+      start: o =>
+        startWebBind({
+          root,
+          page: o.page,
+          webview: at.webview,
+          local: o.local,
+          engine: { state: () => engine.state, send: line => engine.send(line) },
+          editorInfo,
+          restart: () => restart(),
+          replacing: o.replacing,
+          log: line => out.appendLine(`web: ${line}`),
+        }),
+      bind: start => slot.bind(start),
+      copy: text => vscode.env.clipboard.writeText(text),
+      open: url => vscode.env.openExternal(vscode.Uri.parse(url)),
+      log: line => out.appendLine(line),
+    })
   }
   /** T-1986: stops the web board this window serves (/symcc-web stop never signals the editor); T-1992: a start under way is waited for, then stopped. */
   async function webStop() {

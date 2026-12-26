@@ -1,3 +1,4 @@
+// T-2023: serve also takes the extension's note lines (the web board's links in the chat).
 // T-1988: /symcc-web bind typed in the editor's chat (../main.ts): with SYMCC_EDITOR_WEB_BIND=1 (an extension that does
 // the web-bind action) serve asks the editor with {do:'web-bind'} and says what comes next; without it (an extension
 // from before) it says to update the extension and asks nothing. serve runs on a scratch repository with a home folder
@@ -16,7 +17,7 @@ import { until } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
-type Line = { event?: string; id?: number; ok?: boolean; text?: string; action?: { do?: string } }
+type Line = { event?: string; id?: number; ok?: boolean; text?: string; notes?: boolean; action?: { do?: string }; message?: { type?: string; items?: { who?: string; text?: string; links?: string[]; after?: string }[] } }
 
 async function closedPort(): Promise<number> {
   const s = createServer()
@@ -57,6 +58,7 @@ async function serve(binds: boolean) {
       await until(() => lines.some(l => l.id === id), 30_000, `the answer ${id}`)
       return lines.find(l => l.id === id)!
     },
+    lines,
     binds: () => lines.filter(l => l.event === 'editor' && l.action?.do === 'web-bind').length,
     async end() {
       child.stdin!.end()
@@ -93,6 +95,24 @@ test('T-1988: with an extension from before (no SYMCC_EDITOR_WEB_BIND), /symcc-w
     const a = await s.answer(1)
     expect(a.text).toContain('Update the symcc extension to bind')
     expect(s.binds()).toBe(0)
+  } finally {
+    expect(await s.end()).toBe(0)
+  }
+}, 90_000)
+
+test("T-2023: serve says it takes note lines, and a note line with links puts them in the chat, one entry per link, with the lines after", async () => {
+  const s = await serve(true)
+  try {
+    expect(s.lines.find(l => l.event === "ready")?.notes).toBe(true)
+    const urls = ["http://127.0.0.1:4567/?t=abc", "http://192.168.1.20:4567/?t=abc"]
+    s.write({ op: "note", text: "This chat is on the web (it stops when this window closes):", links: [...urls, 7, "javascript:alert(1)"], after: "Anyone on your network" })
+    const noted = () => s.lines.flatMap(l => (l.event === "webview" && l.message?.type === "chat" ? l.message.items ?? [] : [])).find(i => i.who === "note" && i.links)
+    await until(() => !!noted(), 10_000, "the note in the chat")
+    expect(noted()!.links).toEqual(urls)
+    expect(noted()!.text).toBe("This chat is on the web (it stops when this window closes):")
+    expect(noted()!.after).toBe("Anyone on your network")
+    s.write({ id: 4, op: "command", name: "symcc-web", args: "nonsense" })
+    expect((await s.answer(4)).text).toContain("Usage: /symcc-web")
   } finally {
     expect(await s.end()).toBe(0)
   }

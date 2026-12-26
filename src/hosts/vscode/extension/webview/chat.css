@@ -197,6 +197,29 @@
 .note-body .md {
   font-size: 12px;
 }
+/* T-2023: a note's links, one per line with Copy, then Open */
+.note-links {
+  margin: 4px 0;
+  font-size: 12px;
+}
+.note-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.note-link a {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.note-open {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  text-decoration: none;
+}
 /* T-1930: a question for the owner in the stream; open, the accent edge and the Needs you body (now.css .need-body) */
 .msg.ask-card {
   margin: 6px 0;

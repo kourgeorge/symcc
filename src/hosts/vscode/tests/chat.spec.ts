@@ -7510,3 +7510,21 @@ describe('T-2008: a collapsed section stays collapsed across board updates', () 
     expect(heard).toEqual([true, false])
   })
 })
+
+describe("T-2023: a board note with links (the web board's)", () => {
+  test('shows each link on its own line as a link with its own Copy button, then Open and the lines after', async () => {
+    const { ChatLine } = await loadChat()
+    const links = ['http://127.0.0.1:4567/?t=tok', 'http://192.168.1.20:4567/?t=tok']
+    const html = renderToHtml(ChatLine({ c: { key: 'w', who: 'note', text: 'This chat is on the web:', atMs: 1, links, after: 'Anyone on your network' } as ChatItem }))
+    const rows = html.match(/<div class="note-link">.*?<\/div>/g) ?? []
+    expect(rows.length).toBe(2)
+    links.forEach((url, i) => {
+      expect(rows[i]).toContain(`href="${url}"`)
+      expect(rows[i]).toContain(`aria-label="Copy ${url}"`)
+    })
+    expect(html).toContain(`class="note-open" href="${links[0]}"`)
+    expect(html.indexOf('note-open') > html.indexOf('note-link')).toBe(true)
+    expect(html.indexOf('Anyone on your network') > html.indexOf('note-open')).toBe(true)
+    expect(renderToHtml(ChatLine({ c: { key: 'p', who: 'note', text: 'plain', atMs: 1 } as ChatItem }))).not.toContain('note-links')
+  })
+})

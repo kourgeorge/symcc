@@ -83,7 +83,7 @@ export function sdkFor(agents: string | undefined, models: () => ModelsConfig = 
   throw new Error(`--agents is one of ${AGENT_CHOICES.map(c => c.id).join(', ')}, not ${agents}`)
 }
 
-type Request = { id?: unknown; op?: unknown; name?: unknown; input?: unknown; args?: unknown; text?: unknown; task?: unknown; action?: unknown; need?: unknown; mode?: unknown; model?: unknown; images?: unknown; path?: unknown; file?: unknown; ref?: unknown; n?: unknown; key?: unknown; surface?: unknown; message?: unknown; web?: unknown; ok?: unknown; providers?: unknown; keys?: unknown }
+type Request = { id?: unknown; op?: unknown; name?: unknown; input?: unknown; args?: unknown; text?: unknown; task?: unknown; action?: unknown; need?: unknown; mode?: unknown; model?: unknown; images?: unknown; path?: unknown; file?: unknown; ref?: unknown; n?: unknown; key?: unknown; surface?: unknown; message?: unknown; web?: unknown; ok?: unknown; providers?: unknown; keys?: unknown; links?: unknown; after?: unknown }
 
 /** Whether `r` is the extension's models line (contract.ts ExtensionLine "models"), not the debug request that lists the models. */
 const isModelsLine = (r: Request): boolean => r.op === 'models' && (r.providers !== undefined || r.keys !== undefined)
@@ -235,7 +235,7 @@ async function main() {
   const pluginRoot = opts['plugin-root'] ?? PLUGIN_ROOT
   const safety = safetyOf(opts)
   // the ready line says what became of --sandbox on and the three switches, so an extension that asked knows this symcc heard it
-  const ready: ReadyEvent = { event: 'ready', version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...(asked ? { sandbox: !!sandbox } : {}), safety, models: true }
+  const ready: ReadyEvent = { event: 'ready', version: await manifestVersion(nodeFs, pluginRoot), protocol: PROTOCOL, ...(asked ? { sandbox: !!sandbox } : {}), safety, models: true, notes: true }
   const env = process.env
   let session: CursorSession | undefined
   const board = openBoard({
@@ -331,6 +331,11 @@ async function main() {
       if (r.op === 'say') {
         if (typeof r.text !== 'string' || !r.text.trim()) return
         return void board.say(r.text).catch(err => out({ event: 'editor', action: { do: 'notify', level: 'warning', text: (err as Error).message } }))
+      }
+      if (r.op === 'note') {
+        if (typeof r.text !== 'string') return
+        const links = Array.isArray(r.links) ? r.links.filter((l): l is string => typeof l === 'string') : []
+        return board.note(r.text, links, typeof r.after === 'string' ? r.after : '')
       }
       if (r.op === 'view') return out({ id: r.id ?? null, ok: true, view: s.view() })
       if (r.op === 'steps') return out({ id: r.id ?? null, ok: true, steps: s.steps() })

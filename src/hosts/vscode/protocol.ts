@@ -545,6 +545,9 @@ export type ChatItem = {
   sent?: 'steered' | 'queued'
   /** T-1928: the tasks the message is about, for its chips (core's messageTasks), worked out by serve each time it sends the chat; never saved */
   tasks?: string[]
+  /** T-2023: a note's links (the web board's), each on its own line with Copy, the first with Open, then `after` (Markdown) */
+  links?: string[]
+  after?: string
 }
 
 /** The model and mode the lead's turns run on (`model` none: the chat's own, `modelLabel` its name). */

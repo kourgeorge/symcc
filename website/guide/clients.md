@@ -702,9 +702,11 @@ client that started it: it has its own lead chat and agents, and it keeps runnin
 #### VS Code's own chat on the web
 
 To continue VS Code's or Cursor's own chat from your phone, run **symcc: Open this chat on the web** from the
-command palette, or type `/symcc-web bind` in the VS Code or Cursor chat (it does the same). It asks **This machine only** or **Also phone on Wi-Fi** (that one shows the network warning
-above). Then the window serves the web board itself and shows its links, token included, with **Copy** and
-**Open**. There is no second symcc:
+command palette, or type `/symcc-web bind` in the VS Code or Cursor chat (it does the same). It asks nothing: the
+window serves the web board itself, for this machine and for a phone on the same Wi-Fi, and posts a **Board** note in
+the chat with its links, token included, each on its own line with a **Copy** button, then **Open** and the network
+warning above. If it can't (no web board in the symcc in use, or the port fails), it says so in a warning, and in the
+chat too when you typed the command there. There is no second symcc:
 
 - **Shared:** one lead, one chat and one queue. A message typed in a browser tab is yours in the panel's chat,
   and the lead's answer shows in both. A tab opened later gets the whole chat. The board, settings, agents and
