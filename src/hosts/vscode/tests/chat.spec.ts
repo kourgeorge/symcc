@@ -1898,6 +1898,56 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     expect(css).toMatch(/\.news\.warn > \.news-mark[^{]*\{[^}]*var\(--warn\)/)
   })
 
+  test('T-2020: a last try the checker failed (no tries left, the task failed) still draws failed, not sent back', async () => {
+    const { NewsLine } = await loadChat()
+    const nowMs = Date.now()
+    const iso = (minAgo: number) => new Date(nowMs - minAgo * 60_000).toISOString()
+    const base = { role: 'general', created_at: iso(60), updated_at: iso(1), files: [], after: [] }
+    const ended = {
+      ...base,
+      id: 'T-63',
+      title: 'Out of tries',
+      status: 'failed',
+      attempts: 3,
+      timeline: [
+        { at: iso(50), kind: 'created', text: 'created by owner' },
+        { at: iso(30), kind: 'checker-problems', text: 'checker found problems: x is wrong', try: 2, problems: ['x is wrong'] },
+        { at: iso(29), kind: 'failed', text: 'try 2: did x → the checker found problems', try: 2, result: 'the checker found problems', reason: 'checker' },
+        { at: iso(10), kind: 'checker-problems', text: 'checker found problems: x broke', try: 3, problems: ['x broke'] },
+        { at: iso(9), kind: 'failed', text: 'try 3: fixed x → the checker found problems', try: 3, result: 'the checker found problems', reason: 'checker' },
+      ],
+    }
+    const v = panelView({ ...emptyBoard(), checker: true, tasks: [ended] } as never, { project: 'p', dir: '/tmp/p', nowMs })
+
+    // try 2 went back to work (try 3 followed): sent back; try 3 had nothing to go back to: failed, both its lines ✗ bad
+    const lines = v.tasks.find(t => t.id === 'T-63')!.timeline!.filter(h => !h.said.includes('created'))
+    expect(lines.length).toBe(4)
+    for (const h of lines.slice(0, 2)) {
+      expect(h.mark).toBe('✗')
+      expect(h.tone).toBe('bad')
+    }
+    for (const h of lines.slice(2)) {
+      expect(h.mark).toBe('↺')
+      expect(h.tone).toBe('warn')
+    }
+
+    const news = v.news.filter(n => n.task === 'T-63' && n.kind !== 'created')
+    const last = news.filter(n => n.atMs >= nowMs - 11 * 60_000)
+    expect(last.map(n => n.kind)).toEqual(['checker-problems', 'failed'])
+    for (const n of last) {
+      expect(n.tone).toBe('bad')
+      expect(n.mark).toBe(undefined)
+    }
+    const failedHtml = renderToHtml(NewsLine({ n: last[1]! }))
+    expect(failedHtml).toContain('class="news bad"')
+    expect(failedHtml).toContain('<span class="news-word">failed</span>')
+    expect(failedHtml).not.toContain('sent back')
+    const earlier = news.filter(n => n.atMs < nowMs - 11 * 60_000)
+    expect(earlier.length).toBe(1)
+    expect(earlier[0]!.tone).toBe('warn')
+    expect(earlier[0]!.mark).toBe('↺')
+  })
+
   test('Task timeline stays collapsed across live updates and preserves default open behavior', async () => {
     const { TaskTimelinePanel } = await loadTimeline()
     const { WorkViews } = await import('../extension/webview/now')

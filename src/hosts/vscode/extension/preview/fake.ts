@@ -435,7 +435,7 @@ function busyView(): PanelView {
         timeline: [
           { mark: '●', tone: 'step', at: hm(m(1.1)), who: 'worker', label: 'try 2', said: 'worker started' },
           { mark: '✗', tone: 'bad', at: hm(m(9)), who: 'you', label: 'try 1', said: 'sent back: retry with backoff, not at once' },
-          { mark: '✗', tone: 'bad', at: hm(m(12)), who: 'checker', said: 'found problems: retries at once, no backoff; 2 tests skipped' },
+          { mark: '↺', tone: 'warn', at: hm(m(12)), who: 'checker', label: 'try 1', said: 'found problems: retries at once, no backoff; 2 tests skipped' },
           { mark: '○', tone: 'other', at: hm(m(14)), who: 'worker', label: 'try 1', said: 'handed back for review' },
           { mark: '●', tone: 'step', at: hm(m(22)), who: 'worker', label: 'try 1', said: 'worker started' },
           { mark: '○', tone: 'other', at: hm(m(40)), said: 'created by the lead' },
