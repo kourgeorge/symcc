@@ -5355,11 +5355,40 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
       return [...html.slice(start, html.indexOf('</button>', start)).matchAll(/codicon-([a-z-]+)/g)].map(m => m[1])
     }
     for (const l of [lane(), lane({ agent: false }), lane({ at: 2, agent: false }), lane({ at: 3, agent: false }), lane({ stations: ['work', 'check', 'queue', 'tests', 'you', 'done'], at: 4, agent: false })]) {
-      const found = icons(await draw(l))
-      expect(found).toEqual(['play'])
-      for (const old of ['loading', 'clock', 'beaker', 'bell-dot', 'circle-large-outline']) expect(found).not.toContain(old)
+      const html = await draw(l)
+      const found = icons(html)
+      // T-2009: the mark is the filled "▶" glyph (as the agents strip above the prompt), no codicon at all
+      expect(found).toEqual([])
+      expect(html).toMatch(/<button[^>]*class="row"[^>]*><span class="lane-mark" aria-hidden="true">▶<\/span><span class="task-ref">T-5<\/span>/)
+      for (const old of ['play', 'loading', 'clock', 'beaker', 'bell-dot', 'circle-large-outline']) expect(found).not.toContain(old)
     }
     expect(icons(await draw(lane({ at: 4, doneMs: Date.now() - 1000 })))).toEqual(['check'])
+  })
+
+  test('T-2009: the play mark is the strip\'s filled "▶"; the waiting tree\'s line hangs under the task id, its x summed from the mark\'s width and gap', async () => {
+    const dir = join(dirname(fileURLToPath(import.meta.url)), '../extension/webview')
+    // the strip above the prompt draws core's run mark "▶" as text: the lane uses that same glyph
+    expect(await readFile(join(dir, 'agents-strip.tsx'), 'utf8')).toContain('<span className="agent-icon" aria-hidden="true">{a.icon')
+    expect(await draw(lane())).toContain('<span class="lane-mark" aria-hidden="true">▶</span>')
+    const css = await readFile(join(dir, 'now.css'), 'utf8')
+    // the body of the rule whose whole selector is `sel` (not one of a list: the line before ends a rule or a comment)
+    const body = (sel: string) => css.match(new RegExp(`(?<=^|\\}\\n|\\*/\\n)${sel.replace(/[.*+?^${}()|[\]\\>]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? ''
+    // the row's padding, the mark's cell and the gap are the vars the id's x is summed from
+    expect(body('.lane')).toContain('--id-x: calc(var(--lane-pad) + var(--mark-w) + var(--mark-gap));')
+    expect(body('.lane > .row-line > .row')).toMatch(/padding-left: var\(--lane-pad\);[^]*gap: var\(--mark-gap\);/)
+    expect(body('.lane-mark')).toContain('width: var(--mark-w);')
+    expect(body('.lane-mark')).toContain('color: var(--run);')
+    // the line's x comes from the id's x, never a fixed number under the mark
+    expect(body('.lane.has-waiting')).toContain('--guide-x: calc(var(--id-x) + 3px);')
+    expect(css).not.toMatch(/--guide-x: \d+px/)
+    // the waiting rows' level-1 line, the lane's second lines and its stop box all line up with that x; 12px per level
+    expect(body('.lane-waiting > li > .train')).toContain('padding-left: calc(var(--guide-x) - var(--guide-in));')
+    expect(css).toMatch(/\.tree-guide::after \{[^}]*left: var\(--guide-in\);/)
+    expect(body('.tree-guide')).toContain('width: 12px;')
+    expect(body('.lane.has-waiting > .row-sub')).toContain('padding-left: var(--sub-x);')
+    expect(body('.lane.has-waiting > .row-confirm')).toContain('margin-left: var(--sub-x);')
+    expect(body('.lane.has-waiting > .row-confirm::after')).toContain('left: calc(var(--guide-x) - var(--sub-x) - 1px);')
+    expect(css).toMatch(/\.lane\.has-waiting > \.row-sub::after \{[^}]*left: var\(--guide-x\);/)
   })
 
   test('T-1949: the current stop is a plain dot like the others, with no ring and no inner dot', async () => {

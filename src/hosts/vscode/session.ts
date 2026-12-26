@@ -112,6 +112,8 @@ export type CursorSessionOptions = {
   onView?: (view: PanelView) => void
   /** symcc asks for the board panel to be shown (a session start with open_on_start, /<name>), at `page` when one is named (/<name>-settings: its Settings page) */
   onOpen?: (page?: BoardPage) => void
+  /** T-1988: asks the editor to serve the web board on this serve (Host.webBind); false: the extension can't */
+  webBind?: () => boolean
   /** a step of an agent's turn (`agent` is its id, or "lead" for the lead chat) */
   onStep?: (agent: string, step: PanelStep) => void
   /** debug lines */
@@ -479,6 +481,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     ...base,
     ...(o.clock ? { clock: o.clock } : {}),
     features: o.features ?? CURSOR_FEATURES,
+    ...(o.webBind ? { webBind: o.webBind } : {}),
     lead: { send: (text, how) => lead.send(text, 'symcc', how), usage: async () => ({}) },
     ui: {
       ...noUi,

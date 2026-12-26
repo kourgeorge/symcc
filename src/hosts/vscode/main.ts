@@ -183,6 +183,10 @@ async function main() {
   const leadAgentsId = opts.agents ?? AGENT_CHOICES[0]!.id
   // T-1843: /symcc-web in this window starts the web board on this serve's lead agents (src/engine/app/web-board.ts)
   process.env.SYMCC_SERVE_AGENTS = leadAgentsId
+  // T-1988: an extension that does the web-bind action says so; dropped here so a web board's own serve, started from
+  // this one, doesn't think its host can bind
+  const editorBinds = process.env.SYMCC_EDITOR_WEB_BIND === '1'
+  delete process.env.SYMCC_EDITOR_WEB_BIND
   const workerAgentsId = opts['worker-agents']?.trim() || undefined
   if (workerAgentsId && !AGENT_CHOICES.some(c => c.id === workerAgentsId)) {
     throw new Error(`--worker-agents is one of ${AGENT_CHOICES.map(c => c.id).join(', ')}, not ${workerAgentsId}`)
@@ -270,6 +274,8 @@ async function main() {
     onView: view => (tty ? undefined : board.onView(view)),
     onOpen: page => (tty ? undefined : board.onOpen(page)),
     onStep: (agent, step) => (tty ? undefined : board.onStep(agent, step)),
+    // T-1988: /symcc-web bind; in a terminal there is no editor to ask
+    ...(tty ? {} : { webBind: () => (editorBinds ? (out({ event: 'editor', action: { do: 'web-bind' } }), true) : false) }),
     ...(debug ? { log: debug } : {}),
     // the Cursor SDK's login is not for the workers' commands: the folder it is kept in shows empty to them, and the
     // key in the environment is dropped from theirs
