@@ -2,9 +2,7 @@
 // actions, needs, timeline, checker report, dependencies and page sections, in the board's own words.
 import type { SymccTask, PaneView, LiveLane, SectionLine } from '../../engine/engine'
 import { laneRight, S, detailRows, taskSections, when, hasMergedChanges, type mergedChanges, depFacts, type DepFact, type DepState } from '../../engine/engine'
-import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, needsYou, taskAsks, taskActions, whyFailed, shownStatus, roleOf, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, sizeSegs, checkerReportOf, normId, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, STAGE_IDS, STAGE_FALLBACK, type StageId, modeOf, workflowOf, closedAsks, taskStateGroups } from '../../engine/engine'
-// T-2020: engine.ts does not pass triesRows on; the webview files import core this way too (deps.tsx core/dep-facts)
-import { triesRows, type TryRow } from '../../engine/core/tries-table'
+import { triesRows, type TryRow, type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, needsYou, taskAsks, taskActions, whyFailed, shownStatus, roleOf, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, sizeSegs, checkerReportOf, normId, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, STAGE_IDS, STAGE_FALLBACK, type StageId, modeOf, workflowOf, closedAsks, taskStateGroups } from '../../engine/engine'
 import type { PanelAction, PanelActionId, PanelChatAsk, PanelChecker, PanelDepRef, PanelDetailRow, PanelTimeline, PanelNeed, PanelReportResult, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelTaskChanges, PanelStation, PanelTrack } from './protocol'
 
 export const ms = (iso: unknown): number | undefined => {

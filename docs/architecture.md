@@ -297,6 +297,8 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/core/timeline`**: `TIMELINE_COLOR`, `timelineEvent`, `timelineTime`
 
+**`src/engine/core/tries-table`**: `triesRows`, `type TryRow`
+
 **`src/engine/core/view-slim`**: `slimView`, `slimViewStep`, `trimNote`, `VIEW_MAX_CHARS`, `VIEW_TARGET_CHARS`
 
 **`src/engine/core/width`**: `cutTitle`, `padWidth`, `textWidth`
