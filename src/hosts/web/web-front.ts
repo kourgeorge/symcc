@@ -13,6 +13,8 @@ import { readFile, realpath } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { hostname, networkInterfaces } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
+// @ts-expect-error: env.d.ts declares no node:zlib; the little of it used here is typed below (T-2031)
+import * as nodeZlib from 'node:zlib'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
 import { BOUND_CLOSED, BOUND_SET } from './web-words'
 
@@ -212,6 +214,32 @@ const header = (req: IncomingMessage, name: string): string | undefined => {
   return Array.isArray(v) ? v[0] : v
 }
 
+/** T-2031: the browser's Accept-Encoding takes gzip (by name or `*`, with a q above 0) */
+function acceptsGzip(req: IncomingMessage): boolean {
+  let star = false
+  for (const part of (header(req, 'accept-encoding') ?? '').toLowerCase().split(',')) {
+    const [name = '', ...params] = part.split(';').map(s => s.trim())
+    const q = params.find(p => p.startsWith('q='))
+    const ok = q === undefined || Number(q.slice(2)) > 0
+    if (name === 'gzip' || name === 'x-gzip') return ok
+    if (name === '*') star = ok
+  }
+  return star
+}
+/** T-2031: the types worth gzipping (fonts and pictures are packed already) */
+const packs = (type: string) => /^(text\/|application\/json|image\/svg)/.test(type)
+type Gzip = {
+  write(text: string): boolean
+  flush(kind: number): void
+  end(): void
+  destroy(): void
+  pipe(to: ServerResponse): void
+  on(event: 'error', fn: () => void): void
+  readonly destroyed: boolean
+  readonly writableEnded: boolean
+}
+const zlib = nodeZlib as { constants: { Z_SYNC_FLUSH: number }; createGzip(): Gzip; gzipSync(body: string | Uint8Array): Uint8Array }
+
 function cookie(req: IncomingMessage, name: string): string | undefined {
   for (const part of (header(req, 'cookie') ?? '').split(';')) {
     const at = part.indexOf('=')
@@ -229,7 +257,10 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   type Entry = { seq: number; data: unknown; event?: string }
   type Waiting = { res: ServerResponse; after: number | undefined; timer: ReturnType<typeof setTimeout> }
   /** a tab: on the event stream (res), or polling (what was sent to it alone, and its one open poll) */
-  type Client = { id: string; res?: ServerResponse; poll?: { pending: Entry[]; waiting?: Waiting; seenMs: number } }
+  // T-2031: gz is the stream's gzip in front of res, when the tab asked for it
+  type Client = { id: string; res?: ServerResponse; gz?: Gzip; poll?: { pending: Entry[]; waiting?: Waiting; seenMs: number } }
+  /** T-2031: the responses whose request takes gzip */
+  const gzipped = new WeakSet<ServerResponse>()
   const clients = new Map<string, Client>()
 
   // T-2026: the backlog a poll catches up from: the newest view and chat, and the last BACKLOG other messages; a poll
@@ -272,12 +303,20 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     if (got.gap || got.messages.length) answer(c, got)
   }
   const end = (c: Client) => {
-    c.res?.end()
+    if (c.gz) c.gz.end()
+    else c.res?.end()
     if (c.poll?.waiting) answer(c, { gap: false, messages: [] })
   }
 
   const write = (c: Client, data: unknown, event?: string) => {
-    if (c.res) return void c.res.write(`${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`)
+    if (c.res) {
+      const text = `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`
+      if (!c.gz) return void c.res.write(text)
+      if (c.gz.destroyed || c.gz.writableEnded) return
+      c.gz.write(text)
+      // each event goes out whole at once, not when gzip's buffer fills
+      return void c.gz.flush(zlib.constants.Z_SYNC_FLUSH)
+    }
     const p = c.poll!
     p.pending.push({ seq: ++seq, data, ...(event ? { event } : {}) })
     if (p.pending.length > POLL_PENDING) p.pending.shift()
@@ -388,8 +427,17 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   }
 
   const send = (res: ServerResponse, status: number, body: string | Uint8Array, type = 'text/plain; charset=utf-8', more: Record<string, string> = {}) => {
-    res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', ...more })
-    res.end(body)
+    const gz = gzipped.has(res) && packs(type) && body.length > 0
+    res.writeHead(status, {
+      'content-type': type,
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      ...(packs(type) ? { vary: 'Accept-Encoding' } : {}),
+      ...(gz ? { 'content-encoding': 'gzip' } : {}),
+      ...more,
+    })
+    res.end(gz ? zlib.gzipSync(body) : body)
   }
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
@@ -404,6 +452,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       log(`refused ${req.method} ${url.pathname}: ${why}`)
       return send(res, 403, 'forbidden\n')
     }
+    if (acceptsGzip(req)) gzipped.add(res)
     const clientId = (url.searchParams.get('client') ?? '').slice(0, 64)
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       const nonce = randomBytes(16).toString('base64')
@@ -431,9 +480,27 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     }
     if (req.method === 'GET' && url.pathname === '/events') {
       if (!clientId) return send(res, 400, 'no client\n')
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', connection: 'keep-alive' })
-      res.write(': symcc\nretry: 1000\n\n')
-      const client = { id: clientId, res }
+      const zip = gzipped.has(res)
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        // no-transform and no buffering: a proxy on the way must pass each event on at once, as it is
+        'cache-control': 'no-store, no-transform',
+        'x-accel-buffering': 'no',
+        'x-content-type-options': 'nosniff',
+        vary: 'Accept-Encoding',
+        ...(zip ? { 'content-encoding': 'gzip' } : {}),
+        connection: 'keep-alive',
+      })
+      const client: Client = { id: clientId, res }
+      if (zip) {
+        const gz = zlib.createGzip()
+        gz.on('error', () => res.end())
+        gz.pipe(res)
+        res.on('close', () => gz.destroy())
+        client.gz = gz
+        gz.write(': symcc\nretry: 1000\n\n')
+        gz.flush(zlib.constants.Z_SYNC_FLUSH)
+      } else res.write(': symcc\nretry: 1000\n\n')
       const old = clients.get(clientId)
       if (old) end(old)
       clients.set(clientId, client)
