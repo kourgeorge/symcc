@@ -293,9 +293,7 @@
     watchdog = setTimeout(reopen, 35_000)
   }
   // what serve asks of the editor that a browser tab can do
-  const host = e => {
-    heard()
-    const a = JSON.parse(e.data)
+  const host = a => {
     if (a.do === 'confirm') return post({ type: 'web-confirmed', id: a.id, ok: window.confirm(a.detail ? a.text + '\n\n' + a.detail : a.text) })
     if (a.do === 'show-text') {
       const url = URL.createObjectURL(new Blob([a.content], { type: 'text/plain;charset=utf-8' }))
@@ -306,11 +304,57 @@
     // T-1845: what the board could not do here (a file with no editor to open it in) is said, never dropped
     if (a.do === 'notify') return void window.alert(a.text)
   }
+  const tell = m => window.dispatchEvent(new MessageEvent('message', { data: m }))
+  // T-2026: a link with no event stream (a Cloudflare Quick Tunnel) long-polls /poll instead: told so by the server
+  // (data-poll), by ?poll=1, or after the stream failed to open twice. Each answer has what this tab has not had yet;
+  // `gap` says some was missed, so the page asks for everything again, as after a dropped stream
+  let polling = false
+  const startPoll = async () => {
+    if (polling) return
+    polling = true
+    clearTimeout(watchdog)
+    let after
+    let fails = 0
+    for (;;) {
+      let got
+      try {
+        const res = await fetch('/poll?' + q + (after === undefined ? '' : '&after=' + after), { cache: 'no-store' })
+        if (!res.ok) throw new Error('poll ' + res.status)
+        got = await res.json()
+      } catch {
+        drop()
+        await new Promise(done => setTimeout(done, Math.min(5_000, 1_000 * 2 ** fails)))
+        fails++
+        continue
+      }
+      fails = 0
+      for (const m of got.messages ?? []) m.event === 'host' ? host(m.data) : tell(m.data)
+      const first = after === undefined
+      after = got.seq
+      if (first || got.gap || dropped || !open) {
+        open = true
+        dropped = false
+        if (!waiting.some(m => m && m.type === 'ready')) post({ type: 'ready' })
+      }
+      for (const m of waiting.splice(0)) post(m)
+    }
+  }
   let events
+  // failures to open: a stream that errs before it ever opened, or one never heard from before the watchdog
+  let failed = 0
+  let live = false
+  const failure = () => {
+    if (++failed < 2) return false
+    events.close()
+    void startPoll()
+    return true
+  }
   const connect = () => {
-    events = new EventSource('/events?' + q)
-    events.onopen = () => {
+    const stream = (events = new EventSource('/events?' + q))
+    let opened = false
+    stream.onopen = () => {
       heard()
+      opened = true
       open = true
       if (dropped) {
         dropped = false
@@ -318,21 +362,35 @@
       }
       for (const m of waiting.splice(0)) post(m)
     }
-    events.onerror = drop
-    events.onmessage = e => {
-      heard()
-      window.dispatchEvent(new MessageEvent('message', { data: JSON.parse(e.data) }))
+    stream.onerror = () => {
+      drop()
+      if (!opened && !live) failure()
     }
-    events.addEventListener('beat', heard)
-    events.addEventListener('host', host)
+    stream.onmessage = e => {
+      live = true
+      heard()
+      tell(JSON.parse(e.data))
+    }
+    stream.addEventListener('beat', () => {
+      live = true
+      heard()
+    })
+    stream.addEventListener('host', e => {
+      live = true
+      heard()
+      host(JSON.parse(e.data))
+    })
     heard()
   }
   const reopen = () => {
+    if (polling) return
     events.close()
     drop()
+    if (!live && failure()) return
     connect()
   }
-  connect()
+  if (document.body.dataset.poll !== undefined || /[?&]poll=1(&|$)/.test(location.search || '')) void startPoll()
+  else connect()
   // a tab back from the background may have missed what serve sent meanwhile: it asks for everything again
   let hidden = false
   document.addEventListener('visibilitychange', () => {

@@ -1,5 +1,6 @@
 // T-1985: the web board's front: the HTTP server a browser tab talks to (the page, the webview's files, POST /post in and
-// the event stream /events out), with its token, Host and Origin checks, over any backend that runs serve: serve-web's
+// the event stream /events out, or T-2026's long poll /poll for a link that carries no stream), with its token, Host
+// and Origin checks, over any backend that runs serve: serve-web's
 // own serve (./serve-web.ts), or, later, an editor's (T-1984's bind). The backend is serve's state, a way to send it a
 // line, and its events; the front knows nothing of how serve runs.
 //
@@ -63,6 +64,10 @@ export type WebFrontOptions = {
   log?: (line: string) => void
   /** how often a tab's stream gets a heartbeat (default BEAT_MS; tests) */
   beatMs?: number
+  /** T-2026: the page long-polls /poll instead of opening /events (data-poll on its body): for a link with no SSE */
+  poll?: boolean
+  /** T-2026: how long a /poll with nothing new is held open (default POLL_MS; tests) */
+  pollMs?: number
 }
 
 export type WebFront = {
@@ -182,6 +187,17 @@ export const FRONT_IDS = 1e9
  * stream it heard nothing on; `retry: 1000` makes a browser reconnect a dropped stream after 1 s
  */
 export const BEAT_MS = 15_000
+/**
+ * T-2026: the long-poll path beside the stream, for links that carry no SSE (a Cloudflare Quick Tunnel): a /poll with
+ * nothing new is held this long, then answered empty
+ */
+export const POLL_MS = 25_000
+/** T-2026: how many of serve's other messages (not the view or chat, of which only the newest is kept) a poll can catch up on */
+export const BACKLOG = 200
+/** T-2026: a polling tab that has not polled for this long is gone */
+const POLL_GONE_MS = 60_000
+/** T-2026: the most messages kept for one polling tab alone (its replies) until it polls for them */
+const POLL_PENDING = 1000
 
 /** Same length and same characters, in a time that does not tell how much of it matched. */
 function sameText(a: string, b: string): boolean {
@@ -209,11 +225,70 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   const token = o.token ?? randomBytes(24).toString('hex')
   const log = o.log ?? (line => process.stderr.write(`symcc web: ${line}\n`))
 
-  type Client = { id: string; res: ServerResponse }
+  /** T-2026: one of the front's messages, numbered; `event` is the stream's event name (none: a plain message) */
+  type Entry = { seq: number; data: unknown; event?: string }
+  type Waiting = { res: ServerResponse; after: number | undefined; timer: ReturnType<typeof setTimeout> }
+  /** a tab: on the event stream (res), or polling (what was sent to it alone, and its one open poll) */
+  type Client = { id: string; res?: ServerResponse; poll?: { pending: Entry[]; waiting?: Waiting; seenMs: number } }
   const clients = new Map<string, Client>()
-  const write = (c: Client, data: unknown, event?: string) => c.res.write(`${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`)
+
+  // T-2026: the backlog a poll catches up from: the newest view and chat, and the last BACKLOG other messages; a poll
+  // whose `after` is below `floor` has missed some, and gets the view and chat anew
+  let seq = 0
+  let floor = 0
+  let lastView: Entry | undefined
+  let lastChat: Entry | undefined
+  const others: Entry[] = []
+  const record = (data: unknown, event?: string) => {
+    const e: Entry = { seq: ++seq, data, ...(event ? { event } : {}) }
+    const type = !event && data && typeof data === 'object' ? (data as { type?: unknown }).type : undefined
+    if (type === 'view') lastView = e
+    else if (type === 'chat') lastChat = e
+    else {
+      others.push(e)
+      if (others.length > BACKLOG) floor = others.shift()!.seq
+    }
+  }
+  const missed = (c: Client, after: number | undefined) => {
+    const gap = after === undefined || after < floor || after > seq
+    const from = gap ? [lastView, lastChat] : [lastView, lastChat, ...others].filter(e => e && e.seq > after)
+    const own = gap ? c.poll!.pending : c.poll!.pending.filter(e => e.seq > after)
+    const messages = [...from, ...own].filter((e): e is Entry => e !== undefined).sort((a, b) => a.seq - b.seq)
+    return { gap, messages }
+  }
+  const answer = (c: Client, got: { gap: boolean; messages: Entry[] }) => {
+    const w = c.poll!.waiting
+    if (!w) return
+    clearTimeout(w.timer)
+    c.poll!.waiting = undefined
+    c.poll!.seenMs = Date.now()
+    const body = { seq, messages: got.messages.map(e => (e.event ? { event: e.event, data: e.data } : { data: e.data })), ...(got.gap ? { gap: true } : {}) }
+    send(w.res, 200, JSON.stringify(body), 'application/json; charset=utf-8')
+  }
+  const flush = (c: Client) => {
+    const w = c.poll?.waiting
+    if (!w) return
+    const got = missed(c, w.after)
+    if (got.gap || got.messages.length) answer(c, got)
+  }
+  const end = (c: Client) => {
+    c.res?.end()
+    if (c.poll?.waiting) answer(c, { gap: false, messages: [] })
+  }
+
+  const write = (c: Client, data: unknown, event?: string) => {
+    if (c.res) return void c.res.write(`${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(data)}\n\n`)
+    const p = c.poll!
+    p.pending.push({ seq: ++seq, data, ...(event ? { event } : {}) })
+    if (p.pending.length > POLL_PENDING) p.pending.shift()
+    flush(c)
+  }
   const toAll = (data: unknown, event?: string) => {
-    for (const c of clients.values()) write(c, data, event)
+    record(data, event)
+    for (const c of clients.values()) {
+      if (c.res) write(c, data, event)
+      else flush(c)
+    }
   }
 
   /** T-1985: the front's id of each request still waiting for serve's reply → the tab that asked and its own id */
@@ -335,6 +410,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       let html = o.page.replaceAll('{{NONCE}}', nonce).replaceAll('{{TOKEN}}', token)
       // T-1987: page.html's script and the webview read these off the body (web-words.ts has the words)
       if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-bound="${attr(o.bound!.folder)}" data-closed="${attr(BOUND_CLOSED)}">`)
+      if (o.poll) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-poll="1">`)
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
       return send(res, 200, html, 'text/html; charset=utf-8', {
         'content-security-policy': csp,
@@ -358,12 +434,40 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', connection: 'keep-alive' })
       res.write(': symcc\nretry: 1000\n\n')
       const client = { id: clientId, res }
-      clients.get(clientId)?.res.end()
+      const old = clients.get(clientId)
+      if (old) end(old)
       clients.set(clientId, client)
       res.on('close', () => {
         if (clients.get(clientId) === client) clients.delete(clientId)
       })
       return
+    }
+    if (req.method === 'GET' && url.pathname === '/poll') {
+      // T-2026: what the tab has not had yet (after `after`), at once, or as soon as there is some, or empty after pollMs;
+      // a tab has one poll open: a new one ends the old
+      if (!clientId) return send(res, 400, 'no client\n')
+      const raw = url.searchParams.get('after')
+      const after = raw !== null && /^\d{1,15}$/.test(raw) ? Number(raw) : undefined
+      let client = clients.get(clientId)
+      if (!client?.poll) {
+        if (client) end(client)
+        client = { id: clientId, poll: { pending: [], seenMs: Date.now() } }
+        clients.set(clientId, client)
+      }
+      const p = client.poll!
+      if (p.waiting) answer(client, { gap: false, messages: [] })
+      p.seenMs = Date.now()
+      if (after !== undefined && after <= seq) p.pending = p.pending.filter(e => e.seq > after)
+      const c = client
+      const timer = setTimeout(() => answer(c, { gap: false, messages: [] }), o.pollMs ?? POLL_MS)
+      const waiting: Waiting = { res, after, timer }
+      p.waiting = waiting
+      res.on('close', () => {
+        if (p.waiting !== waiting) return
+        clearTimeout(timer)
+        p.waiting = undefined
+      })
+      return flush(client)
     }
     if (req.method === 'POST' && url.pathname === '/post') {
       const body = await new Promise<string | undefined>(done => {
@@ -428,13 +532,19 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   const at = server.address()
   port = typeof at === 'object' && at ? at.port : 0
   // an event, not a comment: EventSource tells the page nothing of comments, and its watchdog must hear the beat
-  const beat = setInterval(() => toAll({}, 'beat'), o.beatMs ?? BEAT_MS)
+  const beat = setInterval(() => {
+    const now = Date.now()
+    for (const c of clients.values()) {
+      if (c.res) write(c, {}, 'beat')
+      else if (!c.poll!.waiting && now - c.poll!.seenMs > POLL_GONE_MS) clients.delete(c.id)
+    }
+  }, o.beatMs ?? BEAT_MS)
 
   let closed: Promise<void> | undefined
   const close = () =>
     (closed ??= (async () => {
       clearInterval(beat)
-      for (const c of clients.values()) c.res.end()
+      for (const c of clients.values()) end(c)
       clients.clear()
       await new Promise<void>(done => {
         server.close(() => done())

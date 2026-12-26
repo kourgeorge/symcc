@@ -5,6 +5,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ## Unreleased
 
 ### Added
+- Web board: a long-poll path beside the event stream, for links that can't carry one (such as a Cloudflare
+  Quick Tunnel). Add `&poll=1` to the link, or the page switches by itself after the stream fails to open twice;
+  the event stream stays the default (T-2026).
 - Built-in scouts: `org-mem-review` (every day) and `org-reflection` (every 2 days) now ship with symcc in
   `src/scouts/`, so every board has them and they get better with each update. A project file of the same name in
   `.symcc/scouts/` replaces one (it shows as "replaced"); editing a built-in one writes that file for you. **Reset to
