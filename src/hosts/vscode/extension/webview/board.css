@@ -6,36 +6,37 @@
 /* ---------- Board ---------- */
 
 .board vscode-collapsible.view,
-.trees vscode-collapsible.view {
+.trees vscode-collapsible.view,
+.board > .rows.is-running {
   margin: 0 12px;
 }
-/* an older day's done tasks, folded inside the Done group, and Running and Up next inside Active: indented a little under its heading */
+/* an older day's done tasks, folded inside the Done group: indented a little under its heading */
 .board vscode-collapsible.view vscode-collapsible.view {
   margin: 0 0 0 12px;
 }
 .task .row {
   padding-left: 8px;
 }
-.task .row > .codicon:nth-child(2) {
+.task .row > .codicon:first-child {
   color: var(--dim);
 }
-.task.is-doing .row > .codicon:nth-child(2) {
+.task.is-doing .row > .codicon:first-child {
   color: var(--run);
 }
-.task.is-done .row > .codicon:nth-child(2) {
+.task.is-done .row > .codicon:first-child {
   color: var(--good);
 }
-.task.needs .row > .codicon:nth-child(2),
-.task.is-waiting .row > .codicon:nth-child(2) {
+.task.needs .row > .codicon:first-child,
+.task.is-waiting .row > .codicon:first-child {
   color: var(--ask);
 }
-.task.is-review .row > .codicon:nth-child(2) {
+.task.is-review .row > .codicon:first-child {
   color: var(--review);
 }
-.task.is-paused .row > .codicon:nth-child(2) {
+.task.is-paused .row > .codicon:first-child {
   color: var(--warn);
 }
-.task.is-failed .row > .codicon:nth-child(2) {
+.task.is-failed .row > .codicon:first-child {
   color: var(--bad);
 }
 .task.focused > .row {
