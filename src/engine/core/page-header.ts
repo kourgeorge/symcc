@@ -31,9 +31,11 @@ import { plural } from './text'
 export type { ActionGroup }
 export { GROUP_ORDER }
 
-/** The tab a page was opened from: its Back button names it ("‹ [Tasks]", "‹ [Live]", "‹ [Scouts]"). */
-export type PageFrom = 'tasks' | 'live' | 'scouts' | 'roles' | 'settings' | 'testsets'
-export const FROM_WORD: Record<PageFrom, string> = { tasks: 'Tasks', live: 'Live', scouts: 'Scouts', roles: 'Roles', settings: 'Settings', testsets: 'Test sets' }
+/** The tab a page was opened from: its Back button names it ("‹ [Tasks]", "‹ [Live]", "‹ [Scouts]"). The editor
+ *  boards (VS Code, Cursor, the web board) have tabs of their own a task page opens from too (T-2022): Chat (their
+ *  lead's chat beside the Now pane), Worktrees, Memory and the Guide. */
+export type PageFrom = 'tasks' | 'live' | 'scouts' | 'roles' | 'settings' | 'testsets' | 'chat' | 'worktrees' | 'memory' | 'guide'
+export const FROM_WORD: Record<PageFrom, string> = { tasks: 'Tasks', live: 'Live', scouts: 'Scouts', roles: 'Roles', settings: 'Settings', testsets: 'Test sets', chat: 'Chat', worktrees: 'Worktrees', memory: 'Memory', guide: 'Guide' }
 /** The Back button's words, the tab's name: "Tasks" (drawn "[Tasks]" after the arrow, see whereLine). */
 export const backText = (from: PageFrom): string => FROM_WORD[from]
 /** The arrow before the Back button: "‹ " (not part of the button, T-775). */

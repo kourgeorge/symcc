@@ -20,6 +20,7 @@ import { Badge, Button, TabHeader, TabPanel, Tabs, Textfield, focusMe, valueOf }
 import { Worktrees, type WorktreeList } from './worktrees'
 import { Now } from './now'
 import { Board } from './board-page'
+import { type BackTo, pageRoot, restoreSpot, spotOf } from './back-to'
 import { Scouts } from './scouts-page'
 import { Memory } from './memory-page'
 
@@ -28,8 +29,9 @@ export { Size }
 type Page = BoardPage
 /** A page with a tab; Settings and the Guide open from their buttons at the tabs' right. */
 type TabPage = Exclude<Page, 'settings' | 'guide'>
-/** What a page brings into view as it opens: a task or a need, by id. A new one each time, so asking twice works. */
-export type Focus = { id: string; seq?: number; top?: number }
+/** What a page brings into view as it opens: a task or a need, by id. A new one each time, so asking twice works.
+ *  `back`: it is the place a task page's Back returns to (T-2022), put back as it was, with no scroll of its own. */
+export type Focus = { id: string; seq?: number; top?: number; back?: boolean }
 type Notice = { text: string; bad: boolean; at: number }
 export type Say = (text: string, bad?: boolean) => void
 export type Steps = Record<string, PanelStep[]>
@@ -153,6 +155,13 @@ export function App() {
   const [loadedSession, setLoadedSession] = useState<LoadedSession | null>(null)
   // T-1793: Today's chosen range, kept here (not in the Chat page, drawn only while shown) so it stays across tabs until a reload
   const [todayRange, setTodayRange] = useState<PanelTodayRange>('today')
+  // T-2022: where the open task page came from, for its Back; and the place Back is putting back
+  const [backTo, setBackTo] = useState<BackTo | null>(null)
+  const [restoring, setRestoring] = useState<BackTo | null>(null)
+  const pageRef = useRef(page)
+  pageRef.current = page
+  const backToRef = useRef(backTo)
+  backToRef.current = backTo
   const focusSeq = useRef(0)
   const sessionSeq = useRef(0)
   const activeAgentRef = useRef<string | null>(null)
@@ -170,11 +179,13 @@ export function App() {
     setTimelineOpenState(open)
     setTimelineOpen(open)
   }, [])
-  const go = useCallback((p: Page, at: { task?: string; section?: string } = {}) => {
+  const go = useCallback((p: Page, at: { task?: string; section?: string; from?: BackTo | null; back?: BackTo } = {}) => {
     setActiveSession(null)
     setPage(p)
     if (tabbed(p)) setTab(p)
-    setFocus(at.task ? { id: at.task, seq: ++focusSeq.current } : null)
+    setFocus(at.task ? { id: at.task, seq: ++focusSeq.current, ...(at.back ? { back: true } : {}) } : null)
+    setBackTo(at.from ?? null)
+    setRestoring(at.back ?? null)
     if (at.task) {
       setSelectedTaskState(at.task)
       setSelectedTask(at.task)
@@ -237,10 +248,33 @@ export function App() {
         say(`${id} is not on the board.`)
         return
       }
-      go('board', { task: id })
+      // T-2022: a task page opened from another tab remembers it for Back; one opened from a task page keeps its place
+      const from = pageRef.current
+      go('board', { task: id, from: from === 'board' ? backToRef.current : { page: from, id, spot: spotOf(pageRoot(from)) } })
     },
     [go, say],
   )
+  const goBackTo = useCallback((to: BackTo) => go(to.page, { task: to.id, back: to }), [go])
+  const listOpened = useCallback(() => setBackTo(null), [])
+  // Back's place, put back once its tab is drawn: its scrolls, and focus on what had it
+  useEffect(() => {
+    const spot = restoring?.spot
+    if (!spot || restoring.page !== page) return
+    const root = pageRoot(page)
+    if (!root) return
+    let gone = false
+    void Promise.resolve((root.closest('vscode-tabs') as { updateComplete?: Promise<unknown> } | null)?.updateComplete).then(() =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const now = pageRoot(page)
+          if (!gone && now) restoreSpot(now, spot)
+        }),
+      ),
+    )
+    return () => {
+      gone = true
+    }
+  }, [restoring, page])
 
   const openSettings = useCallback((s?: string) => go('settings', s ? { section: s } : {}), [go])
   const needs = view?.counts.needs ?? 0
@@ -287,7 +321,7 @@ export function App() {
         onTodayRange={setTodayRange}
       />
     ) : p === 'board' ? (
-      <Board view={view} steps={steps} focus={focus} onSay={say} onTask={openTask} onOpenSession={openSessionView} />
+      <Board view={view} steps={steps} focus={focus} from={backTo} onSay={say} onTask={openTask} onOpenSession={openSessionView} onBack={goBackTo} onList={listOpened} />
     ) : p === 'trees' ? (
       <Worktrees view={view} steps={steps} trees={trees} onSay={say} onTask={openTask} onOpenSession={openSessionView} />
     ) : p === 'scouts' ? (
@@ -333,7 +367,7 @@ export function App() {
             <Header view={view} editor={editor} page={page} onToggle={p => go(p === page ? tab : p)} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
           </div>
           {PAGES.map(p => (
-            <TabPanel key={p.page} panel className="page-panel">
+            <TabPanel key={p.page} panel className="page-panel" data-page={p.page}>
               {p.page === page && (
                 <>
                   <Banners view={view} network={network} onSay={say} />
@@ -343,7 +377,7 @@ export function App() {
             </TabPanel>
           ))}
           {aside && (
-            <section className="page-panel" aria-label={aside.word}>
+            <section className="page-panel" aria-label={aside.word} data-page={aside.page}>
               <Banners view={view} network={network} onSay={say} />
               {body(page)}
             </section>

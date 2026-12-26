@@ -26,24 +26,28 @@ export function DetailRows({ rows, onTask }: { rows: readonly PanelDetailRow[]; 
   )
 }
 
-/** The cells of one column of the picture: the main line's, the marks under it, the task's line, its sha and try. */
-type Col = { main: string; mark?: string; markLabel?: string; line: string; sha?: string; tryLabel?: string }
+/** The cells of one column of the picture: the main line's, the marks under it, the task's line (and the merge's label
+ *  beside its rise), its sha and try. */
+type Col = { main: string; mark?: string; markLabel?: string; line: string; lineLabel?: string; sha?: string; tryLabel?: string }
 
 /**
  * T-1917: the task's branch against the one it merges into, from core's picture (taskBranchGraph): one column for the
  * fork and one per point, oldest first. The main line has a dot per commit of main (and the merge); under it the fork's
- * time, each catch-up's "⇣ caught up" and the merge's mark; the task's line leaves at the fork, has a dot per own commit,
- * meets main at each catch-up (┴) and goes back up at the merge (╯); under each own commit its sha and try.
+ * time and each catch-up's "⇣ caught up"; the task's line leaves at the fork, has a dot per own commit, meets main at
+ * each catch-up (┴) and goes back up at the merge (╯, its "merged 15:25 (ea6905e)" beside it); under each own commit
+ * its sha and try. T-2024: the fork's corner and the merge's rise are cells of the task's line, drawn from main's line
+ * down to it in the same column as main's dot, so each is one piece and the task's line sits at one height.
  */
 export function BranchGraph({ branch }: { branch: PanelTaskBranch }) {
   const pts = branch.points
   const last = pts.reduce((n, p, i) => (p.kind === 'main' ? n : i), -1)
   const cols: Col[] = [
-    { main: 'is-fork has-dot', mark: 'is-drop', ...(branch.fork ? { markLabel: branch.fork } : {}), line: last < 0 ? 'is-corner is-open' : 'is-corner' },
+    { main: 'is-fork has-dot', ...(branch.fork ? { mark: 'is-fork', markLabel: branch.fork } : {}), line: last < 0 ? 'is-corner is-open' : 'is-corner' },
     ...pts.map((p: PanelBranchPoint, i): Col => ({
       main: p.kind === 'main' || p.kind === 'merged' ? 'has-dot' : '',
-      ...(p.kind === 'catch' ? { mark: 'is-catch', markLabel: p.label ?? '' } : p.kind === 'merged' ? { mark: 'is-drop is-merge', markLabel: p.label ?? '' } : {}),
+      ...(p.kind === 'catch' ? { mark: 'is-catch', markLabel: p.label ?? '' } : {}),
       line: i > last ? '' : `${i === last ? 'is-end' : 'is-line'}${p.kind === 'own' ? ' has-dot' : ''}${p.kind === 'catch' ? ' is-up' : p.kind === 'merged' ? ' is-up is-merge' : ''}`,
+      ...(p.kind === 'merged' && p.label ? { lineLabel: p.label } : {}),
       ...(p.kind === 'own' ? { sha: p.sha, ...(p.try ? { tryLabel: p.try } : {}) } : {}),
     })),
   ]
@@ -68,7 +72,13 @@ export function BranchGraph({ branch }: { branch: PanelTaskBranch }) {
             </span>
           ) : null,
         )}
-        {cols.map((c, i) => (c.line ? <span key={`b${i}`} className={`tb-cell tb-line ${c.line}`} style={{ gridRow: 3, ...at(i) }} /> : null))}
+        {cols.map((c, i) =>
+          c.line ? (
+            <span key={`b${i}`} className={`tb-cell tb-line ${c.line}`} style={{ gridRow: 3, ...at(i) }}>
+              {c.lineLabel && <span className="tb-label tb-merged">{c.lineLabel}</span>}
+            </span>
+          ) : null,
+        )}
         {branch.empty && (
           <span className="tb-label tb-empty" style={{ gridRow: 3, gridColumn: `3 / span ${Math.max(1, cols.length)}` }}>
             {branch.empty}
