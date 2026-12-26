@@ -618,15 +618,16 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     } catch {
       return send(res, 400, 'bad request\n')
     }
-    const ip = clientIp(req)
-    if (wrongNow(ip).length >= WRONG_PER_MINUTE) {
+    // T-2027: only requests through the public tunnel are counted, so local and Wi-Fi opens never get 429
+    const ip = viaTunnel(req) ? clientIp(req) : undefined
+    if (ip !== undefined && wrongNow(ip).length >= WRONG_PER_MINUTE) {
       log(`refused ${req.method} ${url.pathname}: too many wrong tokens from ${ip} in a minute`)
       return send(res, 429, 'too many wrong tokens; try again in a minute\n', undefined, { 'retry-after': '60' })
     }
     const why = refusal(req, url)
     if (why) {
       log(`refused ${req.method} ${url.pathname}: ${why}`)
-      if (why === 'wrong token') {
+      if (why === 'wrong token' && ip !== undefined) {
         // T-2027: a guess waits longer each time, and the eleventh in a minute gets 429 (above)
         const list = wrongNow(ip)
         list.push(Date.now())

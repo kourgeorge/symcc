@@ -168,6 +168,23 @@ test('the eleventh wrong token in a minute gets 429, then even the right one doe
   expect((await as('198.51.100.2', front.token)).status).toBe(404)
 }, 30_000)
 
+test('wrong tokens not through the tunnel are never counted: local and Wi-Fi opens get no 429', async () => {
+  const dir = await tmp()
+  const front = await startWebFront(
+    { state: () => ({ state: 'ready' }), send: () => undefined, onEvent: () => undefined, setting: () => undefined },
+    { page: '<html><body>{{NONCE}}</body></html>', webview: dir, local: true, log: () => undefined, wrongWaitMs: 1 },
+  )
+  fronts.push(front)
+  const base = `http://127.0.0.1:${front.port}`
+  const local = (token: string) => fetch(`${base}/nothing?token=${token}`)
+  for (let i = 0; i <= WRONG_PER_MINUTE + 2; i++) expect((await local(`stale${i}`)).status).toBe(403)
+  expect((await local(front.token)).status).toBe(404)
+  // with a tunnel too, the local ones still don't count
+  front.setTunnel(HOST)
+  for (let i = 0; i <= WRONG_PER_MINUTE + 2; i++) expect((await local(`stale${i}`)).status).toBe(403)
+  expect((await local(front.token)).status).toBe(404)
+}, 30_000)
+
 test('a crashed cloudflared is started again and its new link is posted; the VS Code bind starts one too', async () => {
   const dir = await tmp()
   // the first run prints one name and exits when the test says crash; the next prints another and stays

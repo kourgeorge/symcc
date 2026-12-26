@@ -82,7 +82,10 @@ test('T-1988: with an extension that binds, /symcc-web bind asks it with a web-b
     await s.answer(2)
     await until(() => s.binds() === 2, 10_000, 'a second web-bind action')
     s.write({ id: 3, op: 'command', name: 'symcc-web', args: 'nonsense' })
-    expect((await s.answer(3)).text).toContain('Usage: /symcc-web [keep|stop|bind]')
+    expect((await s.answer(3)).text).toContain('Usage: /symcc-web [keep|stop|bind|--tunnel|tunnel on|off]')
+    // T-2027: the tunnel words are known, so a bad one gets the usage line too, and binds nothing
+    s.write({ id: 4, op: 'command', name: 'symcc-web', args: 'bind --tunnel' })
+    expect((await s.answer(4)).text).toContain('Usage: /symcc-web')
     expect(s.binds()).toBe(2)
   } finally {
     expect(await s.end()).toBe(0)

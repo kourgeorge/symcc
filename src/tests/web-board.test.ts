@@ -24,10 +24,19 @@ function world(opts: { bun?: boolean; bundle?: boolean } = {}) {
   const live = new Set<number>()
   const starts: string[][] = []
   const kills: number[] = []
+  const sets: string[][] = []
+  let tunnelSetting = false
   let bun = opts.bun ?? true
   let nextPid = 4100
   const run = async (argv: readonly string[]) => {
     const a = [...argv]
+    if (a.includes('--set-tunnel')) {
+      sets.push(a)
+      const on = a[a.indexOf('--set-tunnel') + 1] === 'on'
+      const was = tunnelSetting
+      tunnelSetting = on
+      return done({ stdout: on ? (was ? 'The link from anywhere is already on.\n' : "The link from anywhere is on. Anyone with the Cloudflare link can run your agents; don't share it.\n") : 'The link from anywhere is off.\n' })
+    }
     if (a.includes('--background')) {
       starts.push(a)
       if (!bun) return done({ exitCode: 127, stderr: `${a[0]}: command not found` })
@@ -35,7 +44,8 @@ function world(opts: { bun?: boolean; bundle?: boolean } = {}) {
       live.add(pid)
       const token = `tok${pid}`
       const owner = a.includes('--owner-pid') ? { owner: Number(a[a.indexOf('--owner-pid') + 1]) } : {}
-      const info = { pid, started: Date.now() - 1000, port: 5000 + pid, root: ROOT, urls: [`http://127.0.0.1:${5000 + pid}/?token=${token}`, `http://192.168.1.7:${5000 + pid}/?token=${token}`], warning: 'Anyone on your network who has this link can control the board; use --local to keep it on this machine.', ...owner }
+      const cf = a.includes('--tunnel') || tunnelSetting ? [`https://abc-def.trycloudflare.com/?token=${token}`] : []
+      const info = { pid, started: Date.now() - 1000, port: 5000 + pid, root: ROOT, urls: [`http://127.0.0.1:${5000 + pid}/?token=${token}`, `http://192.168.1.7:${5000 + pid}/?token=${token}`, ...cf], warning: 'Anyone on your network who has this link can control the board; use --local to keep it on this machine.', ...owner }
       files.set(a[a.indexOf('--info') + 1]!, JSON.stringify(info))
       return done({ stdout: `symcc board for ${ROOT}:\n  ${info.urls.join('\n  ')}\n` })
     }
@@ -83,7 +93,7 @@ function world(opts: { bun?: boolean; bundle?: boolean } = {}) {
   S.writing = Promise.resolve()
   // T-1858: the program this session runs in (host.processes.self)
   w.host.processes = { self: () => ({ pid: OWNER, started: Date.now() - 60_000 }), alive: async () => undefined }
-  return { ...w, files, live, starts, kills, setBun: (on: boolean) => void (bun = on) }
+  return { ...w, files, live, starts, kills, sets, setBun: (on: boolean) => void (bun = on) }
 }
 
 const web = async (w: ReturnType<typeof world>, args = '') => (await runCommand(w.host, 'symcc-web', args))!.text
@@ -311,8 +321,8 @@ test('T-1837: when the start fails inside the editor\'s Electron, the by-hand co
 
 test('T-1829: /symcc-web is a command of every client, in /symcc-help', async () => {
   world()
-  expect(COMMANDS().some(c => c.name === 'symcc-web' && c.argumentHint === '[keep|stop|bind]' && c.description.includes('keep'))).toBe(true)
-  expect(manual('')).toContain('/symcc-web [keep|stop|bind]')
+  expect(COMMANDS().some(c => c.name === 'symcc-web' && c.argumentHint === '[keep|stop|bind|--tunnel|tunnel on|off]' && c.description.includes('keep') && c.description.includes('tunnel on|off'))).toBe(true)
+  expect(manual('')).toContain('/symcc-web [keep|stop|bind|--tunnel|tunnel on|off]')
   expect(leadGuide()).toContain('/symcc-web')
   // T-1995: both say a board VS Code serves stops only from VS Code
   expect(manual('')).toContain('symcc: Stop web board')
@@ -358,7 +368,7 @@ test('T-1858: /symcc-web passes the session\'s program as --owner-pid; /symcc-we
   expect(w.starts.length).toBe(2)
   expect(w.starts[1]!.includes('--owner-pid')).toBe(false)
   expect(kept).toContain('It keeps running until /symcc-web stop.')
-  for (const bad of ['nonsense', 'keep stop', 'start']) expect(await web(w, bad)).toContain('Usage: /symcc-web [keep|stop|bind]')
+  for (const bad of ['nonsense', 'keep stop', 'start']) expect(await web(w, bad)).toContain('Usage: /symcc-web [keep|stop|bind|--tunnel|tunnel on|off]')
   expect(w.starts.length).toBe(2)
   // the next call still works
   expect(await web(w, 'keep')).toContain('already running')
@@ -441,4 +451,37 @@ test('T-1988: /symcc-web bind from a client with no editor (Claude Code, OpenCod
   expect(said).toContain('bind works from VS Code/Cursor only for now')
   expect(w.starts).toEqual([])
   expect(w.files.has(INFO)).toBe(false)
+})
+
+test("T-2027: /symcc-web tunnel on|off sets the web board's tunnel setting through serve-web --set-tunnel, warning once; it starts no board", async () => {
+  const w = world()
+  const on = await web(w, 'tunnel on')
+  expect(w.sets).toEqual([['bun', SCRIPT, '--set-tunnel', 'on']])
+  expect(on).toContain("Anyone with the Cloudflare link can run your agents; don't share it.")
+  expect(await web(w, 'tunnel on')).toContain('already on')
+  expect(await web(w, 'TUNNEL off')).toContain('off')
+  expect(w.sets.at(-1)).toEqual(['bun', SCRIPT, '--set-tunnel', 'off'])
+  expect(w.starts).toEqual([])
+  for (const bad of ['tunnel', 'tunnel maybe', 'tunnel on off', 'stop --tunnel', 'bind --tunnel']) expect(await web(w, bad)).toContain('Usage: /symcc-web')
+  expect(w.starts).toEqual([])
+})
+
+test('T-2027: /symcc-web --tunnel (and keep --tunnel) starts with --tunnel and shows the Cloudflare link last, marked; a plain start passes none', async () => {
+  const w = world()
+  const plain = await web(w)
+  expect(w.starts[0]!.includes('--tunnel')).toBe(false)
+  expect(plain).not.toContain('trycloudflare')
+  // on a running board without one, --tunnel says how to get one and starts nothing
+  const again = await web(w, '--tunnel')
+  expect(w.starts.length).toBe(1)
+  expect(again).toContain('/symcc-web --tunnel, starts it with one')
+  await web(w, 'stop')
+  const said = await web(w, '--tunnel')
+  expect(w.starts[1]!.includes('--tunnel')).toBe(true)
+  const lines = said.split('\n').filter(l => l.startsWith('  http'))
+  expect(lines.at(-1)).toMatch(/^ {2}https:\/\/abc-def\.trycloudflare\.com\/\?token=tok\d+ \(anywhere, via Cloudflare\)$/)
+  await web(w, 'stop')
+  await web(w, 'keep --tunnel')
+  expect(w.starts[2]!.includes('--tunnel')).toBe(true)
+  expect(w.starts[2]!.includes('--owner-pid')).toBe(false)
 })

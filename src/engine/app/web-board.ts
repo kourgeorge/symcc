@@ -14,6 +14,9 @@
 // src/hosts/web/web-bind.ts): its web.json says `bound` and names the window's extension host, which /<name>-web stop
 // never signals; the board stops when that window closes, or with "symcc: Stop web board" there. T-1988: `/<name>-web
 // bind` asks the editor to do the same (host.webBind); other clients say it works from VS Code/Cursor only.
+// T-2027: `/<name>-web tunnel on|off` sets the web board's machine setting `tunnel` (serve-web --set-tunnel), with
+// which each start also runs a Cloudflare Quick Tunnel for a link from anywhere; `/<name>-web --tunnel` (or `keep
+// --tunnel`) passes --tunnel for this start. The trycloudflare link is marked where the links are shown.
 
 import { etimeArgv, holderFromPs, type Host } from '../host'
 import { S } from './state'
@@ -150,7 +153,9 @@ export async function ownerPid(host: Host, client: string | undefined = S.W.upda
   }
   return undefined
 }
-const urlsText = (info: WebInfo) => [...info.urls.map(u => `  ${u}`), ...(info.warning ? [info.warning] : [])].join('\n')
+/** T-2027: the Cloudflare Quick Tunnel's link, marked where the links are printed (serve-web.ts's linkLine) */
+const isTunnelLink = (u: string) => /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\//.test(u)
+const urlsText = (info: WebInfo) => [...info.urls.map(u => (isTunnelLink(u) ? `  ${u} (anywhere, via Cloudflare)` : `  ${u}`)), ...(info.warning ? [info.warning] : [])].join('\n')
 
 function byHand(s: { runtime: string; script: string }, why: string): string {
   return [`Could not start the web board from here (${why}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(s)}`].join('\n')
@@ -165,16 +170,18 @@ async function keepRunning(host: Host, info: WebInfo): Promise<WebInfo> {
   return kept
 }
 
-async function start(host: Host, keep: boolean): Promise<string> {
+async function start(host: Host, keep: boolean, tunnel = false): Promise<string> {
   const now = await running(host)
   if (now) {
     if (now.bound) return boundText(now)
+    // T-2027: a running board keeps its links; --tunnel adds none to it
+    const noTunnel = tunnel && !now.urls.some(isTunnelLink) ? [`It runs without a link from anywhere; /${S.N.name}-web stop, then /${S.N.name}-web --tunnel, starts it with one.`] : []
     if (keep && now.owner) {
       const kept = await keepRunning(host, now).catch(() => undefined)
       const line = kept ? `Switched it to keep running after the session that started it ends; it runs until /${S.N.name}-web stop.` : `Could not switch it to keep running (${S.N.dir}/web.json could not be written).`
-      return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), line, stopHint()].join('\n')
+      return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), ...noTunnel, line, stopHint()].join('\n')
     }
-    return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), lifeLine(now), stopHint()].join('\n')
+    return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), ...noTunnel, lifeLine(now), stopHint()].join('\n')
   }
   const s = await webStart(host)
   if (!(await host.fs.exists(s.script))) return byHand(s, `${s.script} is missing`)
@@ -182,7 +189,7 @@ async function start(host: Host, keep: boolean): Promise<string> {
   const owner = keep ? undefined : await ownerPid(host)
   const r = await host
     .run(
-      [s.runtime, s.script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile(), '--state-dir', webStateDir(), ...(agents ? ['--agents', agents] : []), ...(owner ? ['--owner-pid', String(owner)] : [])],
+      [s.runtime, s.script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile(), '--state-dir', webStateDir(), ...(agents ? ['--agents', agents] : []), ...(owner ? ['--owner-pid', String(owner)] : []), ...(tunnel ? ['--tunnel'] : [])],
       { cwd: S.root, timeoutMs: START_MS },
     )
     .catch((e: unknown) => ({ exitCode: 127, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
@@ -229,16 +236,44 @@ function bind(host: Host): string {
   return `VS Code serves this chat on the web for this machine and phones on the same Wi-Fi, and posts the links in this chat. It shows this same chat; it stops when this VS Code window closes, or with symcc: Stop web board.`
 }
 
+/**
+ * T-2027: /<name>-web tunnel on|off: the machine setting `tunnel` (the link from anywhere, via a Cloudflare Quick
+ * Tunnel), which the web board keeps in its own settings file; serve-web --set-tunnel sets it and answers the line to
+ * say (with the warning the first time it is turned on).
+ */
+async function setTunnel(host: Host, on: boolean): Promise<string> {
+  const s = await webStart(host)
+  const by = `${webCommandLine(s)} --set-tunnel ${on ? 'on' : 'off'}`
+  if (!(await host.fs.exists(s.script))) return `Could not change the setting from here (${s.script} is missing). Run this in a terminal:\n  ${by}`
+  const r = await host
+    .run([s.runtime, s.script, '--set-tunnel', on ? 'on' : 'off'], { cwd: S.root, timeoutMs: 20_000 })
+    .catch((e: unknown) => ({ exitCode: 127, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
+  if (r.exitCode !== 0) return `Could not change the setting from here (${lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`}). Run this in a terminal:\n  ${by}`
+  const said = r.stdout.trim()
+  const later = (await running(host)) ? ` The running web board keeps its links; /${S.N.name}-web stop, then /${S.N.name}-web, starts it with the new setting.` : ''
+  return `${said || `The link from anywhere is ${on ? 'on' : 'off'}.`}${later}`
+}
+
 let busy: Promise<string> | undefined
 
-/** /<name>-web [keep|stop|bind]: the answer (see the top of this file). One call at a time, so two quick calls start one board. */
+const usage = () =>
+  `Usage: /${S.N.name}-web [keep|stop|bind|--tunnel|tunnel on|off]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it; /${S.N.name}-web bind (VS Code, Cursor) shows this same chat on the web instead; /${S.N.name}-web tunnel on|off sets whether each start also makes a link from anywhere (a Cloudflare Quick Tunnel, no account); --tunnel makes one for this start.`
+
+/** /<name>-web [keep|stop|bind|--tunnel|tunnel on|off]: the answer (see the top of this file). One call at a time, so two quick calls start one board. */
 export async function webBoardCommand(host: Host, args: string): Promise<string> {
-  const a = args.trim().toLowerCase()
-  if (a !== '' && a !== 'stop' && a !== 'keep' && a !== 'bind')
-    return `Usage: /${S.N.name}-web [keep|stop|bind]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it; /${S.N.name}-web bind (VS Code, Cursor) shows this same chat on the web instead.`
+  const words = args.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (words[0] === 'tunnel') {
+    if (words.length !== 2 || (words[1] !== 'on' && words[1] !== 'off')) return usage()
+    return setTunnel(host, words[1] === 'on')
+  }
+  // T-2027: --tunnel (alone or with keep) starts the board with the link from anywhere this time
+  const tunnel = words.includes('--tunnel')
+  const rest = words.filter(w => w !== '--tunnel')
+  const a = rest.join(' ')
+  if (rest.length > 1 || (a !== '' && a !== 'stop' && a !== 'keep' && a !== 'bind') || (tunnel && a !== '' && a !== 'keep')) return usage()
   if (a === 'bind') return bind(host)
   while (busy) await busy.catch(() => undefined)
-  const p = a === 'stop' ? stop(host) : start(host, a === 'keep')
+  const p = a === 'stop' ? stop(host) : start(host, a === 'keep', tunnel)
   busy = p
   try {
     return await p

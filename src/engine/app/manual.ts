@@ -111,10 +111,12 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        branch (they can't be got back); for other tasks such work is only listed
   /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
                        (the extension: prints the steps)
-  /${S.N.name}-web [keep|stop|bind]  start the web board for this project in the background and show its URLs; it stops
+  /${S.N.name}-web [keep|stop|bind|--tunnel|tunnel on|off]
+                       start the web board for this project in the background and show its URLs; it stops
                        when this session ends, unless keep (also on a running one); stop stops it, but a board VS Code
                        serves stops only there (symcc: Stop web board); bind (VS Code, Cursor only) shows this same
-                       chat on the web instead, served by the window
+                       chat on the web instead, served by the window; tunnel on|off: each start also makes a link from
+                       anywhere (a Cloudflare Quick Tunnel, no account; needs cloudflared); --tunnel: for this start
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks · l live · s scouts · c settings · m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify and
