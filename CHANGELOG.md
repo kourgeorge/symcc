@@ -22,6 +22,8 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ### Changed
 - `examples/scouts/` no longer has `org-mem-review.md` and `org-reflection.md`: they are built in now. A board that
   already has its own copies keeps them, and they show as replaced (T-2014).
+- Web board on a phone: the chat's message box is more compact, with 14px text and no "Lead session" chip (the lead's
+  session is still a tap away from its other link). VS Code's panel is unchanged (T-2019).
 
 ### Fixed
 - Web board: after its event stream drops (a phone tab that slept), the page asks for the whole board and chat
