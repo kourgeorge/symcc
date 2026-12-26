@@ -4,7 +4,7 @@
 // done (a dropped task's are thrown away; see the task event listener below). Only the lead changes org-mem, with its
 // orgmem tool (orgMemTool); the owner may delete notes on the org-mem page (its button is at the bottom of the Live tab) or edit the file by hand.
 import { orgMemForFiles, orgMemMoveFiles, orgMemSetFiles, orgMemTopicsFile, orgMemTopicsProblem, orgMemTopicsText, parseOrgMemTopics } from '../core/org-mem-topics'
-import { addSuggestions, cleanDetails, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemDetailsDir, orgMemDetailsFile, orgMemFile, orgMemForProjects, orgMemList, orgMemNotes, orgMemRemove, orgMemReplace, orgMemSection, orgMemSetTopic, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote, type OrgMemTopicFiles } from '../core/org-mem'
+import { addSuggestions, cleanDetails, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemDetailsDir, orgMemDetailsFile, orgMemFile, orgMemForProjects, orgMemList, orgMemNotes, orgMemRemove, orgMemReplace, orgMemSection, orgMemSetTopic, orgMemStrayDetails, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote, type OrgMemStrayDetails, type OrgMemTopicFiles } from '../core/org-mem'
 import { find, isFinished, type Board, type BoardTask } from '../core/board-file'
 import { patchTask } from '../core/task'
 import type { Host } from '../host'
@@ -199,7 +199,17 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
     const details = new Map<string, string>()
     for (const x of orgMemNotes(guide)) details.set(x.text, await readDetails(host, x.text))
     const tf = await readTopicsFile(host)
-    const list = orgMemList(guide, file, { details: t => details.get(t) || undefined, topics: tf.topics, topicsProblem: tf.problem })
+    // T-1852: details files no headline names (one edited by hand); none listed when org-mem can't be read
+    const strays: OrgMemStrayDetails[] = []
+    if (!problem) {
+      const names = (await Promise.resolve().then(() => host.fs.list(path(orgMemDetailsDir(S.N.dir)))).catch(() => [])).filter(e => e.kind === 'file').map(e => e.name)
+      for (const n of orgMemStrayDetails(guide, names)) {
+        const rel = `${orgMemDetailsDir(S.N.dir)}/${n}`
+        const first = await Promise.resolve().then(() => host.fs.read(path(rel))).then(t => String(t).split('\n').find(l => l.trim())?.trim() ?? '', () => '')
+        strays.push({ file: rel, first })
+      }
+    }
+    const list = orgMemList(guide, file, { details: t => details.get(t) || undefined, topics: tf.topics, topicsProblem: tf.problem, strays })
     return problem ? `${file} can't be read (${problem}): no notes shown; fix it before changing org-mem.\n${list}` : list
   }
   return oneAtATime(file, async (): Promise<string> => {
