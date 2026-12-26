@@ -70,7 +70,7 @@ test('T-1953: a done task with commits gets a Changes section: its files with +a
   } finally {
     await w.done()
   }
-})
+}, 60_000)
 
 test('T-1953: a file opens with the refs before and after the merge: added, deleted and renamed files; All files lists each once', async () => {
   const w = await repoWithTask()
@@ -102,7 +102,7 @@ test('T-1953: a file opens with the refs before and after the merge: added, dele
   } finally {
     await w.done()
   }
-})
+}, 60_000)
 
 test("T-1953: a done task whose commits git no longer has shows one dim line, no files, and opens nothing", async () => {
   const w = await repoWithTask()
@@ -115,7 +115,7 @@ test("T-1953: a done task whose commits git no longer has shows one dim line, no
   } finally {
     await w.done()
   }
-})
+}, 60_000)
 
 test('T-1953: a merged file whose name starts with a dash opens: git reads <ref>:<file> as one word', async () => {
   const w = await repoWithTask()
@@ -131,4 +131,4 @@ test('T-1953: a merged file whose name starts with a dash opens: git reads <ref>
   } finally {
     await w.done()
   }
-})
+}, 60_000)

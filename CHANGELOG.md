@@ -22,11 +22,17 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ### Changed
 - `examples/scouts/` no longer has `org-mem-review.md` and `org-reflection.md`: they are built in now. A board that
   already has its own copies keeps them, and they show as replaced (T-2014).
+- Web board on a phone: the chat's message box is more compact, with 14px text and no "Lead session" chip (the lead's
+  session is still a tap away from its other link). VS Code's panel is unchanged (T-2019).
 
 ### Fixed
 - Web board: after its event stream drops (a phone tab that slept), the page asks for the whole board and chat
   again once it reconnects or is shown again, bound or not, so a message no longer waits for the next chat post;
   a stream silent for 35 s is reopened, with a heartbeat every 15 s (T-2017).
+- VS Code/Cursor task page: the branch picture is drawn like Claude Code's. The fork drops in one corner from main's
+  dot to the task's line, which runs at one height through its commit dots (sha and try under each). The merge rises
+  in green from that line straight up to main's merge dot, with the fork time under main and "merged …" beside the
+  rise (T-2024).
 
 ## 0.7.28 (2026-12-26)
 
