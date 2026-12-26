@@ -12,7 +12,8 @@
 // one, drops the owner from web.json, which the server reads at its next check.
 // T-1986: VS Code and Cursor can serve the web board on the window's own serve (symcc: Open this chat on the web,
 // src/hosts/web/web-bind.ts): its web.json says `bound` and names the window's extension host, which /<name>-web stop
-// never signals; the board stops when that window closes, or with "symcc: Stop web board" there.
+// never signals; the board stops when that window closes, or with "symcc: Stop web board" there. T-1988: `/<name>-web
+// bind` asks the editor to do the same (host.webBind); other clients say it works from VS Code/Cursor only.
 
 import { etimeArgv, holderFromPs, type Host } from '../host'
 import { S } from './state'
@@ -215,13 +216,26 @@ async function stop(host: Host): Promise<string> {
   return `Stopped the web board (pid ${info.pid}).`
 }
 
+/**
+ * T-1988: /<name>-web bind: the editor serves the web board on its own serve (host.webBind), as its command "symcc:
+ * Open this chat on the web" does; the editor asks who may open it and shows the links. Other clients can't.
+ */
+function bind(host: Host): string {
+  const own = `/${S.N.name}-web starts a web board with its own lead instead.`
+  if (!host.webBind) return `/${S.N.name}-web bind works from VS Code/Cursor only for now. ${own}`
+  // false also where serve runs under a web board's own server (serve-web.ts), whose serve has no editor to ask
+  if (!host.webBind()) return `Update the symcc extension to bind: bind works only from VS Code/Cursor, with an extension that can serve the web board on its own chat. ${own}`
+  return `VS Code asks who can open the web board (this machine only, or a phone on Wi-Fi too), then shows its links. It shows this same chat; it stops when this VS Code window closes, or with symcc: Stop web board.`
+}
+
 let busy: Promise<string> | undefined
 
-/** /<name>-web [keep|stop]: the answer (see the top of this file). One call at a time, so two quick calls start one board. */
+/** /<name>-web [keep|stop|bind]: the answer (see the top of this file). One call at a time, so two quick calls start one board. */
 export async function webBoardCommand(host: Host, args: string): Promise<string> {
   const a = args.trim().toLowerCase()
-  if (a !== '' && a !== 'stop' && a !== 'keep')
-    return `Usage: /${S.N.name}-web [keep|stop]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it.`
+  if (a !== '' && a !== 'stop' && a !== 'keep' && a !== 'bind')
+    return `Usage: /${S.N.name}-web [keep|stop|bind]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it; /${S.N.name}-web bind (VS Code, Cursor) shows this same chat on the web instead.`
+  if (a === 'bind') return bind(host)
   while (busy) await busy.catch(() => undefined)
   const p = a === 'stop' ? stop(host) : start(host, a === 'keep')
   busy = p

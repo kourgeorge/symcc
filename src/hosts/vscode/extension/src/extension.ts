@@ -54,7 +54,8 @@ export function activate(ctx: vscode.ExtensionContext) {
     out.appendLine(`proxy: ${p ? p.replace(/\/\/[^@/]*@/, '//***@') : 'none'}`)
     const rg = process.env.CURSOR_RIPGREP_PATH ? undefined : editorRipgrep(vscode.env.appRoot, process.platform, process.arch)
     const no = (http().get<string[]>('noProxy') ?? []).join(',') || process.env.NO_PROXY || process.env.no_proxy || ''
-    return { ...(rg ? { CURSOR_RIPGREP_PATH: rg } : {}), ...(p ? { HTTPS_PROXY: p, https_proxy: p, HTTP_PROXY: p, http_proxy: p, ...(no ? { NO_PROXY: no, no_proxy: no } : {}) } : {}) }
+    // T-1988: this extension does the web-bind action (/symcc-web bind)
+    return { SYMCC_EDITOR_WEB_BIND: '1', ...(rg ? { CURSOR_RIPGREP_PATH: rg } : {}), ...(p ? { HTTPS_PROXY: p, https_proxy: p, HTTP_PROXY: p, http_proxy: p, ...(no ? { NO_PROXY: no, no_proxy: no } : {}) } : {}) }
   }
   const serveArgs = (): string[] => {
     const agents = conf().get<string>('agents')?.trim()
@@ -294,6 +295,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       if (!web.answer(a.id, pick === a.button)) void vscode.window.setStatusBarMessage('symcc: answered in the browser first', 6000)
       return
     }
+    if (a.do === 'web-bind') return webBind()
     if (a.do === 'setting') {
       if (typeof a.value !== 'string') return void out.appendLine(`symcc asked to set symcc.${a.key} to ${JSON.stringify(a.value)}, which is no text`)
       // the owner's settings.json may hold anything there

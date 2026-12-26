@@ -349,6 +349,12 @@ export interface Host {
    * LOCK_STALE_MS.
    */
   processes?: HostProcesses
+  /**
+   * Only an editor host (VS Code, Cursor; T-1988): asks the editor to serve the web board on its own serve, the same
+   * chat (its "symcc: Open this chat on the web"), for /<name>-web bind. false: the editor's extension is too old to.
+   * Without this member, bind can't work from this client.
+   */
+  webBind?: () => boolean
   /** runs a command (no shell) and answers its exit code and output */
   run:(argv: readonly string[], init?: { cwd?: string; env?: Record<string, string>; timeoutMs?: number }) => Promise<HostRunResult>
   /** fetches a URL through the host (Claude Code has no global fetch); without it the update check uses the global fetch */
