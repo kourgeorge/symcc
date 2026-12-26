@@ -8,10 +8,10 @@
 // provider-checked and session-data for it go back to the asking tab only, with the tab's own id.
 
 import { randomBytes } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { hostname, networkInterfaces } from 'node:os'
-import { extname, resolve, sep } from 'node:path'
+import { extname, join, resolve, sep } from 'node:path'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
 import { BOUND_CLOSED, BOUND_SET } from './web-words'
 
@@ -78,6 +78,20 @@ export type WebFront = {
   close: () => Promise<void>
 }
 export type Network = { hostname: string; addresses: string[] }
+
+/** T-1976, T-2005: a backend's reportPage for the project `root` (a real path): a formatted report page's text, only for
+ *  an .html file whose real path is inside <root>/.symcc/reports (null: anything else). serve-web and web-bind share it. */
+export function reportPageIn(root: string): (file: string) => Promise<string | null> {
+  return async file => {
+    try {
+      const real = await realpath(resolve(root, file))
+      if (!real.startsWith(join(root, '.symcc', 'reports') + sep) || extname(real) !== '.html') return null
+      return await readFile(real, 'utf8')
+    } catch {
+      return null
+    }
+  }
+}
 
 /** The line printed under the URLs when the board can be reached from other devices. */
 export const LAN_WARNING = 'Anyone on your network who has this link can control the board; use --local to keep it on this machine.'

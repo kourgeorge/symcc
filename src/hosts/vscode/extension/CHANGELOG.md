@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.27
+
+- Carries symcc 0.7.27 (see symcc's CHANGELOG).
+- **Chat tab**: news rows no longer overlap: the task id, title, event and time each keep their own space, and the
+  task chip's filter icon no longer covers the title (also on the web board).
+- **Chat tab**: sending a picture no longer blanks the panel; it shows "You · sending picture…" while it's read.
+- **Task page**: the title is one step smaller (14px).
+- **symcc: Open this chat on the web**: a quick second run while the first is starting waits and shows the same
+  links instead of starting a second web board; **symcc: Stop web board** during a start waits and then stops it.
+- **Web board**: "Open formatted" and `/symcc-stats html` open in the browser that asked.
+
 ## 0.7.26
 
 - Carries symcc 0.7.26 (see symcc's CHANGELOG).

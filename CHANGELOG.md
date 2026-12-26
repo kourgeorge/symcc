@@ -4,13 +4,26 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.27 (2026-12-26)
+
+The board's data shape stays 4; nothing is migrated.
+
 ### Changed
 - VS Code/Cursor and the web board: the task page's title is one step smaller, 14px instead of 15px (T-1991).
+- One "stuck" rule in engine core: the dependency map, the health check and the stuck search all use it, and
+  backlog and waiting tasks count (T-1998, T-1996, T-2003).
 
 ### Fixed
+- VS Code/Cursor chat and the web board: news rows no longer overlap: the task id, title, event and time each keep
+  their own space (T-1997), and the task chip's filter icon no longer covers the title (T-2002). The web board's
+  shipped `editor/` bundle is rebuilt, so it gets these fixes too.
 - VS Code/Cursor: a quick second **symcc: Open this chat on the web** while the first is starting no longer starts a
   second web board that nothing could stop; it waits and shows the same links. **symcc: Stop web board** during a
   start waits for it and then stops it (T-1992).
+- VS Code/Cursor chat: sending a picture no longer blanks the panel; it shows "You · sending picture…" while the
+  picture is read (T-2001).
+- Web board: "Open formatted" and `/symcc-stats html` open in the browser that asked, never on the server's machine
+  (T-1999, T-2003).
 
 ## 0.7.26 (2026-12-25)
 

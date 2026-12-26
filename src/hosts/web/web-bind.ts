@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
-import { LAN_WARNING, startWebFront, type Network, type WebEvent, type WebFront } from './web-front'
+import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebEvent, type WebFront } from './web-front'
 
 /** What web.json holds: a board /symcc-web started (serve-web.ts) or, with `bound`, one an editor serves itself. */
 export type BoardInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number; bound?: true }
@@ -159,6 +159,8 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
       // the editor opens the files serve asks for
       openFile: () => undefined,
       readFile: projectText,
+      // T-2005: a report's formatted page in a tab, by the same rules as /symcc-web's
+      reportPage: reportPageIn(root),
     },
     {
       page: o.page,

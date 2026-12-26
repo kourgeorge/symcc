@@ -319,9 +319,9 @@ async function startWebFront(backend, o) {
     if (typeof m.id === "number") {
       const id = nextId++;
       asked.set(id, { client: clientId, id: m.id });
-      return backend.send({ op: "webview", surface: "panel", message: { ...m, id } });
+      return backend.send({ op: "webview", surface: "panel", message: { ...m, id }, web: true });
     }
-    backend.send({ op: "webview", surface: "panel", message: m });
+    backend.send({ op: "webview", surface: "panel", message: m, web: true });
   };
   let port = 0;
   const lan = o.local !== true;
