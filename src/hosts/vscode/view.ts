@@ -172,7 +172,8 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const next = tasks.filter(t => t.status === 'todo').sort(byRunOrder)
   const deps = depIndex(tasks, open, v.archived_done ?? [])
   const rowBoard: TrackBoard = { ...(typeof v.max_minutes === 'number' ? { maxMinutes: v.max_minutes } : {}), checker: v.checker, mode: v.mode, working: v.working, runningLanes, page: { all: tasks.map(x => ({ ...x, files: x.files ?? [], after: x.after ?? [] })), driving: v.driving ?? S.driving, ...(typeof v.auto_retries === 'number' ? { autoRetries: v.auto_retries } : {}), ...(v.archived_done ? { archivedDone: v.archived_done } : {}), ...(v.task_branches ? { branches: v.task_branches } : {}), ...(o.merged ? { merged: o.merged } : {}) } }
-  const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, tasks: day.tasks.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)) }))
+  // T-2036: done tasks are in `tasks` already; the done groups carry only their ids
+  const doneDays: PanelDoneDay[] = sections.doneDays.map(day => ({ day: day.day, label: day.label, ids: day.tasks.map(t => t.id) }))
   const rawScouts = sortScouts(v.scouts ?? [])
   const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0)
   const allRuns = o.scoutRuns ?? (v as { scout_runs?: ScoutRuns }).scout_runs ?? {}
@@ -229,7 +230,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     laneColumns: liveColumns(runningLanes, v.checker === true) as PanelStation[],
     next: next.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
     tasks: open.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
-    doneToday: sections.doneToday.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
+    doneToday: sections.doneToday.map(t => t.id),
     doneDays,
     news: newsOf(tasks, nowMs, new Set(taskIds)),
     scouts,

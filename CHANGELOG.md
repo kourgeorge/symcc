@@ -4,7 +4,12 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Changed
+- VS Code/Cursor and web board, Now pane: the "⌀ = tokens · ⌕ = checker" legend is a slim dim line pinned to the pane's bottom edge (and the phone drawer's), with the views scrolling above it, rather than floating after short content (T-2035).
+
 ### Added
+- VS Code/Cursor and web board: each done task is sent once in the board view; the Done groups (`doneToday`, `doneDays`) now carry task ids into `tasks`, so every view send is about 45% smaller. Nothing on screen changes (T-2036).
+- Web board: an **Appearance** choice (System, Dark, Light) in Settings → Board and alerts. System, the default, follows the device's light or dark setting live; Dark or Light holds whatever the device says. It switches at once and is kept in this browser, so it survives a reload; VS Code's panel keeps following VS Code's theme (T-2038).
 - Web board: after the first whole board view, each tab gets only what changed (a view patch: the top-level keys that changed, and the task lists by task id), on the event stream and on long-poll alike; the page rebuilds the view, and asks for it whole again when it is out of step (T-2032).
 - Web board: the event stream, the long-poll answers and the page are gzipped when the browser asks for it, with each event and beat flushed at once, so the board keeps up over Tailscale or a tunnel; a browser that doesn't ask gets plain bytes as before (T-2031).
 - Web board: a long-poll path beside the event stream, for links that can't carry one (such as a Cloudflare

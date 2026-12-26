@@ -246,6 +246,8 @@ export function Now({
           </div>
         )}
         <WorkViews view={view} steps={steps} focus={focus} onSay={onSay} onTask={phone ? drawerTask : onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked && !phone} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
+        {/* T-1793: what the marks mean (no ✧ here: Cursor draws no agent mark); T-2035: outside the scrolling views, on the pane's bottom edge */}
+        <p className="dim now-legend">{NOW_LEGEND}</p>
       </aside>
     </div>
   )
@@ -334,8 +336,6 @@ export function WorkViews({
       </Collapsible>
       <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
       <TodayView today={view.today} now={view.now} onScouts={onScouts} stacked={stacked} {...(todayRange ? { range: todayRange } : {})} {...(onTodayRange ? { onRange: onTodayRange } : {})} />
-      {/* T-1793: what the marks mean, as the Live tab's last line (no ✧ here: Cursor draws no agent mark) */}
-      <p className="dim now-legend">{NOW_LEGEND}</p>
     </div>
   )
 }

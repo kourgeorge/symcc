@@ -43,11 +43,22 @@
   cursor: col-resize;
   user-select: none;
 }
+/* T-2035: a column; the views scroll inside it and the legend stays on its bottom edge */
 .now-views {
   min-height: 0;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--side);
   border-left: 1px solid var(--vscode-sideBar-border, var(--line));
+}
+.now-views > .views {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.now-views > .now-legend {
+  flex: none;
 }
 /* the same width as now.tsx's STACKED, which folds Running and Up next */
 @media (max-width: 720px) {
@@ -679,16 +690,18 @@ vscode-collapsible.view > [slot='decorations'] {
     z-index: 30;
     width: min(88%, 400px);
     max-height: none;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: hidden;
     border-bottom: 0;
     border-left: 1px solid var(--vscode-sideBar-border, var(--line));
     box-shadow: -4px 0 12px var(--vscode-widget-shadow, var(--vscode-scrollbar-shadow, #000000));
     display: none;
   }
   .now > .now-views.is-open {
-    display: block;
+    display: flex;
     animation: now-drawer-in 0.2s ease;
+  }
+  .now > .now-views > .views {
+    overscroll-behavior: contain;
   }
   .now-scrim {
     position: absolute;

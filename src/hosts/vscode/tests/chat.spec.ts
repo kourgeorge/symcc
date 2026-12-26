@@ -785,9 +785,11 @@ describe('Now work pane resizing', () => {
       const aside = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-views') as VNode
       // T-1909: the right pane is called Now: its label and its resize handle
       expect(aside.props['aria-label']).toBe('Now')
-      // T-1931: no "Now" title is drawn above the views; the pane holds only WorkViews
+      // T-1931: no "Now" title is drawn above the views; the pane holds WorkViews and (T-2035) the legend under them
       const asideKids = ([] as Renderable[]).concat(aside.props.children as Renderable).filter(node => typeof node === 'object' && node !== null)
-      expect(asideKids.length).toBe(1)
+      expect(asideKids.length).toBe(2)
+      expect(((asideKids[0] as VNode).type as { name?: string }).name).toBe('WorkViews')
+      expect((asideKids[1] as VNode).props.className).toBe('dim now-legend')
       expect(asideKids.some(node => !Array.isArray(node) && ((node as VNode).type === 'h2' || (node as VNode).props.className === 'now-title'))).toBe(false)
       expect(divider.props['aria-label']).toBe('Resize Now pane')
       const lead = children.find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-chat') as VNode
@@ -1046,7 +1048,7 @@ describe('T-2018: on a phone the chat fills the page and Now opens as a drawer f
         expect(byClass(tree, 'now-scrim')).toBeUndefined()
         const aside = byClass(tree, 'now-views')!
         expect(aside.props.id).toBeUndefined()
-        expect(kids(aside).length).toBe(1)
+        expect(kids(aside).length).toBe(2)
         ;(findVNode(aside, v => (v.type as { name?: string }).name === 'WorkViews')!.props.onTask as (id: string) => void)('T-2')
         expect(tasks).toEqual(['T-1', 'T-2'])
       })
@@ -2898,8 +2900,10 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     const html = await machineHtml(ctxWith(bound))
     expect(html).toContain(BOUND_SET)
     expect(html).toContain('<code>opus</code>')
-    // no control changes a setting here, the web board's own ones included
-    for (const control of ['aria-label="Lead agents"', 'aria-label="Node path"', 'aria-label="Proxy"', '<vscode-checkbox', '<input', '<select', 'Choose…']) expect(html).not.toContain(control)
+    // no control changes a setting here, the web board's own ones included (T-2038: the browser's own Appearance aside, which is no setting of VS Code's)
+    const shown = html.replace(/<div class="set-item" id="settings-web-appearance">[\s\S]*?<\/select>/, '')
+    expect(shown).not.toBe(html)
+    for (const control of ['aria-label="Lead agents"', 'aria-label="Node path"', 'aria-label="Proxy"', '<vscode-checkbox', '<input', '<select', 'Choose…']) expect(shown).not.toContain(control)
     for (const secret of ['secret', 'corp-proxy.internal']) expect(html).not.toContain(secret)
     const { ModelsPart } = await import('../extension/webview/settings-models')
     const models = renderToHtml(ModelsPart({ ctx: ctxWith({ ...bound, models: { providers: [], keys: [] } }) }))
@@ -2907,6 +2911,31 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     expect(models).not.toContain('<input')
     const unbound = await machineHtml(ctxWith(web))
     expect(unbound).not.toContain(BOUND_SET)
+  })
+
+  test('T-2038: the web board has an Appearance row (System, Dark, Light) under Board and alerts that sets the page\'s own; VS Code has none', async () => {
+    await loadChat()
+    const { AlertsPart } = await import('../extension/webview/settings-scouts-safety')
+    const g = globalThis as { symccAppearance?: unknown }
+    const was = g.symccAppearance
+    const picked: string[] = []
+    g.symccAppearance = { get: () => 'dark', set: (v: string) => (picked.push(v), v) }
+    try {
+      const html = renderToHtml(AlertsPart({ ctx: ctxWith(web), group: undefined }))
+      expect(html).toContain('id="settings-web-appearance"')
+      expect(html).toContain('aria-label="Appearance"')
+      for (const label of ['System', 'Dark', 'Light']) expect(html).toContain(`>${label}<`)
+      expect(html).toContain('value="dark"')
+      const bound = renderToHtml(AlertsPart({ ctx: ctxWith({ ...web, bound: 'proj' }), group: undefined }))
+      expect(bound).toContain('id="settings-web-appearance"')
+      for (const editor of [{ ...web, web: undefined }, oldExtension, null]) {
+        const vscode = renderToHtml(AlertsPart({ ctx: ctxWith(editor as never), group: undefined }))
+        expect(vscode).not.toContain('settings-web-appearance')
+        expect(vscode).not.toContain('Appearance')
+      }
+    } finally {
+      g.symccAppearance = was
+    }
   })
 
   test('T-1843: the web board says on its Settings page that it is a host of its own, where its settings are kept, and when a change counts', async () => {
@@ -3855,12 +3884,14 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(html.slice(branchesAt)).not.toContain('title="└─◇')
   })
 
-  test('T-1793: the Now pane ends with one dim line saying what ⌀ and ⌕ mean', async () => {
+  test('T-1793/T-2035: the Now pane ends with one dim line saying what ⌀ and ⌕ mean, outside the views that scroll', async () => {
     await loadChat()
-    const { WorkViews } = await import('../extension/webview/now')
+    const { WorkViews, NOW_LEGEND } = await import('../extension/webview/now')
     const html = renderToHtml(WorkViews({ view: view(), steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
-    expect(html).toContain('<p class="dim now-legend">⌀ = tokens · ⌕ = checker</p>')
-    expect(html.trimEnd().endsWith('<p class="dim now-legend">⌀ = tokens · ⌕ = checker</p></div>')).toBe(true)
+    // the scrolling views hold no legend: it is the pane's own last child (see the Now pane test)
+    expect(html).not.toContain('now-legend')
+    expect(html.startsWith('<div class="views">')).toBe(true)
+    expect(NOW_LEGEND).toBe('⌀ = tokens · ⌕ = checker')
     expect(html).not.toContain('✧')
   })
 
@@ -5432,10 +5463,10 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
     lanes: [],
     next: [],
     tasks: [mkTask('T-9', 'Running one'), ...today, ...yesterday, ...older].map(t => (t.id === 'T-9' ? { ...t, status: 'doing' as const, word: 'doing' } : t)),
-    doneToday: today,
+    doneToday: today.map(t => t.id),
     doneDays: [
-      { day: '2026-12-16', label: 'Yesterday', tasks: yesterday },
-      { day: '2026-12-15', label: 'Tue 15 Dec', tasks: older },
+      { day: '2026-12-16', label: 'Yesterday', ids: yesterday.map(t => t.id) },
+      { day: '2026-12-15', label: 'Tue 15 Dec', ids: older.map(t => t.id) },
     ],
     news: [],
     scouts: [],
@@ -5502,8 +5533,10 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
 
 describe('T-1881: a Tasks tab group the owner opened or closed keeps that over new board views', () => {
   const mkTask = (id: string, status: PanelTask['status'], title = `Task ${id}`): PanelTask => ({ id, title, status, word: status, kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
-  const viewOf = (tasks: PanelTask[]): PanelView => {
-    const done = tasks.filter(t => t.status === 'done')
+  const viewOf = (given: PanelTask[]): PanelView => {
+    const done = given.filter(t => t.status === 'done')
+    const days = [mkTask('T-2', 'done'), mkTask('T-4', 'done', 'Older fix')]
+    const tasks = [...given, ...days.filter(d => !given.some(t => t.id === d.id))]
     return {
       on: true,
       project: 'demo',
@@ -5520,10 +5553,10 @@ describe('T-1881: a Tasks tab group the owner opened or closed keeps that over n
       lanes: [],
       next: [],
       tasks,
-      doneToday: done,
+      doneToday: done.map(t => t.id),
       doneDays: [
-        { day: '2026-12-16', label: 'Yesterday', tasks: [mkTask('T-2', 'done')] },
-        { day: '2026-12-15', label: 'Tue 15 Dec', tasks: [mkTask('T-4', 'done', 'Older fix')] },
+        { day: '2026-12-16', label: 'Yesterday', ids: ['T-2'] },
+        { day: '2026-12-15', label: 'Tue 15 Dec', ids: ['T-4'] },
       ],
       news: [],
       scouts: [],
@@ -5687,7 +5720,7 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
       lanes: [],
       next: [],
       tasks,
-      doneToday: tasks.filter(t => t.status === 'done'),
+      doneToday: tasks.filter(t => t.status === 'done').map(t => t.id),
       doneDays: [],
       news: [],
       scouts: [],
@@ -6399,7 +6432,7 @@ describe('T-1845: an investigation\'s report files on the board', () => {
   test('panelView gives an answered investigation every try\'s report file, and a change task none', () => {
     const tasks = [{ ...base, id: 'T-7', status: 'review', kind: 'investigation', answer: 'Use postgres.' }, { ...base, id: 'T-8', status: 'done' }]
     const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.parse(at) })
-    const all = [...v.tasks, ...(v.doneDays ?? []).flatMap(d => d.tasks)]
+    const all = v.tasks
     expect(all.find(t => t.id === 'T-7')?.reports).toEqual([{ try: 1, file: files[0]! }, { try: 2, file: files[1]! }])
     expect(all.find(t => t.id === 'T-8')?.reports).toBeUndefined()
   })
@@ -6733,7 +6766,7 @@ describe("T-1916: a Tasks row shows how long its task has run, in Claude Code's 
   ]
   const board = { ...emptyBoard(), tasks, working: [{ task: 'T-1', since }] }
   const viewAt = (at: number) => panelView(board as never, { project: 'p', dir: '/tmp/p', nowMs: at })
-  const row = (v: PanelView, id: string) => [...v.tasks, ...(v.doneToday ?? []), ...(v.doneDays ?? []).flatMap(d => d.tasks)].find(t => t.id === id)!
+  const row = (v: PanelView, id: string) => v.tasks.find(t => t.id === id)!
 
   test("a running task's row has core's rowCell, the queue its place, a done task none", () => {
     const v = viewAt(nowMs)

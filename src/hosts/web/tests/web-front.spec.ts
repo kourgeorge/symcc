@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EngineState, ExtensionLine, ExtensionToWebview } from '../../vscode/contract'
 import { BEAT_MS, FRONT_IDS, startWebFront, type WebEvent, type WebFront } from '../web-front'
-import { BOUND_CLOSED, BOUND_SET } from '../web-words'
+import { APPEARANCE_KEY, APPEARANCES, BOUND_CLOSED, BOUND_SET, type AppearanceApi } from '../web-words'
 
 type WebResponse = {
   status: number
@@ -238,7 +238,7 @@ test("T-1987: a bound page changes none of VS Code's settings, whose agents run 
 })
 
 /** page.html's own script, run on fakes of the browser bits it uses: what it tells the webview, its streams, polls and timers. */
-function runPageScript(html: string, search = '') {
+function runPageScript(html: string, search = '', o: { light?: boolean; store?: Map<string, string> } = {}) {
   const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(html)![1]!
   const told: unknown[] = []
   const posted: unknown[] = []
@@ -250,10 +250,18 @@ function runPageScript(html: string, search = '') {
   const body = /<body\b([^>]*)>/.exec(html)![1]!
   const dataset: Record<string, string> = {}
   for (const [, k, v] of body.matchAll(/data-([a-z]+)="([^"]*)"/g)) dataset[k!] = v!.replace(/&quot;/g, '"').replace(/&amp;/g, '&')
-  const win: Record<string, unknown> = { dispatchEvent: (e: { data: unknown }) => void told.push(e.data), matchMedia: () => ({ matches: false }) }
+  // T-2038: the device's light or dark setting, which the test can change while the page is open
+  const media = { matches: !!o.light, listeners: [] as (() => void)[], addEventListener: (_: string, f: () => void) => void media.listeners.push(f) }
+  const device = (light: boolean) => {
+    media.matches = light
+    for (const f of media.listeners) f()
+  }
+  const win: Record<string, unknown> = { dispatchEvent: (e: { data: unknown }) => void told.push(e.data), matchMedia: () => media }
+  const classes = new Set<string>()
+  const store = o.store ?? new Map<string, string>()
   const doc: Record<string, unknown> = {}
   const document = {
-    body: { dataset, classList: { add: () => undefined } },
+    body: { dataset, classList: { add: (c: string) => void classes.add(c), remove: (c: string) => void classes.delete(c) } },
     visibilityState: 'visible',
     addEventListener: (k: string, f: () => void) => void (doc[k] = f),
   }
@@ -265,7 +273,7 @@ function runPageScript(html: string, search = '') {
     window: win,
     document,
     location: { port: '1', search },
-    localStorage: { getItem: () => null, setItem: () => undefined },
+    localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, String(v)), removeItem: (k: string) => void store.delete(k) },
     fetch: (url: string, init: { body?: string }) => {
       if (!url.startsWith('/poll?')) return (posted.push(JSON.parse(init.body!)), Promise.resolve())
       return new Promise((done, fail) =>
@@ -311,8 +319,49 @@ function runPageScript(html: string, search = '') {
     ;(doc.visibilitychange as () => void)()
   }
   const send = (win.acquireVsCodeApi as () => { postMessage: (m: unknown) => void })().postMessage
-  return { told, posted, streams, polls, get stream() { return streams.at(-1)! }, get poll() { return polls.at(-1)! }, wait, visible, send }
+  const appearance = win.symccAppearance as AppearanceApi
+  const theme = () => [...classes].filter(c => c.startsWith('vscode-')).join(' ')
+  return { told, posted, streams, polls, get stream() { return streams.at(-1)! }, get poll() { return polls.at(-1)! }, wait, visible, send, appearance, theme, device, store }
 }
+
+test('T-2038: the page paints the Appearance picked (dark on a light device), System follows the device live, and the pick is kept across a reload', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const own = await fake({ page })
+  const html = await (await fetch(`${own.base}/?token=${own.front.token}`)).text()
+  // nothing picked: System, as the device says, and it follows the device's change while open
+  const first = runPageScript(html, '', { light: true })
+  expect(first.appearance.get()).toBe('system')
+  expect(first.theme()).toBe('vscode-light')
+  first.device(false)
+  expect(first.theme()).toBe('vscode-dark')
+  first.device(true)
+  expect(first.theme()).toBe('vscode-light')
+  // Dark on a light device swaps the class at once and holds through the device's changes
+  expect(first.appearance.set('dark')).toBe('dark')
+  expect(first.theme()).toBe('vscode-dark')
+  first.device(true)
+  expect(first.theme()).toBe('vscode-dark')
+  expect(first.store.get(APPEARANCE_KEY)).toBe('dark')
+  // a reload on the same browser (its localStorage) paints dark from the start, the device still light
+  const again = runPageScript(html, '', { light: true, store: first.store })
+  expect(again.appearance.get()).toBe('dark')
+  expect(again.theme()).toBe('vscode-dark')
+  expect(again.appearance.set('light')).toBe('light')
+  again.device(false)
+  expect(again.theme()).toBe('vscode-light')
+  // a choice it does not know changes nothing, and the next one still works
+  expect(again.appearance.set('purple' as never)).toBe('light')
+  expect(again.appearance.set('system')).toBe('system')
+  expect(again.theme()).toBe('vscode-dark')
+  expect(again.store.has(APPEARANCE_KEY)).toBe(false)
+  // a broken or unknown kept value is System
+  const odd = runPageScript(html, '', { light: true, store: new Map([[APPEARANCE_KEY, 'neon']]) })
+  expect(odd.appearance.get()).toBe('system')
+  expect(odd.theme()).toBe('vscode-light')
+  // the webview's words are the page's own
+  for (const a of APPEARANCES) expect(page).toContain(`'${a.value}'`)
+  expect(page).toContain(`'${APPEARANCE_KEY}'`)
+})
 
 test('T-1987: when its event stream drops, a bound page says VS Code closed (once), and asks for the board again when it is back', async () => {
   const page = await readFile(pageFile, 'utf8')

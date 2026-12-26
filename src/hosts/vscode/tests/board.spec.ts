@@ -178,10 +178,31 @@ test('panelView keeps every dropped task newest-finished first and leaves other 
   const v = panelView({ ...emptyBoard(), tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
 
   expect(v.tasks.filter(t => t.status === 'dropped').map(t => t.id)).toEqual(['T-2', 'T-1'])
-  expect(v.doneToday?.map(t => t.id)).toEqual([])
-  expect(v.doneDays?.map(day => day.tasks.map(t => t.id))).toEqual([['T-3', 'T-6'], ['T-7']])
+  expect(v.doneToday).toEqual([])
+  expect(v.doneDays?.map(day => day.ids)).toEqual([['T-3', 'T-6'], ['T-7']])
   expect(v.tasks.filter(t => t.status === 'todo').map(t => t.id)).toEqual(['T-4'])
   expect(v.tasks.filter(t => t.status === 'failed').map(t => t.id)).toEqual(['T-5'])
+})
+
+test('T-2036: the done groups are ids into tasks, and the view holds each done task once', () => {
+  const nowMs = todayAt(12)
+  const iso = (days: number) => new Date(nowMs - days * 86_400_000).toISOString()
+  const tasks = Array.from({ length: 120 }, (_, i) => {
+    const id = `T-${i + 1}`
+    const at = iso(i % 6)
+    return { id, title: id, status: i % 10 === 9 ? 'todo' : 'done', details: `details of ${id} ${'x'.repeat(i % 7 === 0 ? 5000 : 50)}.`, created_at: at, updated_at: at, files: [], timeline: [] }
+  })
+  const v = panelView({ ...emptyBoard(), tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  const ids = [...(v.doneToday ?? []), ...(v.doneDays ?? []).flatMap(d => d.ids)]
+  expect(ids.every(id => typeof id === 'string')).toBe(true)
+  expect(ids.length).toBe(108)
+  expect(new Set(ids).size).toBe(108)
+  expect(v.doneDays?.length).toBe(5)
+  // each one is a done task in tasks
+  const byId = new Map(v.tasks.map(t => [t.id, t]))
+  expect(ids.every(id => byId.get(id)?.status === 'done')).toBe(true)
+  const json = JSON.stringify(v)
+  for (const t of tasks.filter(t => t.status === 'done')) expect(json.split(`details of ${t.id} `).length - 1).toBe(1)
 })
 
 test('T-1228: a doing task asking for more time keeps its lane and counts as running (the pause warning)', () => {
@@ -315,7 +336,7 @@ test("T-1782: a task in its test step says the step, not \"reported done\" or a 
         : { ...t, status: 'failed', runs: [handedBack], report_result: 'blocked' as const, done: 'Could not reach the server' },
   )
   const v = panelView({ ...b, tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
-  const task = (id: string) => [...v.tasks, ...(v.doneToday ?? []), ...(v.doneDays ?? []).flatMap(d => d.tasks)].find(t => t.id === id)!
+  const task = (id: string) => v.tasks.find(t => t.id === id)!
 
   // the doing task in its tests: the step word, as Claude Code's task header says it, and no note the step already says
   expect(task('T-1').word).toBe('test')
