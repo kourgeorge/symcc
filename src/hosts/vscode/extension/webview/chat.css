@@ -1018,27 +1018,41 @@ button.agent-btn:focus-visible {
 /* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
 
 @media (max-width: 480px) and (pointer: coarse) {
+  /* T-2019: a compact box on a phone; page.html's maximum-scale=1 keeps the browser from zooming in on the 14px text */
   .composer {
-    padding: 4px 8px 8px;
+    padding: 2px 6px 6px;
   }
-  /* 16px keeps a phone's browser from zooming in when the box gets the focus */
+  .composer-box {
+    padding: 2px 4px 2px 8px;
+  }
   .composer-input {
-    min-height: 40px;
-    padding: 9px 0;
-    font-size: 16px;
+    min-height: 32px;
+    padding: 6px 0;
+    font-size: 14px;
+    line-height: 20px;
   }
   .composer-bar {
-    min-height: 40px;
+    margin-top: 0;
+    min-height: 32px;
   }
   .chip {
-    height: 40px;
+    height: 32px;
     max-width: 100%;
   }
-  .send {
-    width: 40px;
-    height: 40px;
+  .composer-bar .chip[data-action='lead-session'] {
+    display: none;
   }
-  .composer-btn,
+  .composer-bar .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+  .send {
+    width: 32px;
+    height: 32px;
+  }
+  .composer-btn {
+    height: 32px;
+  }
   .fold-head {
     min-height: 40px;
   }

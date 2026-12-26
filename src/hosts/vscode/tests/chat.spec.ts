@@ -2,11 +2,13 @@
 // extension chat stream, plus theme-token compliance of the chat stylesheet and rebuilt editor bundle.
 import { describe, expect, mock, test } from 'bun:test'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ChatItem, LeadSettings, ModelInfo, PanelBandRow, PanelBranchCell, PanelChatAsk, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
+import type { ChatItem, LeadSettings, ModelInfo, PanelBandRow, PanelBranchCell, PanelChatAsk, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTaskBranch, PanelTimeline, PanelView, SlashItem } from '../protocol'
 import { createWebviewStateStore, normalizeWebviewState } from '../extension/webview/state'
 // input-history.ts has no React, so its tests import it directly, without the React mocks loadChat sets up
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
@@ -67,6 +69,7 @@ function renderToHtml(node: Renderable): string {
     .map(([k, v]) => {
       const name = k === 'className' ? 'class' : k
       if (name.startsWith('aria-') && typeof v === 'boolean') return `${name}="${String(v)}"`
+      if (name === 'style' && typeof v === 'object' && v) return `style="${escapeHtml(Object.entries(v).map(([p, x]) => `${p.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}:${String(x)}`).join(';'))}"`
       return v === true ? name : `${name}="${escapeHtml(String(v))}"`
     })
     .join(' ')
@@ -1488,9 +1491,159 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     const html = renderToHtml(BranchGraph({ branch: { title: '', into: 'main', tip: 'abc', fork: '10:00', dim: false, points: [{ kind: 'own', sha: 'a1' }, { kind: 'catch', sha: 'c1', label: 'caught up' }, { kind: 'own', sha: 'a2' }, { kind: 'merged', sha: 'm1', label: 'merged' }] } }))
     const marks = [...html.matchAll(/class="tb-cell tb-mark ([^"]*)"/g)].map(m => m[1])
     const lines = [...html.matchAll(/class="tb-cell tb-line ([^"]*)"/g)].map(m => m[1])
-    expect(marks).toEqual(['is-drop', 'is-catch', 'is-drop is-merge'])
+    expect(marks).toEqual(['is-fork', 'is-catch'])
     expect(lines).toEqual(['is-corner', 'is-line has-dot', 'is-line is-up', 'is-line has-dot', 'is-end is-up is-merge'])
   })
+
+  // T-2024: the merged one-commit branch of the owner's screenshot, and the other shapes the picture takes
+  const SHAPES: Record<string, PanelTaskBranch> = {
+    merged: { title: '', into: 'main', tip: 'ea6905e · 1h ago', fork: '14:34', dim: false, points: [{ kind: 'own', sha: '14ff837', try: 'try 1' }, { kind: 'merged', sha: 'ea6905e', label: 'merged 15:25 (ea6905e)' }] },
+    open: { title: '', into: 'main', tip: 'abc1234 · 2 min ago', fork: '09:10', dim: false, points: [{ kind: 'main', sha: 'm1' }, { kind: 'own', sha: 'a1b2c3d', try: 'try 1' }] },
+    many: { title: '', into: 'main', tip: 'abc1234 · now', fork: '10:00', dim: false, points: [{ kind: 'own', sha: 'a1a1a1a', try: 'try 1' }, { kind: 'main', sha: 'm1' }, { kind: 'catch', sha: 'c1c1c1c', label: 'caught up 11:00' }, { kind: 'own', sha: 'a2a2a2a', try: 'try 2' }, { kind: 'own', sha: 'a3a3a3a' }, { kind: 'merged', sha: 'm2m2m2m', label: 'merged 12:00 (m2m2m2m)' }, { kind: 'main', sha: 'm3' }] },
+    noFork: { title: '', into: 'main', tip: 'abc1234 · now', dim: true, points: [{ kind: 'own', sha: 'a1a1a1a' }, { kind: 'catch', sha: 'c1c1c1c', label: 'caught up 11:00' }] },
+    empty: { title: '', into: 'main', tip: 'abc1234 · now', fork: '10:00', dim: false, points: [{ kind: 'main', sha: 'm1' }], empty: 'no commits yet' },
+  }
+  const cellsOf = (tree: Renderable): { cls: string; row: number; col: number; text: string }[] => {
+    const out: { cls: string; row: number; col: number; text: string }[] = []
+    const walk = (n: Renderable) => {
+      if (Array.isArray(n)) return n.forEach(walk)
+      if (n == null || typeof n !== 'object') return
+      const style = n.props.style as { gridRow?: number; gridColumn?: number } | undefined
+      const cls = String(n.props.className ?? '')
+      if (cls.startsWith('tb-cell')) out.push({ cls, row: style?.gridRow ?? 0, col: style?.gridColumn ?? 0, text: plain(renderToHtml(n.props.children as Renderable)) })
+      walk(n.props.children as Renderable)
+    }
+    walk(tree)
+    return out
+  }
+
+  test("T-2024: a merged one-commit branch: the corner, the task's line, its dot and the merge's rise on one row, the rise under main's merge dot", async () => {
+    await loadChat()
+    const { BranchGraph } = await import('../extension/webview/task-branch')
+    const cells = cellsOf(BranchGraph({ branch: SHAPES.merged! }) as Renderable)
+    const one = (f: (c: (typeof cells)[number]) => boolean) => cells.filter(f)
+    const fork = one(c => c.cls.includes('tb-main is-fork'))[0]!
+    const corner = one(c => c.cls.includes('tb-line is-corner'))[0]!
+    const own = one(c => c.cls.includes('tb-line') && c.cls.includes('has-dot'))[0]!
+    const rise = one(c => c.cls.includes('tb-line') && c.cls.includes('is-up is-merge'))[0]!
+    expect([corner.row, own.row, rise.row]).toEqual([3, 3, 3])
+    expect(one(c => c.cls.includes('tb-line')).map(c => c.row)).toEqual([3, 3, 3])
+    expect(corner.col).toBe(fork.col)
+    expect(one(c => c.row === 1 && c.cls.includes('has-dot')).map(c => c.col)).toEqual([fork.col, rise.col])
+    // the fork time under main beside the drop; the merge's words beside the rise on the task's row, none under main
+    expect(one(c => c.cls.includes('tb-mark')).map(c => `${c.row}/${c.col} ${c.text}`)).toEqual([`2/${fork.col} 14:34`])
+    expect(rise.text).toBe('merged 15:25 (ea6905e)')
+    // the sha and try under the commit's dot
+    expect(one(c => c.cls.includes('tb-sha') || c.cls.includes('tb-try')).map(c => `${c.row}/${c.col} ${c.text}`)).toEqual([`4/${own.col} 14ff837`, `5/${own.col} try 1`])
+  })
+
+  const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  // every vertical piece meets main's line and the task's line, every dot sits on its line, in Chrome's real layout
+  const MEET = `(() => {
+    const bad = []
+    const near = (a, b) => Math.abs(a - b) <= 0.5
+    for (const g of document.querySelectorAll('.task-branch')) {
+      const shape = g.dataset.shape
+      const box = el => el.getBoundingClientRect()
+      const st = (el, p) => getComputedStyle(el, p)
+      const n = (el, p, k) => parseFloat(st(el, p)[k])
+      const at = (el, row, col) => [...g.querySelectorAll('.tb-cell')].find(c => c.style.gridRow === String(row) && c.style.gridColumn === String(col))
+      const colOf = el => el.style.gridColumn
+      const mainY = el => box(el).top + n(el, '::before', 'top') + 1
+      const lines = [...g.querySelectorAll('.tb-line')]
+      const taskY = []
+      for (const c of lines) {
+        const r = box(c)
+        const main = at(g, 1, colOf(c))
+        const my = mainY(main)
+        const dotX = box(main).left + n(main, '::after', 'left') + n(main, '::after', 'width') / 2
+        if (c.matches('.is-corner') || c.matches('.is-end.is-merge')) {
+          const top = r.top + n(c, '::before', 'top')
+          const bottomBorder = r.bottom - n(c, '::before', 'bottom') - 1
+          const x = c.matches('.is-corner') ? r.left + n(c, '::before', 'left') + 1 : r.left + n(c, '::before', 'left') + n(c, '::before', 'width') + 1
+          if (!(top <= my + 0.5 && top >= my - 1.5)) bad.push(shape + ': ' + c.className + ' starts at ' + top + ', main line at ' + my)
+          if (!near(x, dotX)) bad.push(shape + ': ' + c.className + ' at x ' + x + ', main dot at ' + dotX)
+          taskY.push([c.className, bottomBorder])
+        } else {
+          taskY.push([c.className, r.top + n(c, '::before', 'top') + 1])
+          if (c.matches('.has-dot')) taskY.push([c.className + ' dot', r.top + n(c, '::after', 'top') + n(c, '::after', 'height') / 2])
+          if (c.matches('.is-up')) {
+            const bottom = r.bottom - n(c, '::after', 'bottom')
+            if (!near(bottom, taskY[taskY.length - 1][1] + 1)) bad.push(shape + ': catch-up stub ends at ' + bottom)
+          }
+        }
+        if (!near(my, box(at(g, 1, 2)).top + n(at(g, 1, 2), '::before', 'top') + 1)) bad.push(shape + ': main line moves')
+      }
+      for (const [cls, y] of taskY) if (!near(y, taskY[0][1])) bad.push(shape + ': ' + cls + ' at y ' + y + ', the task line at ' + taskY[0][1])
+      if (!lines.length || !shape) bad.push((shape || '?') + ': nothing measured')
+      const forkLabel = g.querySelector('.tb-mark.is-fork .tb-label')
+      const corner = g.querySelector('.tb-line.is-corner')
+      if (forkLabel && corner) {
+        const f = box(forkLabel)
+        const x = box(corner).left + n(corner, '::before', 'left') + 2
+        if (!(f.left > x && f.top >= mainY(at(g, 1, 2)) && f.bottom <= taskY[0][1])) bad.push(shape + ': fork time not under main beside the drop')
+      }
+      const merged = g.querySelector('.tb-merged')
+      if (merged) {
+        const rise = merged.parentElement
+        const m = box(merged)
+        if (!(m.top >= box(rise).top - 0.5 && m.bottom <= box(rise).bottom + 0.5)) bad.push(shape + ': merged label off the task row')
+        if (!near((m.top + m.bottom) / 2, taskY[0][1])) bad.push(shape + ': merged label not level with the task line')
+        if (m.left + n(merged, null, 'paddingLeft') <= box(rise).left + n(rise, '::before', 'width') + 2) bad.push(shape + ': merged label over the rise')
+      }
+    }
+    return JSON.stringify(bad)
+  })()`
+
+  test.skipIf(!existsSync(CHROME))("T-2024: in Chrome, the fork's corner and the merge's rise meet main's line and the task's line with no gap, in each shape", async () => {
+    await loadChat()
+    const { BranchGraph } = await import('../extension/webview/task-branch')
+    const css = (await readFile(join(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8')) + (await readFile(join(root, 'src/hosts/vscode/extension/webview/board.css'), 'utf8'))
+    const graphs = Object.entries(SHAPES)
+      .map(([shape, branch]) => renderToHtml(BranchGraph({ branch }) as Renderable).replace(/<div class="task-branch( is-dim)?"/, `<div data-shape="${shape}" class="task-branch$1"`))
+      .join('<br>')
+    const profile = await mkdtemp(join(tmpdir(), 'symcc-tb-'))
+    const page = join(profile, 'branch.html')
+    await writeFile(page, `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${graphs}</body></html>`)
+    const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--allow-file-access-from-files', 'about:blank'], { stdio: 'ignore' })
+    const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
+    try {
+      let port = ''
+      for (let i = 0; i < 300 && !port; i++) {
+        await pause(100)
+        port = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').then(s => s.split('\n')[0] ?? '', () => '')
+      }
+      expect(port ? 'chrome started' : 'chrome gave no port').toBe('chrome started')
+      const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[]
+      const ws = new WebSocket(targets.find(t => t.type === 'page')?.webSocketDebuggerUrl ?? '')
+      await new Promise(done => (ws.onopen = done))
+      let id = 0
+      const waiting = new Map<number, (m: { result?: { result?: { value?: string } } }) => void>()
+      ws.onmessage = e => {
+        const m = JSON.parse(String(e.data))
+        waiting.get(m.id)?.(m)
+        waiting.delete(m.id)
+      }
+      const cdp = (method: string, params: object = {}) =>
+        new Promise<{ result?: { result?: { value?: string } } }>(done => {
+          waiting.set(++id, done)
+          ws.send(JSON.stringify({ id, method, params }))
+        })
+      await cdp('Page.navigate', { url: `file://${page}` })
+      let seen = ''
+      for (let i = 0; i < 50 && !seen; i++) {
+        await pause(100)
+        const r = await cdp('Runtime.evaluate', { expression: `document.querySelectorAll('.task-branch').length === ${Object.keys(SHAPES).length} ? ${MEET} : ''`, returnByValue: true })
+        seen = r.result?.result?.value ?? ''
+      }
+      expect(seen).toBe('[]')
+      ws.close()
+    } finally {
+      chrome.kill()
+      await pause(300)
+      await rm(profile, { recursive: true, force: true })
+    }
+  }, 60000)
 
   test('T-1917: a task with no branch has no Branch section', async () => {
     const { v, shown } = pageTask(false)

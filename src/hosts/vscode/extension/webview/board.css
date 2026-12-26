@@ -282,11 +282,18 @@ button.merged-file:focus-visible {
   --tb-own: var(--tone-ide);
   --tb-merge: var(--tone-success);
   --dot: 8px;
+  /* T-2024: main's line, the marks under it and the task's line are rows of one fixed height, so the fork's corner and
+     the merge's rise (cells of the task's line) reach main's line exactly: up from the task's line's middle to main's */
+  --tb-row: 16px;
+  --tb-mid: calc(var(--tb-row) / 2 - 1px);
+  --tb-up: calc(var(--tb-row) * -1.5);
   display: grid;
+  grid-template-rows: var(--tb-row) var(--tb-row) var(--tb-row);
   grid-auto-rows: auto;
   align-items: center;
   width: max-content;
   font-size: 11px;
+  line-height: 14px;
   color: var(--dim);
 }
 .task-branch.is-dim {
@@ -312,7 +319,8 @@ button.merged-file:focus-visible {
 }
 .tb-main,
 .tb-line {
-  height: 16px;
+  align-self: stretch;
+  height: var(--tb-row);
 }
 /* a line through the cell (::before) and its dot (::after) */
 .tb-main::before,
@@ -321,21 +329,18 @@ button.merged-file:focus-visible {
   position: absolute;
   left: 0;
   right: 0;
-  top: 7px;
+  top: var(--tb-mid);
   border-top: 2px solid var(--tb-line);
 }
 .tb-main.is-fork::before {
   left: calc(var(--dot) / 2);
-}
-.tb-line::before {
-  border-color: var(--tb-line) !important;
 }
 .tb-main.has-dot::after,
 .tb-line.has-dot::after {
   content: '';
   position: absolute;
   left: 0;
-  top: 4px;
+  top: calc(var(--tb-row) / 2 - var(--dot) / 2);
   width: var(--dot);
   height: var(--dot);
   border-radius: 50%;
@@ -345,14 +350,15 @@ button.merged-file:focus-visible {
 .tb-line.has-dot::after {
   background: var(--tb-own);
 }
-/* the task's line leaves main at the fork (╰), meets it at a catch-up (┴) and ends at its last point (or goes up: ╯) */
+/* the task's line leaves main at the fork (╰, one piece from main's dot down), meets it at a catch-up (┴) and ends at its
+   last point, or goes up into main's merge dot (╯, one piece, green) */
 .tb-line.is-corner::before {
   content: '';
   position: absolute;
   left: calc(var(--dot) / 2 - 1px);
   right: 0;
-  top: -8px;
-  height: 15px;
+  top: var(--tb-up);
+  bottom: var(--tb-mid);
   border-left: 2px solid var(--tb-line);
   border-bottom: 2px solid var(--tb-line);
   border-bottom-left-radius: 6px;
@@ -365,39 +371,39 @@ button.merged-file:focus-visible {
   position: absolute;
   left: 0;
   width: calc(var(--dot) / 2);
-  top: 7px;
+  top: var(--tb-mid);
   border-top: 2px solid var(--tb-line);
 }
-.tb-line.is-up:not(.has-dot)::after {
+.tb-line.is-end.is-merge::before {
+  width: calc(var(--dot) / 2 - 1px);
+  top: var(--tb-up);
+  bottom: var(--tb-mid);
+  border-top: 0;
+  border-right: 2px solid var(--tb-merge);
+  border-bottom: 2px solid var(--tb-merge);
+  border-bottom-right-radius: 6px;
+}
+.tb-line.is-up:not(.has-dot):not(.is-merge)::after {
   content: '';
   position: absolute;
   left: calc(var(--dot) / 2 - 1px);
-  top: -8px;
-  height: 17px;
+  top: calc(var(--tb-row) / -4);
+  bottom: var(--tb-mid);
   border-left: 2px solid var(--tb-line);
 }
-.tb-line.is-up.is-merge:not(.has-dot)::after {
-  border-left-color: var(--tb-merge);
+.tb-merged {
+  display: block;
+  padding-left: calc(var(--dot) / 2 + 6px);
+  line-height: var(--tb-row);
+  color: var(--tb-merge);
 }
 .tb-mark {
   display: flex;
   align-items: baseline;
   gap: 3px;
-  min-height: 14px;
 }
-.tb-mark.is-drop {
-  padding-left: calc(var(--dot) / 2 + 4px);
-}
-.tb-mark.is-drop::before {
-  content: '';
-  position: absolute;
-  left: calc(var(--dot) / 2 - 1px);
-  top: 0;
-  bottom: 0;
-  border-left: 2px solid var(--tb-line);
-}
-.tb-mark.is-drop.is-merge::before {
-  border-left-color: var(--tb-merge);
+.tb-mark.is-fork {
+  padding-left: calc(var(--dot) / 2 + 5px);
 }
 .tb-arrow {
   color: var(--tb-own);
