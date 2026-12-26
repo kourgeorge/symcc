@@ -9,6 +9,8 @@ export type WebviewState = {
   selectedTask?: string | null
   /** Explicit user open/collapsed state for the Now Task timeline panel (`null`/undefined = default). */
   timelineOpen?: boolean | null
+  /** The Now pane's width the owner dragged it to, in px (`null`/undefined = the CSS default). */
+  nowWidth?: number | null
 }
 
 export type StateApi = {
@@ -25,7 +27,11 @@ export type WebviewStateStore = {
   setSelectedTask: (id: string | null) => void
   getTimelineOpen: () => boolean | null
   setTimelineOpen: (open: boolean | null) => void
+  getNowWidth: () => number | null
+  setNowWidth: (width: number | null) => void
 }
+
+const isWidth = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
 
 export function normalizeWebviewState(raw: unknown): WebviewState {
   if (!raw || typeof raw !== 'object') return {}
@@ -41,6 +47,7 @@ export function normalizeWebviewState(raw: unknown): WebviewState {
   if (typeof record.timelineOpen === 'boolean' || record.timelineOpen === null) {
     out.timelineOpen = record.timelineOpen
   }
+  if (isWidth(record.nowWidth) || record.nowWidth === null) out.nowWidth = record.nowWidth
   return out
 }
 
@@ -72,7 +79,8 @@ export function createWebviewStateStore(api?: StateApi): WebviewStateStore {
     if ('draft' in next) merged.draft = typeof next.draft === 'string' ? next.draft : ''
     if ('selectedTask' in next) merged.selectedTask = typeof next.selectedTask === 'string' ? next.selectedTask : null
     if ('timelineOpen' in next) merged.timelineOpen = typeof next.timelineOpen === 'boolean' ? next.timelineOpen : null
-    if (merged.draft === current.draft && merged.selectedTask === current.selectedTask && merged.timelineOpen === current.timelineOpen) return { ...current }
+    if ('nowWidth' in next) merged.nowWidth = isWidth(next.nowWidth) ? next.nowWidth : null
+    if (merged.draft === current.draft && merged.selectedTask === current.selectedTask && merged.timelineOpen === current.timelineOpen && merged.nowWidth === current.nowWidth) return { ...current }
     current = merged
     writeApiState(api, current)
     return { ...current }
@@ -92,6 +100,10 @@ export function createWebviewStateStore(api?: StateApi): WebviewStateStore {
     getTimelineOpen: () => (typeof current.timelineOpen === 'boolean' ? current.timelineOpen : null),
     setTimelineOpen: (open: boolean | null) => {
       patch({ timelineOpen: open })
+    },
+    getNowWidth: () => (isWidth(current.nowWidth) ? current.nowWidth : null),
+    setNowWidth: (width: number | null) => {
+      patch({ nowWidth: width })
     },
   }
 }

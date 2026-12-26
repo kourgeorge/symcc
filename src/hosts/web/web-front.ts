@@ -13,7 +13,7 @@ import { readFile, realpath } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { hostname, networkInterfaces } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
-// @ts-ignore: the root's env.d.ts declares no node:zlib (the extension's node types do); the little of it used here is typed below (T-2031)
+// @ts-ignore: the root and extension typechecks see node types differently (one has node:zlib, one not); typed below (T-2031)
 import * as nodeZlib from 'node:zlib'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
 import { BOUND_CLOSED, BOUND_SET } from './web-words'

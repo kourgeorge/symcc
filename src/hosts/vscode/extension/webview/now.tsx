@@ -72,6 +72,8 @@ export function Now({
   focus,
   draft,
   onDraftChange,
+  nowWidth,
+  onNowWidthChange,
   onSay,
   onTask,
   onOpenSession,
@@ -96,6 +98,9 @@ export function Now({
   /** the old inline task timeline's open state; the work pane no longer has one (a task click opens it on the board) */
   timelineOpen?: boolean | null
   onTimelineOpenChange?: (open: boolean) => void
+  /** T-2034: the Now pane's width the owner chose, kept outside Now so a tab switch (which unmounts it) keeps it */
+  nowWidth?: number | null
+  onNowWidthChange?: (width: number | null) => void
   onSay: Say
   onTask: (id: string) => void
   onOpenSession?: (req: SessionRequest) => void
@@ -103,7 +108,11 @@ export function Now({
   onScouts?: () => void
 }) {
   const stacked = useMedia(STACKED)
-  const [workWidth, setWorkWidth] = useState<number | null>(null)
+  const [workWidth, setWorkWidthState] = useState<number | null>(() => nowWidth ?? null)
+  const setWorkWidth = (width: number | null) => {
+    setWorkWidthState(width)
+    onNowWidthChange?.(width)
+  }
   const [resizing, setResizing] = useState(false)
   const nowRef = useRef<HTMLDivElement>(null)
   const viewsRef = useRef<HTMLElement>(null)
