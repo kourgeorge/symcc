@@ -852,6 +852,138 @@ describe('Now work pane resizing', () => {
   })
 })
 
+describe('T-2018: on a phone the chat fills the page and Now opens as a drawer from a bar above it', () => {
+  const need = (id: string): PanelNeed => ({ id, kind: 'review', title: `Review ${id}` }) as PanelNeed
+  const phoneView = (needs: PanelNeed[], running: number, next: number): PanelView => ({
+    on: true, project: 'project', branch: 'branch', mode: 'review', modes: [], maxParallel: 1,
+    needs, lanes: [], next: [], tasks: [], news: [], scouts: [],
+    counts: { needs: needs.length, running, next, doneToday: 0, backlog: 0 },
+    idle: { kind: 'done', text: 'idle', next: [], more: 0 },
+    upNext: { tasks: [], more: 0 },
+    orgMem: { file: '', max: 0, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
+    dir: '', nowMs: 0,
+  })
+  type NowMod = { NowBar: (p: { view: PanelView; open: boolean; onOpen: () => void }) => Renderable; nowSummary: (v: PanelView) => { needs: string; rest: string } }
+  const text = (html: string) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+  const isNode = (n: unknown): n is VNode => typeof n === 'object' && n !== null && !Array.isArray(n)
+  const kids = (n: VNode) => ([] as Renderable[]).concat(n.props.children as Renderable).flat(3).filter(isNode)
+  const byClass = (n: VNode, cls: string) => kids(n).find(k => String(k.props.className ?? '').split(' ').includes(cls))
+  const withMedia = async <T,>(phone: boolean, run: () => Promise<T> | T) => {
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
+    Object.defineProperty(globalThis, 'matchMedia', { configurable: true, value: () => ({ matches: phone, addEventListener: () => undefined, removeEventListener: () => undefined }) })
+    try {
+      return await run()
+    } finally {
+      if (had) Object.defineProperty(globalThis, 'matchMedia', had)
+      else Reflect.deleteProperty(globalThis, 'matchMedia')
+    }
+  }
+
+  test('the bar sums up Now in one line, the needs-you count in its colour and as a badge', async () => {
+    await loadViews()
+    const now = (await import('../extension/webview/now')) as unknown as NowMod
+    expect(now.nowSummary(phoneView([need('T-1')], 2, 3))).toEqual({ needs: '1 needs you', rest: '2 running · 3 up next' })
+    expect(now.nowSummary(phoneView([], 0, 0))).toEqual({ needs: '', rest: 'nothing running' })
+    expect(now.nowSummary(phoneView([need('T-1'), need('T-2')], 0, 0))).toEqual({ needs: '2 needs you', rest: '' })
+    let opened = 0
+    const bar = now.NowBar({ view: phoneView([need('T-1')], 2, 0), open: false, onOpen: () => void opened++ }) as VNode
+    const html = renderToHtml(bar)
+    expect(text(html)).toBe('Now · 1 needs you · 2 running1')
+    expect(html).toContain('class="now-bar has-needs"')
+    expect(html).toContain('<span class="now-bar-needs">1 needs you</span>')
+    expect(html).toContain('<span class="now-bar-badge" aria-hidden="true">1</span>')
+    expect(html).toContain('aria-expanded="false"')
+    ;(bar.props.onClick as () => void)()
+    expect(opened).toBe(1)
+    const calm = renderToHtml(now.NowBar({ view: phoneView([], 1, 0), open: true, onOpen: () => undefined }))
+    expect(text(calm)).toBe('Now · 1 running')
+    expect(calm).toContain('class="now-bar"')
+    expect(calm).not.toContain('now-bar-badge')
+    expect(calm).toContain('aria-expanded="true"')
+  })
+
+  test('the bar opens the drawer; its close button, a tap outside, Esc or opening a task close it', async () => {
+    const { pages } = await loadViews()
+    const tasks: string[] = []
+    const props: Parameters<typeof pages.Now>[0] = {
+      view: phoneView([need('T-1')], 1, 0), chat: [], busy: false, steps: {},
+      lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
+      ready: true, focus: null, draft: '', onDraftChange: () => undefined,
+      onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+      onSay: () => undefined, onTask: id => void tasks.push(id),
+    }
+    let onKey: ((e: { key: string }) => void) | undefined
+    const hadDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { addEventListener: (_: string, fn: typeof onKey) => void (onKey = fn), removeEventListener: () => void (onKey = undefined) } })
+    hookSlots = []
+    const render = () => {
+      hookIndex = 0
+      runEffects = true
+      try {
+        return pages.Now(props) as VNode
+      } finally {
+        runEffects = false
+      }
+    }
+    try {
+      await withMedia(true, () => {
+        let tree = render()
+        const aside = () => byClass(tree, 'now-views')!
+        const bar = () => kids(byClass(tree, 'now-chat')!).find(v => (v.type as { name?: string }).name === 'NowBar')
+        expect(aside().props.className).toBe('now-views')
+        expect(aside().props.id).toBe('now-drawer')
+        expect(byClass(tree, 'now-scrim')).toBeUndefined()
+        expect(bar()?.props.open).toBe(false)
+        // the drawer's views open as on a wide page: it has the screen's full height
+        expect(findVNode(aside(), v => (v.type as { name?: string }).name === 'WorkViews')?.props.stacked).toBe(false)
+        const reopen = () => {
+          ;(bar()!.props.onOpen as () => void)()
+          tree = render()
+          expect(aside().props.className).toBe('now-views is-open')
+          expect(bar()?.props.open).toBe(true)
+        }
+        reopen()
+        expect(byClass(tree, 'now-scrim')).toBeDefined()
+        const close = findVNode(aside(), v => v.type === 'button' && v.props['aria-label'] === 'Close Now')!
+        ;(close.props.onClick as () => void)()
+        tree = render()
+        expect(aside().props.className).toBe('now-views')
+        reopen()
+        ;(byClass(tree, 'now-scrim')!.props.onClick as () => void)()
+        tree = render()
+        expect(aside().props.className).toBe('now-views')
+        reopen()
+        onKey?.({ key: 'Enter' })
+        tree = render()
+        expect(aside().props.className).toBe('now-views is-open')
+        onKey?.({ key: 'Escape' })
+        tree = render()
+        expect(aside().props.className).toBe('now-views')
+        reopen()
+        ;(findVNode(aside(), v => (v.type as { name?: string }).name === 'WorkViews')!.props.onTask as (id: string) => void)('T-1')
+        tree = render()
+        expect(tasks).toEqual(['T-1'])
+        expect(aside().props.className).toBe('now-views')
+      })
+      hookSlots = []
+      await withMedia(false, () => {
+        const tree = render()
+        expect(kids(byClass(tree, 'now-chat')!).some(v => (v.type as { name?: string }).name === 'NowBar')).toBe(false)
+        expect(byClass(tree, 'now-scrim')).toBeUndefined()
+        const aside = byClass(tree, 'now-views')!
+        expect(aside.props.id).toBeUndefined()
+        expect(kids(aside).length).toBe(1)
+        ;(findVNode(aside, v => (v.type as { name?: string }).name === 'WorkViews')!.props.onTask as (id: string) => void)('T-2')
+        expect(tasks).toEqual(['T-1', 'T-2'])
+      })
+    } finally {
+      hookSlots = null
+      if (hadDocument) Object.defineProperty(globalThis, 'document', hadDocument)
+      else Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
+})
+
 describe('extension chat input history navigation', () => {
   test('ownerHistory keeps only non-empty submitted owner messages in chronological order without consecutive duplicates', () => {
     const chat: ChatItem[] = [

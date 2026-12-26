@@ -57,6 +57,44 @@ test('the phone rules never stand on width alone, so the VS Code sidebar and a s
     expect(`${file}: ${/@media \(max-width: 480px\) \{/.test(read(file))}`).toBe(`${file}: false`)
 })
 
+/** a CSS file without its phone blocks: what VS Code's panel and sidebar get */
+const offPhone = (css: string) => {
+  let out = css
+  for (let at = out.indexOf('@media (max-width: 480px) and (pointer: coarse)'); at >= 0; at = out.indexOf('@media (max-width: 480px) and (pointer: coarse)')) {
+    let depth = 0
+    let end = at
+    for (; end < out.length; end++) {
+      if (out[end] === '{') depth++
+      else if (out[end] === '}' && --depth === 0) break
+    }
+    out = out.slice(0, at) + out.slice(end + 1)
+  }
+  return out
+}
+
+test('T-2018: on a phone the chat fills the page: the inline Now pane is hidden, the bar and the drawer are styled', () => {
+  const phone = blocks(read('now.css'), PHONE)
+  const rule = (sel: string) => new RegExp(`(?:^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(phone)?.[1] ?? ''
+  expect(rule('.now')).toContain('grid-template-rows: minmax(0, 1fr)')
+  const drawer = rule('.now > .now-views')
+  for (const want of ['position: absolute', 'display: none', 'overflow-y: auto', 'max-height: none', 'width: min(88%, 400px)']) expect(`drawer: ${drawer.includes(want) ? want : 'no ' + want}`).toBe(`drawer: ${want}`)
+  expect(rule('.now > .now-views.is-open')).toContain('display: block')
+  expect(rule('.now-scrim')).toContain('inset: 0')
+  expect(rule('.now-bar')).toContain('min-height: 40px')
+  expect(rule('.now-bar.has-needs')).toContain('var(--warn)')
+  expect(rule('.now-bar-needs')).toContain('color: var(--warn)')
+  expect(rule('.now-bar-badge')).toContain('background: var(--warn)')
+  expect(rule('.now-drawer-head')).toContain('position: sticky')
+})
+
+test('T-2018: outside the phone query the Now pane keeps its layout: beside the chat, or above it in 28vh under 720px', () => {
+  const css = offPhone(read('now.css'))
+  for (const sel of ['.now-bar', '.now-scrim', '.now-drawer-head', '.is-open', 'now-drawer-in']) expect(`${sel}: ${css.includes(sel)}`).toBe(`${sel}: false`)
+  expect(css).toContain('grid-template-columns: minmax(320px, 1fr) 8px minmax(280px, min(var(--now-views-width, clamp(280px, 31%, 380px)), calc(100% - 328px)));')
+  expect(css).toMatch(/\.now-views \{\s*order: -1;\s*max-height: 28vh;/)
+  expect(offPhone(read('chat.css'))).not.toContain('.now-bar')
+})
+
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const preview = join(extension, 'preview', 'index.html')
 const canDraw = existsSync(CHROME) && existsSync(join(extension, 'dist', 'preview.js'))
@@ -103,14 +141,23 @@ test.skipIf(!canDraw)('at 375px on a touch screen no page is wider than the scre
     }
     await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 740, deviceScaleFactor: 1, mobile: false })
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
-    const pages = ['page=now', 'page=board', 'page=board&click=.task%20.row', 'page=trees', 'page=scouts', 'page=memory', 'page=settings', 'page=settings&at=roles', 'page=guide']
+    const pages = ['page=now', 'page=now&click=.now-bar', 'page=board', 'page=board&click=.task%20.row', 'page=trees', 'page=scouts', 'page=memory', 'page=settings', 'page=settings&at=roles', 'page=guide']
     for (const page of pages) {
       const seen = await draw(page)
       expect(`${page}: ${seen.scrollW}px wide, past the screen: ${seen.out.join(' ')}`).toBe(`${page}: ${seen.W}px wide, past the screen: `)
       expect(`${page}: rows ${seen.row}`).toBe(`${page}: rows 40px`)
     }
+    // T-2018: the chat fills a phone's page; Now is a bar above it, and opens as a drawer from the bar
+    const nowPane = `JSON.stringify({ pane: getComputedStyle(document.querySelector('.now-views')).display, bar: !!document.querySelector('.now-bar'), chat: Math.round(document.querySelector('.now-chat').getBoundingClientRect().width) })`
+    const look = async (query: string) => {
+      await draw(query)
+      return JSON.parse((await cdp('Runtime.evaluate', { expression: nowPane, returnByValue: true })).result?.result?.value ?? '{}') as { pane: string; bar: boolean; chat: number }
+    }
+    expect(await look('page=now')).toEqual({ pane: 'none', bar: true, chat: 375 })
+    expect(await look('page=now&click=.now-bar')).toEqual({ pane: 'block', bar: true, chat: 375 })
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
     expect(`mouse: rows ${(await draw('page=board')).row}`).toBe('mouse: rows 22px')
+    expect(await look('page=now')).toEqual({ pane: 'block', bar: false, chat: 375 })
     ws.close()
   } finally {
     chrome.kill()
