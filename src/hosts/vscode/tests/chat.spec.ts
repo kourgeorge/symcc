@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ChatItem, LeadSettings, ModelInfo, PanelBranchCell, PanelChatAsk, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
+import type { ChatItem, LeadSettings, ModelInfo, PanelBandRow, PanelBranchCell, PanelChatAsk, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
 import { createWebviewStateStore, normalizeWebviewState } from '../extension/webview/state'
 // input-history.ts has no React, so its tests import it directly, without the React mocks loadChat sets up
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
@@ -14,7 +14,7 @@ import { TURN_START, addStep, turnSteps } from '../steps'
 import { pageNav, panelView } from '../view'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
-import { LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, liveBranchBlocks, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
+import { bandItems, LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, liveBranchBlocks, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
 import { depFacts } from '../../../engine/core/dep-facts'
 import { taskBranchTitle, type TaskBranchFacts } from '../../../engine/core/task-branch'
 import { todayAt } from '../../../tests/day-clock'
@@ -79,6 +79,7 @@ type ChatExports = {
     chat: ChatItem[]
     news: PanelNews[]
     lanes: PanelLane[]
+    band?: PanelBandRow[]
     busy: boolean
     lead: PanelStep[]
     ready: boolean
@@ -636,7 +637,7 @@ describe('T-1932: the Chat tab has no Tasks strip above the chat', () => {
     const lane: PanelLane = { id: 'T-7', title: 'Title of T-7', kind: 'feature', stations: ['work', 'check', 'queue', 'tests', 'done'], at: 0, skipped: [], sinceMs: Date.now() - 60_000, tryNo: 1, tries: 3, agent: true, running: 'work' }
     const view: PanelView = {
       on: true, project: 'project', branch: 'branch', mode: 'review', modes: [], maxParallel: 1,
-      needs: [], lanes: [lane], next: [], tasks: [sampleTask('T-7', 'doing', 'running', { title: 'Title of T-7' })], news: [], scouts: [],
+      needs: [], lanes: [lane], band: [{ id: 'T-7', title: 'Title of T-7', kind: 'run', icon: '▶', state: '', sinceMs: Date.now() - 60_000, tail: '' }], next: [], tasks: [sampleTask('T-7', 'doing', 'running', { title: 'Title of T-7' })], news: [], scouts: [],
       counts: { needs: 0, running: 1, next: 0, doneToday: 0, backlog: 0 },
       idle: { kind: 'done', text: 'idle', next: [], more: 0 },
       upNext: { tasks: [], more: 0 },
@@ -653,7 +654,7 @@ describe('T-1932: the Chat tab has no Tasks strip above the chat', () => {
       }))
       expect(html).not.toContain('Active task progress')
       expect(html).not.toContain('task-strip')
-      expect(html).toContain('aria-label="Running agents"')
+      expect(html).toContain('aria-label="Active tasks"')
       expect(html).toMatch(/class="agents-strip"[^]*data-task="T-7"/)
     } finally {
       if (originalMatchMedia) Object.defineProperty(globalThis, 'matchMedia', originalMatchMedia)
@@ -690,7 +691,7 @@ describe("T-1951: the agents strip starts each task row with core's stage icon",
     ])
   })
 
-  test('a worker row reads "▶ T-n … work", a checker row "⌕", a tests row "⊛", with no spinner and the stage word last', async () => {
+  test('T-2010: a worker row reads "▶ T-n <time> …", a checker row "⌕", a tests row "⊛", as Claude Code\'s band (the icon says the stage)', async () => {
     const { pages } = await loadViews()
     const originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
     Object.defineProperty(globalThis, 'matchMedia', {
@@ -705,15 +706,15 @@ describe("T-1951: the agents strip starts each task row with core's stage icon",
         onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
         onSay: () => undefined, onTask: () => undefined,
       }))
-      const strip = html.slice(html.indexOf('aria-label="Running agents"'))
+      const strip = html.slice(html.indexOf('aria-label="Active tasks"'))
       const row = (id: string) => strip.split('<li ').find(p => p.includes(`data-task="${id}"`))?.split('</li>')[0] ?? ''
       const text = (id: string) => row(id).replace(/^[^>]*>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-      expect(html).toContain('aria-label="Running agents"')
+      expect(html).toContain('aria-label="Active tasks"')
       expect(strip).not.toContain('codicon-loading')
-      expect(text('T-1')).toMatch(/^▶ T-1 Works work\b/)
-      expect(text('T-2')).toMatch(/^⌕ T-2 Checked check\b/)
-      expect(text('T-3')).toMatch(/^⊛ T-3 Tested tests\b/)
-      expect(row('T-1')).toMatch(/class="agent-icon"[^>]*>▶<[^]*class="task-ref[^]*class="agent-title"[^]*class="agent-stage">work</)
+      expect(text('T-1')).toMatch(/^▶ T-1 \d[\dhms ]*s Works\b/)
+      expect(text('T-2')).toMatch(/^⌕ T-2 \d[\dhms ]*s Checked\b/)
+      expect(text('T-3')).toMatch(/^⊛ T-3 \d[\dhms ]*s Tested\b/)
+      expect(row('T-1')).toMatch(/class="agent-icon"[^>]*>▶<[^]*class="task-ref[^]*class="agent-stage">[^<]+<[^]*class="agent-title"/)
     } finally {
       if (originalMatchMedia) Object.defineProperty(globalThis, 'matchMedia', originalMatchMedia)
       else Reflect.deleteProperty(globalThis, 'matchMedia')
@@ -5794,13 +5795,14 @@ describe('T-1885: every task id in the panel has the one id look (.task-ref), it
   })
 })
 
-describe('T-1896: the running agents strip just above the prompt box', () => {
-  const lane = (id: string, at: number, x: Partial<PanelLane> = {}): PanelLane => ({ id, title: `Title of ${id}`, kind: 'feature', stations: ['work', 'check', 'queue', 'tests', 'done'], at, skipped: [], sinceMs: Date.now() - 90_000, tryNo: 1, tries: 3, agent: true, ...x })
+describe("T-1896, T-2010: the strip just above the prompt box shows core's band rows, as Claude Code's band", () => {
+  const row = (id: string, kind: PanelBandRow['kind'], x: Partial<PanelBandRow> = {}): PanelBandRow => ({ id, title: `Title of ${id}`, kind, icon: kind === 'run' ? '▶' : kind === 'next' ? '○' : '?', state: kind === 'next' ? 'next up' : kind === 'you' ? 'waiting' : '', tail: '', ...x })
   const scout = (name: string, running: boolean) => ({ name, every: 'daily', running, paused: false, lastRunMs: Date.now() - 30_000 })
-  const props = (lanes: PanelLane[], scouts: ReturnType<typeof scout>[], onTask: (id: string) => void = () => undefined, onScout?: (name: string) => void) => ({
+  const props = (band: PanelBandRow[], scouts: ReturnType<typeof scout>[], onTask: (id: string) => void = () => undefined, onScout?: (name: string) => void) => ({
     chat: [] as ChatItem[],
     news: [] as PanelNews[],
-    lanes,
+    lanes: [] as PanelLane[],
+    band,
     lead: [] as PanelStep[],
     busy: false,
     ready: true,
@@ -5818,63 +5820,68 @@ describe('T-1896: the running agents strip just above the prompt box', () => {
     const tree = (LeadChat as unknown as (p: unknown) => Renderable)(p)
     return { tree, html: renderToHtml(tree) }
   }
+  const stripOf = (html: string) => html.slice(html.indexOf('agents-strip'), html.indexOf('</ul>', html.indexOf('agents-strip')))
 
-  test('a worker, a checker and a running scout each get a row with their id or name and stage, above the prompt', async () => {
+  test('each band row draws its icon, id, ticking time, state, title and tail; a running scout follows; rows open their task or scout', async () => {
     const opened: string[] = []
     const scouted: string[] = []
     const { tree, html } = await draw(
-      props([lane('T-7', 0, { tokens: 12_300, running: 'work' }), lane('T-8', 1, { running: 'check' }), lane('T-9', 0, { agent: false, at: 4, doneMs: Date.now() }), lane('T-10', 2, { agent: false, place: 2 })], [scout('gaps-bot', true), scout('idle-bot', false)], id => opened.push(id), n => scouted.push(n)),
+      props([row('T-7', 'run', { sinceMs: Date.now() - 63_000, state: '↺2', tail: 'fixing tests' }), row('T-8', 'run', { icon: '⌕' }), row('T-9', 'you', { tail: 'Which way?' })], [scout('gaps-bot', true), scout('idle-bot', false)], id => opened.push(id), n => scouted.push(n)),
     )
-    expect(html).toContain('aria-label="Running agents"')
-    const strip = html.slice(html.indexOf('agents-strip'), html.indexOf('</ul>', html.indexOf('agents-strip')))
-    expect(strip).toMatch(/data-agent="worker" data-task="T-7".*class="task-ref">T-7<.*Title of T-7.*class="agent-stage">work<.*1m 3\d?s.*⌀ 12\.3k/s)
-    expect(strip).toMatch(/data-agent="checker" data-task="T-8".*class="task-ref">T-8<.*class="agent-stage">check</s)
+    expect(html).toContain('aria-label="Active tasks"')
+    const strip = stripOf(html)
+    expect(strip).toMatch(/data-agent="run" data-task="T-7".*class="agent-icon"[^>]*>▶<.*class="task-ref">T-7<.*class="agent-stage">1m \d+s ↺2<.*Title of T-7.*class="agent-tail dim">fixing tests</s)
+    expect(strip).toMatch(/data-agent="run" data-task="T-8".*>⌕<.*class="task-ref">T-8</s)
+    expect(strip).toMatch(/class="agent-row agent-you" data-agent="you" data-task="T-9".*class="agent-stage">waiting<.*Which way\?/s)
     expect(strip).toMatch(/data-agent="scout" data-scout="gaps-bot".*gaps-bot/s)
-    // merged, queued-waiting and idle agents aren't running
-    for (const not of ['T-9', 'T-10', 'idle-bot', 'agents-more']) expect(strip).not.toContain(not)
+    expect(strip).not.toContain('idle-bot')
     // between the stream and the composer: before the prompt's input
     expect(html.indexOf('agents-strip')).toBeGreaterThan(html.indexOf('class="stream"'))
     expect(html.indexOf('<textarea')).toBeGreaterThan(html.indexOf('agents-strip'))
-    // a task row opens its task, a scout row its scout
-    const row = findVNode(tree, v => v.type === 'button' && v.props.className === 'agent-btn' && String(v.props.title).startsWith('T-8'))!
-    ;(row.props.onClick as () => void)()
+    const btn = findVNode(tree, v => v.type === 'button' && v.props.className === 'agent-btn' && String(v.props.title).startsWith('T-9'))!
+    ;(btn.props.onClick as () => void)()
     const scoutRow = findVNode(tree, v => v.type === 'button' && v.props.className === 'agent-btn' && String(v.props.title).includes('gaps-bot'))!
     ;(scoutRow.props.onClick as () => void)()
-    expect(opened).toEqual(['T-8'])
+    expect(opened).toEqual(['T-9'])
     expect(scouted).toEqual(['gaps-bot'])
   })
 
-  test('T-1907: the strip shows the lanes the view marks running, in core\'s stage words (queue, not "merge")', async () => {
-    const { panelView } = await import('../view')
+  test('T-2010: a worker running, a task in the merge queue, one next up and one waiting for you give all four rows, in bandItems\' order', async () => {
     const nowMs = Date.now()
     const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
-    const t = (id: string, step: string | undefined, more: Record<string, unknown> = {}) => ({
-      id, title: `Title of ${id}`, status: 'doing', created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], attempts: 1,
-      runs: [step ? { started: iso(20), ended: iso(10), agents: [{ kind: 'worker', started: iso(20), ended: iso(10) }] } : { started: iso(5) }],
-      ...(step ? { live: { checking: { step, at: iso(0), ...more } } } : {}),
-    })
-    const view = panelView({ tasks: [t('T-1', undefined), t('T-2', 'queue'), t('T-3', 'queue', { place: 2 }), t('T-4', 'testing')], mode: 'auto', max_parallel: 4, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
-    expect(Object.fromEntries(view.lanes.map(l => [l.id, l.running ?? null]))).toEqual({ 'T-1': 'work', 'T-2': 'queue', 'T-3': null, 'T-4': 'tests' })
-    const { html } = await draw(props(view.lanes, []))
-    const strip = html.slice(html.indexOf('agents-strip'), html.indexOf('</ul>', html.indexOf('agents-strip')))
-    expect(strip).toMatch(/data-task="T-2".*class="agent-stage">queue</s)
-    expect(strip).not.toContain('T-3')
-    expect(strip).not.toContain('>merge<')
+    const t = (id: string, status: string, more: Record<string, unknown> = {}) => ({ id, title: `Title of ${id}`, status, created_at: iso(60), updated_at: iso(60), files: [`src/${id}/`], timeline: [], attempts: 1, priority: 0, after: [], ...more })
+    const pane = {
+      tasks: [
+        t('T-1', 'doing', { runs: [{ started: iso(5) }] }),
+        t('T-2', 'doing', { attempts: 2, runs: [{ started: iso(40), ended: iso(30) }, { started: iso(20), ended: iso(10) }], live: { checking: { step: 'queue', at: iso(0), place: 2 } } }),
+        t('T-3', 'todo'),
+        t('T-4', 'waiting', { note: 'Which way?' }),
+      ],
+      mode: 'auto', max_parallel: 4, checker: true,
+    }
+    const view = panelView(pane as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const core = bandItems(pane as never, nowMs)
+    const order = core.map(x => `${x.kind} ${x.id}`)
+    expect([...order].sort()).toEqual(['next T-3', 'run T-1', 'run T-2', 'you T-4'])
+    expect(order.slice(2)).toEqual(['next T-3', 'you T-4'])
+    expect((view.band ?? []).map(x => ({ id: x.id, kind: x.kind, icon: x.icon }))).toEqual(core.map(x => ({ id: x.id, kind: x.kind, icon: x.icon })))
+    const strip = stripOf((await draw(props(view.band ?? [], []))).html)
+    expect([...strip.matchAll(/data-agent="(\w+)" data-task="(T-\d)"/g)].map(m => `${m[1]} ${m[2]}`)).toEqual(order)
+    expect(strip).toMatch(/data-task="T-3".*class="agent-stage">next up</s)
+    expect(strip).toMatch(/data-task="T-4".*class="agent-stage">waiting</s)
   })
 
-  test('past 3 agents it shows 3 and "+N more"; a scout with no handler is no button', async () => {
-    const { html } = await draw(props([lane('T-1', 0, { running: 'work' }), lane('T-2', 1, { running: 'check' }), lane('T-3', 3, { agent: false, running: 'tests' })], [scout('a-bot', true), scout('b-bot', true)]))
-    expect(html.match(/class="agent-row" data-agent=/g)?.length).toBe(3)
-    expect(html).toContain('class="agent-stage">tests<')
-    expect(html).toContain('+2 more')
-    expect(html).not.toContain('a-bot')
+  test('no cap: every row shows, with no "+N more"; a scout with no handler is no button', async () => {
+    const { html } = await draw(props(['T-1', 'T-2', 'T-3', 'T-4', 'T-5'].map(id => row(id, 'run')), [scout('a-bot', true), scout('b-bot', true)]))
+    expect(html.match(/class="agent-row" data-agent=/g)?.length).toBe(7)
+    expect(html).not.toContain('more')
     const one = await draw(props([], [scout('a-bot', true)]))
     expect(one.html).toContain('<span class="agent-btn">')
     expect(findVNode(one.tree, v => v.type === 'button' && v.props.className === 'agent-btn')).toBeUndefined()
   })
 
-  test('nothing running: no strip at all', async () => {
-    const { html } = await draw(props([lane('T-4', 4, { agent: false, doneMs: Date.now() })], [scout('a-bot', false)]))
+  test('nothing active: no strip at all', async () => {
+    const { html } = await draw(props([], [scout('a-bot', false)]))
     expect(html).not.toContain('agents-strip')
     expect(html).not.toContain('agent-row')
   })
@@ -6374,7 +6381,7 @@ describe('T-1954: the open questions are pinned above the running agents and the
     const tree = () => {
       hookIndex = 0
       return LeadChat({
-        chat: [], news: [], lanes: [lane], lead: [], settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: 'cursor' },
+        chat: [], news: [], lanes: [lane], band: [{ id: lane.id, title: lane.title, kind: 'run', icon: '▶', state: '', tail: '' }], lead: [], settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: 'cursor' },
         busy: false, ready: true, onSay: () => undefined, onTask: () => undefined, asks: asks(),
       })
     }

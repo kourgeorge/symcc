@@ -745,8 +745,24 @@ button.agent-btn:focus-visible {
 .agent-stage {
   color: var(--vscode-textLink-foreground, inherit);
 }
-.agent-more .agent-btn {
-  color: var(--vscode-textLink-foreground, inherit);
+/* T-2010: a task's note after its title (core's band tail), dim and cut first */
+.agent-title:has(+ .agent-tail) {
+  flex: 0 1 auto;
+}
+.agent-tail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-tail::before {
+  content: '— ';
+}
+/* a task that needs you, in the warning colour (as Claude Code's band) */
+.agent-you .agent-icon,
+.agent-you .agent-stage,
+.agent-you .agent-title {
+  color: var(--warn);
 }
 
 /* ---------- the composer, like Cursor's ---------- */

@@ -115,8 +115,9 @@ export const NEXT_UP_STATE = 'next up'
 
 /** One row of the band: `kind` 'run' (a running task), 'next' (the next task to start), 'you' (a task that needs the
  *  owner, drawn in the warning color); `icon` the mark in front of its id ("▶", "⌕", "○", "?"); `forms` its state after
- *  the id, fullest first (the time goes first, then the try, when narrow). */
-export type BandItem = { id: string; title: string; kind: 'run' | 'next' | 'you'; icon: string; forms: string[]; tail: string }
+ *  the id, fullest first (the time goes first, then the try, when narrow). A running row also has `sinceMs`, when its
+ *  time counts from, and `tries` ("↺3" from try 2 on, else ''), for a board that ticks the time itself (VS Code's strip). */
+export type BandItem = { id: string; title: string; kind: 'run' | 'next' | 'you'; icon: string; forms: string[]; tail: string; sinceMs?: number; tries?: string }
 
 /** What the band's first line (T-776) reads: the tasks, the scouts, the slots and the mode. */
 export type BandSummaryView = LiveView & { scouts?: readonly { running?: boolean }[] }
@@ -168,7 +169,7 @@ export function bandItems(view: LiveView, nowMs: number, since: (id: string) => 
     const at = l.stage === 'worker' ? (ended === undefined ? (l.sinceMs ?? toMs(since(l.id))) : (toMs(since(l.id)) ?? l.sinceMs)) :l.station === 'work' ? (ended ?? l.sinceMs) : l.sinceMs
     const time = at !== undefined ? rowDuration(Math.max(0, nowMs - at)) : ''
     const tries = l.tryNo > 1 ? `↺${l.tryNo}` : ''
-    return { id: l.id, title: l.title, kind: 'run', icon: s.icon, forms: [[time, tries].filter(Boolean).join(' '), tries, ''], tail: tail(byId.get(l.id)!) }
+    return { id: l.id, title: l.title, kind: 'run', icon: s.icon, forms: [[time, tries].filter(Boolean).join(' '), tries, ''], tail: tail(byId.get(l.id)!), ...(at !== undefined ? { sinceMs: at } : {}), tries }
   })
   const next = liveTrains(view, nowMs).next.find(x => !x.stuck.length)
   const nextRow: BandItem[] = next ? [{ id: next.id, title: next.title, kind: 'next', icon: STATUS_MARK.todo, forms: [NEXT_UP_STATE], tail: '' }] : []

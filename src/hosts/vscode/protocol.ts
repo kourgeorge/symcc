@@ -442,6 +442,14 @@ export type PanelOrgMem = {
  */
 export type PanelFollows = { parts: { text: string; command?: boolean }[]; button: string; command: string }
 
+/**
+ * T-2010: one row of the strip above the prompt, as Claude Code's band has it (core's bandItems, in its order): each
+ * running task, the next one to start, then each task that needs the owner. `kind` 'you' rows are drawn in the warning
+ * colour; `icon` the mark before the id ("▶", "⌕", "○", "?"); `state` the words after the id that don't tick ("↺3",
+ * "next up", "waiting"); a running row's time counts from `sinceMs` (the webview ticks it); `tail` the dim note after the title.
+ */
+export type PanelBandRow = { id: string; title: string; kind: 'run' | 'next' | 'you'; icon: string; state: string; sinceMs?: number; tail: string }
+
 export type PanelView = {
   /** symcc is on in this project (else `off` says why, and the panel offers to turn it on) */
   on: boolean
@@ -456,6 +464,8 @@ export type PanelView = {
   /** T-1930: the questions for the owner, open and closed, as the chat's cards (oldest asked first) */
   asks?: PanelChatAsk[]
   lanes: PanelLane[]
+  /** T-2010: the strip above the prompt's task rows, from core (bandItems) */
+  band?: PanelBandRow[]
   /** T-1888: every stage in order, from core; the stage words and the names over the lanes come only from here */
   stages?: PanelStage[]
   /** T-1888: the stages the running lanes' header shows, in order (core's liveColumns), one column each */

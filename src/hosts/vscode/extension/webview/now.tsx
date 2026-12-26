@@ -112,6 +112,7 @@ export function Now({
           asks={view.asks}
           clearedMs={clearedMs}
           lanes={view.lanes}
+          band={view.band ?? []}
           busy={busy}
           lead={steps[LEAD_AGENT] ?? []}
           ready={ready}

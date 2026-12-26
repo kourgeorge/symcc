@@ -3,8 +3,8 @@
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
 import { scoutListRows, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S } from '../../engine/engine'
-import { type BoardTask, type DiffFile, isFinished, needsYou, newestFirst, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, DEFAULT_NAME, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, liveTrains, type OrgMemNote, panelSections, localOffset, liveNowSegs, liveColumns, messageTasks, whereLine } from '../../engine/engine'
-import type { PanelDoneDay, PanelFollows, PanelNeed, PanelNews, PanelScout, PanelScoutRun, PanelStation, PanelView, PanelPageNav } from './protocol'
+import { type BoardTask, type DiffFile, isFinished, needsYou, newestFirst, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, DEFAULT_NAME, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, liveTrains, type OrgMemNote, panelSections, localOffset, liveNowSegs, liveColumns, messageTasks, whereLine, bandItems, bandNote } from '../../engine/engine'
+import type { PanelBandRow, PanelDoneDay, PanelFollows, PanelNeed, PanelNews, PanelScout, PanelScoutRun, PanelStation, PanelView, PanelPageNav } from './protocol'
 import { ms, meta, reportResultOf, taskNeed, chatAsks, depIndex, type TrackBoard, type MergedRead, panelTask } from './view-task'
 import { panelLane, PANEL_STAGES, panelOrgMem, panelIdle, panelUpNext, panelNow, panelBranches, panelToday } from './view-live'
 export { checkerOf, statusWord, taskSessions, TIMELINE_SHOWN, CHECKER_SHOWN_CHARS, MERGED_HINT } from './view-task'
@@ -135,6 +135,8 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const runningLanes = liveLanes(view, nowMs)
   const trains = liveTrains(view, nowMs, runningLanes)
   const lanes = [...runningLanes.map(l => panelLane(l, byId.get(l.id), nowMs, trains.lanes[l.id])), ...liveFinishedLanes(view, nowMs).map(l => panelLane(l, byId.get(l.id), nowMs))]
+  const driving = v.driving ?? S.driving
+  const band = bandItems(view, nowMs, undefined, t => bandNote(t, nowMs, undefined, driving)).map((x): PanelBandRow => ({ id: x.id, title: x.title, kind: x.kind, icon: x.icon, state: x.kind === 'run' ? (x.sinceMs !== undefined ? (x.tries ?? '') : (x.forms[0] ?? '')) : (x.forms[0] ?? ''), ...(x.sinceMs !== undefined ? { sinceMs: x.sinceMs } : {}), tail: x.tail }))
   const branches = panelBranches({ ...view, ...(v.branches ? { branches: v.branches } : {}) }, nowMs)
   const today = panelToday({ tasks, ...(v.today_team ? { today_team: v.today_team } : {}), ...(v.archived ? { archived: v.archived } : {}) }, nowMs, liveNowSegs({ ...view, scouts: v.scouts ?? [] }, runningLanes, nowMs).slice(1))
   const sections = panelSections(tasks, nowMs, localOffset(nowMs))
@@ -200,6 +202,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     needs,
     asks,
     lanes,
+    band,
     stages: PANEL_STAGES,
     laneColumns: liveColumns(runningLanes, v.checker === true) as PanelStation[],
     next: next.map(t => panelTask(t, nowMs, o.checkers, deps, rowBoard)),

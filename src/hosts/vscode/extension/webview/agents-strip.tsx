@@ -1,84 +1,60 @@
-// T-1896: the agents running right now, in a compact strip just above the prompt box (as OpenCode has it): a row per
-// worker or checker (core's stage icon, its task, short title and stage word) and per running scout, each with its time and tokens.
-import { useState } from 'react'
-import type { PanelLane, PanelScout } from '../../protocol'
-import { Icon, TaskId, duration, tokensWord, useNow } from './parts'
+// T-1896, T-2010: the strip just above the prompt box, the same rows as Claude Code's band: core's band rows (the view's
+// `band`, from bandItems: each running task, the next one to start, then each task that needs you), then each running
+// scout. The webview only draws them; which rows there are and their words come from core.
+import type { PanelBandRow, PanelScout } from '../../protocol'
+import { Icon, TaskId, duration, useNow } from './parts'
 
-/** The rows shown before "+N more". */
-export const STRIP_MAX = 3
-
-export type StripAgent =
-  | { kind: 'worker' | 'checker'; id: string; title: string; stage: string; icon?: string; sinceMs?: number; tokens?: number }
-  | { kind: 'scout'; name: string; sinceMs?: number }
-
-/** Who runs now: each lane core marks running (an agent on it, its tests or its merge), in core's stage word, then each running scout. */
-export function runningAgents(lanes: readonly PanelLane[], scouts: readonly PanelScout[] = []): StripAgent[] {
-  const tasks = lanes.flatMap((l): StripAgent[] => {
-    const stage = l.running
-    if (l.doneMs !== undefined || !stage) return []
-    return [{ kind: l.stations[l.at] === 'check' ? 'checker' : 'worker', id: l.id, title: l.title, stage, ...(l.icon ? { icon: l.icon } : {}), ...(l.sinceMs !== undefined ? { sinceMs: l.sinceMs } : {}), ...(l.tokens ? { tokens: l.tokens } : {}) }]
-  })
-  const running = scouts.filter(s => s.running).map((s): StripAgent => ({ kind: 'scout', name: s.name, ...(s.lastRunMs !== undefined ? { sinceMs: s.lastRunMs } : {}) }))
-  return [...tasks, ...running]
-}
-
-function AgentRow({ a, now, onTask, onScout }: { a: StripAgent; now: number; onTask: (id: string) => void; onScout?: (name: string) => void }) {
-  const time = a.sinceMs !== undefined ? <span className="agent-time dim">{duration(now - a.sinceMs)}</span> : null
-  if (a.kind === 'scout') {
-    const body = (
-      <>
-        <Icon name="search" />
-        <span className="agent-who dim">scout</span>
-        <span className="agent-title">{a.name}</span>
-        {time}
-      </>
-    )
-    return (
-      <li className="agent-row" data-agent="scout" data-scout={a.name}>
-        {onScout ? (
-          <button type="button" className="agent-btn" title={`Open the scout ${a.name}`} onClick={() => onScout(a.name)}>
-            {body}
-          </button>
-        ) : (
-          <span className="agent-btn">{body}</span>
-        )}
-      </li>
-    )
-  }
+function TaskRow({ r, now, onTask }: { r: PanelBandRow; now: number; onTask: (id: string) => void }) {
+  const time = r.sinceMs !== undefined ? duration(now - r.sinceMs) : ''
+  const state = [time, r.state].filter(Boolean).join(' ')
   return (
-    <li className="agent-row" data-agent={a.kind} data-task={a.id}>
-      <button type="button" className="agent-btn" title={`${a.id} ${a.title} (${a.kind}, ${a.stage})`} onClick={() => onTask(a.id)}>
-        <span className="agent-icon" aria-hidden="true">{a.icon ?? ''}</span>
-        <TaskId id={a.id} />
-        <span className="agent-title">{a.title}</span>
-        <span className="agent-stage">{a.stage}</span>
-        {time}
-        {a.tokens ? <span className="agent-tokens dim">⌀ {tokensWord(a.tokens)}</span> : null}
+    <li className={`agent-row${r.kind === 'you' ? ' agent-you' : ''}`} data-agent={r.kind} data-task={r.id}>
+      <button type="button" className="agent-btn" title={`${r.id} ${r.title}${state ? ` (${state})` : ''}`} onClick={() => onTask(r.id)}>
+        <span className="agent-icon" aria-hidden="true">{r.icon}</span>
+        <TaskId id={r.id} />
+        {state ? <span className="agent-stage">{state}</span> : null}
+        <span className="agent-title">{r.title}</span>
+        {r.tail ? <span className="agent-tail dim">{r.tail}</span> : null}
       </button>
     </li>
   )
 }
 
-/** The strip; nothing at all when no agent runs. "+N more" opens `onMore` (the Running view) when given, else unfolds the rest. */
-export function AgentsStrip({ lanes, scouts, onTask, onScout, onMore }: { lanes: readonly PanelLane[]; scouts?: readonly PanelScout[]; onTask: (id: string) => void; onScout?: (name: string) => void; onMore?: () => void }) {
-  const now = useNow(1000)
-  const [open, setOpen] = useState(false)
-  const agents = runningAgents(lanes, scouts)
-  if (!agents.length) return null
-  const shown = open ? agents : agents.slice(0, STRIP_MAX)
-  const more = agents.length - shown.length
+function ScoutRow({ s, now, onScout }: { s: PanelScout; now: number; onScout?: (name: string) => void }) {
+  const body = (
+    <>
+      <Icon name="search" />
+      <span className="agent-who dim">scout</span>
+      <span className="agent-title">{s.name}</span>
+      {s.lastRunMs !== undefined ? <span className="agent-time dim">{duration(now - s.lastRunMs)}</span> : null}
+    </>
+  )
   return (
-    <ul className="agents-strip" aria-label="Running agents">
-      {shown.map(a => (
-        <AgentRow key={a.kind === 'scout' ? `scout-${a.name}` : `${a.kind}-${a.id}`} a={a} now={now} onTask={onTask} onScout={onScout} />
-      ))}
-      {more > 0 && (
-        <li className="agent-row agent-more">
-          <button type="button" className="agent-btn" data-action="agents-more" onClick={() => (onMore ? onMore() : setOpen(true))}>
-            +{more} more
-          </button>
-        </li>
+    <li className="agent-row" data-agent="scout" data-scout={s.name}>
+      {onScout ? (
+        <button type="button" className="agent-btn" title={`Open the scout ${s.name}`} onClick={() => onScout(s.name)}>
+          {body}
+        </button>
+      ) : (
+        <span className="agent-btn">{body}</span>
       )}
+    </li>
+  )
+}
+
+/** The strip; nothing at all when no task is active and no scout runs. Every row shows, as in Claude Code's band. */
+export function AgentsStrip({ band, scouts = [], onTask, onScout }: { band: readonly PanelBandRow[]; scouts?: readonly PanelScout[]; onTask: (id: string) => void; onScout?: (name: string) => void }) {
+  const now = useNow(1000)
+  const running = scouts.filter(s => s.running)
+  if (!band.length && !running.length) return null
+  return (
+    <ul className="agents-strip" aria-label="Active tasks">
+      {band.map(r => (
+        <TaskRow key={`${r.kind}-${r.id}`} r={r} now={now} onTask={onTask} />
+      ))}
+      {running.map(s => (
+        <ScoutRow key={`scout-${s.name}`} s={s} now={now} onScout={onScout} />
+      ))}
     </ul>
   )
 }

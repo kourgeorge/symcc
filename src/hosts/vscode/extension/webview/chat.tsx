@@ -22,7 +22,7 @@ import {
   type ThreadMessageLike,
   type TriggerItem,
 } from '@assistant-ui/react'
-import type { ChatImage, ChatItem, LeadSettings, ModelInfo, PanelChatAsk, PanelLane, PanelNews, PanelReportResult, PanelScout, PanelStep, SlashItem } from '../../protocol'
+import type { ChatImage, ChatItem, LeadSettings, ModelInfo, PanelBandRow, PanelChatAsk, PanelLane, PanelNews, PanelReportResult, PanelScout, PanelStep, SlashItem } from '../../protocol'
 import { AgentsStrip } from './agents-strip'
 import { LEAD_AGENT, turnSteps } from '../../steps'
 import { ask, tell } from './bridge'
@@ -97,6 +97,8 @@ export type LeadChatProps = {
   /** when /clear last emptied the chat: board news from before it isn't shown */
   clearedMs?: number
   lanes: PanelLane[]
+  /** T-2010: the strip above the prompt's task rows, core's (the view's band) */
+  band?: PanelBandRow[]
   busy: boolean
   lead: PanelStep[]
   ready: boolean
@@ -151,7 +153,7 @@ export function streamMessages(chat: readonly ChatItem[], news: readonly PanelNe
 }
 
 /** The stream and the composer, as one assistant-ui thread. */
-export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, settings, models, slash, agents, draft = '', onDraftChange, onSay, onTask, onOpenSession, scouts, onScout, asks = [] }: LeadChatProps) {
+export function LeadChat({ chat, news, clearedMs = 0, lanes, band = [], busy, lead, ready, settings, models, slash, agents, draft = '', onDraftChange, onSay, onTask, onOpenSession, scouts, onScout, asks = [] }: LeadChatProps) {
   const now = useNow(60_000)
   const turn = useMemo(() => liveTurnSteps(chat, lead), [chat, lead])
   const history = useMemo(() => ownerHistory(chat), [chat])
@@ -217,7 +219,7 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, busy, lead, ready, 
             </div>
           </ThreadPrimitive.Viewport>
           <QuestionDock asks={asks} pick={pick} onPick={setPick} onSay={onSay} onTask={onTask} />
-          <AgentsStrip lanes={lanes} scouts={scouts} onTask={onTask} onScout={onScout} />
+          <AgentsStrip band={band} scouts={scouts} onTask={onTask} onScout={onScout} />
           <Composer ready={ready} busy={busy} settings={settings} models={models} slash={slash} agents={agents} history={history} draft={draft} onDraftChange={onDraftChange} queueNext={queueNext} resetHistory={resetHistory} onSay={onSay} onOpenSession={onOpenSession} />
         </ThreadPrimitive.Root>
       </ChatCtx.Provider>
