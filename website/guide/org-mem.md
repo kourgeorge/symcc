@@ -43,8 +43,8 @@ note that goes against a role's checklist.
    under "Suggested for org-mem"; a dropped task's suggestions are thrown away. The lead adds only
    notes that help other tasks and are not there yet, and it prefers replacing an old note with a
    better one over adding. Most suggestions are skipped. It tells you in one line what it added.
-3. **A scout checks.** The example scout
-   [`org-mem-review`](../../examples/scouts/org-mem-review.md) runs once a day. It checks every
+3. **A scout checks.** The built-in scout
+   [`org-mem-review`](../../src/scouts/org-mem-review.md) runs once a day on every board. It checks every
    note against the code on main and suggests up to 8 fixes: a note that is out of date, repeated,
    too narrow, too long or under the wrong topic, or a lesson that is missing. It changes nothing;
    the lead decides. See [Scouts](scouts.md).

@@ -49,8 +49,42 @@ task goes is the lead's call, as for any other task: `todo`, where it runs, or t
 waits until you (or the lead, on your word) move it to `todo`. Tell the lead if you want a scout's
 tasks kept in the backlog.
 
-A run's report shows when you open that run on the scout's page in the board panel. [`examples/scouts/`](../../examples/scouts/)
-has examples that work in most code projects:
+A run's report shows when you open that run on the scout's page in the board panel.
+
+### Built-in scouts
+
+Two scouts come with symcc, and every board has them, with no file in your project. They help
+any project because they read symcc's own data (the board's history, reports, checker send-backs
+and organizational memory) and suggest how your agents could work better:
+
+- [`org-mem-review`](../../src/scouts/org-mem-review.md) runs every day. It checks every note in the
+  [organizational memory](org-mem.md) (`.symcc/org-mem.md`) against the code and suggests fixes:
+  notes that are out of date, repeated, too narrow or too long, and lessons it is missing.
+- [`org-reflection`](../../src/scouts/org-reflection.md) runs every 2 days. It reads the board and
+  stats tools, then the files they don't cover (`.symcc/tasks/` part files of finished tasks,
+  `archive*.json`, reports, and the evidence log with its `evidence-archive-*.jsonl` files), and turns
+  repeating incidents into a few hypotheses about how your agents work, each with a small change to
+  test it. With fewer than about 20 finished tasks it answers `NOTHING`.
+
+They live in the plugin's `src/scouts/` folder (the same file format as yours), so they get better
+when symcc updates. The Scouts list and each scout's page say where a scout comes from:
+
+- **built-in**: the plugin's file, as it comes.
+- **replaced**: you have a file with the same name in `.symcc/scouts/`. Yours wins. Editing a
+  built-in scout (on its edit page, with `/symcc-scout <name> every 120` and the like, or through the
+  lead) writes that file for you, starting from the built-in one, so it becomes replaced.
+- **added**: a scout of your own, with no built-in of that name.
+
+To go back to the built-in one, press **Reset to built-in** on a replaced scout's page, or run
+`/symcc-scout <name> reset` (the lead's `scouts` tool has `reset` too). It deletes your file; the
+scout's runs (`.symcc/scouts/<name>.runs.json`) stay, as they are kept per project.
+
+A built-in scout can't be removed. To stop one on your board, pause it, like any scout (`p` on its
+page, or `/symcc-scout <name> pause`): it doesn't run on its timer until you resume it.
+
+### Example scouts
+
+[`examples/scouts/`](../../examples/scouts/) has examples that work in most code projects:
 - [`bugs.md`](../../examples/scouts/bugs.md): wrong logic, such as bad conditions and off-by-one errors.
 - [`test-gaps.md`](../../examples/scouts/test-gaps.md): risky code no test checks, with test cases to add.
 - [`deps.md`](../../examples/scouts/deps.md): checks the web for new versions and security notices.
@@ -66,23 +100,14 @@ has examples that work in most code projects:
   it does.
 - [`big-files.md`](../../examples/scouts/big-files.md): source files grown too large (or that many
   tasks keep touching at once), with a concrete way to split each one.
-- [`org-mem-review.md`](../../examples/scouts/org-mem-review.md): once a day, suggests fixes to the
-  [organizational memory](org-mem.md) (`.symcc/org-mem.md`): notes that are out of date, repeated, too narrow or
-  too long, and lessons it is missing.
 - [`backlog-review.md`](../../examples/scouts/backlog-review.md): once a day, checks up to 10 backlog
   tasks against the code and git history and says which to drop, rewrite or merge.
 - [`ideabot.md`](../../examples/scouts/ideabot.md): suggests 3 new ideas or directions for your
   project (what problem, how it would work, what it builds on, what is open, a first step as a
   ready task), a different angle each run. It runs only on demand by default
   (`every_minutes: 0`). To run it once a day, set `every_minutes: 1440` in its file and resume it.
-- [`org-reflection.md`](../../examples/scouts/org-reflection.md): reads the board and stats tools, then
-  the files they don't cover (`.symcc/tasks/` part files of finished tasks, `archive*.json`,
-  reports, and the evidence log with its `evidence-archive-*.jsonl` files), and turns repeating incidents into a few hypotheses about
-  how your agents work, each with a small change to test it. It runs only on demand by default
-  (`every_minutes: 0`) because it needs history. Once about 20 tasks are finished, set
-  `every_minutes: 1440` in its file to run it once a day, and resume it.
 
-A new project starts with these example scouts. The first time symcc starts in a project with
+A new project starts with these example scouts (the built-in ones are there anyway). The first time symcc starts in a project with
 no `.symcc/scouts/` folder yet, it copies every example there and marks each one paused (in
 `.symcc/scouts.json`), so they show in the Scouts view but never run on their timer until you resume
 one: press `p` on its page, or run `/symcc-scout <name> resume`. To try one first, press `r`
@@ -144,12 +169,13 @@ remove below).
 Or just ask the lead. It has a `scouts` tool that can:
 
 - **list** the scouts, in the board's order (active ones first, then paused ones, each by name):
-  how often each runs ("every 2 days" or "on demand"), whether it is paused
+  where each comes from (built-in, replaced or added), how often each runs ("every 2 days" or "on demand"), whether it is paused
   or running, its next and last run, and the first lines of its last report;
 - **show** one in full: its instructions, its whole last report and its last few runs;
 - **add or change** one: a name of lowercase letters, digits and dashes, `every_minutes` (0 for
   only on demand), an optional `cron` (set times, see below), an optional model, and the instructions;
-- **remove** one (it checks with you first);
+- **remove** one (it checks with you first). A built-in scout can't be removed: you pause it instead;
+- **reset** a replaced built-in scout: your file goes and the built-in one comes back;
 - **run** one now, like "run now". A paused scout runs once and stays paused. The run is refused,
   with the reason, when the scout is already running or the project has no git yet.
 

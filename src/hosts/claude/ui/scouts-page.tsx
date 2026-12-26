@@ -1,5 +1,5 @@
 // The board panel's Scouts view: the list, one scout's page, and its edit mode.
-import { scoutRow, scoutFile, scoutKeys, scoutListRows, scoutHowTo, scoutListKeys, scoutEditKeys, boxHint, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutProjectsHint, scoutProjectsLine, runScoutNow, setScoutPaused, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlace, scoutPlaceValue, saveScout, cancelScoutEdit, editScout, newScout, S, resetPane, NAV_KEYS, navHint, placeIn, scoutAbout, scoutButtons, scoutListNames, scoutStateGroups, type ScoutSettingId } from '../../../engine/engine'
+import { scoutRow, scoutFile, scoutKeys, scoutListRows, scoutHowTo, scoutListKeys, scoutEditKeys, boxHint, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutProjectsHint, scoutProjectsLine, runScoutNow, setScoutPaused, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlace, scoutPlaceValue, saveScout, cancelScoutEdit, editScout, newScout, S, resetPane, NAV_KEYS, navHint, placeIn, scoutAbout, scoutButtons, scoutListNames, scoutStateGroups, resetScout, scoutFileText, type ScoutSettingId } from '../../../engine/engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
 import type { RenderChildren } from 'claude-code'
@@ -98,7 +98,7 @@ export async function scoutsPage($: $, pane: PaneParts) {
   // VS Code's side panel: readable rows and pages, with buttons and no key hints (see vscode-scouts.tsx)
   if (pane.vscode && !sc) return scoutsListVs($, pane)
   if (sc) {
-    const file = scoutFile(sc.name, S.N.name)
+    const file = scoutFileText(sc, S.N.name)
     const host = claudeHost($)
     // its runs, newest first, each with the tasks made from it (the board's tasks from this scout)
     const runs = await loadScoutRunHistory(host, sc.name)
@@ -117,6 +117,8 @@ export async function scoutsPage($: $, pane: PaneParts) {
       'scout-run': act(async () => $.ui.toast(S.N.toast(await runScoutNow(claudeHost($), sc.name)))),
       'scout-edit': act(() => editScout(claudeHost($), sc)),
       'scout-pause': act(async () => $.ui.toast(S.N.toast(await setScoutPaused(claudeHost($), sc.name, !sc.paused)))),
+      // T-2014: a replaced built-in scout goes back to the plugin's one
+      'scout-reset': act(async () => $.ui.toast(S.N.toast(await resetScout(claudeHost($), sc.name)))),
     }
     const header: PageHeader = {
       from: 'scouts', label: sc.name, place: at, title: scoutAbout(sc), color: 'claude',
@@ -243,6 +245,7 @@ export async function scoutsPage($: $, pane: PaneParts) {
           <Button key={row(`scout:${x.name}`)} plain label={`${x.name}: ${scoutRow(x, nowMs).state || 'waiting'}`} autoFocus={i === 0 ? true : undefined} onPress={act(() => panelValues($).updateScoutOpen(() => x.name))}>
             <Text color={C(r.tone)}>{`  ${r.icon} `}</Text>
             <Text bold={!x.paused} color={C(x.paused ? 'inactive' : 'claude')}>{r.name}</Text>
+            {r.from ? <Text color={C(r.fromTone)}>{r.from}</Text> : null}
             <Text color={C('inactive')}>{r.every}</Text>
             <Text color={C(r.stateTone)}>{r.state}</Text>
             <Text color={C(r.lastTone)}>{r.last}</Text>

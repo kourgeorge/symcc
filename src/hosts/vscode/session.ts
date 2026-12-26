@@ -3,7 +3,7 @@
 // points in the same order as the Node host's session (src/hosts/node/session.ts) and holds no logic of its own. Unlike the
 // Node CLI it stays open: agents start any time, and a board update reaches the lead at once (wakeLead 'now'), so an
 // idle lead wakes up for it.
-import type { SymccScout, SymccView, Host, HostFeatures, PanelValues } from '../../engine/engine'
+import type { SymccView, Host, HostFeatures, PanelValues, ViewScout } from '../../engine/engine'
 import { noUi, sessionStarting, sessionStart, sessionEnd, logsWritten, leadNewsWritten, toolCall, runCommand, agentFinished, ownerTyped, leadTurnEnded, leadGuideText, meanwhileForPrompt, COMMANDS, S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns, scoutState, type PaneView, stopForQuit, TOOLS, saveSettings, answerCommand, changedFiles, orgMemNow, changeRole, roleLists, changeKind, kindLists, projectNames, workspaceNow, addProject, publish, findRoot, load, startingText, refreshFresh, brief, noteForLead, defNamed, type DiffFile, intoOf, isAnswered, type BoardTask, type KindDef, type RoleDef, NEW_KIND_TEMPLATE, NEW_ROLE_TEMPLATE, SCOUT_FILE_NAME, SETTING_NAMES, canPickWorkflow, everyMinutesOf, notSetUpAnswer, parseCommand, parseSettingsCommand, scoutFileNameError, scoutProjectNames, settingInfo, hasMergedChanges, mergedChanges } from '../../engine/engine'
 import { nodeHost } from '../node/host'
 import { sdkAgents, type SdkAgents } from './agents'
@@ -205,7 +205,7 @@ type ScoutSetMessage = Extract<FromWebview, { type: 'scout-set' }>
 export type OwnerAnswer = { ok: boolean; text: string }
 
 const DEF_ACTIONS: readonly DefMessage['action'][] = ['add', 'save', 'on', 'off', 'reset', 'remove']
-const SCOUT_FIELDS: readonly ScoutSetMessage['field'][] = ['pause', 'resume', 'every', 'cron', 'agents', 'model', 'projects']
+const SCOUT_FIELDS: readonly ScoutSetMessage['field'][] = ['pause', 'resume', 'reset', 'every', 'cron', 'agents', 'model', 'projects']
 
 /**
  * A role's or task type's fields from the Settings page as the lead's roles and kinds tools take them
@@ -229,9 +229,11 @@ export function defInput(noun: 'role' | 'kind', name: string, f: DefFields, now:
 }
 
 /** Whether scout `st` now holds what the owner set: its `field` as `value` (as /<name>-scout reads it). */
-function scoutHolds(st: SymccScout | undefined, field: ScoutSetMessage['field'], value: string): boolean {
+function scoutHolds(st: ViewScout | undefined, field: ScoutSetMessage['field'], value: string): boolean {
   if (!st) return false
   if (field === 'pause' || field === 'resume') return !!st.paused === (field === 'pause')
+  // T-2014: reset holds once the built-in one is back
+  if (field === 'reset') return st.source === 'built-in'
   if (field === 'every') return st.every_minutes === everyMinutesOf(value)
   if (field === 'cron') return (st.cron ?? '') === (value.toLowerCase() === 'none' ? '' : value.trim().replace(/\s+/g, ' '))
   if (field === 'agents') {
@@ -630,7 +632,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       if (!SCOUT_FILE_NAME.test(name)) return { ok: false, text: scoutFileNameError(name) }
       const v = String(value ?? '').trim()
       const none = field === 'agents' || field === 'model' || field === 'projects' || field === 'cron' ? 'none' : ''
-      const args = field === 'pause' || field === 'resume' ? `${name} ${field}` : `${name} ${field} ${v || none}`.trim()
+      const args = field === 'pause' || field === 'resume' || field === 'reset' ? `${name} ${field}` : `${name} ${field} ${v || none}`.trim()
       const asked = parseCommand(`${S.N.name}-scout`, args, S.N.name)
       if (asked?.kind === 'bad') return { ok: false, text: asked.message }
       const no = await ownerRefusal()

@@ -5,7 +5,7 @@ import {
   dataDir,
   reportPickId, reportPickOf, pagePlace, panelKeys, panelTaskActions, approveInProgress, panelRoleChoices, TASK_ACTION_COMMANDS, hasPage, answerOptions, moveCursor, OWN_ANSWER, groupOf, groupId, BACKLOG_MORE_ID, dayOfId, dayId, settingsPlace, TEST_SETS_PAGE, orgMemNoteOf, ORG_MEM_PAGE, orgMemPageId, orgMemPageTopic, LIVE_OM_ALL_ID, liveNoteId, liveTopicId, branchIdTask, orgMemIn, defPageId, rolePromptId, settingGroupOf, settingGroupId, PANEL_TABS, CHOICE_KEYS, editOf, editBoxId, boardPageOf, removeAsk, resetAsk, EDIT_SAVE_ID, EDIT_CANCEL_ID, type ChoiceKey, type PanelHit, type PanelKey, type PanelTab,
   taskReports, taskActions, type TaskAction, type TaskActionId, isSettingPage, nextMode, modeOf, promptsOfRole, showsHeader, showsDriveButton, defEditFields, parseTestSetId, deleteTestSetAsk, setsOfScope, type SettingName,
-  isMultiPick, joinPicks, MULTI_PICK_MAX,
+  isMultiPick, joinPicks, MULTI_PICK_MAX, scoutFile,
   nextRange, orgMemDeleteAsk, orgMemFile, orgMemNoteKey, orgMemTopicCounts, runNowQuestion, runNowWaits, RUN_NOW_NO, RUN_NOW_YES,
 } from '../../engine/engine'
 import { WHEEL_LINES, type TuiContext, type TuiMouseEvent, type TuiState } from './tui-draw'
@@ -115,6 +115,11 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     const sc = f?.view.scouts.find(x => x.name === open)
     if (key === 'r' && offered.includes('run now')) return send(sessionID, { kind: 'scout', scout: open })
     if (key === 'p' && sc) return send(sessionID, { kind: 'scout', scout: open, paused: !sc.paused })
+    // T-2014: Reset to built-in (d, the page header's button, only on a replaced built-in): /<name>-scout <scout> reset
+    if (key === 'd' && sc?.source === 'replaced') {
+      if (!(await yes(`Reset scout ${open} to the built-in one and delete ${scoutFile(open, name)}?`, 'Yes, reset'))) return
+      return send(sessionID, { kind: 'scout', scout: `${open} reset` })
+    }
     if (key === 'e' && sc) return editScout(sc, sessionID)
   }
   /** Opens task `id`'s page on the Tasks tab, with the list's cursor on it (so b comes back to its row). */

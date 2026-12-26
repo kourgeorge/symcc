@@ -19,21 +19,31 @@ export function Scouts({ scouts, onSay, onTask }: { scouts: PanelScout[]; onSay:
   }
   const [open, setOpen] = useState<string | null>(null)
   const shown = open ? scouts.find(s => s.name === open) : undefined
-  if (shown) return <ScoutPage s={shown} now={now} busy={running === shown.name} onRun={run} onBack={() => setOpen(null)} onTask={onTask} />
+  // T-2014: Reset to built-in on a replaced built-in scout's page: the project's file goes, the plugin's one comes back
+  const reset = (name: string) =>
+    ask({ type: 'scout-set', name, field: 'reset' }).then(
+      t => onSay(t),
+      (e: Error) => onSay(e.message, true),
+    )
+  if (shown) return <ScoutPage s={shown} now={now} busy={running === shown.name} onRun={run} onReset={reset} onBack={() => setOpen(null)} onTask={onTask} />
   return (
     <div className="page scouts">
       <p className="page-about dim">Scouts look over the project on a timer and report what they find; the lead turns findings into tasks. Ask the lead to add or change one.</p>
       {!scouts.length && <p className="empty">No scouts yet. Ask the lead to add one, for example “add a scout that looks for missing tests every day”.</p>}
       <ul className="scout-rows">
         {scouts.map(s => {
-          const r = s.row ?? { mark: '', every: s.every, state: '' }
+          const r: NonNullable<PanelScout['row']> = s.row ?? { mark: '', every: s.every, state: '' }
           return (
             <li key={s.name} className={`scout-row${s.paused ? ' paused' : ''}${s.running ? ' running' : ''}`} data-scout={s.name}>
               <span className="scout-mark">{r.mark}</span>
               <button type="button" className="link scout-name" title={`Open ${s.name}`} onClick={() => setOpen(s.name)}>
                 {s.name}
               </button>
-              <span className="scout-every">{r.every}</span>
+              {/* T-2014: where it comes from (built-in, replaced, added) leads the how-often cell, so the grid keeps its columns */}
+              <span className="scout-every">
+                {r.from && <span className={`scout-source tone-${s.sourceTone ?? 'inactive'}`}>{r.from} · </span>}
+                {r.every}
+              </span>
               <span className={`scout-state${s.bad ? ' bad' : ''}`}>{r.state}</span>
               <span className="scout-found">{r.found && <span className="scout-badge">{r.found}</span>}</span>
               <button type="button" className="icon-btn" title={`Run ${s.name} now`} disabled={s.running || running === s.name} onClick={() => run(s.name)}>
@@ -59,7 +69,7 @@ function stateWord(s: PanelScout, now: number): string {
 const lastRunText = (s: PanelScout, now: number) => (s.lastRunMs ? `last run ${ago(s.lastRunMs, now)} ago`.replace('now ago', 'just now') : 'not run yet')
 
 /** One scout's page, as Claude Code's: its facts, what it looks for, its recent runs and its last report. */
-function ScoutPage({ s, now, busy, onRun, onBack, onTask }: { s: PanelScout; now: number; busy: boolean; onRun: (name: string) => void; onBack: () => void; onTask: (id: string) => void }) {
+function ScoutPage({ s, now, busy, onRun, onReset, onBack, onTask }: { s: PanelScout; now: number; busy: boolean; onRun: (name: string) => void; onReset: (name: string) => void; onBack: () => void; onTask: (id: string) => void }) {
   return (
     <div className="page scouts scout-page" data-scout={s.name}>
       <div className="item-head scout-page-head">
@@ -72,6 +82,11 @@ function ScoutPage({ s, now, busy, onRun, onBack, onTask }: { s: PanelScout; now
         <Button secondary disabled={s.running || busy} onClick={() => onRun(s.name)} icon={busy ? 'loading' : 'play'} iconSpin={busy}>
           Run now
         </Button>
+        {s.canReset && (
+          <Button secondary data-action="scout-reset" title={s.file ? `Delete ${s.file}, so the built-in scout comes back` : undefined} onClick={() => onReset(s.name)} icon="discard">
+            Reset to built-in
+          </Button>
+        )}
       </div>
       {s.summary && (
         <p>
@@ -79,6 +94,7 @@ function ScoutPage({ s, now, busy, onRun, onBack, onTask }: { s: PanelScout; now
         </p>
       )}
       <p className="facts">
+        {s.source && <span className={`tone-${s.sourceTone ?? 'inactive'}`}>{s.source}</span>}
         <span>{s.every}</span>
         {stateWord(s, now) && <span className={s.bad ? 'bad' : undefined}>{stateWord(s, now)}</span>}
         <span>{lastRunText(s, now)}</span>

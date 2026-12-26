@@ -5597,6 +5597,28 @@ describe("T-1803, T-1892: the Scouts page as Claude Code's: aligned columns per 
     expect(html.slice(0, text)).not.toContain('<details')
     expect(html).toContain('Last report')
   })
+
+  test('T-2014: each scout shows where it comes from (built-in, replaced, added) on the list and its page; Reset to built-in only on a replaced one', async () => {
+    const sourced = [
+      { name: 'org-mem-review', every_minutes: 1440, last_run: null, running: false, source: 'built-in' },
+      { name: 'org-reflection', every_minutes: 60, last_run: null, running: false, source: 'replaced' },
+      { name: 'gaps', every_minutes: 0, last_run: null, running: false, source: 'added' },
+    ]
+    const v = panelView({ tasks: [], on_here: true, scouts: sourced } as unknown as PaneView, { project: 'p', dir: '.symcc', nowMs })
+    const by = (n: string) => v.scouts.find(s => s.name === n)!
+    // core's words and colors (scoutSourceText, scoutSourceTone); Reset from core's scoutButtons
+    expect(['org-mem-review', 'org-reflection', 'gaps'].map(n => [by(n).source, by(n).sourceTone, !!by(n).canReset])).toEqual([['built-in', 'inactive', false], ['replaced', 'suggestion', true], ['added', 'success', false]])
+    // a built-in one has no file in the project (an edit writes it); the others do
+    expect([by('org-mem-review').file, by('org-reflection').file, by('gaps').file]).toEqual([undefined, '.symcc/scouts/org-reflection.md', '.symcc/scouts/gaps.md'])
+    const rows = (await draw(v.scouts, null)).match(/<li class="scout-row[^"]*"[\s\S]*?<\/li>/g) ?? []
+    expect(rows.map(plain)).toEqual(['◎ gaps added · on demand', '◎ org-mem-review built-in · every day', '◎ org-reflection replaced · every hour'])
+    const replaced = await draw(v.scouts, 'org-reflection')
+    expect(replaced).toContain('Reset to built-in')
+    expect(plain(replaced)).toContain('replaced')
+    const builtIn = await draw(v.scouts, 'org-mem-review')
+    expect(builtIn).not.toContain('Reset to built-in')
+    expect(plain(builtIn)).toContain('built-in')
+  })
 })
 
 describe('T-1845: an investigation\'s report files on the board', () => {

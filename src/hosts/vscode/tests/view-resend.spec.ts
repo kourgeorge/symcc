@@ -62,6 +62,9 @@ test('the board view goes out again only when it changed, not on every 30 s redr
   const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'view-resend', clock, onView: () => void views++ })
   try {
     await s.command('symcc-init')
+    // T-2014: every board has the built-in scouts, which would start a minute in and change the view: pause them, as
+    // the owner would, so the board stays idle
+    for (const scout of ['org-mem-review', 'org-reflection']) expect(await s.command('symcc-scout', `${scout} pause`)).toContain(`${scout} paused`)
     await settled(() => views)
     const idle = views
     expect(idle).toBeGreaterThan(0)

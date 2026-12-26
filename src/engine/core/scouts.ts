@@ -9,6 +9,7 @@ import { planScoutText } from './plan'
 import { cronNeverHappens, cronWords, parseCron } from './cron'
 import { cleanAgents } from './roles'
 import { frontMatterLine, isObj, splitFrontMatter, plural } from './text'
+import type { DefSource } from './def-files'
 
 /**
  * The symcc tools a scout (and a checker, which runs as the scout type) may call, in symcc's own words: both only read
@@ -47,7 +48,48 @@ export type ScoutDef = { name: string; every_minutes: number; agents?: string; m
   /** T-1356: with a bad cron, the every_minutes as the file has it (every_minutes itself is 0 then), so an edit does not lose it */
   bad_cron_every?: number
   /** T-1200: front matter `projects: api, web`: the board's projects this scout looks at (none named: every project) */
-  projects?: string[] }
+  projects?: string[]
+  /** T-2014: where it comes from (built-in in the plugin, replaced by the project's file of that name, or added by the project); set by loadScouts */
+  source?: ScoutSource }
+
+// ---------------- built-in scouts (T-2014) ----------------
+
+/** Where a scout comes from, as for roles and task types: the plugin (built-in), the project's file with a built-in's
+ *  name (replaced: it wins), or the project's own (added). */
+export type ScoutSource = DefSource
+
+/** A scout as the boards get it (the view's scouts): with where it comes from. */
+export type ViewScout = SymccScout & { source?: ScoutSource }
+
+/** The plugin's folder of built-in scouts (same file format as the project's scouts folder). */
+export const BUILT_IN_SCOUTS_DIR = 'src/scouts'
+
+/** The scouts of a board: the built-in ones with the project's over them (same name: the project's file wins,
+ *  "replaced"), and the project's own ("added"). In name order. */
+export function mergeScouts(builtIn: readonly ScoutDef[], project: readonly ScoutDef[]): ScoutDef[] {
+  const isBuiltIn = (n: string) => builtIn.some(b => b.name === n)
+  return [
+    ...builtIn.filter(b => !project.some(p => p.name === b.name)).map(b => ({ ...b, source: 'built-in' as const })),
+    ...project.map(p => ({ ...p, source: isBuiltIn(p.name) ? ('replaced' as const) : ('added' as const) })),
+  ].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Where a scout comes from, in words: "built-in", "replaced" or "added" ('' when not known). */
+export const scoutSourceText = (s: { source?: ScoutSource }): string => s.source ?? ''
+
+/** The theme color of a scout's source words: replaced suggestion, added success, built-in inactive (as the Roles table's FROM). */
+export const scoutSourceTone = (s: { source?: ScoutSource }): string => (s.source === 'replaced' ? 'suggestion' : s.source === 'added' ? 'success' : 'inactive')
+
+/** True when scout `s` is a built-in one (as it comes, or replaced by the project's file): it can't be removed. */
+export const hasBuiltIn = (s: { source?: ScoutSource }): boolean => s.source === 'built-in' || s.source === 'replaced'
+
+/** What remove on a built-in scout answers. */
+export const BUILT_IN_REMOVE_TEXT = "a built-in scout can't be removed; pause it instead"
+
+/** Where a scout's file is, as its page's File section says it: the project's file, or for a built-in one the
+ *  plugin's (an edit writes the project's file, which then replaces it). */
+export const scoutFileText = (s: { name: string; source?: ScoutSource }, name: string = DEFAULT_NAME): string =>
+  s.source === 'built-in' ? `${BUILT_IN_SCOUTS_DIR}/${s.name}.md (in the plugin; Edit copies it to ${scoutFile(s.name, name)})` : scoutFile(s.name, name)
 
 /** The warning for a scout file whose every_minutes can't be used. */
 export const badEveryWarning = (value: string): string => `every_minutes "${value}" is not valid: runs only on demand until fixed`
@@ -192,13 +234,15 @@ const fromNow = (iso: string | null | undefined, nowMs: number): string => {
 /** A scout for the lead's scouts tool: name, how often, paused, running, next run, last run, and its last report
  *  (the first SCOUT_LIST_REPORT_LINES lines, or all of it with `full`, which also shows its model and prompt).
  *  With `full`, `runs` (newest first, each with the tasks made from it) adds its recent runs, one line each. */
-export function leadScoutText(s: SymccScout, nowMs: number, full = false, runs: { run: ScoutRunRecord; tasks: string[] }[] = []): string {
+export function leadScoutText(s: ViewScout, nowMs: number, full = false, runs: { run: ScoutRunRecord; tasks: string[] }[] = []): string {
   const parts = [everyText(s.every_minutes, s.cron), s.paused ? 'paused' : 'not paused', s.running ? 'running now' : 'not running']
   const next = onDemand({ every_minutes: s.every_minutes, cron: s.cron }) ? 'only when run' : s.paused ? 'none while paused' : fromNow(s.next_run, nowMs) || 'not planned'
   parts.push(`next run: ${next}`, `last run: ${fromNow(s.last_run, nowMs) || 'never'}`)
   if (s.agents) parts.push(`agents: ${s.agents}`)
   if (s.model) parts.push(`model: ${s.model}`)
   if (s.projects?.length) parts.push(`projects: ${s.projects.join(', ')}`)
+  // T-2014: where it comes from (built-in, replaced = the project's file over a built-in, added = the project's own)
+  if (s.source) parts.push(`source: ${s.source}`)
   const lines = [`${s.name}: ${parts.join(' · ')}`]
   if (s.warning) lines.push(`  warning: ${s.warning}`)
   const report = String(s.last_report ?? '').trim()
@@ -218,7 +262,7 @@ export function leadScoutText(s: SymccScout, nowMs: number, full = false, runs: 
 }
 
 /** The lead's scouts list: every scout (see leadScoutText), in the boards' order (sortScouts). */
-export function leadScoutsText(scouts: SymccScout[], nowMs: number, scoutsDir: string): string {
+export function leadScoutsText(scouts: ViewScout[], nowMs: number, scoutsDir: string): string {
   if (!scouts.length) return `no scouts yet (add one with action "add"; they live in ${scoutsDir}/)`
   return sortScouts(scouts).map(s => leadScoutText(s, nowMs)).join('\n')
 }
@@ -370,7 +414,9 @@ export function scoutLastText(s: Pick<SymccScout, 'last_run' | 'last_report'>): 
 
 /** One row of the Scouts list, its cells already padded so the columns line up. `stateTone` is the state's color
  *  (the warning color for a scout whose every_minutes is not valid). */
-export type ScoutListRow = { icon: string; tone: string; name: string; every: string; state: string; stateTone: string; last: string; lastTone: string; agents?: string; model: string }
+export type ScoutListRow = { icon: string; tone: string; name: string; every: string; state: string; stateTone: string; last: string; lastTone: string; agents?: string; model: string
+  /** T-2014: where it comes from ("built-in", "replaced", "added"), padded like the others ('' when it doesn't fit), and its color */
+  from: string; fromTone: string }
 
 /** The short state shown in the Scouts list for a scout whose every_minutes is not valid. */
 export const BAD_EVERY_STATE = 'bad every_minutes'
@@ -380,11 +426,13 @@ export const BAD_CRON_STATE = 'bad cron'
 export const BAD_PROJECT_STATE = 'unknown project'
 const badState = (s: { warning?: string }): string => (s.warning?.startsWith('every_minutes ') ? BAD_EVERY_STATE : s.warning?.startsWith('cron ') ? BAD_CRON_STATE : BAD_PROJECT_STATE)
 
-/** The cells of the Scouts list at `width` columns (`indent` columns before each row): icon, name, how often, state,
- *  "last:", agents (when set) and model, two spaces between columns. When a row would not fit, agents goes first,
- *  then model, then "last:", then the state, then how often; the name is never cut. A running scout shows no "last:" (it is
- *  making a new one). */
-export function scoutListRows(scouts: SymccScout[], nowMs: number, width: number, indent = 2): ScoutListRow[] {
+/** The cells of the Scouts list at `width` columns (`indent` columns before each row): icon, name, where it comes from
+ *  (T-2014: built-in, replaced, added; only on a board that has a built-in scout, as every board with the plugin's
+ *  src/scouts/ does: when all are the project's own the column says nothing), how often, state, "last:", agents (when set) and model, two spaces between columns.
+ *  When a row would not fit, agents goes first, then model, then where it comes from, then "last:", then the state, then
+ *  how often; the name is never cut. A running scout shows no "last:" (it is making a new one). */
+export function scoutListRows(scouts: ViewScout[], nowMs: number, width: number, indent = 2): ScoutListRow[] {
+  const sourced = scouts.some(hasBuiltIn)
   const raw = scouts.map(s => ({
     s,
     every: everyText(s.every_minutes, s.cron) + (s.projects?.length ? `, projects ${s.projects.join(', ')}` : ''),
@@ -392,13 +440,14 @@ export function scoutListRows(scouts: SymccScout[], nowMs: number, width: number
     last: s.running ? { text: '', tone: 'inactive' } : scoutLastText(s),
     agents: s.agents ?? '',
     model: s.model ?? '',
+    from: sourced ? scoutSourceText(s) : '',
   }))
   const w = (f: (r: (typeof raw)[number]) => string) => Math.max(0, ...raw.map(r => f(r).length))
-  const cols = { name: w(r => r.s.name), every: w(r => r.every), state: w(r => r.state), last: w(r => r.last.text), agents: w(r => r.agents), model: w(r => r.model) }
-  const shown = { every: cols.every > 0, state: cols.state > 0, last: cols.last > 0, agents: cols.agents > 0, model: cols.model > 0 }
-  const ORDER = ['every', 'state', 'last', 'agents', 'model'] as const
+  const cols = { name: w(r => r.s.name), from: w(r => r.from), every: w(r => r.every), state: w(r => r.state), last: w(r => r.last.text), agents: w(r => r.agents), model: w(r => r.model) }
+  const shown = { from: cols.from > 0, every: cols.every > 0, state: cols.state > 0, last: cols.last > 0, agents: cols.agents > 0, model: cols.model > 0 }
+  const ORDER = ['from', 'every', 'state', 'last', 'agents', 'model'] as const
   const total = () => indent + 2 + cols.name + ORDER.reduce((n, k) => n + (shown[k] ? 2 + cols[k] : 0), 0)
-  for (const k of ['agents', 'model', 'last', 'state', 'every'] as const) if (total() > width) shown[k] = false
+  for (const k of ['agents', 'model', 'from', 'last', 'state', 'every'] as const) if (total() > width) shown[k] = false
   // the last shown column is not padded, so a row has no spaces at its end
   const lastCol = [...ORDER].reverse().find(k => shown[k])
   const cell = (k: (typeof ORDER)[number], text: string) => (!shown[k] ? '' : `  ${k === lastCol ? text : text.padEnd(cols[k])}`)
@@ -413,11 +462,13 @@ export function scoutListRows(scouts: SymccScout[], nowMs: number, width: number
     lastTone: r.last.tone,
     ...(shown.agents ? { agents: cell('agents', r.agents) } : {}),
     model: cell('model', r.model),
+    from: cell('from', r.from),
+    fromTone: scoutSourceTone(r.s),
   }))
 }
 
 /** A Scouts list row as plain text (what the panel draws). */
-export const scoutListText = (r: ScoutListRow, indent = 2): string => `${' '.repeat(indent)}${r.icon} ${r.name}${r.every}${r.state}${r.last}${r.agents ?? ''}${r.model}`.trimEnd()
+export const scoutListText = (r: ScoutListRow, indent = 2): string => `${' '.repeat(indent)}${r.icon} ${r.name}${r.from}${r.every}${r.state}${r.last}${r.agents ?? ''}${r.model}`.trimEnd()
 
 /** Sorted for the panel; see scoutOrder. */
 export const sortScouts = <S extends SymccScout>(scouts: S[]): S[] => [...scouts].sort(scoutOrder)

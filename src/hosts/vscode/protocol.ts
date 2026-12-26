@@ -252,7 +252,9 @@ export type PanelScout = {
   /** T-1892: its Scouts list row's cells, Claude Code's words (core scoutListRows): the mark (◎ waiting, ○ paused, ◉
    *  running), how often, the state ("next in 15m", "running now…", "paused") and, when its last run found something,
    *  a short count ("2 findings") */
-  row?: { mark: string; every: string; state: string; found?: string }
+  row?: { mark: string; every: string; state: string; found?: string
+    /** T-2014: where it comes from (core's FROM cell: built-in, replaced, added), only on a board with a built-in scout */
+    from?: string }
   /** the row's short state when its file has a problem ("bad every_minutes", "bad cron", "unknown project") */
   bad?: string
   /** what it is told to look for (its file's body) */
@@ -261,6 +263,12 @@ export type PanelScout = {
   runs?: PanelScoutRun[]
   /** what the page says when its last run ended on an API error, a refusal or couldn't start */
   problem?: string
+  /** T-2014: where it comes from, in core's words (scoutSourceText): "built-in", "replaced" (the project's file over a
+   *  built-in one) or "added" (the project's own); and its color (core's scoutSourceTone) */
+  source?: string
+  sourceTone?: string
+  /** T-2014: it has Reset to built-in (a replaced built-in scout, as core's scoutButtons) */
+  canReset?: boolean
 }
 
 /**
@@ -657,7 +665,8 @@ export type FromWebview =
    * runtime, as an agent would
    */
   | { type: 'provider-check'; id: number; provider: Provider; what: 'models' | 'test'; model?: string }
-  /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), cron, agents, model and projects (names joined by ",") */
-  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'projects'; value?: string }
+  /** a scout's setting, as the owner (/symcc-scout NAME ...): `value` for every (minutes), cron, agents, model and projects (names joined by ",");
+   *  T-2014: reset takes a replaced built-in scout back to the plugin's one */
+  | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'reset' | 'every' | 'cron' | 'agents' | 'model' | 'projects'; value?: string }
   /** request the model list for another agent SDK (`cursor` | `copilot`) so Settings pickers offer its models */
   | { type: 'models-for'; agents: string }

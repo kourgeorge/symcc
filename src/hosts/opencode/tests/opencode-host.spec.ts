@@ -1809,8 +1809,9 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
     expect(statusHeadings(status).filter(h => h !== 'BRANCHES')).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'ORGANIZATIONAL MEMORY'])
     expect(statusSection(status, 'TASKS').some(l => l.startsWith(' ▶ T-2') && l.endsWith('↺2'))).toBe(true)
     expect(statusSection(status, 'TASKS').some(l => /^   └─◇ T-4 Write the export  waits$/.test(l))).toBe(true)
-    // T-938: TODAY's first row is "Now:" the mode line (this board is paused), then the figures
-    expect(statusSection(status, 'TODAY')[0]).toBe(' Now: ⏸ paused · agents 0/3 busy')
+    // T-938: TODAY's first row is "Now:" the mode line (this board is paused), then the figures; T-2014: every board
+    // has the built-in scouts (the plugin's src/scouts/), so the next one to run is named there too
+    expect(/^ Now: ⏸ paused · agents 0\/3 busy · ⌕ next: org-mem-review in \d+m$/.test(statusSection(status, 'TODAY')[0]!)).toBe(true)
     expect(statusSection(status, 'TODAY')[1]!.split('Σ')[0]).toBe(statusTodayLines(statusBoard(t902), t902)[1]!.split('Σ')[0])
     await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify({ ...statusBoard(t902, true), mode: 'paused' }))
     expect(statusHeadings((await run('symcc', 'status')).prompts.at(-1)!.text).includes('NEEDS YOU')).toBe(false)

@@ -149,8 +149,10 @@ export function scoutFiles(on: On, memory: string | null, more: Record<string, s
     '/board.lock': null,
   }
   const fileOf = (p: string) => Object.keys(files).find(f => p.endsWith(f))
-  on('fs.exists', (_, e, next) => (fileOf(e.path) ? { value: files[fileOf(e.path)!] !== null } : e.path.endsWith('/scouts') ? { value: true } : next(e)))
-  on('fs.list', (_, e, next) => (e.path.endsWith('/scouts') ? { value: ['bugs', ...Object.keys(more)].map(n => entry(`${n}.md`)) } : next(e)))
+  // the project's scouts folder only (T-2014: not the plugin's src/scouts/, the built-in ones, which this fake has none of)
+  const projectScouts = (p: string) => p.endsWith('/.symcc/scouts')
+  on('fs.exists', (_, e, next) => (fileOf(e.path) && !e.path.includes('/src/scouts/') ? { value: files[fileOf(e.path)!] !== null } : projectScouts(e.path) ? { value: true } : next(e)))
+  on('fs.list', (_, e, next) => (projectScouts(e.path) ? { value: ['bugs', ...Object.keys(more)].map(n => entry(`${n}.md`)) } : next(e)))
   on('fs.read', (_, e, next) => (fileOf(e.path) ? readText(files[fileOf(e.path)!]) : next(e)))
   on('fs.write', (_, e) => {
     if (/\/scouts\.json\..*\.tmp$/.test(e.path)) files['/scouts.json'] = String(e.text)

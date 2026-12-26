@@ -4,6 +4,18 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Added
+- Built-in scouts: `org-mem-review` (every day) and `org-reflection` (every 2 days) now ship with symcc in
+  `src/scouts/`, so every board has them and they get better with each update. A project file of the same name in
+  `.symcc/scouts/` replaces one (it shows as "replaced"); editing a built-in one writes that file for you. **Reset to
+  built-in** on its page, or `/symcc-scout <name> reset`, deletes your file so the built-in comes back. A built-in
+  scout can't be removed: pause it instead. The Scouts list and each scout's page show where a scout comes from
+  (built-in, replaced or added) on every board: Claude Code, OpenCode, VS Code/Cursor and the web board (T-2014).
+
+### Changed
+- `examples/scouts/` no longer has `org-mem-review.md` and `org-reflection.md`: they are built in now. A board that
+  already has its own copies keeps them, and they show as replaced (T-2014).
+
 ### Fixed
 - Web board: after its event stream drops (a phone tab that slept), the page asks for the whole board and chat
   again once it reconnects or is shown again, bound or not, so a message no longer waits for the next chat post;

@@ -162,6 +162,13 @@
 .tone-inactive {
   color: var(--dim);
 }
+/* T-2014: a scout's source, in the Roles table's FROM colors (core's scoutSourceTone): replaced, added */
+.tone-suggestion {
+  color: var(--tone-suggestion);
+}
+.tone-success {
+  color: var(--tone-success);
+}
 .scout-page {
   padding: 0 20px;
   display: flex;
