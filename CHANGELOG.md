@@ -4,6 +4,27 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Added
+- VS Code/Cursor: type `/symcc-web bind` in the chat to do the same as **symcc: Open this chat on the web**. Other
+  clients answer that it works from VS Code/Cursor only for now; an older extension answers "Update the symcc
+  extension to bind" (T-1988).
+- Website: a search box on every page finds guide pages, blog posts and research notes (T-2007).
+
+### Changed
+- VS Code/Cursor and the web board: the strip above the prompt shows every active task, the same rows as Claude
+  Code's band (each running task, the next one up, then every task that needs you), with no 3-row cap (T-2010).
+- VS Code/Cursor: in the Now pane a running task's mark is the filled "▶", and the tree line for waiting tasks drops
+  from under the task id (T-2009).
+- `orgmem list` names every details file in `.symcc/org-mem/` that no note points to any more (for example after a
+  headline was edited by hand), with a hint to reattach or delete it (T-1852).
+
+### Fixed
+- Web board VS Code serves: "Open formatted" opens the formatted report instead of "not found" (T-2005).
+- `/symcc-web stop` no longer says "Stopped" and forgets a web board that is still running after its 5 s wait; it
+  says so and asks you to run it again in a moment (T-2006).
+- VS Code/Cursor and the web board: collapsed sections no longer open again on their own when the board updates
+  (T-2008).
+
 ## 0.7.27 (2026-12-26)
 
 The board's data shape stays 4; nothing is migrated.

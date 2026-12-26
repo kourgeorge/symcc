@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Chat tab**: type `/symcc-web bind` to do the same as **symcc: Open this chat on the web** (an older extension
+  answers "Update the symcc extension to bind").
+- **Strip above the prompt**: shows every active task, the same rows as Claude Code's band, with no 3-row cap.
+- **Now pane**: a running task's mark is the filled "▶", and the tree line for waiting tasks drops from under the
+  task id.
+- **Collapsed sections** no longer open again on their own when the board updates.
+- **Web board this window serves**: "Open formatted" opens the formatted report instead of "not found".
+
 ## 0.7.27
 
 - Carries symcc 0.7.27 (see symcc's CHANGELOG).
