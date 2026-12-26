@@ -474,6 +474,24 @@ function memHost() {
   return { host, files }
 }
 
+test('T-1852: a headline edited by hand in org-mem.md cuts it off its details file, and orgmem list names that file with its first line', async () => {
+  const { host, files } = memHost()
+  host.fs.list = async (dir: string) =>
+    [...files.keys()].filter(p => p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/')).map(p => ({ name: p.slice(dir.length + 1), kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false }))
+  expect(await orgMemTool(host, { action: 'add', notes: [{ text: 'Rebuild the webveiw before its spec.', topic: 'ui', details: 'Run bun run build first.\nThen the spec.' }] })).toContain('details in')
+  const old = `/repo/${orgMemDetailsFile('.symcc', 'Rebuild the webveiw before its spec.')}`
+  expect(files.has(old)).toBe(true)
+  expect(await orgMemTool(host, { action: 'list' })).not.toContain('Details files with no note')
+  files.set('/repo/.symcc/org-mem.md', files.get('/repo/.symcc/org-mem.md')!.replace('webveiw', 'webview'))
+  const list = await orgMemTool(host, { action: 'list' })
+  expect(list).toContain(`Details files with no note: ${old.slice('/repo/'.length)} (first line: Run bun run build first.)`)
+  expect(list).toContain('Rebuild the webview before its spec.')
+  // reattached with replace and its details, the old file is no longer listed once deleted
+  expect(await orgMemTool(host, { action: 'replace', which: 1, by: 'Rebuild the webview before its spec.', details: files.get(old)! })).toContain('details in')
+  files.delete(old)
+  expect(await orgMemTool(host, { action: 'list' })).not.toContain('Details files with no note')
+})
+
 test('T-1851: renaming a topic with from moves its file patterns to the new name; the old name is gone from the topic files', async () => {
   const { host, files } = memHost()
   expect(await orgMemTool(host, { action: 'add', notes: [{ text: 'Rebuild the webview before its spec.', topic: 'ui' }] })).toContain('Added to')

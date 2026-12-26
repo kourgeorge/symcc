@@ -438,15 +438,27 @@ export function orgMemTopics(notes: readonly OrgMemNote[]): { topic: string; cou
   return [...counts].map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic))
 }
 
-/** Org-mem's notes as the lead's orgmem list shows them: one per line, "#3 2026-11-20 [tests] lesson", oldest first, with the count and limit, then (T-717) the topics with their counts. */
-export function orgMemList(guide: string | null | undefined, file: string, o: { details?: (text: string) => string | undefined; topics?: OrgMemTopicFiles; topicsProblem?: string } = {}): string {
+/** T-1852: a details file no note's headline names (its headline was edited by hand): its path and its first line. */
+export type OrgMemStrayDetails = { file: string; first: string }
+
+/** T-1852: the names of the details files in folder listing `names` that no note of `guide` names (orgMemDetailsFile), sorted. */
+export function orgMemStrayDetails(guide: string | null | undefined, names: readonly string[]): string[] {
+  const keys = new Set(orgMemNotes(guide).map(x => `${orgMemNoteKey(x.text)}.md`))
+  return names.filter(n => /^[0-9a-f]{6}\.md$/.test(n) && !keys.has(n)).sort()
+}
+
+/** Org-mem's notes as the lead's orgmem list shows them: one per line, "#3 2026-11-20 [tests] lesson", oldest first, with the count and limit, then (T-717) the topics with their counts; T-1852: then a line per details file with no note (`strays`). */
+export function orgMemList(guide: string | null | undefined, file: string, o: { details?: (text: string) => string | undefined; topics?: OrgMemTopicFiles; topicsProblem?: string; strays?: readonly OrgMemStrayDetails[] } = {}): string {
   const notes = [...orgMemNotes(guide)].reverse()
   const topics = o.topics ?? {}
   const broken = o.topicsProblem ? `\n${TOPICS_UNREADABLE} Why: ${o.topicsProblem}.` : ''
   // T-1850: a topic with file patterns but no notes is listed too, so the lead sees what it set
   const orphans = Object.keys(topics).filter(t => !notes.some(x => x.topic === t))
   const patterns = orphans.length ? `\nTopics with files but no notes: ${orphans.map(t => `${t} (files: ${topics[t]!.join(', ')})`).join(', ')}` : ''
-  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}`
+  // T-1852: a headline changed by hand gets a new details file name; its old file is listed so the lead can reattach it (replace with its text as details) or delete it
+  const strays = (o.strays ?? []).map(x => `\nDetails files with no note: ${x.file} (first line: ${x.first.length > 80 ? `${x.first.slice(0, 79)}…` : x.first})`).join('')
+  const strayHint = strays ? '\n(A headline edited by hand loses its details file: give the note that text again with replace and details, or delete the file.)' : ''
+  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}${strays}${strayHint}`
   const details = (x: OrgMemNote) => {
     const d = o.details?.(x.text)
     return d ? ` (details: ${plural(d.length, 'character')})` : ''
@@ -454,7 +466,7 @@ export function orgMemList(guide: string | null | undefined, file: string, o: { 
   return [
     `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
     ...notes.map(x => `#${x.n} ${x.date ? `${x.date} ` : ''}[${x.topic}] ${x.text}${details(x)}`),
-    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map(x => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic]!.join(', ')})` : ''}`).join(', ')}${patterns}${broken}`,
+    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map(x => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic]!.join(', ')})` : ''}`).join(', ')}${patterns}${broken}${strays}${strayHint}`,
   ].join('\n')
 }
 
