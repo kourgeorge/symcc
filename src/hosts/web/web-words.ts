@@ -9,3 +9,16 @@ export const BOUND_SET = 'set in VS Code'
 
 /** What a bound page says once its event stream drops: VS Code, which served it, closed. */
 export const BOUND_CLOSED = 'VS Code closed — this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.'
+
+/** T-2038: the web board's Appearance choices; page.html keeps the one picked in this browser's localStorage under APPEARANCE_KEY. */
+export type Appearance = 'system' | 'dark' | 'light'
+export const APPEARANCE_KEY = 'symcc-web-appearance'
+export const APPEARANCES: { value: Appearance; label: string; description: string }[] = [
+  { value: 'system', label: 'System', description: "Follows this device's light or dark setting" },
+  { value: 'dark', label: 'Dark', description: 'Always dark' },
+  { value: 'light', label: 'Light', description: 'Always light' },
+]
+export const APPEARANCE_ABOUT = 'Light or dark, for this board in this browser. Kept in this browser only; VS Code follows its own theme.'
+
+/** What page.html puts on window for the webview: the Appearance in use, and a change to it (painted at once). */
+export type AppearanceApi = { get: () => Appearance; set: (next: Appearance) => Appearance }

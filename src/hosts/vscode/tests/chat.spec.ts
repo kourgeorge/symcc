@@ -2688,8 +2688,10 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     const html = await machineHtml(ctxWith(bound))
     expect(html).toContain(BOUND_SET)
     expect(html).toContain('<code>opus</code>')
-    // no control changes a setting here, the web board's own ones included
-    for (const control of ['aria-label="Lead agents"', 'aria-label="Node path"', 'aria-label="Proxy"', '<vscode-checkbox', '<input', '<select', 'Choose…']) expect(html).not.toContain(control)
+    // no control changes a setting here, the web board's own ones included (T-2038: the browser's own Appearance aside, which is no setting of VS Code's)
+    const shown = html.replace(/<div class="set-item" id="settings-web-appearance">[\s\S]*?<\/select>/, '')
+    expect(shown).not.toBe(html)
+    for (const control of ['aria-label="Lead agents"', 'aria-label="Node path"', 'aria-label="Proxy"', '<vscode-checkbox', '<input', '<select', 'Choose…']) expect(shown).not.toContain(control)
     for (const secret of ['secret', 'corp-proxy.internal']) expect(html).not.toContain(secret)
     const { ModelsPart } = await import('../extension/webview/settings-models')
     const models = renderToHtml(ModelsPart({ ctx: ctxWith({ ...bound, models: { providers: [], keys: [] } }) }))
@@ -2697,6 +2699,31 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     expect(models).not.toContain('<input')
     const unbound = await machineHtml(ctxWith(web))
     expect(unbound).not.toContain(BOUND_SET)
+  })
+
+  test('T-2038: the web board has an Appearance row (System, Dark, Light) under Board and alerts that sets the page\'s own; VS Code has none', async () => {
+    await loadChat()
+    const { AlertsPart } = await import('../extension/webview/settings-scouts-safety')
+    const g = globalThis as { symccAppearance?: unknown }
+    const was = g.symccAppearance
+    const picked: string[] = []
+    g.symccAppearance = { get: () => 'dark', set: (v: string) => (picked.push(v), v) }
+    try {
+      const html = renderToHtml(AlertsPart({ ctx: ctxWith(web), group: undefined }))
+      expect(html).toContain('id="settings-web-appearance"')
+      expect(html).toContain('aria-label="Appearance"')
+      for (const label of ['System', 'Dark', 'Light']) expect(html).toContain(`>${label}<`)
+      expect(html).toContain('value="dark"')
+      const bound = renderToHtml(AlertsPart({ ctx: ctxWith({ ...web, bound: 'proj' }), group: undefined }))
+      expect(bound).toContain('id="settings-web-appearance"')
+      for (const editor of [{ ...web, web: undefined }, oldExtension, null]) {
+        const vscode = renderToHtml(AlertsPart({ ctx: ctxWith(editor as never), group: undefined }))
+        expect(vscode).not.toContain('settings-web-appearance')
+        expect(vscode).not.toContain('Appearance')
+      }
+    } finally {
+      g.symccAppearance = was
+    }
   })
 
   test('T-1843: the web board says on its Settings page that it is a host of its own, where its settings are kept, and when a change counts', async () => {
