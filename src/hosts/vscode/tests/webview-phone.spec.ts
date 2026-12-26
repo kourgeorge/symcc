@@ -34,7 +34,7 @@ test("each page's CSS has phone rules: no page wider than the screen, finger-siz
   const wants: Record<string, string[]> = {
     'styles.css': [':root', '--row: 40px', '.icon-btn', 'vscode-tabs.pages', '.tab-addons', 'vscode-button'],
     'now.css': ['.row {', 'white-space: normal', '.row-sub', '.now-views'],
-    'chat.css': ['.composer-input', 'font-size: 16px', '.send', '.chip', '.md-table'],
+    'chat.css': ['.composer-input', 'font-size: 14px', '.send', '.chip', '.md-table'],
     'board.css': ['.fold-box > summary', '.task-body pre'],
     'scouts.css': ['.scout-name', '.filter-chip'],
     'worktrees.css': ['.tree-head', '.tree-file'],
@@ -93,6 +93,28 @@ test('T-2018: outside the phone query the Now pane keeps its layout: beside the 
   expect(css).toContain('grid-template-columns: minmax(320px, 1fr) 8px minmax(280px, min(var(--now-views-width, clamp(280px, 31%, 380px)), calc(100% - 328px)));')
   expect(css).toMatch(/\.now-views \{\s*order: -1;\s*max-height: 28vh;/)
   expect(offPhone(read('chat.css'))).not.toContain('.now-bar')
+})
+
+test('T-2019: on a phone the message box is compact, its text 14px, with no Lead session chip; VS Code keeps its box', () => {
+  const phone = blocks(read('chat.css'), PHONE)
+  const rule = (css: string, sel: string) => new RegExp(`(?:^|\\n)\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+  const px = (css: string, sel: string, prop: string) => Number(new RegExp(`(?:^|;|\\s)${prop}: (\\d+)px`).exec(rule(css, sel))?.[1] ?? NaN)
+  expect(`input text ${px(phone, '.composer-input', 'font-size') < 16}`).toBe('input text true')
+  expect(rule(phone, ".composer-bar .chip[data-action='lead-session']")).toContain('display: none')
+  const sizes = [px(phone, '.composer-input', 'min-height'), px(phone, '.composer-bar', 'min-height'), px(phone, '.chip', 'height'), px(phone, '.send', 'height'), px(phone, '.send', 'width'), px(phone, '.composer-btn', 'height'), px(phone, '.composer-bar .icon-btn', 'height')]
+  expect(sizes).toEqual([32, 32, 32, 32, 32, 32, 32])
+  expect(px(phone, '.composer', 'padding') < 4).toBe(true)
+  const page = readFileSync(join(extension, '..', '..', 'web', 'page.html'), 'utf8')
+  expect(/<meta name="viewport" content="[^"]*maximum-scale=1[^"]*">/.test(page)).toBe(true)
+  const base = offPhone(read('chat.css'))
+  expect(base).not.toContain('lead-session')
+  expect(rule(base, '.composer')).toContain('padding: 4px 20px 10px')
+  expect(rule(base, '.composer-input')).toContain('min-height: 22px')
+  expect(rule(base, '.composer-input')).toContain('font: inherit')
+  expect(rule(base, '.composer-bar')).toContain('min-height: 24px')
+  expect(rule(base, '.chip')).toContain('height: 22px')
+  expect(rule(base, '.send')).toContain('height: 24px')
+  expect(rule(base, '.composer-btn')).toContain('height: 24px')
 })
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -155,9 +177,15 @@ test.skipIf(!canDraw)('at 375px on a touch screen no page is wider than the scre
     }
     expect(await look('page=now')).toEqual({ pane: 'none', bar: true, chat: 375 })
     expect(await look('page=now&click=.now-bar')).toEqual({ pane: 'block', bar: true, chat: 375 })
+    // T-2019: the message box on a phone: 14px text, no Lead session chip, nothing past the screen
+    const box = `JSON.stringify({ font: getComputedStyle(document.querySelector('.composer-input')).fontSize, lead: getComputedStyle(document.querySelector('[data-action="lead-session"]')).display, right: Math.round(document.querySelector('.composer').getBoundingClientRect().right) <= innerWidth })`
+    await draw('page=now')
+    expect(JSON.parse((await cdp('Runtime.evaluate', { expression: box, returnByValue: true })).result?.result?.value ?? '{}')).toEqual({ font: '14px', lead: 'none', right: true })
     await cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
     expect(`mouse: rows ${(await draw('page=board')).row}`).toBe('mouse: rows 22px')
     expect(await look('page=now')).toEqual({ pane: 'block', bar: false, chat: 375 })
+    await draw('page=now')
+    expect(JSON.parse((await cdp('Runtime.evaluate', { expression: box, returnByValue: true })).result?.result?.value ?? '{}').lead).not.toBe('none')
     ws.close()
   } finally {
     chrome.kill()
