@@ -569,13 +569,14 @@ export function WorkerReport({ result, task }: { result?: PanelReportResult; tas
 export function NewsLine({ n, lane }: { n: PanelNews; lane?: PanelLane }) {
   const { onTask, onOnly } = useContext(ChatCtx)
   const k = NEWS[n.kind] ?? { icon: 'circle-small', word: n.kind }
+  // T-2020: a checker send-back reads core's word with its own mark (↺ sent back by the checker), in the warning tone
   return (
     <p className={`news ${n.tone}`} data-role="board">
-      <Icon name={k.icon} />
+      {n.mark ? <span className="news-mark" aria-hidden="true">{n.mark}</span> : <Icon name={k.icon} />}
       <TaskChips ids={n.tasks?.length ? n.tasks : [n.task]} onTask={onTask} onOnly={onOnly} />
       <span className="news-title"><Linked text={n.title} onTask={onTask} /></span>
-      <span className="news-word">{k.word}</span>
-      {n.why && n.tone === 'bad' && (
+      <span className="news-word">{n.word ?? k.word}</span>
+      {n.why && (n.tone === 'bad' || n.tone === 'warn') && (
         <span className="news-more" title={n.why}>
           <Linked text={n.why} onTask={onTask} />
         </span>

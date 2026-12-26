@@ -209,8 +209,9 @@ export type PanelTask = {
 /**
  * A line of a task's timeline in the board's words (src/engine/core/timeline.ts timelineEvent): its mark and tone, when ("10:42",
  * "Nov 23 10:42"), who wrote it ("worker symcc-T-3", "checker", "you"), its try label, what was said and the try's result.
+ * T-2020: a checker send-back (its `reason: 'checker'` line and the checker's problems line) is "↺" in the `warn` tone, never failed.
  */
-export type PanelTimeline = { mark: string; tone: 'good' | 'bad' | 'step' | 'other'; at?: string; who?: string; label?: string; said: string; result?: string }
+export type PanelTimeline = { mark: string; tone: 'good' | 'bad' | 'warn' | 'step' | 'other'; at?: string; who?: string; label?: string; said: string; result?: string }
 
 /**
  * A checker's saved report: its heading ("Checker (try 2) · symcc-T-3-checker"), its verdict, its file in the project,
@@ -220,8 +221,11 @@ export type PanelChecker = { title: string; ok: boolean; file: string; text: str
 
 export type PanelSession = { label: string; agent: string; running: boolean }
 
-/** A board event for the stream: a merge, a failure, the checker's problems, a new task. */
-export type PanelNews = { key: string; task: string; title: string; tone: 'good' | 'bad' | 'other'; kind: string; text: string; atMs: number; why?: string; reportResult?: PanelReportResult; /** T-1928: the tasks the line is about, for its chips (core's messageTasks): its own task first */ tasks?: string[] }
+/**
+ * A board event for the stream: a merge, a failure, the checker's problems, a new task. T-2020: a checker send-back is one
+ * line in the `warn` tone with its `mark` ("↺") and `word` (core's "sent back by the checker"), `why` the checker's first finding.
+ */
+export type PanelNews = { key: string; task: string; title: string; tone: 'good' | 'bad' | 'warn' | 'other'; kind: string; text: string; atMs: number; mark?: string; word?: string; why?: string; reportResult?: PanelReportResult; /** T-1928: the tasks the line is about, for its chips (core's messageTasks): its own task first */ tasks?: string[] }
 
 /**
  * A scout, with what its settings need: `everyMinutes` between runs (0: only when asked), its `model`, the

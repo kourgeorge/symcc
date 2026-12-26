@@ -1048,7 +1048,8 @@ test("a task's timeline reaches the panel newest first with who wrote each line,
     ['worker', undefined, 'try 1  to do → worker  · role general'],
     [undefined, undefined, 'created by the owner'],
   ])
-  expect([t.timeline![0]!.tone, t.timeline![2]!.tone, t.timeline![0]!.at, t.timelineCount]).toEqual(['good', 'bad', timelineTime(at(10), nowMs), 5])
+  // T-2020: the checker's problems line is a send-back (↺, warn), not a fail
+  expect([t.timeline![0]!.tone, t.timeline![2]!.tone, t.timeline![2]!.mark, t.timeline![0]!.at, t.timelineCount]).toEqual(['good', 'warn', '↺', timelineTime(at(10), nowMs), 5])
   expect(t.checker).toEqual({ title: 'Checker (try 2) · symcc-T-5-checker', ok: true, file, text: 'All good.\n\n- tests pass' })
   expect(task(view(), 'T-5').checker!.text).toBe(null)
   const cut = task(view({ [file]: 'x'.repeat(CHECKER_SHOWN_CHARS + 5) }), 'T-5').checker!

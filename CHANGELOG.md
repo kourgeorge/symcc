@@ -34,6 +34,10 @@ When a set of user-facing changes is ready to release, bump the version in both 
   session is still a tap away from its other link). VS Code's panel is unchanged (T-2019).
 
 ### Fixed
+- VS Code/Cursor and the web board: a try the checker sent back to its worker no longer shows as failed. Its
+  timeline lines and its chat news line read "↺ sent back by the checker" in the warning colour, as Claude Code's
+  board says, with the checker's first finding; a try that really failed (tests, clash, timeout) still shows failed, and
+  so does a last try the checker failed with no tries left (T-2020).
 - VS Code and the web board: the Now pane keeps the width you drag it to (or set with the arrow keys) when you
   switch to another tab and back, and when the panel is reopened (T-2034).
 - Scouts: **Reset to built-in** on a replaced built-in scout's page now asks first on Claude Code and VS Code, as

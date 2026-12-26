@@ -487,8 +487,15 @@
 .news.bad > .codicon {
   color: var(--bad);
 }
-.news.warn > .codicon {
+.news.warn > .codicon,
+.news.warn > .news-mark,
+.news.warn .news-word {
   color: var(--warn);
+}
+.news-mark {
+  flex: none;
+  font-size: 14px;
+  line-height: 1;
 }
 .news-title {
   flex: 1 1 12em;

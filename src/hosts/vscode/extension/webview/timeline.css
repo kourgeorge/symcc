@@ -526,6 +526,15 @@
   color: var(--bad);
   border-color: var(--bad);
 }
+/* T-2020: a checker send-back (↺) is a warning, never failed */
+.vtimeline-item.is-warn .vtimeline-node {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.vtimeline-mark {
+  font-size: 10px;
+  line-height: 1;
+}
 .vtimeline-item.is-step .vtimeline-node {
   color: var(--run);
   border-color: var(--run);
