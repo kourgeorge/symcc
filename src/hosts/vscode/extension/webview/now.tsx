@@ -124,9 +124,10 @@ export function Now({
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   }, [drawerOpen])
-  // a need opened from the sidebar or a toast (`focus`) shows in the drawer, so it is not hidden behind the chat
+  // a need opened from the sidebar or a toast (`focus`) shows in the drawer, so it is not hidden behind the chat;
+  // T-2022: Back's focus puts the chat back as it was, so the drawer stays shut
   useEffect(() => {
-    if (phone && focus) setDrawer(true)
+    if (phone && focus && !focus.back) setDrawer(true)
   }, [focus])
   const drawerTask = (id: string) => {
     setDrawer(false)

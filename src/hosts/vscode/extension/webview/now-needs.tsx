@@ -12,13 +12,15 @@ export const NEED_ICON: Record<PanelNeed['kind'], string> = { question: 'comment
 /** One thing that needs the owner: a row that opens to decide it in place (the first one opens by itself, and so does the one in `focus`). */
 export function NeedItem({ need, task, first = false, focus, onSay, onTask, onOpenSession }: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: Focus | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
   const now = useNow(30_000)
-  const [open, setOpen] = useState(first || focus?.id === need.id)
+  const [open, setOpen] = useState(first || (focus?.id === need.id && !focus.back))
   const li = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (focus?.id !== need.id) return
-    setOpen(true)
-    // T-2022: Back to here puts the list back as it was (App restores its scroll), so no scroll of its own
-    if (!focus.back) li.current?.scrollIntoView({ block: 'nearest' })
+    // T-2022: Back to here puts the list back as it was (App restores its scroll): no opening, no scroll of its own
+    if (!focus.back) {
+      setOpen(true)
+      li.current?.scrollIntoView({ block: 'nearest' })
+    }
     li.current?.querySelector('button')?.focus({ preventScroll: !!focus.back })
   }, [focus])
   return (

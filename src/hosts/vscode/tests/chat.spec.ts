@@ -982,6 +982,44 @@ describe('T-2018: on a phone the chat fills the page and Now opens as a drawer f
       else Reflect.deleteProperty(globalThis, 'document')
     }
   })
+
+  test("T-2022: Back to Chat on a phone leaves the drawer shut; a need's own focus still opens it", async () => {
+    const { pages } = await loadViews()
+    let focus: { id: string; back?: boolean } | null = null
+    const hadDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { addEventListener: () => undefined, removeEventListener: () => undefined } })
+    const render = () => {
+      hookIndex = 0
+      runEffects = true
+      try {
+        return pages.Now({
+          view: phoneView([need('T-1')], 1, 0), chat: [], busy: false, steps: {},
+          lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
+          ready: true, focus, draft: '', onDraftChange: () => undefined,
+          onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+          onSay: () => undefined, onTask: () => undefined,
+        } as Parameters<typeof pages.Now>[0]) as VNode
+      } finally {
+        runEffects = false
+      }
+    }
+    try {
+      await withMedia(true, () => {
+        hookSlots = []
+        focus = { id: 'T-1', back: true }
+        render()
+        expect(byClass(render(), 'now-views')!.props.className).toBe('now-views')
+        hookSlots = []
+        focus = { id: 'T-1' }
+        render()
+        expect(byClass(render(), 'now-views')!.props.className).toBe('now-views is-open')
+      })
+    } finally {
+      hookSlots = null
+      if (hadDocument) Object.defineProperty(globalThis, 'document', hadDocument)
+      else Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
 })
 
 describe('extension chat input history navigation', () => {
@@ -4782,6 +4820,30 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       const tabs = findVNode(render(), v => typeof v.props.onVscTabsSelect === 'function')!.props.onVscTabsSelect as (e: { detail: { selectedIndex: number } }) => void
       tabs({ detail: { selectedIndex: tabHeaders(html).map(h => h.split(':')[0]).indexOf('Tasks') } })
       expect(renderToHtml(render())).not.toContain('data-action="tasks-back"')
+    } finally {
+      done()
+    }
+  })
+
+  test("T-2022: Back to Chat from a lane leaves that task's Needs-you item closed, as it was", async () => {
+    const needs = [
+      { id: 'T-9', kind: 'review', title: 'Review T-9', meta: 'T-9 · ready for review', choices: [], actions: [] },
+      { id: 'T-2', kind: 'review', title: 'Review T-2', meta: 'T-2 · ready for review', choices: [], actions: [] },
+    ] as unknown as PanelNeed[]
+    const { render, done } = await app({ ...view(), needs, counts: { ...view().counts, needs: 2 }, pageNav: pageNav() } as PanelView)
+    try {
+      const needOf = (html: string, id: string) => html.match(new RegExp(`aria-expanded="(true|false)" title="Review ${id}"`))?.[1]
+      const before = renderToHtml(render())
+      expect(needOf(before, 'T-9')).toBe('true')
+      expect(needOf(before, 'T-2')).toBe('false')
+      const lane = (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && v.props.className === 'row'
+      ;(findVNode(render(), lane)!.props.onClick as (e?: unknown) => void)({ stopPropagation() {}, preventDefault() {} })
+      expect(tabHeaders(renderToHtml(render()))).toContain('Tasks:true')
+      ;(findVNode(render(), v => v.props['data-action'] === 'tasks-back')!.props.onClick as () => void)()
+      const html = renderToHtml(render())
+      expect(html).toMatch(/<button slot="header" panel aria-selected="true">Chat\b/)
+      expect(needOf(html, 'T-2')).toBe('false')
+      expect(html).toMatch(/<li class="lane lane-divided[^"]*focused"><div class="row-line"><button[^>]*title="T-2 Running work/)
     } finally {
       done()
     }
