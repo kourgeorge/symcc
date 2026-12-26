@@ -117,8 +117,9 @@ export function LaneRow({ lane, step, task, stages, columns, onSay, onTask }: { 
     <li className={`lane${done ? ' merged' : ' lane-divided'}${!done && lane.waiting?.length ? ' has-waiting' : ''}`}>
       <div className="row-line">
         <button type="button" className="row" onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${tracked && what ? ` · ${what}` : ''}${facts ? ` · ${facts}` : ''}`}>
-          {/* T-1942: one play mark for every active lane, as Claude Code's Live tab's "▶"; the track shows the stage */}
-          <Icon name={done ? 'check' : 'play'} />
+          {/* T-1942: one play mark for every active lane, as Claude Code's Live tab's "▶"; the track shows the stage.
+              T-2009: the filled "▶" the agents strip above the prompt shows (.agent-icon), not the outline codicon */}
+          {done ? <Icon name="check" /> : <span className="lane-mark" aria-hidden="true">▶</span>}
           <span className="task-ref">{lane.id}</span>
           <span className="title"><Linked text={lane.title} /></span>
           {!done && task && <LaneTrack task={task} lane={lane} stages={stages} columns={columns} />}
@@ -244,7 +245,7 @@ function hasNextSibling(rows: readonly PanelTrain[], at: number, depth: number):
 /**
  * T-1934: a waiting row's tree lines, drawn in CSS like VS Code's indent guides instead of core's "└─" text: one cell per
  * level; an ancestor level whose line still runs on is a pipe, the row's own level turns right into it (a tee, or an
- * elbow on the last sibling, where the line stops). Level 1 hangs from under the running lane's icon.
+ * elbow on the last sibling, where the line stops). Level 1 hangs from under the running lane's task id (T-2009).
  */
 function TreeGuides({ rows, at }: { rows: readonly PanelTrain[]; at: number }) {
   const depth = rows[at]!.depth

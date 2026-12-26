@@ -414,7 +414,25 @@ vscode-collapsible.view > [slot='decorations'] {
   grid-column: 3;
   padding: 2px 12px 4px 20px;
 }
-.lane .row > .codicon-play {
+/* T-2009: a lane's row is its left padding, then the mark in a fixed cell, a gap, then its task id; the tree line
+   below (--guide-x) is worked out from these, so it always sits under the id's first letter */
+.lane {
+  --lane-pad: 16px;
+  --mark-w: 14px;
+  --mark-gap: 6px;
+  --id-x: calc(var(--lane-pad) + var(--mark-w) + var(--mark-gap));
+}
+.lane > .row-line > .row {
+  padding-left: var(--lane-pad);
+  gap: var(--mark-gap);
+}
+/* T-2009: the filled "▶" the agents strip above the prompt shows (core's run mark), not the outline codicon */
+.lane-mark {
+  flex: none;
+  width: var(--mark-w);
+  text-align: center;
+  font-size: 12px;
+  line-height: 1;
   color: var(--run);
 }
 .lane.merged .row > .codicon {
@@ -425,20 +443,30 @@ vscode-collapsible.view > [slot='decorations'] {
 }
 /* T-1792: the tasks waiting on a running lane, hung under it as the Live tab's "└─◇ T-713 …  waits" rows, one step in per depth */
 /* T-1934: the tasks waiting on a running lane hang from it as a small tree: thin guide lines (as VS Code's tree
-   indent guides) down from under the lane's icon, turning right into each row; 12px per level, line 7px into it. */
+   indent guides) turning right into each row; 12px per level, line 7px into it.
+   T-2009: the line comes down from under the lane's task id (as the Live tab's "└─◇" under the parent's id), not its
+   mark; the lane's second lines and its stop box move right of the line so it never runs through their words. */
 .lane.has-waiting {
   --guide: var(--vscode-tree-indentGuidesStroke, var(--dim));
-  --guide-x: 23px;
+  --guide-in: 7px;
+  --guide-x: calc(var(--id-x) + 3px);
+  --sub-x: calc(var(--guide-x) + 10px);
 }
 .lane.has-waiting > .row-line,
 .lane.has-waiting > .row-sub,
 .lane.has-waiting > .row-confirm {
   position: relative;
 }
+.lane.has-waiting > .row-sub {
+  padding-left: var(--sub-x);
+}
+.lane.has-waiting > .row-confirm {
+  margin-left: var(--sub-x);
+}
 .lane.has-waiting > .row-confirm::after {
   content: '';
   position: absolute;
-  left: calc(var(--guide-x) - 37px);
+  left: calc(var(--guide-x) - var(--sub-x) - 1px);
   top: -3px;
   bottom: -9px;
   border-left: 1px solid var(--guide);
@@ -463,7 +491,7 @@ vscode-collapsible.view > [slot='decorations'] {
 .lane-waiting > li > .train {
   min-height: 18px;
   gap: 4px;
-  padding-left: 16px;
+  padding-left: calc(var(--guide-x) - var(--guide-in));
   font-size: 11px;
 }
 .lane-waiting > li > .train > span:last-child {
@@ -503,7 +531,7 @@ vscode-collapsible.view > [slot='decorations'] {
 .tree-guide::after {
   content: '';
   position: absolute;
-  left: 7px;
+  left: var(--guide-in);
   pointer-events: none;
 }
 .tree-pipe::before,
