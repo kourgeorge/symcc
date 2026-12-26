@@ -11,6 +11,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
   built-in** on its page, or `/symcc-scout <name> reset`, deletes your file so the built-in comes back. A built-in
   scout can't be removed: pause it instead. The Scouts list and each scout's page show where a scout comes from
   (built-in, replaced or added) on every board: Claude Code, OpenCode, VS Code/Cursor and the web board (T-2014).
+- Web board on a phone: the chat now fills the screen. A slim bar above it sums up Now ("Now · 1 needs you · 2
+  running"), with the needs-you count in the warning colour. Tapping the bar opens the Now pane as a side drawer; its
+  close button, a tap outside, Esc or opening a task closes it. VS Code's panel and sidebar look as before (T-2018).
 
 ### Changed
 - `examples/scouts/` no longer has `org-mem-review.md` and `org-reflection.md`: they are built in now. A board that
