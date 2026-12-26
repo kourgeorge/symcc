@@ -1,6 +1,6 @@
-// T-1896, T-2010: the strip just above the prompt box, the same rows as Claude Code's band: core's band rows (the view's
-// `band`, from bandItems: each running task, the next one to start, then each task that needs you), then each running
-// scout. The webview only draws them; which rows there are and their words come from core.
+// T-1896, T-2010, T-2025: the strip just above the prompt box: core's band rows (the view's `band`, from bandItems) less
+// the up-next row (kind 'next', which Claude Code's band keeps), so each running task and each task that needs you,
+// then each running scout. The webview only draws them; which rows there are and their words come from core.
 import type { PanelBandRow, PanelScout } from '../../protocol'
 import { Icon, TaskId, duration, useNow } from './parts'
 
@@ -42,14 +42,15 @@ function ScoutRow({ s, now, onScout }: { s: PanelScout; now: number; onScout?: (
   )
 }
 
-/** The strip; nothing at all when no task is active and no scout runs. Every row shows, as in Claude Code's band. */
+/** The strip; nothing at all when no task runs or needs you and no scout runs. Every such row shows, with no cap. */
 export function AgentsStrip({ band, scouts = [], onTask, onScout }: { band: readonly PanelBandRow[]; scouts?: readonly PanelScout[]; onTask: (id: string) => void; onScout?: (name: string) => void }) {
   const now = useNow(1000)
+  const rows = band.filter(r => r.kind !== 'next')
   const running = scouts.filter(s => s.running)
-  if (!band.length && !running.length) return null
+  if (!rows.length && !running.length) return null
   return (
     <ul className="agents-strip" aria-label="Active tasks">
-      {band.map(r => (
+      {rows.map(r => (
         <TaskRow key={`${r.kind}-${r.id}`} a={r} now={now} onTask={onTask} />
       ))}
       {running.map(s => (

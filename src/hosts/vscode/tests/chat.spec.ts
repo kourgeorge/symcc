@@ -6456,7 +6456,7 @@ describe("T-1896, T-2010: the strip just above the prompt box shows core's band 
     expect(scouted).toEqual(['gaps-bot'])
   })
 
-  test('T-2010: a worker running, a task in the merge queue, one next up and one waiting for you give all four rows, in bandItems\' order', async () => {
+  test('T-2010, T-2025: a worker running, a task in the merge queue, one next up and one waiting for you: the strip draws bandItems\' rows in order, less the next one', async () => {
     const nowMs = Date.now()
     const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
     const t = (id: string, status: string, more: Record<string, unknown> = {}) => ({ id, title: `Title of ${id}`, status, created_at: iso(60), updated_at: iso(60), files: [`src/${id}/`], timeline: [], attempts: 1, priority: 0, after: [], ...more })
@@ -6476,9 +6476,23 @@ describe("T-1896, T-2010: the strip just above the prompt box shows core's band 
     expect(order.slice(2)).toEqual(['next T-3', 'you T-4'])
     expect((view.band ?? []).map(x => ({ id: x.id, kind: x.kind, icon: x.icon }))).toEqual(core.map(x => ({ id: x.id, kind: x.kind, icon: x.icon })))
     const strip = stripOf((await draw(props(view.band ?? [], []))).html)
-    expect([...strip.matchAll(/data-agent="(\w+)" data-task="(T-\d)"/g)].map(m => `${m[1]} ${m[2]}`)).toEqual(order)
-    expect(strip).toMatch(/data-task="T-3".*class="agent-stage">next up</s)
+    expect([...strip.matchAll(/data-agent="(\w+)" data-task="(T-\d)"/g)].map(m => `${m[1]} ${m[2]}`)).toEqual(order.filter(o => !o.startsWith('next')))
+    expect(strip).not.toContain('data-task="T-3"')
+    expect(strip).not.toContain('next up')
     expect(strip).toMatch(/data-task="T-4".*class="agent-stage">waiting</s)
+  })
+
+  test('T-2025: run + next + you rows draw no next row; a band of only a next row draws no strip', async () => {
+    const { html } = await draw(props([row('T-1', 'run'), row('T-2', 'next', { state: 'next up' }), row('T-3', 'you')], []))
+    const strip = stripOf(html)
+    expect([...strip.matchAll(/data-agent="(\w+)" data-task="(T-\d)"/g)].map(m => `${m[1]} ${m[2]}`)).toEqual(['run T-1', 'you T-3'])
+    expect(html).not.toContain('data-agent="next"')
+    const only = (await draw(props([row('T-2', 'next', { state: 'next up' })], [scout('idle-bot', false)]))).html
+    expect(only).not.toContain('agents-strip')
+    expect(only).not.toContain('agent-row')
+    const withScout = (await draw(props([row('T-2', 'next')], [scout('a-bot', true)]))).html
+    expect(withScout).toContain('data-scout="a-bot"')
+    expect(withScout).not.toContain('data-agent="next"')
   })
 
   test('no cap: every row shows, with no "+N more"; a scout with no handler is no button', async () => {

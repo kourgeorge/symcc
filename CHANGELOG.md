@@ -23,6 +23,8 @@ When a set of user-facing changes is ready to release, bump the version in both 
   or Skip for each line org-reflection proposes. Workers, checkers and scouts don't get it (T-2015).
 
 ### Changed
+- VS Code/Cursor and the web board: the strip above the prompt no longer shows the up-next task, only tasks that run
+  or need you and running scouts; Claude Code's band still shows it (T-2025).
 - `examples/scouts/` no longer has `org-mem-review.md` and `org-reflection.md`: they are built in now. A board that
   already has its own copies keeps them, and they show as replaced (T-2014).
 - Web board on a phone: the chat's message box is more compact, with 14px text and no "Lead session" chip (the lead's
