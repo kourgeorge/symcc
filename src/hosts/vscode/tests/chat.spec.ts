@@ -332,7 +332,7 @@ type PageExports = {
   TaskBody: (props: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedItem: (props: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedBody: (props: { need: PanelNeed; task?: PanelTask; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
-  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: PanelView['stages']; columns?: readonly PanelStation[]; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: PanelView['stages']; columns?: readonly PanelStation[]; focus?: { id: string; seq?: number; back?: boolean } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   matchesTaskFilter: (t: PanelTask, filter: string) => boolean
 }
 
@@ -2307,6 +2307,19 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
         expect(laneHtml).not.toContain('reported')
       }
     }
+  })
+
+  test("T-2022: a lane takes the focus only from Back; a Needs-you click on a task that also has a lane stays on its need", async () => {
+    const { pages } = await loadViews()
+    const { LaneRow } = pages
+    const lane = mkLane('T-5', true, 'done')
+    const html = (focus: { id: string; seq?: number; back?: boolean } | null) => renderToHtml(LaneRow({ lane, focus, onSay: () => undefined, onTask: () => undefined }))
+    expect(html({ id: 'T-5', seq: 1 })).not.toMatch(/class="lane[^"]*focused"/)
+    expect(html(null)).not.toMatch(/class="lane[^"]*focused"/)
+    expect(html({ id: 'T-6', seq: 2, back: true })).not.toMatch(/class="lane[^"]*focused"/)
+    expect(html({ id: 'T-5', seq: 3, back: true })).toMatch(/class="lane[^"]*focused"/)
+    const src = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/now-lanes.tsx'), 'utf8')
+    expect(src).not.toContain('scrollIntoView')
   })
 
   test('T-1933: an open need shows its whole long question, wrapped, with its options below it', async () => {

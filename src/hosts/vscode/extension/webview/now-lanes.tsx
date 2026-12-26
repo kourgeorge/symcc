@@ -96,12 +96,11 @@ export function LaneRow({ lane, step, task, stages, columns, focus, onSay, onTas
   const [confirm, setConfirm] = useState(false)
   const [why, setWhy] = useState('')
   const [sending, setSending] = useState<PanelActionId | null>(null)
-  const focused = focus?.id === lane.id
+  // only Back's focus: a Needs-you click on a task that also has a lane must land on the need above, not here
+  const focused = !!focus?.back && focus.id === lane.id
   const li = useRef<HTMLLIElement | null>(null)
   useEffect(() => {
-    if (!focused) return
-    if (!focus.back) li.current?.scrollIntoView({ block: 'nearest' })
-    li.current?.querySelector('button')?.focus({ preventScroll: !!focus.back })
+    if (focused) li.current?.querySelector('button')?.focus({ preventScroll: true })
   }, [focus])
   const station = lane.stations[lane.at]
   const done = lane.doneMs !== undefined
