@@ -18,6 +18,7 @@ import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
 import { bandItems, LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, liveBranchBlocks, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
 import { depFacts } from '../../../engine/core/dep-facts'
+import { BACK_ARROW, backText } from '../../../engine/core/page-header'
 import { taskBranchTitle, type TaskBranchFacts } from '../../../engine/core/task-branch'
 import { todayAt } from '../../../tests/day-clock'
 
@@ -334,7 +335,7 @@ type PageExports = {
   TaskBody: (props: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedItem: (props: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedBody: (props: { need: PanelNeed; task?: PanelTask; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
-  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: PanelView['stages']; columns?: readonly PanelStation[]; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: PanelView['stages']; columns?: readonly PanelStation[]; focus?: { id: string; seq?: number; back?: boolean } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   matchesTaskFilter: (t: PanelTask, filter: string) => boolean
 }
 
@@ -977,6 +978,44 @@ describe('T-2018: on a phone the chat fills the page and Now opens as a drawer f
         expect(kids(aside).length).toBe(1)
         ;(findVNode(aside, v => (v.type as { name?: string }).name === 'WorkViews')!.props.onTask as (id: string) => void)('T-2')
         expect(tasks).toEqual(['T-1', 'T-2'])
+      })
+    } finally {
+      hookSlots = null
+      if (hadDocument) Object.defineProperty(globalThis, 'document', hadDocument)
+      else Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
+
+  test("T-2022: Back to Chat on a phone leaves the drawer shut; a need's own focus still opens it", async () => {
+    const { pages } = await loadViews()
+    let focus: { id: string; back?: boolean } | null = null
+    const hadDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { addEventListener: () => undefined, removeEventListener: () => undefined } })
+    const render = () => {
+      hookIndex = 0
+      runEffects = true
+      try {
+        return pages.Now({
+          view: phoneView([need('T-1')], 1, 0), chat: [], busy: false, steps: {},
+          lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
+          ready: true, focus, draft: '', onDraftChange: () => undefined,
+          onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+          onSay: () => undefined, onTask: () => undefined,
+        } as Parameters<typeof pages.Now>[0]) as VNode
+      } finally {
+        runEffects = false
+      }
+    }
+    try {
+      await withMedia(true, () => {
+        hookSlots = []
+        focus = { id: 'T-1', back: true }
+        render()
+        expect(byClass(render(), 'now-views')!.props.className).toBe('now-views')
+        hookSlots = []
+        focus = { id: 'T-1' }
+        render()
+        expect(byClass(render(), 'now-views')!.props.className).toBe('now-views is-open')
       })
     } finally {
       hookSlots = null
@@ -2459,6 +2498,19 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
         expect(laneHtml).not.toContain('reported')
       }
     }
+  })
+
+  test("T-2022: a lane takes the focus only from Back; a Needs-you click on a task that also has a lane stays on its need", async () => {
+    const { pages } = await loadViews()
+    const { LaneRow } = pages
+    const lane = mkLane('T-5', true, 'done')
+    const html = (focus: { id: string; seq?: number; back?: boolean } | null) => renderToHtml(LaneRow({ lane, focus, onSay: () => undefined, onTask: () => undefined }))
+    expect(html({ id: 'T-5', seq: 1 })).not.toMatch(/class="lane[^"]*focused"/)
+    expect(html(null)).not.toMatch(/class="lane[^"]*focused"/)
+    expect(html({ id: 'T-6', seq: 2, back: true })).not.toMatch(/class="lane[^"]*focused"/)
+    expect(html({ id: 'T-5', seq: 3, back: true })).toMatch(/class="lane[^"]*focused"/)
+    const src = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/now-lanes.tsx'), 'utf8')
+    expect(src).not.toContain('scrollIntoView')
   })
 
   test('T-1933: an open need shows its whole long question, wrapped, with its options below it', async () => {
@@ -4900,6 +4952,56 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     })
   }
 
+  test("T-2022: a task opened from a Now lane says \"‹ Chat\" in core's words; Back returns to Chat with that lane focused", async () => {
+    const { render, done } = await app({ ...view(), pageNav: pageNav() } as PanelView)
+    try {
+      const lane = (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && v.props.className === 'row'
+      expect(renderToHtml(render())).not.toMatch(/class="lane[^"]*focused"/)
+      ;(findVNode(render(), lane)!.props.onClick as (e?: unknown) => void)({ stopPropagation() {}, preventDefault() {} })
+      const page = renderToHtml(render())
+      expect(tabHeaders(page)).toContain('Tasks:true')
+      const back = findVNode(render(), v => v.props['data-action'] === 'tasks-back')!
+      expect(back.props.children).toBe(`${BACK_ARROW}${backText('chat')}`)
+      expect(back.props.children).toBe('‹ Chat')
+      expect(back.props.title).toBe('Back to Chat (b)')
+      ;(back.props.onClick as () => void)()
+      const html = renderToHtml(render())
+      expect(tabHeaders(html)).toContain('Chat:true')
+      expect(html).not.toContain('data-action="tasks-back"')
+      expect(html).toMatch(/<li class="lane lane-divided[^"]*focused"><div class="row-line"><button[^>]*title="T-2 Running work/)
+      // the Tasks tab opened by hand afterwards is its list, and a task opened there goes back to Tasks
+      const tabs = findVNode(render(), v => typeof v.props.onVscTabsSelect === 'function')!.props.onVscTabsSelect as (e: { detail: { selectedIndex: number } }) => void
+      tabs({ detail: { selectedIndex: tabHeaders(html).map(h => h.split(':')[0]).indexOf('Tasks') } })
+      expect(renderToHtml(render())).not.toContain('data-action="tasks-back"')
+    } finally {
+      done()
+    }
+  })
+
+  test("T-2022: Back to Chat from a lane leaves that task's Needs-you item closed, as it was", async () => {
+    const needs = [
+      { id: 'T-9', kind: 'review', title: 'Review T-9', meta: 'T-9 · ready for review', choices: [], actions: [] },
+      { id: 'T-2', kind: 'review', title: 'Review T-2', meta: 'T-2 · ready for review', choices: [], actions: [] },
+    ] as unknown as PanelNeed[]
+    const { render, done } = await app({ ...view(), needs, counts: { ...view().counts, needs: 2 }, pageNav: pageNav() } as PanelView)
+    try {
+      const needOf = (html: string, id: string) => html.match(new RegExp(`aria-expanded="(true|false)" title="Review ${id}"`))?.[1]
+      const before = renderToHtml(render())
+      expect(needOf(before, 'T-9')).toBe('true')
+      expect(needOf(before, 'T-2')).toBe('false')
+      const lane = (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && v.props.className === 'row'
+      ;(findVNode(render(), lane)!.props.onClick as (e?: unknown) => void)({ stopPropagation() {}, preventDefault() {} })
+      expect(tabHeaders(renderToHtml(render()))).toContain('Tasks:true')
+      ;(findVNode(render(), v => v.props['data-action'] === 'tasks-back')!.props.onClick as () => void)()
+      const html = renderToHtml(render())
+      expect(html).toMatch(/<button slot="header" panel aria-selected="true">Chat\b/)
+      expect(needOf(html, 'T-2')).toBe('false')
+      expect(html).toMatch(/<li class="lane lane-divided[^"]*focused"><div class="row-line"><button[^>]*title="T-2 Running work/)
+    } finally {
+      done()
+    }
+  })
+
   test('the tab that lists the tasks reads "Tasks", on the panel and the sidebar', async () => {
     await loadChat()
     const src = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/sidebar.tsx'), 'utf8')
@@ -5477,7 +5579,7 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     await loadViews()
     const { TaskPage } = await import('../extension/webview/board-page')
     const nav = panelView({ ...emptyBoard(), mode: 'review' } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() }).pageNav
-    expect(nav).toEqual({ prev: '‹', next: '›', place: '{n} of {of}' })
+    expect({ prev: nav!.prev, next: nav!.next, place: nav!.place }).toEqual({ prev: '‹', next: '›', place: '{n} of {of}' })
     const order = Array.from({ length: 207 }, (_, i) => `T-${i + 1}`)
     const opened: string[] = []
     const tree = TaskPage({ id: 'T-50', task: mkTask('T-50', 'todo'), order, nav, steps: {}, onSay: () => undefined, onTask: () => undefined, onOpen: id => void opened.push(id), onBack: () => undefined })
@@ -5491,6 +5593,139 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     key('[')
     key(']')
     expect(opened).toEqual(['T-49', 'T-51', 'T-49', 'T-51'])
+  })
+
+  test("T-2022: Back's word for each tab is core's page header's (PageFrom), from view.ts", () => {
+    const back = pageNav().back!
+    expect(back).toEqual({
+      now: BACK_ARROW + backText('chat'),
+      board: BACK_ARROW + backText('tasks'),
+      trees: BACK_ARROW + backText('worktrees'),
+      scouts: BACK_ARROW + backText('scouts'),
+      memory: BACK_ARROW + backText('memory'),
+      settings: BACK_ARROW + backText('settings'),
+      guide: BACK_ARROW + backText('guide'),
+    })
+    expect([back.now, back.board, back.scouts]).toEqual(['‹ Chat', '‹ Tasks', '‹ Scouts'])
+  })
+
+  /** The Board as App draws it: `from` is where the open page came from, Back's onBack and the list's onList recorded. */
+  const boardFrom = async (from: { page: 'now' | 'board' | 'scouts'; id: string } | null) => {
+    const { pages } = await loadViews()
+    const slots: unknown[] = []
+    const backs: unknown[] = []
+    let listed = 0
+    const draw = (focus: { id: string; seq?: number } | null = null) => {
+      slots.length = Math.min(slots.length, 4)
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return (pages.Board as (p: Record<string, unknown>) => Renderable)({ view: first, steps: {}, focus, from, onSay: () => undefined, onTask: () => undefined, onBack: (to: unknown) => void backs.push(to), onList: () => void listed++ })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const press = (tree: Renderable, name: string) => (findVNode(tree, v => v.props['data-action'] === name)!.props.onClick as () => void)()
+    const backOf = (tree: Renderable) => findVNode(tree, v => v.props['data-action'] === 'tasks-back')!.props
+    const pageOf = (tree: Renderable) => renderToHtml(tree).match(/class="page board task-page" data-task="(T-\d+)"/)?.[1]
+    return { draw, press, backOf, pageOf, backs, listed: () => listed, slots }
+  }
+
+  test('T-2022: a page opened from Chat says "‹ Chat"; ‹ › and a task link keep it, and Back goes to Chat at the first task', async () => {
+    const b = await boardFrom({ page: 'now', id: 'T-6' })
+    let tree = b.draw({ id: 'T-6', seq: 1 })
+    expect(b.pageOf(tree)).toBe('T-6')
+    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.backOf(tree).title).toBe('Back to Chat (b)')
+    b.press(tree, 'task-next')
+    tree = b.draw({ id: 'T-6', seq: 1 })
+    expect(b.pageOf(tree)).toBe('T-8')
+    expect(b.backOf(tree).children).toBe('‹ Chat')
+    b.press(tree, 'task-prev')
+    b.press((tree = b.draw({ id: 'T-6', seq: 1 })), 'task-prev')
+    tree = b.draw({ id: 'T-6', seq: 1 })
+    expect(b.pageOf(tree)).toBe('T-3')
+    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.listed()).toBe(0)
+    // a task link on the page (a dependency) opens that task here, Back still going to Chat
+    ;((tree as VNode).props.onTask as (id: string) => void)('T-5')
+    tree = b.draw({ id: 'T-6', seq: 1 })
+    expect(b.pageOf(tree)).toBe('T-5')
+    expect(b.backOf(tree).children).toBe('‹ Chat')
+    // b and Escape are Back too
+    const key = (k: string) => (findVNode(tree, v => typeof v.props.onKeyDown === 'function' && String(v.props.className).includes('task-page'))!.props.onKeyDown as (e: unknown) => void)({ key: k, target: { tagName: 'DIV' }, preventDefault: () => undefined })
+    key('b')
+    key('Escape')
+    ;(b.backOf(tree).onClick as () => void)()
+    expect(b.backs).toEqual([{ page: 'now', id: 'T-6' }, { page: 'now', id: 'T-6' }, { page: 'now', id: 'T-6' }])
+  })
+
+  test('T-2022: a page opened from the Tasks list says "‹ Tasks" and Back puts the list back, not another tab', async () => {
+    const b = await boardFrom(null)
+    ;(findVNode(b.draw(), v => v.type === 'button' && v.props.title === 'Open T-7')!.props.onClick as () => void)()
+    expect(b.listed()).toBe(1)
+    let tree = b.draw()
+    expect(b.backOf(tree).children).toBe('‹ Tasks')
+    b.press(tree, 'task-next')
+    tree = b.draw()
+    expect(b.backOf(tree).children).toBe('‹ Tasks')
+    ;(b.backOf(tree).onClick as () => void)()
+    const list = renderToHtml(b.draw())
+    expect(b.backs).toEqual([])
+    expect(list).toMatch(/<li [^>]*class="task [^"]*focused"><button[^>]*title="Open T-1"/)
+    // from the Tasks tab itself (App's from page 'board') it is the list's Back too
+    const c = await boardFrom({ page: 'board', id: 'T-6' })
+    tree = c.draw({ id: 'T-6', seq: 1 })
+    expect(c.backOf(tree).children).toBe('‹ Tasks')
+    ;(c.backOf(tree).onClick as () => void)()
+    expect(c.backs).toEqual([])
+  })
+
+  test('T-2022: a doing task\'s page header shows its status word with no spinner; the other states keep their icon', async () => {
+    await loadViews()
+    const { TaskPage } = await import('../extension/webview/board-page')
+    const stateOf = (status: PanelTask['status']) => {
+      const tree = TaskPage({ id: 'T-1', task: mkTask('T-1', status), order: ['T-1'], nav: pageNav(), steps: {}, onSay: () => undefined, onTask: () => undefined, onOpen: () => undefined, onBack: () => undefined })
+      return renderToHtml(findVNode(tree, v => v.type === 'p' && String(v.props.className).startsWith('task-page-state'))!)
+    }
+    const doing = stateOf('doing')
+    expect(doing).not.toContain('codicon')
+    expect(doing).not.toMatch(/loading|spin/)
+    expect(doing).toContain('doing')
+    for (const s of ['todo', 'backlog', 'done'] as const) expect(stateOf(s)).toContain('codicon')
+  })
+
+  test("T-2022: the place Back returns to keeps the tab's scrolls and focused element, and puts them back", async () => {
+    const { spotOf, restoreSpot } = await import('../extension/webview/back-to')
+    type El = { children: El[]; parentElement: El | null; scrollTop: number; textContent: string; focused?: unknown; focus: (o?: unknown) => void; querySelectorAll: () => El[]; contains: (e: El) => boolean }
+    const el = (text = '', kids: El[] = []): El => {
+      const e: El = { children: kids, parentElement: null, scrollTop: 0, textContent: text, focus: o => void (e.focused = o), querySelectorAll: () => kids.flatMap(k => [k, ...k.querySelectorAll()]), contains: x => x === e || kids.some(k => k.contains(x)) }
+      kids.forEach(k => (k.parentElement = e))
+      return e
+    }
+    const make = () => {
+      const lane = el('T-2 Running work')
+      const chat = el('chat', [el('a'), el('b')])
+      const work = el('', [el('needs'), el('', [el('T-1 other'), lane])])
+      return { root: el('', [chat, work]), chat, work, lane }
+    }
+    const a = make()
+    a.chat.scrollTop = 420
+    a.work.scrollTop = 35
+    const spot = spotOf(a.root as unknown as Element, a.lane as unknown as Element)!
+    expect(spot).toEqual({ scrolls: [{ path: [0], top: 420 }, { path: [1], top: 35 }], active: { path: [1, 1, 1], text: 'T-2 Running work' } })
+    // the tab is drawn anew on the way back: the same spot in the new elements
+    const b = make()
+    restoreSpot(b.root as unknown as Element, spot)
+    expect([b.chat.scrollTop, b.work.scrollTop]).toEqual([420, 35])
+    expect(b.lane.focused).toEqual({ preventScroll: true })
+    // what had the focus is gone (another element there now): the scrolls only
+    const c = make()
+    c.lane.textContent = 'T-9 Something else'
+    restoreSpot(c.root as unknown as Element, spot)
+    expect(c.chat.scrollTop).toBe(420)
+    expect(c.lane.focused).toBeUndefined()
+    expect(spotOf(null)).toBeUndefined()
   })
 
   test('a task opened from elsewhere opens its page directly, and Back brings its row into view', async () => {

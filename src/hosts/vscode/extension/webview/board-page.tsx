@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { PanelAction, PanelChecker, PanelDoneDay, PanelLane, PanelNews, PanelPageNav, PanelTask, PanelView } from '../../protocol'
+import type { BoardPage, PanelAction, PanelChecker, PanelDoneDay, PanelLane, PanelNews, PanelPageNav, PanelTask, PanelView } from '../../protocol'
 import { TASK_TAB_GROUPS, type TaskTabGroup } from '../../../../engine/core/task-tab'
 import type { Focus, Say, Steps } from './App'
+import type { BackTo } from './back-to'
 import { ask, tell, webBoard } from './bridge'
 import { WorkerReport } from './chat'
 import { Icon, Linked, Markdown, Size } from './parts'
@@ -27,7 +28,9 @@ export const matchesTaskFilter = (t: PanelTask, filter: string): boolean => {
 
 let backSeq = 0
 
-export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { view: PanelView; steps: Steps; focus: Focus | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
+/** T-2022: `from` is the tab the open task page came from (App keeps it): Back goes there with `onBack`, the list
+ *  says it opened a page itself with `onList`. */
+export function Board({ view, steps, focus, from, onSay, onTask, onOpenSession, onBack, onList }: { view: PanelView; steps: Steps; focus: Focus | null; from?: BackTo | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void; onBack?: (to: BackTo) => void; onList?: () => void }) {
   const [filter, setFilter] = useState('')
   // what the owner opened or closed (a group's key, or "done-<day>"), kept over new board views; unset keeps the default
   const [opened, setOpened] = useState<Record<string, boolean>>({})
@@ -64,14 +67,23 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
   // the list's order under the filter, closed groups too: what [ and ] step through
   const order = shown.flatMap(tasksOf).map(t => t.id)
   const openPage = (id: string) => {
-    if (!page) listTop.current = list.current?.scrollTop
+    if (!page) {
+      listTop.current = list.current?.scrollTop
+      onList?.()
+    }
     setBack(null)
     setPage(id)
   }
   if (page) {
     const all = [...view.tasks, ...(view.doneToday ?? []), ...(view.doneDays ?? []).flatMap(d => d.tasks)]
     const task = all.find(t => t.id === page)
+    // T-2022: opened from another tab, Back goes back there, however many tasks were stepped through or linked to since
+    const away = from && from.page !== 'board' && onBack ? from : null
     const goBack = () => {
+      if (away) {
+        setPage(null)
+        return onBack!(away)
+      }
       const s = shown.find(x => !x.g.plain && tasksOf(x).some(t => t.id === page))
       const day = s?.days.find(d => d.xs.some(t => t.id === page))
       // the row must be seen to take focus: open its group (and day) if they are closed; every other group stays as it was
@@ -87,7 +99,7 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
     }
     // a task link on the page opens that task's page here, keeping the filter; one not on the board goes the usual way
     const onLink = (id: string) => (all.some(t => t.id === id) ? openPage(id) : onTask(id))
-    return <TaskPage id={page} task={task} order={order} nav={view.pageNav} tasks={view.tasks} lane={view.lanes.find(l => l.id === page)} stages={view.stages} news={view.news} steps={steps} onSay={onSay} onTask={onLink} onOpen={openPage} onBack={goBack} onOpenSession={onOpenSession} />
+    return <TaskPage id={page} task={task} order={order} nav={view.pageNav} from={away?.page} tasks={view.tasks} lane={view.lanes.find(l => l.id === page)} stages={view.stages} news={view.news} steps={steps} onSay={onSay} onTask={onLink} onOpen={openPage} onBack={goBack} onOpenSession={onOpenSession} />
   }
   const row = (t: PanelTask) => <TaskRow key={t.id} task={t} focus={rowFocus} onOpen={openPage} />
   const group = (s: Shown): ReactNode => {
@@ -218,12 +230,15 @@ const typing = (target: EventTarget | null): boolean => {
 const COPY_LABEL = 'Copy'
 const askCopy = (id: string) => ask({ type: 'copy-task', task: id })
 
-export function TaskPage({ id, task, order, nav, tasks, lane, stages, news, steps, onSay, onTask, onOpen, onBack, onOpenSession }: { id: string; task: PanelTask | undefined; order: readonly string[]; nav?: PanelPageNav; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpen: (id: string) => void; onBack: () => void; onOpenSession?: (req: SessionRequest) => void }) {
+export function TaskPage({ id, task, order, nav, from = 'board', tasks, lane, stages, news, steps, onSay, onTask, onOpen, onBack, onOpenSession }: { id: string; task: PanelTask | undefined; order: readonly string[]; nav?: PanelPageNav; from?: BoardPage; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpen: (id: string) => void; onBack: () => void; onOpenSession?: (req: SessionRequest) => void }) {
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => afterDrawn(root.current, el => el.contains(document.activeElement) || el.focus({ preventScroll: true })), [id])
   const at = order.indexOf(id)
   const prev = at > 0 ? order[at - 1] : undefined
   const next = at >= 0 && at < order.length - 1 ? order[at + 1] : undefined
+  // T-2022: Back names where it goes in core's page-header words ("‹ Tasks", "‹ Chat")
+  const backLabel = nav?.back?.[from] ?? '‹ Tasks'
+  const backWord = backLabel.replace(/^‹\s*/, '')
   const keys = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return
     if (e.key === '[') prev && onOpen(prev)
@@ -236,8 +251,8 @@ export function TaskPage({ id, task, order, nav, tasks, lane, stages, news, step
   return (
     <div ref={root} className="page board task-page" data-task={id} tabIndex={-1} onKeyDown={keys}>
       <div className="item-head task-page-head">
-        <button type="button" className="link" data-action="tasks-back" title="Back to Tasks (b)" onClick={onBack}>
-          ‹ Tasks
+        <button type="button" className="link" data-action="tasks-back" title={`Back to ${backWord} (b)`} onClick={onBack}>
+          {backLabel}
         </button>
         <span className="gap" />
         {at >= 0 && nav && (
@@ -258,7 +273,12 @@ export function TaskPage({ id, task, order, nav, tasks, lane, stages, news, step
             <span className="task-ref">{task.id}</span> <span className="title"><Linked text={task.title} onTask={onTask} /></span>
           </h2>
           <p className={`task-page-state is-${task.status}${task.needsYou ? ' needs' : ''}`}>
-            <Icon name={STATUS_ICON[task.status]} />{' '}
+            {/* the owner: no spinner before "doing", only the status word as on Claude Code's task page */}
+            {task.status !== 'doing' && (
+              <>
+                <Icon name={STATUS_ICON[task.status]} />{' '}
+              </>
+            )}
             {task.state?.length ? (
               // T-1945: core's state line (taskStateGroups), its groups apart as on Claude Code's task page
               task.state.map((g, i) => (
@@ -284,7 +304,7 @@ export function TaskPage({ id, task, order, nav, tasks, lane, stages, news, step
         <p className="empty task-gone">
           <span className="task-ref">{id}</span> is no longer on the board (it was archived).{' '}
           <button type="button" className="link" onClick={onBack}>
-            Back to Tasks
+            {`Back to ${backWord}`}
           </button>
         </p>
       )}

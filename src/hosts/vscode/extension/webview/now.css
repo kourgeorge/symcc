@@ -426,6 +426,10 @@ vscode-collapsible.view > [slot='decorations'] {
   padding-left: var(--lane-pad);
   gap: var(--mark-gap);
 }
+/* T-2022: the lane whose task page Back came from, marked as the Tasks list marks its row */
+.lane.focused > .row-line > .row {
+  background: var(--vscode-list-inactiveSelectionBackground, #37373d);
+}
 /* T-2009: the filled "▶" the agents strip above the prompt shows (core's run mark), not the outline codicon */
 .lane-mark {
   flex: none;
