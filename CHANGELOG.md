@@ -5,6 +5,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ## Unreleased
 
 ### Changed
+- `/symcc-web bind` now says what VS Code does: it serves this chat on the web for this machine and phones on the same Wi-Fi and posts the links in the chat, rather than promising a who-can-open question it no longer asks (T-2039).
 - VS Code/Cursor and web board, Now pane: the "⌀ = tokens · ⌕ = checker" legend is a slim dim line pinned to the pane's bottom edge (and the phone drawer's), with the views scrolling above it, rather than floating after short content (T-2035).
 
 ### Added
