@@ -134,7 +134,8 @@ export type PanelDepRef = {
  *  in a loop); `held` the ids in its after list whose state keeps it from starting on its own. */
 export type PanelDepFacts = { loop?: string; stuck?: { id: string; status: PanelDepStatus; loop: boolean }; held?: string[] }
 
-export type PanelDoneDay = { day: string; label: string; tasks: PanelTask[] }
+/** T-2036: an older day's done tasks, as ids into the view's `tasks` (each task is sent once) */
+export type PanelDoneDay = { day: string; label: string; ids: string[] }
 
 /** T-1917: a piece of a Details row's value, in core's colour name (details.ts Seg: 'success', 'inactive', 'ide', …). */
 export type PanelDetailSeg = { text: string; color: string; bold?: boolean; italic?: boolean }
@@ -486,7 +487,8 @@ export type PanelView = {
   laneColumns?: PanelStation[]
   next: PanelTask[]
   tasks: PanelTask[]
-  doneToday?: PanelTask[]
+  /** T-2036: today's done tasks, as ids into `tasks` */
+  doneToday?: string[]
   doneDays?: PanelDoneDay[]
   news: PanelNews[]
   scouts: PanelScout[]

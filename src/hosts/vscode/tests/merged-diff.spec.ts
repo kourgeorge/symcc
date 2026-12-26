@@ -43,7 +43,7 @@ async function repoWithTask() {
   return { repo, before, merged, host, done: () => ((S.root = was), rm(repo, { recursive: true, force: true })) }
 }
 
-const pageOf = (v: ReturnType<typeof panelView>, id: string) => [...v.tasks, ...(v.doneDays ?? []).flatMap(d => d.tasks)].find(t => t.id === id)
+const pageOf = (v: ReturnType<typeof panelView>, id: string) => v.tasks.find(t => t.id === id)
 const failure = (p: Promise<unknown>) => p.then(() => 'no error', (e: Error) => e.message)
 
 test('T-1953: a done task with commits gets a Changes section: its files with +added -removed, from git', async () => {

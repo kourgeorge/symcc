@@ -5432,10 +5432,10 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
     lanes: [],
     next: [],
     tasks: [mkTask('T-9', 'Running one'), ...today, ...yesterday, ...older].map(t => (t.id === 'T-9' ? { ...t, status: 'doing' as const, word: 'doing' } : t)),
-    doneToday: today,
+    doneToday: today.map(t => t.id),
     doneDays: [
-      { day: '2026-12-16', label: 'Yesterday', tasks: yesterday },
-      { day: '2026-12-15', label: 'Tue 15 Dec', tasks: older },
+      { day: '2026-12-16', label: 'Yesterday', ids: yesterday.map(t => t.id) },
+      { day: '2026-12-15', label: 'Tue 15 Dec', ids: older.map(t => t.id) },
     ],
     news: [],
     scouts: [],
@@ -5502,8 +5502,10 @@ describe("T-1784: older days' done tasks sit inside the Tasks tab's Done group",
 
 describe('T-1881: a Tasks tab group the owner opened or closed keeps that over new board views', () => {
   const mkTask = (id: string, status: PanelTask['status'], title = `Task ${id}`): PanelTask => ({ id, title, status, word: status, kind: 'feature', role: 'general', attempts: 1, needsYou: false, actions: [], sessions: [] })
-  const viewOf = (tasks: PanelTask[]): PanelView => {
-    const done = tasks.filter(t => t.status === 'done')
+  const viewOf = (given: PanelTask[]): PanelView => {
+    const done = given.filter(t => t.status === 'done')
+    const days = [mkTask('T-2', 'done'), mkTask('T-4', 'done', 'Older fix')]
+    const tasks = [...given, ...days.filter(d => !given.some(t => t.id === d.id))]
     return {
       on: true,
       project: 'demo',
@@ -5520,10 +5522,10 @@ describe('T-1881: a Tasks tab group the owner opened or closed keeps that over n
       lanes: [],
       next: [],
       tasks,
-      doneToday: done,
+      doneToday: done.map(t => t.id),
       doneDays: [
-        { day: '2026-12-16', label: 'Yesterday', tasks: [mkTask('T-2', 'done')] },
-        { day: '2026-12-15', label: 'Tue 15 Dec', tasks: [mkTask('T-4', 'done', 'Older fix')] },
+        { day: '2026-12-16', label: 'Yesterday', ids: ['T-2'] },
+        { day: '2026-12-15', label: 'Tue 15 Dec', ids: ['T-4'] },
       ],
       news: [],
       scouts: [],
@@ -5687,7 +5689,7 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
       lanes: [],
       next: [],
       tasks,
-      doneToday: tasks.filter(t => t.status === 'done'),
+      doneToday: tasks.filter(t => t.status === 'done').map(t => t.id),
       doneDays: [],
       news: [],
       scouts: [],
@@ -6399,7 +6401,7 @@ describe('T-1845: an investigation\'s report files on the board', () => {
   test('panelView gives an answered investigation every try\'s report file, and a change task none', () => {
     const tasks = [{ ...base, id: 'T-7', status: 'review', kind: 'investigation', answer: 'Use postgres.' }, { ...base, id: 'T-8', status: 'done' }]
     const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.parse(at) })
-    const all = [...v.tasks, ...(v.doneDays ?? []).flatMap(d => d.tasks)]
+    const all = v.tasks
     expect(all.find(t => t.id === 'T-7')?.reports).toEqual([{ try: 1, file: files[0]! }, { try: 2, file: files[1]! }])
     expect(all.find(t => t.id === 'T-8')?.reports).toBeUndefined()
   })
@@ -6733,7 +6735,7 @@ describe("T-1916: a Tasks row shows how long its task has run, in Claude Code's 
   ]
   const board = { ...emptyBoard(), tasks, working: [{ task: 'T-1', since }] }
   const viewAt = (at: number) => panelView(board as never, { project: 'p', dir: '/tmp/p', nowMs: at })
-  const row = (v: PanelView, id: string) => [...v.tasks, ...(v.doneToday ?? []), ...(v.doneDays ?? []).flatMap(d => d.tasks)].find(t => t.id === id)!
+  const row = (v: PanelView, id: string) => v.tasks.find(t => t.id === id)!
 
   test("a running task's row has core's rowCell, the queue its place, a done task none", () => {
     const v = viewAt(nowMs)

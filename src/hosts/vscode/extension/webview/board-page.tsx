@@ -56,10 +56,13 @@ export function Board({ view, steps, focus, from, onSay, onTask, onOpenSession, 
   // the row Back focuses wins over the task opened from elsewhere; only the latter forces its group open
   const rowFocus = back ?? focus
   const forcing = back ? null : focus
+  // T-2036: the done groups are ids into view.tasks
+  const byId = new Map(view.tasks.map(t => [t.id, t]))
+  const ofIds = (ids: string[]) => ids.flatMap(id => byId.get(id) ?? [])
   const pick = (g: TaskTabGroup): Shown => {
-    const xs = (g.key === 'done' ? (view.doneToday ?? tasks.filter(t => t.status === 'done')) : tasks.filter(g.has)).filter(t => !f || matchesTaskFilter(t, f))
+    const xs = (g.key === 'done' ? (view.doneToday ? ofIds(view.doneToday) : tasks.filter(t => t.status === 'done')) : tasks.filter(g.has)).filter(t => !f || matchesTaskFilter(t, f))
     // older days' done tasks sit inside the Done group, newest day first (view.doneDays comes in that order)
-    const days = g.key === 'done' ? (view.doneDays ?? []).map(day => ({ day, xs: day.tasks.filter(t => !f || matchesTaskFilter(t, f)) })).filter(d => d.xs.length) : []
+    const days = g.key === 'done' ? (view.doneDays ?? []).map(day => ({ day, xs: ofIds(day.ids).filter(t => !f || matchesTaskFilter(t, f)) })).filter(d => d.xs.length) : []
     return { g, xs, days, count: xs.length + days.reduce((n, d) => n + d.xs.length, 0) }
   }
   const shown = TASK_TAB_GROUPS.map(pick).filter(s => s.count)
@@ -75,7 +78,7 @@ export function Board({ view, steps, focus, from, onSay, onTask, onOpenSession, 
     setPage(id)
   }
   if (page) {
-    const all = [...view.tasks, ...(view.doneToday ?? []), ...(view.doneDays ?? []).flatMap(d => d.tasks)]
+    const all = view.tasks
     const task = all.find(t => t.id === page)
     // T-2022: opened from another tab, Back goes back there, however many tasks were stepped through or linked to since
     const away = from && from.page !== 'board' && onBack ? from : null
