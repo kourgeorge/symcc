@@ -1,6 +1,6 @@
 // T-1833: the board view (MBs of JSON on a big board) goes to the VS Code panel, its sidebar and each web board client
 // only when it changed: the 30 s redraw of an idle board hands nothing on, a task change or a running worker's clock does.
-import { test, expect, setSystemTime } from 'bun:test'
+import { afterAll, test, expect, setSystemTime } from 'bun:test'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,10 +13,17 @@ const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../.
 const git = (repo: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
 const pause = (ms: number) => new Promise<void>(r => void setTimeout(r, ms))
 
-/** Node's timers, but the 30 s ones only run when the test calls tick(), after moving Date.now() past them. */
+/**
+ * Node's timers, but the 30 s ones only run when the test calls tick(), after moving the clock past them. The clock
+ * keeps running at real speed from there, ahead by 31 s per tick: bun's setSystemTime alone stops Date.now(), and a
+ * stopped clock left the engine and the waits below hanging on a busy machine, then, never set back after the test
+ * timed out, broke every timing test after it in the same bun run (T-2040).
+ */
 function steppedClock() {
   const every30: (() => void)[] = []
-  let now = Date.now()
+  let ahead = 0
+  let running: ReturnType<typeof setInterval> | undefined
+  const set = () => setSystemTime(performance.timeOrigin + performance.now() + ahead)
   const clock: Host['clock'] = {
     ...nodeClock,
     every(ms, fn) {
@@ -26,21 +33,31 @@ function steppedClock() {
     },
   }
   const tick = async () => {
-    now += 31_000
-    setSystemTime(now)
+    ahead += 31_000
+    set()
+    running ??= setInterval(set, 10)
     for (const fn of [...every30]) fn()
     await pause(400)
   }
-  return { clock, tick }
+  const stop = () => {
+    clearInterval(running)
+    running = undefined
+    setSystemTime()
+  }
+  return { clock, tick, stop }
 }
 
-/** Waits until no new view has come for a while. */
+/** Waits until no new view has come for 1.5 s: long enough for a redraw on a busy machine. */
 async function settled(count: () => number) {
   for (let n = -1; n !== count(); ) {
     n = count()
-    await pause(500)
+    await pause(1_500)
   }
 }
+
+let stopClock = () => setSystemTime()
+// a test that timed out never gets to its finally: set the clock back for the files bun runs after this one
+afterAll(() => stopClock())
 
 test('the board view goes out again only when it changed, not on every 30 s redraw', async () => {
   const repo = await mkdtemp('/tmp/symcc-view-resend-')
@@ -57,7 +74,8 @@ test('the board view goes out again only when it changed, not on every 30 s redr
     }
     return { status: 'finished', result: 'none' }
   })
-  const { clock, tick } = steppedClock()
+  const { clock, tick, stop } = steppedClock()
+  stopClock = stop
   let views = 0
   const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'view-resend', clock, onView: () => void views++ })
   try {
@@ -71,22 +89,23 @@ test('the board view goes out again only when it changed, not on every 30 s redr
     // an idle board: two 30 s redraws, nothing new to hand on
     await tick()
     await tick()
+    await settled(() => views)
     expect(views).toBe(idle)
 
     // a task change goes out
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(() => views > idle, 20_000, 'the new task in the view')
+    await until(() => views > idle, 60_000, 'the new task in the view')
     await until(() => sdk.agents.some(a => 'ask_owner' in a.tools && a.turns.length > 0), 60_000, 'the worker to start')
     await settled(() => views)
     // a running worker: its clock text changes as time goes by, and that goes out
     const running = views
     await tick()
     await tick()
-    await until(() => views > running, 5_000, 'the running clock in the view')
+    await until(() => views > running, 60_000, 'the running clock in the view')
   } finally {
     release()
-    setSystemTime()
+    stop()
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, 300_000)

@@ -109,9 +109,10 @@ export function fakeSdk(behave: Behave, models: SdkModelInfo[] = [], o: FakeSdkO
   }
 }
 
-/** Resolves once `cond` holds, checking every 50 ms; throws after `ms`. */
+/** Resolves once `cond` holds, checking every 50 ms; throws after `ms` of real time (performance.now(), which a test's
+ *  setSystemTime doesn't stop, T-2040). */
 export async function until(cond: () => boolean | Promise<boolean>, ms = 20_000, what = 'the condition'): Promise<void> {
-  for (const end = Date.now() + ms; Date.now() < end; ) {
+  for (const end = performance.now() + ms; performance.now() < end; ) {
     if (await cond()) return
     await new Promise(r => setTimeout(r, 50))
   }

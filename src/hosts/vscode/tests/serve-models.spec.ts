@@ -51,7 +51,8 @@ async function serve(args: string[]) {
   const proxy = `http://127.0.0.1:${await closedPort()}`
   const env: Record<string, string | undefined> = { ...process.env, HOME: base, SYMCC_DEBUG: '1', HTTPS_PROXY: proxy, HTTP_PROXY: proxy, https_proxy: proxy, http_proxy: proxy, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' }
   for (const k of Object.keys(env)) if (/^(cursor_api_key|grok_build_api_key|gh_token|github_token|copilot_github_token)$/i.test(k)) delete env[k]
-  const startedAt = Date.now()
+  // real time, which no other test's setSystemTime in the same bun run can stop (T-2040)
+  const startedAt = performance.now()
   const child = spawn(process.execPath, [`${PLUGIN_ROOT}/src/hosts/vscode/main.ts`, '--root', repo, ...args], { cwd: repo, env, stdio: ['pipe', 'pipe', 'pipe'] })
   const lines: { line: Line; atMs: number }[] = []
   const raw: string[] = []
@@ -59,7 +60,7 @@ async function serve(args: string[]) {
   createInterface({ input: child.stdout! }).on('line', l => {
     raw.push(l)
     try {
-      lines.push({ line: JSON.parse(l) as Line, atMs: Date.now() })
+      lines.push({ line: JSON.parse(l) as Line, atMs: performance.now() })
     } catch {
       // not a JSON line: kept in raw
     }
@@ -67,7 +68,7 @@ async function serve(args: string[]) {
   child.stderr!.on('data', d => (log += String(d)))
   const exited = new Promise<number | null>(r => child.on('exit', code => r(code)))
   const next = async (is: (l: Line) => boolean, what: string) => {
-    await until(() => lines.some(x => is(x.line)), 30_000, what)
+    await until(() => lines.some(x => is(x.line)), 90_000, what)
     return lines.find(x => is(x.line))!
   }
   return {
@@ -79,7 +80,7 @@ async function serve(args: string[]) {
     log: () => log,
     async end() {
       child.stdin!.end()
-      const code = await Promise.race([exited, new Promise<null>(r => setTimeout(() => (child.kill('SIGKILL'), r(null)), 30_000))])
+      const code = await Promise.race([exited, new Promise<null>(r => setTimeout(() => (child.kill('SIGKILL'), r(null)), 60_000))])
       await rm(base, { recursive: true, force: true })
       return code
     },
@@ -114,7 +115,7 @@ test("serve takes the extension's models line first on stdin and again whenever 
     // a new key, live: the next check uses it, and the menus get the models again
     const before = s.lines().filter(l => l.message?.type === 'models').length
     s.write({ op: 'models', providers: [providerAt(server.port), { ...providerAt(server.port), id: 'two', models: [{ id: 'llama' }] }], keys: { lab: NEW_KEY } })
-    await until(() => s.lines().filter(l => l.message?.type === 'models').length > before, 30_000, 'the models posted again')
+    await until(() => s.lines().filter(l => l.message?.type === 'models').length > before, 90_000, 'the models posted again')
     expect(s.lines().filter(l => l.message?.type === 'models').at(-1)!.message!.models!.map(m => m.id)).toContain('two/llama')
     check(4)
     await s.next(l => l.message?.type === 'reply' && l.message.id === 4, 'the second reply')
@@ -130,7 +131,7 @@ test("serve takes the extension's models line first on stdin and again whenever 
     expect(code).toBe(0)
     for (const k of [KEY, NEW_KEY]) expect(s.everything()).not.toContain(k)
   }
-}, 120_000)
+}, 300_000)
 
 test('with --models stdin and no models line, serve waits a few seconds before it lists the models, then goes on without the owner\'s; a line that comes later still counts', async () => {
   const s = await serve(['--models', 'stdin'])
@@ -147,4 +148,4 @@ test('with --models stdin and no models line, serve waits a few seconds before i
   } finally {
     expect(await s.end()).toBe(0)
   }
-}, 120_000)
+}, 300_000)

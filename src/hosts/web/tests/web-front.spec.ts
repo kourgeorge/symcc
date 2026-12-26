@@ -18,6 +18,8 @@ const { fetch, TextDecoder } = globalThis as unknown as {
   fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<WebResponse>
   TextDecoder: new () => { decode(bytes?: Uint8Array, options?: { stream: boolean }): string }
 }
+// the times below are real time, which another test's setSystemTime in the same bun run can't stop, as it does Date.now() (T-2040)
+const { performance } = globalThis as unknown as { performance: { now(): number } }
 
 const dirs: string[] = []
 const fronts: WebFront[] = []
@@ -88,11 +90,11 @@ async function stream(base: string, token: string, client: string) {
     }
   })()
   const waitFor = async (fits: (e: Event) => boolean, ms = 10_000): Promise<Event> => {
-    const until = Date.now() + ms
+    const until = performance.now() + ms
     for (;;) {
       const e = events.find(fits)
       if (e) return e
-      if (Date.now() > until) throw new Error(`no such event; got ${events.map(e => String(e.data.type)).join(', ')}`)
+      if (performance.now() > until) throw new Error(`no such event; got ${events.map(e => String(e.data.type)).join(', ')}`)
       await new Promise<void>(done => setTimeout(done, 20))
     }
   }
@@ -461,13 +463,13 @@ test('T-2017: a stream starts with retry: 1000 and gets a beat event every beatM
   const reader = res.body!.getReader()
   const decoder = new TextDecoder()
   let text = ''
-  const started = Date.now()
+  const started = performance.now()
   while ((text.match(/event: beat\n/g) ?? []).length < 3) {
     const { done, value } = await reader.read()
     if (done) break
     text += decoder.decode(value, { stream: true })
   }
-  const took = Date.now() - started
+  const took = performance.now() - started
   await reader.cancel().catch(() => undefined)
   expect(text.startsWith(': symcc\nretry: 1000\n\n')).toBe(true)
   expect(text).toContain('event: beat\ndata: {}\n\n')
@@ -519,9 +521,9 @@ test('T-2026: a poll with nothing new waits and answers as soon as serve sends o
 test('T-2026: a poll with nothing new times out empty; a new poll from the same tab ends the old one', async () => {
   const { front, base } = await fake({ pollMs: 300 })
   const { seq } = (await pollOnce(base, front.token, 'a').answer).body!
-  const started = Date.now()
+  const started = performance.now()
   const empty = (await pollOnce(base, front.token, 'a', seq).answer).body!
-  const took = Date.now() - started
+  const took = performance.now() - started
   expect(empty).toEqual({ seq, messages: [] })
   expect(took >= 250 && took < 5_000).toBe(true)
 
