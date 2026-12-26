@@ -616,3 +616,218 @@ test('T-2026: a page whose stream fails to open twice falls back to polling; one
   for (let i = 0; i < 5; i++) ok.stream.onerror!()
   expect(ok.polls.length).toBe(0)
 })
+
+// T-2032: board views, as serve builds them: top-level keys, some lists of tasks with ids
+type View = Record<string, unknown>
+const boardView = (nowMs: number, tasks = 3, more: View = {}): View => ({
+  nowMs,
+  project: 'p',
+  tasks: Array.from({ length: tasks }, (_, i) => ({ id: `T-${i + 1}`, title: `task ${i + 1}`, stage: 'todo', text: 'x'.repeat(200) })),
+  next: [{ id: 'T-1', title: 'task 1' }],
+  needs: [],
+  lanes: [{ name: 'a' }],
+  ...more,
+})
+const viewOf = (v: View) => ({ kind: 'webview', message: { type: 'view', view: v } }) as unknown as WebEvent
+const messagesOf = (tab: { events: Event[] }, from = 0) => tab.events.slice(from).filter(e => e.event === 'message' && /^view/.test(String(e.data.type))).map(e => e.data)
+
+test('T-2032: a stream tab gets the view whole once, then only the top-level keys that changed (tasks by id); the same view again sends nothing', async () => {
+  const { front, base, post, emit } = await fake()
+  const a = await stream(base, front.token, 'a')
+  expect((await post('a', { type: 'ready' })).status).toBe(204)
+  const v1 = boardView(1, 500)
+  emit(viewOf(v1))
+  await a.waitFor(e => e.data.type === 'view')
+  const v2 = { ...v1, nowMs: 2 }
+  emit(viewOf(v2))
+  await a.waitFor(e => e.data.type === 'view-patch')
+  // serve's answer to a ready, the very same view: no tab is sent it again
+  emit(viewOf({ ...v2 }))
+  const tasks = (v1.tasks as View[]).slice()
+  tasks[7] = { ...tasks[7], stage: 'doing' }
+  tasks.push({ id: 'T-501', title: 'new' })
+  const v3: View = { ...v2, tasks, needs: [{ text: 'a key' }] }
+  delete v3.lanes
+  emit(viewOf(v3))
+  await a.waitFor(e => e.data.type === 'view-patch' && e.data.vn === 3)
+  await pause(50)
+  expect(messagesOf(a)).toEqual([
+    { type: 'view', view: v1, vn: 1 },
+    { type: 'view-patch', base: 1, vn: 2, set: { nowMs: 2 }, del: [] },
+    {
+      type: 'view-patch',
+      base: 2,
+      vn: 3,
+      set: { needs: [{ text: 'a key' }] },
+      del: ['lanes'],
+      items: { tasks: { ids: tasks.map(t => String(t.id)), set: { 'T-8': tasks[7], 'T-501': tasks[500] } } },
+    },
+  ])
+  // what goes out for a change in one key is a small part of the whole
+  const sizes = messagesOf(a).map(m => JSON.stringify(m).length)
+  expect(sizes[1]! * 100 < sizes[0]!).toBe(true)
+  await a.stop()
+})
+
+test('T-2032: a new tab and a reconnect get the view whole; a tab on the old view goes on getting patches', async () => {
+  const { front, base, post, emit } = await fake()
+  const a = await stream(base, front.token, 'a')
+  emit(viewOf(boardView(1)))
+  emit(viewOf(boardView(2)))
+  await a.waitFor(e => e.data.type === 'view-patch')
+  // a new tab: whole, before and after its ready
+  const b = await stream(base, front.token, 'b')
+  expect((await post('b', { type: 'ready' })).status).toBe(204)
+  await b.waitFor(e => e.data.type === 'view')
+  emit(viewOf(boardView(3)))
+  await b.waitFor(e => e.data.type === 'view-patch')
+  const c = await stream(base, front.token, 'c')
+  emit(viewOf(boardView(4)))
+  await c.waitFor(e => e.data.type === 'view')
+  // a: reconnected (a new stream for the same tab): whole again on its ready, then patches from there
+  await a.stop()
+  const again = await stream(base, front.token, 'a')
+  expect((await post('a', { type: 'ready' })).status).toBe(204)
+  await again.waitFor(e => e.data.type === 'view')
+  emit(viewOf(boardView(5)))
+  await again.waitFor(e => e.data.type === 'view-patch')
+  await pause(50)
+  expect(messagesOf(b)).toEqual([
+    { type: 'view', view: boardView(2), vn: 2 },
+    { type: 'view-patch', base: 2, vn: 3, set: { nowMs: 3 }, del: [] },
+    { type: 'view-patch', base: 3, vn: 4, set: { nowMs: 4 }, del: [] },
+    { type: 'view-patch', base: 4, vn: 5, set: { nowMs: 5 }, del: [] },
+  ])
+  expect(messagesOf(c)).toEqual([
+    { type: 'view', view: boardView(4), vn: 4 },
+    { type: 'view-patch', base: 4, vn: 5, set: { nowMs: 5 }, del: [] },
+  ])
+  expect(messagesOf(again)).toEqual([
+    { type: 'view', view: boardView(4), vn: 4 },
+    { type: 'view-patch', base: 4, vn: 5, set: { nowMs: 5 }, del: [] },
+  ])
+  // a ready on a stream that holds the view gets it whole again
+  const seen = again.events.length
+  expect((await post('a', { type: 'ready' })).status).toBe(204)
+  await again.waitFor(e => e.data.type === 'view' && again.events.indexOf(e) >= seen)
+  expect(messagesOf(again, seen)).toEqual([{ type: 'view', view: boardView(5), vn: 5 }])
+  for (const t of [b, c, again]) await t.stop()
+})
+
+test('T-2032: on /poll the first answer and a gap have the view whole, a tab a view behind gets a patch, and a ready after a patch the view whole', async () => {
+  const { front, base, post, emit } = await fake()
+  emit(viewOf(boardView(1)))
+  const first = (await pollOnce(base, front.token, 'p').answer).body!
+  expect(first.messages.map(m => m.data)).toEqual([{ type: 'view', view: boardView(1), vn: 1 }])
+  // its ready (the page posts one after the first answer) adds no second view
+  const afterReady = pollOnce(base, front.token, 'p', first.seq)
+  await pause(30)
+  expect((await post('p', { type: 'ready' })).status).toBe(204)
+  const ready = (await afterReady.answer).body!
+  expect(ready.messages.map(m => m.data.type)).toEqual(['engine'])
+  // two views while it was away: one patch, from the view it holds to the newest
+  emit(viewOf(boardView(2)))
+  emit(viewOf(boardView(3, 4)))
+  const next = (await pollOnce(base, front.token, 'p', ready.seq).answer).body!
+  expect(next.messages.map(m => m.data)).toEqual([
+    { type: 'view-patch', base: 1, vn: 3, set: { nowMs: 3 }, del: [], items: { tasks: { ids: ['T-1', 'T-2', 'T-3', 'T-4'], set: { 'T-4': (boardView(3, 4).tasks as View[])[3] } } } },
+  ])
+  // a page that asks again (its base did not match): the next answer has the view whole
+  expect((await post('p', { type: 'ready' })).status).toBe(204)
+  const whole = (await pollOnce(base, front.token, 'p', next.seq).answer).body!
+  expect(whole.messages.map(m => m.data)).toEqual([{ type: 'view', view: boardView(3, 4), vn: 3 }, { type: 'engine', engine: { state: 'ready' } }])
+  // a gap: whole
+  for (let i = 0; i < 300; i++) emit({ kind: 'webview', message: { type: 'step', i } })
+  emit(viewOf(boardView(4, 4)))
+  const gap = (await pollOnce(base, front.token, 'p', whole.seq).answer).body!
+  expect(gap.gap).toBe(true)
+  expect(gap.messages.map(m => m.data)).toEqual([{ type: 'view', view: boardView(4, 4), vn: 4 }])
+  // a poll that lost its answer asks from the seq before it: whole again, never a patch from a view it may not hold
+  emit(viewOf(boardView(5, 4)))
+  const lost = (await pollOnce(base, front.token, 'p', gap.seq).answer).body!
+  expect(lost.messages.map(m => m.data.type)).toEqual(['view-patch'])
+  const retry = (await pollOnce(base, front.token, 'p', gap.seq).answer).body!
+  expect(retry.messages.map(m => m.data)).toEqual([{ type: 'view', view: boardView(5, 4), vn: 5 }])
+})
+
+test('T-2032: the page rebuilds each view from the patches, equal to the whole one, and tells the webview a plain view (stream and poll)', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const f = await fake({ page })
+  const html = await (await fetch(`${f.base}/?token=${f.front.token}`)).text()
+  const views: View[] = [boardView(1, 300), boardView(2, 300), boardView(2, 301, { lanes: [] }), boardView(3, 2, { more: { x: 1 } })]
+  const noNext = boardView(4, 2)
+  delete noNext.next
+  views.push(noNext, { ...noNext, tasks: (noNext.tasks as View[]).slice().reverse() })
+
+  // stream: what the real front sends, put into the page as its stream would
+  const run = runPageScript(html)
+  run.stream.onopen!()
+  const tab = await stream(f.base, f.front.token, 'a')
+  for (const v of views) {
+    f.emit(viewOf(v))
+    await tab.waitFor(e => e.data.vn === views.indexOf(v) + 1)
+  }
+  const sent = tab.events.filter(e => e.event === 'message')
+  expect(sent.map(e => e.data.type)).toEqual(['view', 'view-patch', 'view-patch', 'view-patch', 'view-patch', 'view-patch'])
+  for (const e of sent) run.stream.onmessage!({ data: JSON.stringify(e.data) })
+  expect(run.told).toEqual(views.map(view => ({ type: 'view', view })))
+  expect(run.posted).toEqual([])
+  await tab.stop()
+
+  // poll: the page's own polls, answered by the real front
+  const polled = runPageScript(html, '?poll=1')
+  const pump = async () => {
+    const at = /after=(\d+)/.exec(polled.poll.url)
+    const asked = pollOnce(f.base, f.front.token, 'p', at ? Number(at[1]) : undefined)
+    await pause(20)
+    for (const m of polled.posted.splice(0)) await f.post('p', m)
+    polled.poll.answer((await asked.answer).body!)
+    await settle()
+  }
+  await pump()
+  for (const v of views.slice().reverse()) {
+    f.emit(viewOf(v))
+    await pump()
+  }
+  expect(polled.told.filter(m => (m as { type: string }).type === 'view')).toEqual(views.slice().reverse().map(view => ({ type: 'view', view })))
+  expect(polled.posted).toEqual([])
+})
+
+test('T-2032: a patch for another view than the page holds makes it post ready (once) and drop the patch; the front then sends the view whole', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const f = await fake({ page })
+  const html = await (await fetch(`${f.base}/?token=${f.front.token}`)).text()
+  const run = runPageScript(html)
+  run.stream.onopen!()
+  const tab = await stream(f.base, f.front.token, 'a')
+  f.emit(viewOf(boardView(1)))
+  f.emit(viewOf(boardView(2)))
+  f.emit(viewOf(boardView(3)))
+  await tab.waitFor(e => e.data.vn === 3)
+  const [whole, , patch3] = tab.events.filter(e => e.event === 'message').map(e => e.data)
+  run.stream.onmessage!({ data: JSON.stringify(whole) })
+  // the patch to 2 is lost: the one to 3 does not fit what the page holds
+  run.stream.onmessage!({ data: JSON.stringify(patch3) })
+  run.stream.onmessage!({ data: JSON.stringify(patch3) })
+  expect(run.told).toEqual([{ type: 'view', view: boardView(1) }])
+  expect(run.posted).toEqual([{ type: 'ready' }])
+  // a patch before any whole view is the same
+  const fresh = runPageScript(html)
+  fresh.stream.onopen!()
+  fresh.stream.onmessage!({ data: JSON.stringify(patch3) })
+  expect([fresh.told, fresh.posted]).toEqual([[], [{ type: 'ready' }]])
+  // the ready goes to the front, which answers with the view whole; the page tells it, and takes patches again
+  const seen = tab.events.length
+  expect((await f.post('a', run.posted[0])).status).toBe(204)
+  const again = await tab.waitFor(e => e.data.type === 'view' && tab.events.indexOf(e) >= seen)
+  run.stream.onmessage!({ data: JSON.stringify(again.data) })
+  f.emit(viewOf(boardView(4)))
+  const patch4 = await tab.waitFor(e => e.data.vn === 4)
+  run.stream.onmessage!({ data: JSON.stringify(patch4.data) })
+  expect(run.told).toEqual([1, 3, 4].map(n => ({ type: 'view', view: boardView(n) })))
+  expect(run.posted).toEqual([{ type: 'ready' }])
+  // and a later mismatch asks again
+  run.stream.onmessage!({ data: JSON.stringify(patch3) })
+  expect(run.posted).toEqual([{ type: 'ready' }, { type: 'ready' }])
+  await tab.stop()
+})
