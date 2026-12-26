@@ -17,7 +17,7 @@ const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what
 
 /* ---------- Board: every task, grouped ---------- */
 
-type Shown = { g: TaskTabGroup; xs: PanelTask[]; days: { day: PanelDoneDay; xs: PanelTask[] }[]; subs: Shown[]; count: number }
+type Shown = { g: TaskTabGroup; xs: PanelTask[]; days: { day: PanelDoneDay; xs: PanelTask[] }[]; count: number }
 
 export const matchesTaskFilter = (t: PanelTask, filter: string): boolean => {
   const f = filter.trim().toLowerCase()
@@ -54,15 +54,13 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
   const rowFocus = back ?? focus
   const forcing = back ? null : focus
   const pick = (g: TaskTabGroup): Shown => {
-    const subs = (g.subs ?? []).map(pick).filter(s => s.count)
-    if (g.subs) return { g, xs: [], days: [], subs, count: subs.reduce((n, s) => n + s.count, 0) }
     const xs = (g.key === 'done' ? (view.doneToday ?? tasks.filter(t => t.status === 'done')) : tasks.filter(g.has)).filter(t => !f || matchesTaskFilter(t, f))
     // older days' done tasks sit inside the Done group, newest day first (view.doneDays comes in that order)
     const days = g.key === 'done' ? (view.doneDays ?? []).map(day => ({ day, xs: day.tasks.filter(t => !f || matchesTaskFilter(t, f)) })).filter(d => d.xs.length) : []
-    return { g, xs, days, subs, count: xs.length + days.reduce((n, d) => n + d.xs.length, 0) }
+    return { g, xs, days, count: xs.length + days.reduce((n, d) => n + d.xs.length, 0) }
   }
   const shown = TASK_TAB_GROUPS.map(pick).filter(s => s.count)
-  const tasksOf = (s: Shown): PanelTask[] => [...s.xs, ...s.days.flatMap(d => d.xs), ...s.subs.flatMap(tasksOf)]
+  const tasksOf = (s: Shown): PanelTask[] => [...s.xs, ...s.days.flatMap(d => d.xs)]
   // the list's order under the filter, closed groups too: what [ and ] step through
   const order = shown.flatMap(tasksOf).map(t => t.id)
   const openPage = (id: string) => {
@@ -74,22 +72,13 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
     const all = [...view.tasks, ...(view.doneToday ?? []), ...(view.doneDays ?? []).flatMap(d => d.tasks)]
     const task = all.find(t => t.id === page)
     const goBack = () => {
-      const has = (s: Shown) => tasksOf(s).some(t => t.id === page)
-      // the groups the row sits in, outermost first (a section, then its subsection)
-      const path: Shown[] = []
-      for (let at = shown; ; ) {
-        const s = at.find(has)
-        if (!s) break
-        path.push(s)
-        at = s.subs
-      }
-      const inner = path[path.length - 1]
-      const day = inner?.days.find(d => d.xs.some(t => t.id === page))
-      // the row must be seen to take focus: open its groups (and day) if they are closed; every other group stays as it was
-      if (path.length && !f)
+      const s = shown.find(x => !x.g.plain && tasksOf(x).some(t => t.id === page))
+      const day = s?.days.find(d => d.xs.some(t => t.id === page))
+      // the row must be seen to take focus: open its group (and day) if they are closed; every other group stays as it was
+      if (s && !f)
         setOpened(o => {
           const n = { ...o }
-          for (const s of path) if (!(o[s.g.key] ?? s.g.open)) n[s.g.key] = true
+          if (!(o[s.g.key] ?? s.g.open)) n[s.g.key] = true
           if (day && !o[`done-${day.day.day}`]) n[`done-${day.day.day}`] = true
           return n
         })
@@ -102,7 +91,14 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
   }
   const row = (t: PanelTask) => <TaskRow key={t.id} task={t} focus={rowFocus} onOpen={openPage} />
   const group = (s: Shown): ReactNode => {
-    const { g, xs, days, subs, count } = s
+    const { g, xs, days, count } = s
+    // T-2021: what runs is always in sight, as plain rows with no heading or fold
+    if (g.plain)
+      return (
+        <ul key={g.key} className={`rows is-${g.key}`}>
+          {xs.map(row)}
+        </ul>
+      )
     const hasFocus = !!forcing && tasksOf(s).some(t => t.id === forcing.id)
     const forced = !!f || hasFocus
     const open = forced || (opened[g.key] ?? g.open)
@@ -112,7 +108,6 @@ export function Board({ view, steps, focus, onSay, onTask, onOpenSession }: { vi
           {count}
         </Badge>
         {!!xs.length && <ul className="rows">{xs.map(row)}</ul>}
-        {subs.map(group)}
         {days.map(({ day, xs: dayXs }) => {
           const dayFocus = dayXs.some(t => t.id === forcing?.id)
           const dayKey = `done-${day.day}`
@@ -195,7 +190,6 @@ export function TaskRow({ task, focus, onOpen }: { task: PanelTask; focus: Focus
   return (
     <li ref={li} className={`task is-${task.status}${task.needsYou ? ' needs' : ''}${focused ? ' focused' : ''}`}>
       <button type="button" className="row" title={`Open ${task.id}`} onClick={() => onOpen(task.id)}>
-        <Icon name="chevron-right" />
         <Icon name={STATUS_ICON[task.status]} />
         <span className="task-ref">{task.id}</span>
         <span className="title"><Linked text={task.title} /></span>
