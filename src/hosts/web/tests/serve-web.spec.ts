@@ -64,6 +64,24 @@ async function stream(base: string, token: string, client: string) {
   const res = await fetch(`${base}/events?token=${token}&client=${client}`)
   expect(res.status).toBe(200)
   const events: Event[] = []
+  // T-2032: the front sends the view whole once, then patches; rebuild each into the whole view, as the page does
+  let held: Record<string, unknown> | undefined
+  let heldN: unknown
+  const whole = (e: Event): Event => {
+    const d = e.data
+    if (d.type === 'view' && typeof d.vn === 'number') [held, heldN] = [d.view as Record<string, unknown>, d.vn]
+    if (d.type !== 'view-patch') return e
+    if (!held || d.base !== heldN) return e
+    const next: Record<string, unknown> = { ...held }
+    for (const k of (d.del as string[]) ?? []) delete next[k]
+    Object.assign(next, d.set ?? {})
+    for (const [k, l] of Object.entries((d.items ?? {}) as Record<string, { ids: string[]; set: Record<string, unknown> }>)) {
+      const was = new Map(((held[k] ?? []) as { id: string }[]).map(x => [x.id, x]))
+      next[k] = l.ids.map(id => (id in l.set ? l.set[id] : was.get(id)))
+    }
+    ;[held, heldN] = [next, d.vn]
+    return { event: e.event, data: { type: 'view', view: next } }
+  }
   const reader = res.body!.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
@@ -82,7 +100,7 @@ async function stream(base: string, token: string, client: string) {
           if (line.startsWith('event: ')) event = line.slice(7)
           else if (line.startsWith('data: ')) data += line.slice(6)
         }
-        if (data) events.push({ event, data: JSON.parse(data) as Record<string, unknown> })
+        if (data) events.push(whole({ event, data: JSON.parse(data) as Record<string, unknown> }))
       }
     }
   })()

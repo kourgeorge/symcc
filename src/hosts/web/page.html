@@ -305,6 +305,46 @@
     if (a.do === 'notify') return void window.alert(a.text)
   }
   const tell = m => window.dispatchEvent(new MessageEvent('message', { data: m }))
+  // T-2032: the front sends the board's view whole once ({type:'view', view, vn}), then only what changed
+  // ({type:'view-patch', base, vn, set, del, items}); the page keeps the last whole view, applies each patch to it and
+  // tells the webview the whole view, as ever. A patch for another view than the one held asks (ready) for it whole
+  let held
+  let heldN
+  let asked = false
+  const patched = (view, p) => {
+    const next = { ...view }
+    for (const k of p.del ?? []) delete next[k]
+    for (const k of Object.keys(p.set ?? {})) next[k] = p.set[k]
+    for (const k of Object.keys(p.items ?? {})) {
+      const was = new Map((Array.isArray(view[k]) ? view[k] : []).map(x => [x.id, x]))
+      const { ids, set } = p.items[k]
+      next[k] = ids.map(id => (Object.prototype.hasOwnProperty.call(set, id) ? set[id] : was.get(id)))
+    }
+    return next
+  }
+  const receive = m => {
+    if (m && m.type === 'view-patch') {
+      if (held === undefined || m.base !== heldN || (m.items && Object.keys(m.items).some(k => !Array.isArray(held[k])))) {
+        held = undefined
+        if (!asked) send({ type: 'ready' })
+        asked = true
+        return
+      }
+      held = patched(held, m)
+      heldN = m.vn
+      return tell({ type: 'view', view: held })
+    }
+    if (m && m.type === 'view') {
+      held = undefined
+      if (typeof m.vn !== 'number' || !m.view || typeof m.view !== 'object') return tell(m)
+      held = m.view
+      heldN = m.vn
+      asked = false
+      const { vn, ...whole } = m
+      return tell(whole)
+    }
+    tell(m)
+  }
   // T-2026: a link with no event stream (a Cloudflare Quick Tunnel) long-polls /poll instead: told so by the server
   // (data-poll), by ?poll=1, or after the stream failed to open twice. Each answer has what this tab has not had yet;
   // `gap` says some was missed, so the page asks for everything again, as after a dropped stream
@@ -328,7 +368,7 @@
         continue
       }
       fails = 0
-      for (const m of got.messages ?? []) m.event === 'host' ? host(m.data) : tell(m.data)
+      for (const m of got.messages ?? []) m.event === 'host' ? host(m.data) : receive(m.data)
       const first = after === undefined
       after = got.seq
       if (first || got.gap || dropped || !open) {
@@ -369,7 +409,7 @@
     stream.onmessage = e => {
       live = true
       heard()
-      tell(JSON.parse(e.data))
+      receive(JSON.parse(e.data))
     }
     stream.addEventListener('beat', () => {
       live = true
