@@ -59,8 +59,6 @@ export type SymccRun = {
  * agent entry ended with ended_by "restarted".
  */
 export type RunRestart = { at: string; why: string; started?: string }
-/** A try as kept on the board (the restarts are part of SymccRun now). */
-export type TryRun = SymccRun
 
 /**
  * T-774, T-805: one agent of a try: its agent id (cut on old tries), worker or checker, when it started and ended, why
