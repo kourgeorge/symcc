@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.29
+
+- Carries symcc 0.7.29 (see symcc's CHANGELOG).
+- **`/symcc-web bind` and symcc: Open this chat on the web** ask nothing any more: the board is always served for
+  this machine and a phone on Wi-Fi, and its links show in the chat, one per line with Copy and Open, with the
+  network warning under them; errors are said in the chat too (T-2023, T-2039).
+- **Web board**: an opt-in `tunnel` setting (`/symcc-web tunnel on|off`) adds a Cloudflare Quick Tunnel link that
+  works from anywhere (no account; needs cloudflared) (T-2027), over a long-poll path beside the event stream
+  (T-2026). The stream, polls and page are gzipped (T-2031), each tab gets only what changed after the first view
+  (T-2032), and each done task is sent once, so every view send is about 45% smaller (T-2036).
+- **Web board**: after its event stream drops, it asks for the whole board and chat again, and reopens a silent
+  stream (T-2017); an **Appearance** choice (System, Dark, Light) in Settings (T-2038); on a phone the chat fills the
+  screen with Now as a side drawer from a slim bar (T-2018), and the message box is more compact (T-2019).
+- **Scouts**: `org-mem-review` and `org-reflection` are built in; a project file of the same name shows as
+  "replaced", and **Reset to built-in** asks first before it deletes your file (T-2014, T-2028, T-2029).
+- **Owner profile**: the lead reads `.symcc/owner.md`, your confirmed preferences, in its guide (T-2015).
+- **Tasks tab**: running tasks sit right under Needs you, outside any fold; no "Active / Running and Up next"
+  dropdown (T-2021).
+- **Task page**: Back returns to where you opened the task from, named on the button (T-2022); the branch picture is
+  drawn like Claude Code's (T-2024).
+- **Strip above the prompt**: no Up next row (T-2025).
+- **Now pane**: the width you drag it to is kept when you switch tabs and come back (T-2034); the "⌀ = tokens ·
+  ⌕ = checker" legend is a slim line pinned to its bottom (T-2035).
+- **Timeline and chat**: a try the checker sent back reads "↺ sent back by the checker", not failed (T-2020).
+
 ## 0.7.28
 
 - Carries symcc 0.7.28 (see symcc's CHANGELOG).

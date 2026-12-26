@@ -5206,6 +5206,8 @@ function parseCommand(command, args, name = DEFAULT_NAME) {
         return { kind: "scout", name: id };
       if (words.length === 2 && /^(pause|resume)$/i.test(words[1]))
         return { kind: "scout-pause", name: id, paused: words[1].toLowerCase() === "pause" };
+      if (words.length === 2 && /^reset$/i.test(words[1]))
+        return { kind: "scout-reset", name: id };
       const field = (words[1] ?? "").toLowerCase();
       if (field === "remove" && (words.length === 2 || words.length === 3 && words[2].toLowerCase() === "yes"))
         return { kind: "scout-remove", name: id, yes: words.length === 3 };
@@ -5215,7 +5217,7 @@ function parseCommand(command, args, name = DEFAULT_NAME) {
         const value = s.replace(/^\S+\s+\S+\s*/, "").trim();
         return { kind: "scout-edit", name: id, field, value: (field === "model" || field === "cron" || field === "agents") && value.toLowerCase() === "none" ? "" : value };
       }
-      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>; to delete it: /${name}-scout <name> remove`);
+      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>; to delete it: /${name}-scout <name> remove; a built-in one back as it comes: /${name}-scout <name> reset`);
     }
     case "settings": {
       const defWord = (id ?? "").toLowerCase();
@@ -5803,6 +5805,16 @@ function scoutToolRefusal(tool, name = DEFAULT_NAME, input = {}, who = "scout") 
   const what = tool === SCOUT_LIST_TOOL && who === "scout" ? `scouts with action "${scoutsAction(input)}"` : `"${tool}"`;
   return `Refused: ${name} scouts can only read the board (board, stats${who === "scout" ? " and scouts with action list" : ""}); ${what} is only for the lead. Put what you would change in your report instead.`;
 }
+var BUILT_IN_SCOUTS_DIR = "src/scouts";
+function mergeScouts(builtIn, project) {
+  const isBuiltIn = (n) => builtIn.some((b) => b.name === n);
+  return [
+    ...builtIn.filter((b) => !project.some((p) => p.name === b.name)).map((b) => ({ ...b, source: "built-in" })),
+    ...project.map((p) => ({ ...p, source: isBuiltIn(p.name) ? "replaced" : "added" }))
+  ].sort((a, b) => a.name.localeCompare(b.name));
+}
+var hasBuiltIn = (s) => s.source === "built-in" || s.source === "replaced";
+var BUILT_IN_REMOVE_TEXT = "a built-in scout can't be removed; pause it instead";
 var badEveryWarning = (value) => `every_minutes "${value}" is not valid: runs only on demand until fixed`;
 var badCronWarning = (value) => cronNeverHappens(value) ? `cron "${value}" never happens (no such date): runs only on demand until fixed` : `cron "${value}" is not valid: runs only on demand until fixed`;
 var onDemand = (s) => !(Number.isFinite(s.every_minutes) && s.every_minutes >= 1) && !s.cron;
@@ -5914,6 +5926,8 @@ function leadScoutText(s, nowMs, full = false, runs = []) {
     parts.push(`model: ${s.model}`);
   if (s.projects?.length)
     parts.push(`projects: ${s.projects.join(", ")}`);
+  if (s.source)
+    parts.push(`source: ${s.source}`);
   const lines = [`${s.name}: ${parts.join(" · ")}`];
   if (s.warning)
     lines.push(`  warning: ${s.warning}`);
@@ -11074,6 +11088,33 @@ var hasWorker = (id) => [...workers.values()].some((w) => w.task === id);
 var busyHere = (id) => starting.has(id) || finishing.has(id) || approving.has(id) || hasWorker(id);
 var tmpWarned = new Set;
 
+// src/engine/core/owner-profile.ts
+var OWNER_PROFILE_MAX_CHARS = 4000;
+var ownerProfileFile = (dir) => `${dir}/owner.md`;
+var ownerProfileHeading = (dir) => `### The owner's preferences (from ${ownerProfileFile(dir)}; the owner confirmed each; take them into account when you plan, recommend, write tasks and talk to the owner)`;
+var ownerProfileCutNote = (dir) => `(cut: the rest is in ${ownerProfileFile(dir)})`;
+function ownerProfileSection(text, dir) {
+  const body = String(text ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, `
+`).trim();
+  if (!body)
+    return "";
+  let shown = body;
+  if (body.length > OWNER_PROFILE_MAX_CHARS) {
+    let cut2 = body.slice(0, OWNER_PROFILE_MAX_CHARS);
+    const line = cut2.lastIndexOf(`
+`);
+    if (line > OWNER_PROFILE_MAX_CHARS / 2)
+      cut2 = cut2.slice(0, line);
+    else if (/[\uD800-\uDBFF]$/.test(cut2))
+      cut2 = cut2.slice(0, -1);
+    shown = `${cut2.replace(/\s+$/, "")}
+${ownerProfileCutNote(dir)}`;
+  }
+  return `${ownerProfileHeading(dir)}
+
+${shown}`;
+}
+
 // src/engine/core/dam.ts
 var DAM_ENV = "PLATFORM_HARNESS";
 var DAM_ENV_VALUE = "claude-code";
@@ -11087,7 +11128,8 @@ var damGuideCore = (name = DEFAULT_NAME) => [
   `- You are the lead of the ${name} board: turn the owner's wishes into small tasks with ${name} add (why, origin_by, request = the owner's exact words, files incl. tests, after = tasks that share files); don't do the tasks' work yourself; talk about tasks by id (T-3).`,
   `- Mode review: ask the owner before each ${name} add. Put the owner's answer to a waiting task into it with ${name} change answer: their words.`,
   `- Reply shape: news first, no lead-in. One line per task: "<mark> T-n  <what happened>   <what it means, ≤ 8 words>" (✓ merged, ✗ failed, ↺ retrying, ▶ started, ◐ needs your review); a routine update is one short line at most.`,
-  `- A question: the question in one sentence, then the choices numbered, then "(reply with the number or your own words)".`
+  `- A question: the question in one sentence, then the choices numbered, then "(reply with the number or your own words)".`,
+  `- The owner's confirmed preferences are in ${ownerProfileFile(dataDir(name))} when it is there: read it once and take them into account.`
 ].join(`
 `);
 var notDrivingText = (name = DEFAULT_NAME) => `This window does not drive the board, but you still add, change, drop, approve and answer tasks here as usual; the window that drives runs the workers, scouts and merges. Mention /${name}-drive only when the owner wants this window to run the work itself.`;
@@ -19820,7 +19862,30 @@ var unreadableScouts = [];
 var unreadableScoutsText = () => unreadableScouts.map((f) => `${f}: can't be read, skipped (fix or remove ${S.N.scouts}/${f})`).join(`
 `);
 var toldProjects = new Set;
+var builtInScoutsDir = (host) => `${host.plugin.root}/${BUILT_IN_SCOUTS_DIR}`;
+async function loadBuiltInScouts(host) {
+  const dir = builtInScoutsDir(host);
+  const files = await Promise.resolve().then(() => host.fs.list(dir)).catch(() => []);
+  const out = [];
+  for (const f of files) {
+    if (f.kind !== "file" || !f.name.endsWith(".md") || !SCOUT_FILE_NAME.test(f.name.replace(/\.md$/, "")))
+      continue;
+    const text = await Promise.resolve().then(() => host.fs.read(`${dir}/${f.name}`)).catch(() => null);
+    const d = typeof text === "string" ? parseScout(f.name.replace(/\.md$/, ""), text) : null;
+    if (d)
+      out.push(d);
+  }
+  return out;
+}
+async function builtInScoutText(host, scout) {
+  if (!SCOUT_FILE_NAME.test(scout))
+    return null;
+  return Promise.resolve().then(() => host.fs.read(`${builtInScoutsDir(host)}/${scout}.md`)).catch(() => null);
+}
 async function loadScouts(host) {
+  return mergeScouts(await loadBuiltInScouts(host), await loadProjectScouts(host));
+}
+async function loadProjectScouts(host) {
   const dir = path(S.N.scouts);
   if (!await host.fs.exists(dir))
     return unreadableScouts = [], [];
@@ -20294,6 +20359,8 @@ async function scheduleScouts(host) {
       st.projects = s.projects;
     if (s.warning)
       st.warning = s.warning;
+    if (s.source)
+      st.source = s.source;
     if (old?.last_report !== undefined)
       st.last_report = old.last_report;
     if (old?.paused)
@@ -22041,12 +22108,28 @@ async function leadScouts(host, a) {
       return "say which scout to run (name)";
     return runScoutNow(host, name);
   }
-  if (action !== "add" && action !== "edit" && action !== "remove")
-    return `unknown action "${action}": use list, add, edit, remove or run`;
+  if (action !== "add" && action !== "edit" && action !== "remove" && action !== "reset")
+    return `unknown action "${action}": use list, add, edit, remove, reset or run`;
   const file = safeScoutFile(name, S.N.name);
-  const old = await readScoutFile(host, name);
+  const own = await readScoutFile(host, name);
+  const source = defs.find((d) => d.name === name)?.source;
+  if (action === "reset") {
+    if (source === "built-in")
+      return `${name} is already the built-in scout`;
+    if (source !== "replaced")
+      return `${name} is not a built-in scout, so it has nothing to reset to (built-in: ${defs.filter(hasBuiltIn).map((d) => d.name).join(", ") || "none"})`;
+    const r = await host.run(["rm", "-f", "--", path(file)]);
+    if (r.exitCode !== 0)
+      return `could not remove ${file}: ${r.stderr || r.stdout || `exit ${r.exitCode}`}`;
+    await scheduleScouts(host);
+    await publish(host, await load(host));
+    host.ui.refresh();
+    return `reset scout ${name} to the built-in one (removed ${file}); its runs are kept`;
+  }
   if (action === "remove") {
-    if (old === null && !known)
+    if (source && hasBuiltIn({ source }))
+      return `${BUILT_IN_REMOVE_TEXT}${source === "replaced" ? ` (or reset it to the built-in one: removes ${file})` : ""}`;
+    if (own === null && !known)
       return `no scout named ${name} (${have()})`;
     const r = await host.run(["rm", "-f", "--", path(file)]);
     if (r.exitCode !== 0)
@@ -22056,8 +22139,9 @@ async function leadScouts(host, a) {
     host.ui.refresh();
     return `removed scout ${name} (${file})`;
   }
-  if (action === "add" && (old !== null || known))
+  if (action === "add" && (own !== null || known))
     return `a scout named ${name} already exists; use action "edit" to change it`;
+  const old = own ?? (action === "edit" && source === "built-in" ? await builtInScoutText(host, name) : null);
   if (action === "edit" && old === null)
     return `no scout named ${name} (${have()})`;
   const def = old === null ? null : parseScout(name, old);
@@ -22087,7 +22171,7 @@ async function leadScouts(host, a) {
   await scheduleScouts(host);
   await publish(host, await load(host));
   host.ui.refresh();
-  return `${action === "add" ? "added" : "saved"} scout ${name} (${file}): runs ${everyText(every, cron)}${agents2 ? `, agents ${agents2}` : ""}${model ? `, model ${model}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
+  return `${action === "add" ? "added" : "saved"} scout ${name} (${file}${source === "built-in" ? ", now replacing the built-in one" : ""}): runs ${everyText(every, cron)}${agents2 ? `, agents ${agents2}` : ""}${model ? `, model ${model}` : ""}${projects.length ? `, projects ${projects.join(", ")}` : ""}`;
 }
 
 // src/engine/core/task-sections.ts
@@ -23201,10 +23285,12 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        branch (they can't be got back); for other tasks such work is only listed
   /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
                        (the extension: prints the steps)
-  /${S.N.name}-web [keep|stop|bind]  start the web board for this project in the background and show its URLs; it stops
+  /${S.N.name}-web [keep|stop|bind|--tunnel|tunnel on|off]
+                       start the web board for this project in the background and show its URLs; it stops
                        when this session ends, unless keep (also on a running one); stop stops it, but a board VS Code
                        serves stops only there (symcc: Stop web board); bind (VS Code, Cursor only) shows this same
-                       chat on the web instead, served by the window
+                       chat on the web instead, served by the window; tunnel on|off: each start also makes a link from
+                       anywhere (a Cloudflare Quick Tunnel, no account; needs cloudflared); --tunnel: for this start
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks · l live · s scouts · c settings · m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify and
@@ -23345,7 +23431,12 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   Pause one with ${features.panel ? "p on its page or " : ""}/${S.N.name}-scout NAME pause: it doesn't run on its timer
   until you resume it, but run now still runs it once (it stays paused). A run going on finishes first. The pause
   is kept in ${S.N.dir}/scouts.json, so its file is not changed.
-  Examples: examples/scouts/ in the plugin.`,
+  Built-in scouts come with ${S.N.name} on every board (the plugin's src/scouts/): org-mem-review
+  (every day) and org-reflection (every 2 days). A file of yours with the same name replaces one
+  (its list shows "replaced"); an edit or /${S.N.name}-scout NAME every ... writes that file.
+  /${S.N.name}-scout NAME reset removes it, so the built-in comes back. A built-in can't be removed:
+  pause it instead.
+  Examples to copy: examples/scouts/ in the plugin.`,
   safety: `Safety
   • Changes outside a task's files, or that fail the tests, are never merged.
   • Review step (optional): in mode review (/${S.N.name}-settings mode review) or for a task with needs_review,
@@ -23442,6 +23533,7 @@ ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
 - Organizational memory (org-mem, ${S.N.dir}/org-mem.md) is short notes every new worker, checker and scout reads in its prompt. Agents only suggest notes; you decide what goes in, with ${toolName("orgmem")} (action list, add, replace, remove, topic). Every note has one topic you give when adding: ${TOPIC_RULES} A note true only for one repo gets a topic that starts with that project's name (lower case, "." and "_" as "-"), e.g. "api · tests": only agents working on that project (and scouts looking at it) get it; other notes go to everyone, and an agent with no project (a board-repo task, an investigation, an errand, a scout with no projects) gets every note. When adding a project the answer warns that existing org-mem topics start with its name (they now go only to its agents): rename those topics with orgmem topic, or remove the project and add it under another name. The owner sees the notes on the Organizational memory page (a section at the bottom of the board's Live tab, not in Settings: newest notes and topics; Enter opens a topic, the [all] button next to "newest" opens all notes) and may delete them there. When a board update lists "Suggested for org-mem" for a task, decide briefly, on your own (don't ask the owner about each): add only what is useful to agents on other tasks in this project, true beyond that task, short (one plain sentence, at most about 100 characters, without a task id) and not already there (not even in other words); org-mem goes into every prompt, so prefer replacing an old note with a better one over adding, and replace it with the better one when a note there says nearly the same; most suggestions are skipped. A suggestion starting "checklist <role>:" is an edit to that role's checklist, not an org-mem note: skip most; for one worth keeping, ask the owner with ${popup()}, one checklist question at a time, naming the role, the line before and after, which task suggested it and why, with the options Apply / Skip; on Apply, roles edit with the new checklist and a reason. Project facts go to org-mem, how a role works on any task goes to its checklist; never add an org-mem note that contradicts a role's checklist. Mention in one line what you added (or nothing). At ${ORG_MEM_MAX_LINES} lines add is refused: remove or replace an old note first. Add and replace refuse a note over 100 characters (a suggestion marked "over 100" must be shortened first): the note is a short headline, and anything longer goes in its details (add's and replace's details, any length, kept in ${S.N.dir}/org-mem/<id>.md; a suggestion's indented lines are its details). The prompt shows a headline with its details' path, and the agent opens them when they matter, so keep headlines telling. A topic may have file patterns (orgmem topic with when, e.g. topic "ui · surfaces", when ["src/hosts/vscode/"]): its notes then reach only agents whose task's files match one; set them for a topic whose notes only matter to some files (scouts and tasks with no files still get every note). Renaming a topic with from moves its patterns to the new name; merging into a topic with its own keeps the target's and drops the old ones (the answer says so).
+- The owner's preferences are in ${S.N.dir}/owner.md (short lines under headings, each one the owner confirmed); only you get them, at the end of this guide, never workers, checkers or scouts. Each line in an "Owner's preferences" section of an org-reflection report is a proposal: ask the owner Apply / Skip, one line at a time, and write only the applied ones into ${S.N.dir}/owner.md. When the owner states a preference in the chat, add a line there too.
 - Manage task types with ${S.N.name} kinds, never by writing ${S.N.dir}/kinds/ files by hand: action list (the default) shows each task type and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional body); edit changes what you give (a built-in task type is copied to ${S.N.dir}/kinds/ first); reset brings a built-in back; remove deletes an added task type (ask the owner first); off / on turns a task type off or on (change and investigation can't be turned off). An off task type is never picked for a new task, and ${S.N.name} add refuses it. Only change task types when the owner asks.
 - Don't do the tasks' work yourself in the main conversation; let the workers do it. Talk about tasks by ID (T-3). Use ${S.N.name} board to see the board: with nothing it lists the open tasks and the backlog, and done / dropped only as counts; status (todo, doing, review, waiting, failed, paused, done, dropped, backlog, or open) and search (words, matched like the panel's search, plus filter words last:N, top:N, since:2d, status:, type: (the task type), role:, waits-on:T-n, blocks:T-n, stuck) narrow it, e.g. status: ["done"], search: "notify", or search: "last:5 status:done" for the 5 latest done tasks (not the whole list); with task it shows that task in full with its latest worker report (no need to read ${S.N.dir}/reports by hand); view "report" with task (and try for an older try) writes that report as a formatted page and answers its full path, to hand the owner when they want to read a long answer (the owner's /${S.N.name}-task T-5 report does the same and opens it). Never read symcc's live files (${S.N.dir}/board.json, lead.json, slow.log, events.jsonl, processes.json) with Read or a shell command: the host then shows every later change to them in the chat; use the board, stats and doctor tools instead. Reports (${S.N.dir}/reports/) don't change and may be read.
 
@@ -23566,8 +23658,8 @@ var TOOLS = () => [
   { name: "run", description: `Run a task now, only on the owner's word ("run T-5 now"): a worker starts on it at once instead of waiting for its turn. Only for a task that is to do; any other task is refused with a short reason (retry it or move it to todo first). It starts even when every agent slot (max_parallel) is busy (one over the limit; nothing else starts until the count is back under) and on a paused board (only this task starts; the rest stays paused). When it waits on tasks that aren't done (after), nothing starts and the reply asks "T-5 waits on T-3 (running). Start anyway?": ask the owner, and only on their yes call it again with anyway: true (it then starts without waiting; its after list is kept). Its timeline says "started now by the owner", and the health check doesn't count it as pushing others back. Everything after the start is as always (checker, tests, merge; in mode review it still waits for review).`, inputSchema: { type: "object", required: ["task"], properties: { task: { type: "string" }, anyway: { type: "boolean", description: 'true: the owner said "Start anyway": start it without waiting for the unfinished tasks of its after list.' } } } },
   {
     name: "scouts",
-    description: `List, add, edit, remove or run the ${S.N.name} scouts (files in ${S.N.dir}/scouts/). action "list" (the default): every scout with how often it runs (e.g. "every 2 days", "on demand"), paused or not, running or not, its next and last run and the first lines of its last report; with name, that one scout in full (its prompt, whole last report and its last few runs: when, outcome, findings, tasks made from it and its report file). "add" / "edit": writes ${S.N.dir}/scouts/<name>.md (name: lowercase letters, digits and dashes; every_minutes: 0 = only on demand; optional cron: 5 fields in local time, e.g. "0 9 * * 1-5" = weekdays at 9:00, alone or with every_minutes as the gap since the last run, "" removes it; optional agents SDK/provider; optional model; prompt = what it looks for); edit keeps what you leave out. "remove" deletes the scout's file (confirm with the owner first). "run": runs it now, like the owner's "run now" (a paused scout runs too, once, and stays paused; refused with the reason when it is already running, or git isn't set up). The board shows every change at once. Pause and resume are for the owner only.`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "remove", "run"], description: "What to do; list when left out." }, name: { type: "string", description: "The scout, e.g. docs-check (lowercase letters, digits and dashes)." }, every_minutes: { type: "number", description: "For add / edit: how often it runs, in minutes (60 = every hour, 2880 = every 2 days); 0 = only on demand." }, cron: { type: "string", description: `For add / edit: optional cron, 5 fields in the machine's local time (minute hour day-of-month month day-of-week), e.g. "0 9 * * 1-5" = weekdays at 9:00. Alone: it runs at those times. With every_minutes: it runs at those times only when at least that many minutes have passed since its last run. An empty text removes it; left out keeps it.` }, agents: { type: "string", description: 'For add / edit: optional agent SDK, cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; an empty text, "default" or "inherit" removes it.' }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, projects: { type: "string", description: 'For add / edit, on a board with projects: the project names the scout looks at, e.g. "api, web" (front matter projects:); left out keeps them, "none" or empty means every project.' }, prompt: { type: "string", description: "For add / edit: what the scout looks for, in plain words." } } }
+    description: `List, add, edit, remove, reset or run the ${S.N.name} scouts: the built-in ones in the plugin's src/scouts/ folder (on every board) and the project's files in ${S.N.dir}/scouts/ (one with a built-in's name replaces it). action "list" (the default): every scout with where it comes from (built-in, replaced = the project's file over a built-in, added = the project's own), how often it runs (e.g. "every 2 days", "on demand"), paused or not, running or not, its next and last run and the first lines of its last report; with name, that one scout in full (its prompt, whole last report and its last few runs: when, outcome, findings, tasks made from it and its report file). "add" / "edit": writes ${S.N.dir}/scouts/<name>.md (name: lowercase letters, digits and dashes; every_minutes: 0 = only on demand; optional cron: 5 fields in local time, e.g. "0 9 * * 1-5" = weekdays at 9:00, alone or with every_minutes as the gap since the last run, "" removes it; optional agents SDK/provider; optional model; prompt = what it looks for); edit keeps what you leave out; an edit of a built-in scout writes ${S.N.dir}/scouts/<name>.md from it, which then replaces it. "remove" deletes the scout's file (confirm with the owner first); a built-in scout can't be removed (the owner pauses it instead). "reset": removes the project's file of a replaced built-in scout, so the built-in comes back (its runs are kept). "run": runs it now, like the owner's "run now" (a paused scout runs too, once, and stays paused; refused with the reason when it is already running, or git isn't set up). The board shows every change at once. Pause and resume are for the owner only.`,
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "edit", "remove", "reset", "run"], description: "What to do; list when left out." }, name: { type: "string", description: "The scout, e.g. docs-check (lowercase letters, digits and dashes)." }, every_minutes: { type: "number", description: "For add / edit: how often it runs, in minutes (60 = every hour, 2880 = every 2 days); 0 = only on demand." }, cron: { type: "string", description: `For add / edit: optional cron, 5 fields in the machine's local time (minute hour day-of-month month day-of-week), e.g. "0 9 * * 1-5" = weekdays at 9:00. Alone: it runs at those times. With every_minutes: it runs at those times only when at least that many minutes have passed since its last run. An empty text removes it; left out keeps it.` }, agents: { type: "string", description: 'For add / edit: optional agent SDK, cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; an empty text, "default" or "inherit" removes it.' }, model: { type: "string", description: "For add / edit: optional model, e.g. sonnet; an empty text removes it." }, projects: { type: "string", description: 'For add / edit, on a board with projects: the project names the scout looks at, e.g. "api, web" (front matter projects:); left out keeps them, "none" or empty means every project.' }, prompt: { type: "string", description: "For add / edit: what the scout looks for, in plain words." } } }
   },
   {
     name: "roles",
@@ -24965,7 +25057,8 @@ async function ownerPid(host, client = S.W.updateWith, proc = globalThis.process
   }
   return;
 }
-var urlsText = (info) => [...info.urls.map((u) => `  ${u}`), ...info.warning ? [info.warning] : []].join(`
+var isTunnelLink = (u) => /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\//.test(u);
+var urlsText = (info) => [...info.urls.map((u) => isTunnelLink(u) ? `  ${u} (anywhere, via Cloudflare)` : `  ${u}`), ...info.warning ? [info.warning] : []].join(`
 `);
 function byHand(s, why) {
   return [`Could not start the web board from here (${why}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(s)}`].join(`
@@ -24979,20 +25072,21 @@ async function keepRunning(host, info) {
 `, `${S.N.dir}/web.json`);
   return kept;
 }
-async function start(host, keep) {
+async function start(host, keep, tunnel = false) {
   const now2 = await running(host);
   if (now2) {
     if (now2.bound)
       return boundText(now2);
+    const noTunnel = tunnel && !now2.urls.some(isTunnelLink) ? [`It runs without a link from anywhere; /${S.N.name}-web stop, then /${S.N.name}-web --tunnel, starts it with one.`] : [];
     if (keep && now2.owner) {
       const kept = await keepRunning(host, now2).catch(() => {
         return;
       });
       const line = kept ? `Switched it to keep running after the session that started it ends; it runs until /${S.N.name}-web stop.` : `Could not switch it to keep running (${S.N.dir}/web.json could not be written).`;
-      return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), line, stopHint()].join(`
+      return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), ...noTunnel, line, stopHint()].join(`
 `);
     }
-    return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), lifeLine(now2), stopHint()].join(`
+    return [`The web board is already running for this project (pid ${now2.pid}):`, urlsText(now2), ...noTunnel, lifeLine(now2), stopHint()].join(`
 `);
   }
   const s = await webStart(host);
@@ -25000,7 +25094,7 @@ async function start(host, keep) {
     return byHand(s, `${s.script} is missing`);
   const agents2 = webAgents();
   const owner2 = keep ? undefined : await ownerPid(host);
-  const r = await host.run([s.runtime, s.script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile(), "--state-dir", webStateDir(), ...agents2 ? ["--agents", agents2] : [], ...owner2 ? ["--owner-pid", String(owner2)] : []], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
+  const r = await host.run([s.runtime, s.script, "--background", "--root", S.root, "--info", webInfoFile(), "--log", webLogFile(), "--state-dir", webStateDir(), ...agents2 ? ["--agents", agents2] : [], ...owner2 ? ["--owner-pid", String(owner2)] : [], ...tunnel ? ["--tunnel"] : []], { cwd: S.root, timeoutMs: START_MS }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
   if (r.exitCode !== 0) {
     const missing = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr);
     const why = missing ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`;
@@ -25040,20 +25134,43 @@ function bind(host) {
     return `/${S.N.name}-web bind works from VS Code/Cursor only for now. ${own}`;
   if (!host.webBind())
     return `Update the symcc extension to bind: bind works only from VS Code/Cursor, with an extension that can serve the web board on its own chat. ${own}`;
-  return `VS Code asks who can open the web board (this machine only, or a phone on Wi-Fi too), then shows its links. It shows this same chat; it stops when this VS Code window closes, or with symcc: Stop web board.`;
+  return `VS Code serves this chat on the web for this machine and phones on the same Wi-Fi, and posts the links in this chat. It shows this same chat; it stops when this VS Code window closes, or with symcc: Stop web board.`;
+}
+async function setTunnel(host, on) {
+  const s = await webStart(host);
+  const by = `${webCommandLine(s)} --set-tunnel ${on ? "on" : "off"}`;
+  if (!await host.fs.exists(s.script))
+    return `Could not change the setting from here (${s.script} is missing). Run this in a terminal:
+  ${by}`;
+  const r = await host.run([s.runtime, s.script, "--set-tunnel", on ? "on" : "off"], { cwd: S.root, timeoutMs: 20000 }).catch((e) => ({ exitCode: 127, stdout: "", stderr: e?.message ?? String(e) }));
+  if (r.exitCode !== 0)
+    return `Could not change the setting from here (${lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`}). Run this in a terminal:
+  ${by}`;
+  const said = r.stdout.trim();
+  const later = await running(host) ? ` The running web board keeps its links; /${S.N.name}-web stop, then /${S.N.name}-web, starts it with the new setting.` : "";
+  return `${said || `The link from anywhere is ${on ? "on" : "off"}.`}${later}`;
 }
 var busy;
+var usage = () => `Usage: /${S.N.name}-web [keep|stop|bind|--tunnel|tunnel on|off]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it; /${S.N.name}-web bind (VS Code, Cursor) shows this same chat on the web instead; /${S.N.name}-web tunnel on|off sets whether each start also makes a link from anywhere (a Cloudflare Quick Tunnel, no account); --tunnel makes one for this start.`;
 async function webBoardCommand(host, args) {
-  const a = args.trim().toLowerCase();
-  if (a !== "" && a !== "stop" && a !== "keep" && a !== "bind")
-    return `Usage: /${S.N.name}-web [keep|stop|bind]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it; /${S.N.name}-web bind (VS Code, Cursor) shows this same chat on the web instead.`;
+  const words = args.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words[0] === "tunnel") {
+    if (words.length !== 2 || words[1] !== "on" && words[1] !== "off")
+      return usage();
+    return setTunnel(host, words[1] === "on");
+  }
+  const tunnel = words.includes("--tunnel");
+  const rest = words.filter((w) => w !== "--tunnel");
+  const a = rest.join(" ");
+  if (rest.length > 1 || a !== "" && a !== "stop" && a !== "keep" && a !== "bind" || tunnel && a !== "" && a !== "keep")
+    return usage();
   if (a === "bind")
     return bind(host);
   while (busy)
     await busy.catch(() => {
       return;
     });
-  const p = a === "stop" ? stop(host) : start(host, a === "keep");
+  const p = a === "stop" ? stop(host) : start(host, a === "keep", tunnel);
   busy = p;
   try {
     return await p;
@@ -25071,7 +25188,7 @@ function COMMANDS(features = ALL_FEATURES) {
     { name: S.N.name, description: (features.panel ? `Open the ${S.N.name} board panel: tasks and scouts` : `Show the ${S.N.name} board as text (the panel: ctrl+p, "${S.N.name} board")`) + `; tasks lists the open tasks in the chat, status shows the Live tab as text, html writes the board as a web page and opens it`, argumentHint: "[tasks|status|html]" },
     { name: `${S.N.name}-task`, description: `Open one ${S.N.name} task (/${S.N.name}-task T-3), or do one of its page's actions: /${S.N.name}-task T-3 approve (a task in review: merge it), reject <reason> (a task in review), diff [file] (what it changed), report [N] (its latest report, or try N's, as a formatted page in your browser), pause, resume, retry, drop [reason], merged (already merged by hand), review on|off, stash (to the backlog), todo (out of the backlog), role <name>, analyze (an answered investigation: Analyze by leader), note (an answered investigation: Keep as a note in repo), or run [anyway] (start it now, even over the agent limit or on a paused board; anyway when it waits on unfinished tasks)`, argumentHint: "<T-id> [approve|reject <reason>|diff [file]|report [N]|pause|resume|retry|drop [reason]|merged|review on|off|stash|todo|role <name>|analyze|note|run [anyway]]" },
     ANSWER_COMMAND(),
-    { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|none> (only the VS Code/Cursor extension uses it), model <model|none>, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>; delete one: /${S.N.name}-scout <name> remove (it asks first; remove yes deletes its file)`, argumentHint: "[<name> [pause|resume|every N|cron CRON|agents A|model M|projects NAMES|prompt TEXT|new TEXT|remove [yes]]]" },
+    { name: `${S.N.name}-scout`, description: `With no name, open the ${S.N.name} board panel on the scouts view and reload the scout files; run a scout now (/${S.N.name}-scout <name>), pause or resume it (/${S.N.name}-scout <name> pause|resume), reset a built-in one the project's file replaces (/${S.N.name}-scout <name> reset), or change it (/${S.N.name}-scout <name> every 30, cron <5 fields|none>, agents <cursor|copilot|none> (only the VS Code/Cursor extension uses it), model <model|none>, projects <names|none>, prompt <instructions>); a new one: /${S.N.name}-scout <name> new <instructions>; delete one: /${S.N.name}-scout <name> remove (it asks first; remove yes deletes its file)`, argumentHint: "[<name> [pause|resume|every N|cron CRON|agents A|model M|projects NAMES|prompt TEXT|new TEXT|remove [yes]|reset]]" },
     { name: `${S.N.name}-settings`, description: `See and change the ${S.N.name} settings: /${S.N.name}-settings opens them; /${S.N.name}-settings max_parallel 5 sets one; /${S.N.name}-settings mode paused|review|auto sets the board mode (paused: nothing runs, review = approve merge, auto = auto merge); /${S.N.name}-settings role tester off (or type, with on, off, reset or remove) changes a role or task type, roles (or types) lists them as a table, role <name> (or type <name>) shows one in full, role <name> add makes one, role <name> edit <field> <value> changes one part of it (save {"field":"value",...} several at once); /${S.N.name}-settings project <name> test_sets <JSON|none> sets one project's own test sets (none clears them); /${S.N.name}-settings orgmem delete N deletes org-mem note number N; /${S.N.name}-settings git setup sets up git (as the lead's setup_git)`, argumentHint: "[name value | roles|types | role|type <name> | role|type <name> on|off|reset|remove | role|type <name> add | role|type <name> edit <field> <value> | role|type <name> save {json} | project <name> test_sets <JSON|none> | orgmem delete N | git setup]" },
     { name: `${S.N.name}-stats`, description: `Show ${S.N.name} time and token stats: the whole team (lead, workers, scouts), totals, averages per task and per try, time per stage, outcomes, by role, origin and day, with bar charts; inside (with a day range) counts only the work inside it; html writes them as a web page with charts and opens it: /${S.N.name}-stats [full|html] [7d [inside]|T-100..T-130]`, argumentHint: "[full|html] [7d [inside]|T-1..T-9]" },
     { name: `${S.N.name}-doctor`, description: `Check ${S.N.dir}/ and git: old migration backups, task branches already merged, leftover task folders, files near the 4 MB limit, a stuck board; lists them with sizes and cleans up only with /${S.N.name}-doctor fix (all) or fix b-T-5 m-1101-1000 (the items with those ids); for a dropped task, fix also deletes its folder with unsaved changes and its unmerged branch (they can't be got back); for other tasks such work is only listed`, argumentHint: "[fix [all|id ...]]" },
@@ -25080,7 +25197,7 @@ function COMMANDS(features = ALL_FEATURES) {
     { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects; set up git afterwards (the board's Set up git button, /${S.N.name}-settings git setup, or a yes to the lead); where a board exists it changes nothing` },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
     { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
-    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; it stops when this session ends (keep: it runs until stopped); when it already runs, show its URLs (keep switches it to running until stopped); stop stops it; bind (VS Code, Cursor) shows this same chat on the web, served by the window`, argumentHint: "[keep|stop|bind]" },
+    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; it stops when this session ends (keep: it runs until stopped); when it already runs, show its URLs (keep switches it to running until stopped); stop stops it; bind (VS Code, Cursor) shows this same chat on the web, served by the window; tunnel on|off sets whether each start also makes a link from anywhere (a Cloudflare Quick Tunnel, no account); --tunnel makes one for this start`, argumentHint: "[keep|stop|bind|--tunnel|tunnel on|off]" },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: "[topic]" }
   ];
 }
@@ -25209,7 +25326,7 @@ ${skipped}` : text;
 every_minutes: 30
 ---
 Look for missing tests around risky code.` };
-      return { text: defs.map((d) => `${d.name}: ${everyText(d.every_minutes, d.cron)}${d.projects?.length ? ` (projects: ${d.projects.join(", ")})` : ""}${d.warning ? ` (${d.warning})` : ""}${scoutState.get(d.name)?.last_run ? `, last ran ${scoutState.get(d.name).last_run.slice(11, 16)}` : ""}${scoutState.get(d.name)?.running ? " (running now)" : ""}${scoutState.get(d.name)?.paused ? " (paused)" : ""}`).join(`
+      return { text: defs.map((d) => `${d.name}${defs.some(hasBuiltIn) && d.source ? ` (${d.source})` : ""}: ${everyText(d.every_minutes, d.cron)}${d.projects?.length ? ` (projects: ${d.projects.join(", ")})` : ""}${d.warning ? ` (${d.warning})` : ""}${scoutState.get(d.name)?.last_run ? `, last ran ${scoutState.get(d.name).last_run.slice(11, 16)}` : ""}${scoutState.get(d.name)?.running ? " (running now)" : ""}${scoutState.get(d.name)?.paused ? " (paused)" : ""}`).join(`
 `) + (skipped ? `
 ${skipped}` : "") };
     }
@@ -25238,9 +25355,17 @@ ${skipped}` : "") };
       if (file === null)
         return say(await leadScouts(host, { action: "remove", name: cmd.name }));
       const defs = await scheduleScouts(host);
+      if (defs.some((d) => d.name === cmd.name && hasBuiltIn(d)))
+        return say(await leadScouts(host, { action: "remove", name: cmd.name }));
       if (await readScoutFile(host, cmd.name) === null && !defs.some((d) => d.name === cmd.name))
         return say(`no scout named ${cmd.name} (have: ${defs.map((d) => d.name).join(", ") || "none"})`);
       return say(`Remove scout ${cmd.name} and delete ${file}? yes: /${S.N.name}-scout ${cmd.name} remove yes`);
+    }
+    case "scout-reset": {
+      const r = await leadScouts(host, { action: "reset", name: cmd.name });
+      if (r.startsWith("reset"))
+        noteForLead(`The owner reset scout ${cmd.name}: ${brief(r)}`);
+      return say(r);
     }
     case "def-list": {
       const text = cmd.def === "role" ? await roleLists(host).then((l) => defTableText("role", roleTableRows(mergeRoles(l.builtIn, l.project), l.builtIn, l.project, l.broken), S.N.name)) : await kindLists(host).then((l) => defTableText("kind", kindTableRows(mergeKinds(l.builtIn, l.project), l.builtIn, l.project, l.broken), S.N.name));
@@ -25394,7 +25519,16 @@ ${notDrivingText(S.N.name)}`;
   const dam = S.chat ? `
 
 ${chatPostLine(S.chat)}` : "";
-  return `${leadGuide(host.features)}${await docsLine(host)}${notDriving}${dam}`;
+  return `${leadGuide(host.features)}${await docsLine(host)}${await ownerProfileText(host)}${notDriving}${dam}`;
+}
+async function ownerProfileText(host) {
+  if (!S.root)
+    return "";
+  const text = await Promise.resolve().then(() => host.fs.read(path(ownerProfileFile(S.N.dir)))).catch(() => null);
+  const section3 = ownerProfileSection(text, S.N.dir);
+  return section3 ? `
+
+${section3}` : "";
 }
 async function docsLine(host) {
   const page = `${host.plugin.root.replace(/[\\/]+$/, "")}/website/guide/docs.md`;

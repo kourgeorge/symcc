@@ -2,11 +2,11 @@
 import { createRequire as __symccRequire } from 'node:module'; const require = __symccRequire(import.meta.url);
 
 // ../web/serve-web.ts
-import { spawn as spawn2 } from "node:child_process";
+import { spawn as spawn3 } from "node:child_process";
 import { closeSync, mkdirSync, openSync, realpathSync } from "node:fs";
-import { readFile as readFile2, realpath as realpath2, rename, unlink, writeFile } from "node:fs/promises";
+import { readFile as readFile3, realpath as realpath2, rename as rename2, unlink, writeFile as writeFile2 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, dirname, join as join2, resolve as resolve2, sep as sep2 } from "node:path";
+import { delimiter, dirname as dirname2, join as join2, resolve as resolve2, sep as sep2 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // extension/src/engine.ts
@@ -158,6 +158,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { createServer } from "node:http";
 import { hostname, networkInterfaces } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
+import * as nodeZlib from "node:zlib";
 
 // ../web/web-words.ts
 var BOUND_SET = "set in VS Code";
@@ -236,6 +237,52 @@ function proxyBlank(m) {
 }
 var REPLIES = /* @__PURE__ */ new Set(["reply", "provider-checked", "session-data"]);
 var FRONT_IDS = 1e9;
+var BEAT_MS = 15e3;
+var POLL_MS = 25e3;
+var BACKLOG = 200;
+var POLL_GONE_MS = 6e4;
+var POLL_PENDING = 1e3;
+var WRONG_PER_MINUTE = 10;
+var WRONG_WAIT_MS = 200;
+var WRONG_CLIENTS = 1e4;
+var LOOPBACK = /* @__PURE__ */ new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+var VIEWS_KEPT = 4;
+var isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function idList(v) {
+  if (!Array.isArray(v)) return false;
+  const ids = /* @__PURE__ */ new Set();
+  for (const x of v) {
+    if (!isRecord(x) || typeof x.id !== "string" || ids.has(x.id)) return false;
+    ids.add(x.id);
+  }
+  return true;
+}
+function viewJson(view) {
+  const json = /* @__PURE__ */ new Map();
+  for (const [k, v] of Object.entries(view)) {
+    const text = JSON.stringify(v);
+    if (text !== void 0) json.set(k, text);
+  }
+  return json;
+}
+var sameJson = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
+function viewPatch(from, to) {
+  const set = {};
+  const items = {};
+  for (const [k, text] of to.json) {
+    if (from.json.get(k) === text) continue;
+    const was = from.view[k];
+    const now = to.view[k];
+    if (from.json.has(k) && idList(was) && idList(now)) {
+      const old = new Map(was.map((x) => [x.id, JSON.stringify(x)]));
+      const changed = {};
+      for (const x of now) if (old.get(x.id) !== JSON.stringify(x)) changed[x.id] = x;
+      items[k] = { ids: now.map((x) => x.id), set: changed };
+    } else set[k] = now;
+  }
+  const del = [...from.json.keys()].filter((k) => !to.json.has(k));
+  return { type: "view-patch", base: from.n, vn: to.n, set, del, ...Object.keys(items).length ? { items } : {} };
+}
 function sameText(a, b) {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -246,6 +293,19 @@ var header = (req, name) => {
   const v = req.headers[name];
   return Array.isArray(v) ? v[0] : v;
 };
+function acceptsGzip(req) {
+  let star = false;
+  for (const part of (header(req, "accept-encoding") ?? "").toLowerCase().split(",")) {
+    const [name = "", ...params] = part.split(";").map((s) => s.trim());
+    const q = params.find((p) => p.startsWith("q="));
+    const ok = q === void 0 || Number(q.slice(2)) > 0;
+    if (name === "gzip" || name === "x-gzip") return ok;
+    if (name === "*") star = ok;
+  }
+  return star;
+}
+var packs = (type) => /^(text\/|application\/json|image\/svg)/.test(type);
+var zlib = nodeZlib;
 function cookie(req, name) {
   for (const part of (header(req, "cookie") ?? "").split(";")) {
     const at = part.indexOf("=");
@@ -258,13 +318,124 @@ async function startWebFront(backend, o) {
   const token = o.token ?? randomBytes(24).toString("hex");
   const log = o.log ?? ((line) => process.stderr.write(`symcc web: ${line}
 `));
+  const gzipped = /* @__PURE__ */ new WeakSet();
   const clients = /* @__PURE__ */ new Map();
-  const write = (c, data, event) => c.res.write(`${event ? `event: ${event}
+  let seq = 0;
+  let floor = 0;
+  let lastView;
+  let lastChat;
+  const others = [];
+  const record = (data, event) => {
+    const e = { seq: ++seq, data, ...event ? { event } : {} };
+    const type = !event && data && typeof data === "object" ? data.type : void 0;
+    if (type === "view") lastView = e;
+    else if (type === "chat") lastChat = e;
+    else {
+      others.push(e);
+      if (others.length > BACKLOG) floor = others.shift().seq;
+    }
+  };
+  const views = [];
+  const patches = /* @__PURE__ */ new Map();
+  const viewMessage = (base) => {
+    const now = views.at(-1);
+    const from = base === void 0 ? void 0 : views.find((v) => v.n === base);
+    if (!from || from === now) return lastView.data;
+    let patch = patches.get(from.n);
+    if (!patch) patches.set(from.n, patch = viewPatch(from, now));
+    return patch;
+  };
+  let viewN = 0;
+  const newView = (m) => {
+    if (!isRecord(m.view)) {
+      views.length = 0;
+      patches.clear();
+      for (const c of clients.values()) c.view = void 0;
+      return toAll(m);
+    }
+    const json = viewJson(m.view);
+    const last = views.at(-1);
+    if (last && sameJson(last.json, json)) return;
+    const held = { n: ++viewN, view: m.view, json };
+    views.push(held);
+    if (views.length > VIEWS_KEPT) views.shift();
+    patches.clear();
+    record({ ...m, vn: held.n });
+    lastView.n = held.n;
+    for (const c of clients.values()) {
+      if (!c.res) {
+        flush(c);
+        continue;
+      }
+      write(c, viewMessage(c.view));
+      c.view = held.n;
+    }
+  };
+  const viewAgain = (c) => {
+    const now = views.at(-1);
+    if (!c.res || !now) return;
+    write(c, lastView.data);
+    c.view = now.n;
+  };
+  const missed = (c, after) => {
+    const gap = after === void 0 || after < floor || after > seq;
+    const p = c.poll;
+    let view = lastView;
+    if (lastView?.n !== void 0) {
+      const knows = !gap && p.viewAt !== void 0 && after >= p.viewAt.seq;
+      const base = knows && (!p.full || p.viewAt.whole) ? p.viewAt.n : void 0;
+      p.full = false;
+      view = base === lastView.n ? void 0 : { seq: lastView.seq, data: viewMessage(base), n: lastView.n };
+    } else if (!gap && lastView && lastView.seq <= after) view = void 0;
+    const from = gap ? [view, lastChat] : [view, lastChat, ...others].filter((e) => e && (e === view || e.seq > after));
+    const own = gap ? p.pending : p.pending.filter((e) => e.seq > after);
+    const messages = [...from, ...own].filter((e) => e !== void 0).sort((a, b) => a.seq - b.seq);
+    return { gap, messages };
+  };
+  const answer = (c, got) => {
+    const w = c.poll.waiting;
+    if (!w) return;
+    clearTimeout(w.timer);
+    c.poll.waiting = void 0;
+    c.poll.seenMs = Date.now();
+    const sent = got.messages.find((e) => e.n !== void 0);
+    if (sent) c.poll.viewAt = { n: sent.n, seq, whole: sent.data.type === "view" };
+    const body = { seq, messages: got.messages.map((e) => e.event ? { event: e.event, data: e.data } : { data: e.data }), ...got.gap ? { gap: true } : {} };
+    send(w.res, 200, JSON.stringify(body), "application/json; charset=utf-8");
+  };
+  const flush = (c) => {
+    const w = c.poll?.waiting;
+    if (!w) return;
+    const got = missed(c, w.after);
+    if (got.gap || got.messages.length) answer(c, got);
+  };
+  const end = (c) => {
+    if (c.gz) c.gz.end();
+    else c.res?.end();
+    if (c.poll?.waiting) answer(c, { gap: false, messages: [] });
+  };
+  const write = (c, data, event) => {
+    if (c.res) {
+      const text = `${event ? `event: ${event}
 ` : ""}data: ${JSON.stringify(data)}
 
-`);
+`;
+      if (!c.gz) return void c.res.write(text);
+      if (c.gz.destroyed || c.gz.writableEnded) return;
+      c.gz.write(text);
+      return void c.gz.flush(zlib.constants.Z_SYNC_FLUSH);
+    }
+    const p = c.poll;
+    p.pending.push({ seq: ++seq, data, ...event ? { event } : {} });
+    if (p.pending.length > POLL_PENDING) p.pending.shift();
+    flush(c);
+  };
   const toAll = (data, event) => {
-    for (const c of clients.values()) write(c, data, event);
+    record(data, event);
+    for (const c of clients.values()) {
+      if (c.res) write(c, data, event);
+      else flush(c);
+    }
   };
   const asked = /* @__PURE__ */ new Map();
   let nextId = FRONT_IDS;
@@ -284,6 +455,7 @@ async function startWebFront(backend, o) {
       if (e.surface === "side") return;
       const m = e.message;
       if (m && typeof m.type === "string" && REPLIES.has(m.type) && typeof m.id === "number") return toTab(m);
+      if (m && m.type === "view") return newView(m);
       return toAll(o.bound && m ? proxyBlank(m) : e.message);
     }
     const a = e.action;
@@ -300,8 +472,10 @@ async function startWebFront(backend, o) {
   const fromPage = (clientId, client, m) => {
     if (m.type === "ready") {
       if (client) {
+        if (client.poll) client.poll.full = true;
         write(client, { type: "engine", engine: backend.state() });
         if (backend.editorInfo) write(client, o.bound ? proxyBlank(backend.editorInfo()) : backend.editorInfo());
+        viewAgain(client);
       }
     } else if (m.type === "restart") return void backend.restart?.();
     else if (o.bound && BOUND_ONLY.has(m.type)) {
@@ -338,21 +512,50 @@ async function startWebFront(backend, o) {
   const lan = o.local !== true;
   const net = o.network ?? machineNetwork;
   const cookieName = () => `symcc_web_${port}`;
+  let tunnel;
+  const viaTunnel = (req) => {
+    const host = (header(req, "host") ?? "").toLowerCase();
+    return tunnel !== void 0 && (host === tunnel || host === `${tunnel}:443`);
+  };
+  const clientIp = (req) => {
+    const socket = req.socket?.remoteAddress ?? "";
+    const cf = header(req, "cf-connecting-ip");
+    return cf && LOOPBACK.has(socket) && viaTunnel(req) ? `cf ${cf.trim().slice(0, 64)}` : socket;
+  };
+  const wrong = /* @__PURE__ */ new Map();
+  const wrongNow = (ip) => {
+    const since = Date.now() - 6e4;
+    const list = (wrong.get(ip) ?? []).filter((t) => t > since);
+    if (list.length) wrong.set(ip, list);
+    else wrong.delete(ip);
+    return list;
+  };
   const refusal = (req, url2) => {
     const host = (header(req, "host") ?? "").toLowerCase();
+    const tunneled = viaTunnel(req);
     const at2 = splitHost(host);
-    if (!at2 || at2.port !== port || !machineNames(lan, net).has(at2.name)) return "wrong Host";
+    if (!tunneled && (!at2 || at2.port !== port || !machineNames(lan, net).has(at2.name))) return "wrong Host";
     const origin = header(req, "origin");
-    if (origin !== void 0 && origin.toLowerCase() !== `http://${host}`) return "wrong Origin";
+    if (origin !== void 0 && origin.toLowerCase() !== (tunneled ? `https://${tunnel}` : `http://${host}`)) return "wrong Origin";
     if (req.method === "POST" && origin === void 0) return "a POST with no Origin";
     if (header(req, "sec-fetch-site") === "cross-site") return "cross-site";
-    const given = url2.searchParams.get("token") ?? cookie(req, cookieName()) ?? "";
-    if (!sameText(given, token)) return "no token";
+    const given = url2.searchParams.get("token") ?? cookie(req, cookieName());
+    if (given === void 0) return "no token";
+    if (!sameText(given, token)) return "wrong token";
     return void 0;
   };
   const send = (res, status, body, type = "text/plain; charset=utf-8", more = {}) => {
-    res.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", ...more });
-    res.end(body);
+    const gz = gzipped.has(res) && packs(type) && body.length > 0;
+    res.writeHead(status, {
+      "content-type": type,
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      ...packs(type) ? { vary: "Accept-Encoding" } : {},
+      ...gz ? { "content-encoding": "gzip" } : {},
+      ...more
+    });
+    res.end(gz ? zlib.gzipSync(body) : body);
   };
   const handle = async (req, res) => {
     let url2;
@@ -361,20 +564,43 @@ async function startWebFront(backend, o) {
     } catch {
       return send(res, 400, "bad request\n");
     }
+    const ip = viaTunnel(req) ? clientIp(req) : void 0;
+    if (ip !== void 0 && wrongNow(ip).length >= WRONG_PER_MINUTE) {
+      log(`refused ${req.method} ${url2.pathname}: too many wrong tokens from ${ip} in a minute`);
+      return send(res, 429, "too many wrong tokens; try again in a minute\n", void 0, { "retry-after": "60" });
+    }
     const why = refusal(req, url2);
     if (why) {
       log(`refused ${req.method} ${url2.pathname}: ${why}`);
+      if (why === "wrong token" && ip !== void 0) {
+        const list = wrongNow(ip);
+        list.push(Date.now());
+        if (!wrong.has(ip) && wrong.size >= WRONG_CLIENTS) wrong.delete(wrong.keys().next().value);
+        wrong.set(ip, list);
+        await new Promise((done) => setTimeout(done, list.length * (o.wrongWaitMs ?? WRONG_WAIT_MS)));
+      }
       return send(res, 403, "forbidden\n");
     }
+    if (acceptsGzip(req)) gzipped.add(res);
     const clientId = (url2.searchParams.get("client") ?? "").slice(0, 64);
+    const tunneled = viaTunnel(req);
     if (req.method === "GET" && (url2.pathname === "/" || url2.pathname === "/index.html")) {
+      if (tunneled && url2.searchParams.has("token")) {
+        url2.searchParams.delete("token");
+        const rest = url2.searchParams.toString();
+        return send(res, 302, "", void 0, {
+          location: `${url2.pathname}${rest ? `?${rest}` : ""}`,
+          "set-cookie": `${cookieName()}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`
+        });
+      }
       const nonce = randomBytes(16).toString("base64");
       let html = o.page.replaceAll("{{NONCE}}", nonce).replaceAll("{{TOKEN}}", token);
       if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-bound="${attr(o.bound.folder)}" data-closed="${attr(BOUND_CLOSED)}">`);
+      if (o.poll || tunneled) html = html.replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-poll="1">`);
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
       return send(res, 200, html, "text/html; charset=utf-8", {
         "content-security-policy": csp,
-        "set-cookie": `${cookieName()}=${token}; HttpOnly; SameSite=Strict; Path=/`
+        "set-cookie": `${cookieName()}=${token}; HttpOnly;${tunneled ? " Secure;" : ""} SameSite=Strict; Path=/`
       });
     }
     if (req.method === "GET" && url2.pathname.startsWith("/webview/")) {
@@ -391,15 +617,59 @@ async function startWebFront(backend, o) {
     }
     if (req.method === "GET" && url2.pathname === "/events") {
       if (!clientId) return send(res, 400, "no client\n");
-      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-content-type-options": "nosniff", connection: "keep-alive" });
-      res.write(": symcc\n\n");
+      const zip = gzipped.has(res);
+      res.writeHead(200, {
+        "content-type": "text/event-stream",
+        // no-transform and no buffering: a proxy on the way must pass each event on at once, as it is
+        "cache-control": "no-store, no-transform",
+        "x-accel-buffering": "no",
+        "x-content-type-options": "nosniff",
+        vary: "Accept-Encoding",
+        ...zip ? { "content-encoding": "gzip" } : {},
+        connection: "keep-alive"
+      });
       const client = { id: clientId, res };
-      clients.get(clientId)?.res.end();
+      if (zip) {
+        const gz = zlib.createGzip();
+        gz.on("error", () => res.end());
+        gz.pipe(res);
+        res.on("close", () => gz.destroy());
+        client.gz = gz;
+        gz.write(": symcc\nretry: 1000\n\n");
+        gz.flush(zlib.constants.Z_SYNC_FLUSH);
+      } else res.write(": symcc\nretry: 1000\n\n");
+      const old = clients.get(clientId);
+      if (old) end(old);
       clients.set(clientId, client);
       res.on("close", () => {
         if (clients.get(clientId) === client) clients.delete(clientId);
       });
       return;
+    }
+    if (req.method === "GET" && url2.pathname === "/poll") {
+      if (!clientId) return send(res, 400, "no client\n");
+      const raw = url2.searchParams.get("after");
+      const after = raw !== null && /^\d{1,15}$/.test(raw) ? Number(raw) : void 0;
+      let client = clients.get(clientId);
+      if (!client?.poll) {
+        if (client) end(client);
+        client = { id: clientId, poll: { pending: [], seenMs: Date.now() } };
+        clients.set(clientId, client);
+      }
+      const p = client.poll;
+      if (p.waiting) answer(client, { gap: false, messages: [] });
+      p.seenMs = Date.now();
+      if (after !== void 0 && after <= seq) p.pending = p.pending.filter((e) => e.seq > after);
+      const c = client;
+      const timer = setTimeout(() => answer(c, { gap: false, messages: [] }), o.pollMs ?? POLL_MS);
+      const waiting = { res, after, timer };
+      p.waiting = waiting;
+      res.on("close", () => {
+        if (p.waiting !== waiting) return;
+        clearTimeout(timer);
+        p.waiting = void 0;
+      });
+      return flush(client);
     }
     if (req.method === "POST" && url2.pathname === "/post") {
       const body = await new Promise((done) => {
@@ -461,12 +731,16 @@ async function startWebFront(backend, o) {
   const at = server.address();
   port = typeof at === "object" && at ? at.port : 0;
   const beat = setInterval(() => {
-    for (const c of clients.values()) c.res.write(": beat\n\n");
-  }, 25e3);
+    const now = Date.now();
+    for (const c of clients.values()) {
+      if (c.res) write(c, {}, "beat");
+      else if (!c.poll.waiting && now - c.poll.seenMs > POLL_GONE_MS) clients.delete(c.id);
+    }
+  }, o.beatMs ?? BEAT_MS);
   let closed;
   const close = () => closed ??= (async () => {
     clearInterval(beat);
-    for (const c of clients.values()) c.res.end();
+    for (const c of clients.values()) end(c);
     clients.clear();
     await new Promise((done) => {
       server.close(() => done());
@@ -474,8 +748,161 @@ async function startWebFront(backend, o) {
     });
   })();
   const url = (host) => `http://${host}:${port}/?token=${token}`;
-  const urls = () => [url("127.0.0.1"), ...lan ? net().addresses.filter((a) => address === "::" || !a.includes(":")).map((a) => url(urlHost(a))) : []];
-  return { url: url("127.0.0.1"), urls, port, token, address, tabs: () => clients.size, close };
+  const urls = () => [
+    url("127.0.0.1"),
+    ...lan ? net().addresses.filter((a) => address === "::" || !a.includes(":")).map((a) => url(urlHost(a))) : [],
+    ...tunnel ? [`https://${tunnel}/?token=${token}`] : []
+  ];
+  const setTunnel = (host) => {
+    tunnel = host?.toLowerCase();
+  };
+  return { url: url("127.0.0.1"), urls, setTunnel, port, token, address, tabs: () => clients.size, close };
+}
+
+// ../web/web-tunnel.ts
+import { spawn as spawn2 } from "node:child_process";
+import { mkdir, readFile as readFile2, rename, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+var TUNNEL_WAIT_MS = 2e4;
+var TUNNEL_MARK = "(anywhere, via Cloudflare)";
+var TUNNEL_NOTE = `The trycloudflare.com link works from anywhere, via Cloudflare.`;
+var TUNNEL_WARNING = "Anyone with the Cloudflare link can run your agents; don't share it.";
+var DOWNLOADS = "https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/";
+var installLine = (platform = process.platform) => platform === "darwin" ? "brew install cloudflared" : `see ${DOWNLOADS}`;
+var missingLine = (platform) => `No link from anywhere: cloudflared is not installed (${installLine(platform)}); the board runs on this machine and Wi-Fi only.`;
+function tunnelHost(text) {
+  for (const m of text.matchAll(/https:\/\/([a-z0-9-]+\.trycloudflare\.com)\b/gi)) {
+    const name = m[1].toLowerCase();
+    if (name !== "api.trycloudflare.com") return name;
+  }
+  return void 0;
+}
+function tunnelOn(text) {
+  try {
+    const j = JSON.parse(text);
+    return !!j && typeof j === "object" && j.tunnel === true;
+  } catch {
+    return false;
+  }
+}
+var readTunnelSetting = async (file) => tunnelOn(await readFile2(file, "utf8").catch(() => ""));
+async function setTunnelSetting(file, on) {
+  const text = await readFile2(file, "utf8").catch(() => "");
+  let j = {};
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) j = parsed;
+  } catch {
+  }
+  const was = j.tunnel === true;
+  if (on) j.tunnel = true;
+  else delete j.tunnel;
+  if (was !== on) {
+    await mkdir(dirname(file), { recursive: true });
+    const tmp = `${file}.${Date.now()}.tmp`;
+    await writeFile(tmp, `${JSON.stringify(j, null, 2)}
+`);
+    await rename(tmp, file);
+  }
+  if (!on) return was ? "The link from anywhere is off: the next web board starts without cloudflared." : "The link from anywhere is already off.";
+  if (was) return "The link from anywhere is already on.";
+  return `The link from anywhere is on: each web board start (and bind) also starts cloudflared and shows a https://\u2026.trycloudflare.com link, no account needed (${installLine()} if it is missing). ${TUNNEL_WARNING}`;
+}
+function startTunnel(o) {
+  const log = o.log ?? (() => void 0);
+  const bin = o.bin ?? "cloudflared";
+  const firstWait = o.restartMs ?? 2e3;
+  let wait = firstWait;
+  let host;
+  let missing = false;
+  let stopped = false;
+  let child;
+  let exited = Promise.resolve();
+  let again;
+  let first = true;
+  let settle = () => void 0;
+  const ready = new Promise((done2) => settle = done2);
+  const done = (h) => {
+    first = false;
+    clearTimeout(timer);
+    settle(h);
+  };
+  const timer = setTimeout(() => done(void 0), o.waitMs ?? TUNNEL_WAIT_MS);
+  const run = () => {
+    if (stopped) return;
+    let seen = "";
+    let c;
+    try {
+      c = spawn2(bin, ["tunnel", "--no-autoupdate", "--url", `http://127.0.0.1:${o.port}`], { stdio: ["ignore", "pipe", "pipe"] });
+    } catch {
+      missing = true;
+      log(missingLine());
+      return done(void 0);
+    }
+    child = c;
+    const read = (chunk) => {
+      if (host && child === c && seen === host) return;
+      const h = tunnelHost(chunk.toString());
+      if (!h || child !== c) return;
+      seen = h;
+      host = h;
+      wait = firstWait;
+      log(`the link from anywhere is https://${h}/ (cloudflared, pid ${c.pid ?? "?"})`);
+      if (first) done(h);
+      else o.onHost?.(h);
+    };
+    c.stderr?.on("data", read);
+    c.stdout?.on("data", read);
+    exited = new Promise((end) => {
+      let ended = false;
+      const over = (why) => {
+        if (ended) return;
+        ended = true;
+        end();
+        if (child === c) {
+          child = void 0;
+          host = void 0;
+        }
+        if (stopped) return;
+        if (first) done(void 0);
+        if (missing) return;
+        log(`cloudflared ${why}; starting it again in ${Math.round(wait / 1e3)} s`);
+        again = setTimeout(run, wait);
+        wait = Math.min(wait * 2, 6e4);
+      };
+      c.on("error", (e) => {
+        if (e.code === "ENOENT") {
+          missing = true;
+          log(missingLine());
+        }
+        over(`could not run: ${e.message}`);
+      });
+      c.on("exit", (code, signal) => over(`stopped (${signal ?? `exit ${code}`})`));
+    });
+  };
+  run();
+  return {
+    host: () => host,
+    ready,
+    missing: () => missing,
+    pid: () => child?.pid,
+    stop: async () => {
+      stopped = true;
+      clearTimeout(timer);
+      clearTimeout(again);
+      settle(void 0);
+      const c = child;
+      if (!c) return;
+      c.kill("SIGTERM");
+      const gone = await Promise.race([exited.then(() => true), new Promise((r) => setTimeout(() => r(false), 3e3))]);
+      if (!gone) {
+        c.kill("SIGKILL");
+        await exited;
+      }
+      child = void 0;
+      host = void 0;
+    }
+  };
 }
 
 // ../web/web-settings.ts
@@ -561,22 +988,25 @@ function shownSettings(defaults, set, args) {
 // ../web/serve-web.ts
 var defaultSettingsFile = () => join2(homedir(), ".symcc", "web-settings.json");
 async function readWebSettings(file) {
-  return parseWebSettings(await readFile2(file, "utf8").catch(() => ""));
+  return parseWebSettings(await readFile3(file, "utf8").catch(() => ""));
 }
 async function writeWebSettings(file, set) {
-  mkdirSync(dirname(file), { recursive: true });
+  mkdirSync(dirname2(file), { recursive: true });
+  const tunnel = tunnelOn(await readFile3(file, "utf8").catch(() => ""));
   const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, `${JSON.stringify(set, null, 2)}
+  await writeFile2(tmp, `${JSON.stringify(tunnel ? { ...set, tunnel: true } : set, null, 2)}
 `);
-  await rename(tmp, file);
+  await rename2(tmp, file);
 }
+var linkLine = (u) => /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\//.test(u) ? `  ${u} ${TUNNEL_MARK}` : `  ${u}`;
 function startLines(root, web) {
   const urls = web.urls();
-  const lines = [`symcc board for ${root}:`, ...urls.map((u) => `  ${u}`)];
-  if (web.address !== "127.0.0.1") lines.push(LAN_WARNING);
+  const lines = [`symcc board for ${root}:`, ...urls.map(linkLine)];
+  const warning = web.warning();
+  if (warning) lines.push(warning);
   return lines;
 }
-var here = dirname(fileURLToPath(import.meta.url));
+var here = dirname2(fileURLToPath(import.meta.url));
 var home = resolve2(here, ...fileURLToPath(import.meta.url).endsWith(".mjs") ? [".."] : ["..", "..", ".."]);
 var defaultNode = () => process.versions?.bun ? "node" : process.execPath;
 function isMain() {
@@ -611,8 +1041,8 @@ async function startWebServer(o) {
   const webview = join2(symcc, "editor", "webview");
   const log = o.log ?? ((line) => process.stderr.write(`symcc web: ${line}
 `));
-  const page = await readFile2(join2(home, "src", "hosts", "web", "page.html"), "utf8");
-  const version = await readFile2(join2(symcc, ".claude-plugin", "plugin.json"), "utf8").then((t) => String(JSON.parse(t).version ?? "")).catch(() => "");
+  const page = await readFile3(join2(home, "src", "hosts", "web", "page.html"), "utf8");
+  const version = await readFile3(join2(symcc, ".claude-plugin", "plugin.json"), "utf8").then((t) => String(JSON.parse(t).version ?? "")).catch(() => "");
   const settingsFile = resolve2(o.settings ?? defaultSettingsFile());
   let set = await readWebSettings(settingsFile);
   let noted = "";
@@ -655,7 +1085,7 @@ async function startWebServer(o) {
     try {
       const real = await realpath2(resolve2(root, file));
       if (real !== root && !real.startsWith(root + sep2)) return null;
-      return await readFile2(real, "utf8");
+      return await readFile3(real, "utf8");
     } catch {
       return null;
     }
@@ -670,7 +1100,7 @@ async function startWebServer(o) {
     if (o.code === false) return void showInstead(a, "no editor");
     const args = a.folder ? [a.path] : ["-g", a.line ? `${a.path}:${a.line}` : a.path];
     try {
-      const child = spawn2("code", args, { cwd: root, stdio: "ignore" });
+      const child = spawn3("code", args, { cwd: root, stdio: "ignore" });
       child.on("error", () => void showInstead(a, "no `code` command on the PATH"));
     } catch {
       void showInstead(a, "could not run `code`");
@@ -719,13 +1149,39 @@ async function startWebServer(o) {
     }
   );
   engine.start();
+  const wanted = o.tunnel === true || await readTunnelSetting(settingsFile);
+  const notes = [];
+  let tunnel;
+  if (wanted && o.local) notes.push("No link from anywhere with --local: the board stays on this machine.");
+  else if (wanted) {
+    tunnel = startTunnel({
+      port: front.port,
+      ...o.cloudflared ? { bin: o.cloudflared } : {},
+      waitMs: o.tunnelWaitMs ?? TUNNEL_WAIT_MS,
+      log,
+      onHost: (h2) => {
+        front.setTunnel(h2);
+        const link = `https://${h2}/?token=${front.token}`;
+        log(`cloudflared started again: the link from anywhere is now ${link}`);
+        emit({ kind: "editor", action: { do: "notify", level: "info", text: `The link from anywhere changed (cloudflared started again): ${link}` } });
+        o.onLinks?.();
+      }
+    });
+    const h = await tunnel.ready;
+    front.setTunnel(h);
+    if (tunnel.missing()) notes.push(missingLine());
+    else if (!h) notes.push("No link from anywhere yet: cloudflared gave no address in time; see the log.");
+    else notes.push(TUNNEL_NOTE, ...o.tunnel ? [TUNNEL_WARNING] : []);
+  }
+  const warning = () => [...front.address !== "127.0.0.1" ? [LAN_WARNING] : [], ...notes].join(" ");
   let closed;
   const close = () => closed ??= (async () => {
+    await tunnel?.stop();
     await front.close();
     await engine.stop();
     await saving;
   })();
-  return { url: front.url, urls: front.urls, port: front.port, token: front.token, address: front.address, close };
+  return { url: front.url, urls: front.urls, port: front.port, token: front.token, address: front.address, warning, ...tunnel ? { tunnel } : {}, close };
 }
 function startupError(e, o) {
   const err = e ?? {};
@@ -734,7 +1190,7 @@ function startupError(e, o) {
   if (err.code === "EADDRINUSE") return `symcc web: port ${typeof err.port === "number" ? err.port : o.port ?? 0} is in use; pick another --port, or 0 for any free port`;
   return `symcc web: ${typeof err.message === "string" ? err.message : String(e)}`;
 }
-var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--background] [serve options]";
+var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--tunnel] [--set-tunnel on|off] [--background] [serve options]";
 function parseArgs(argv, cwd = process.cwd()) {
   const o = { root: "", args: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -755,6 +1211,12 @@ function parseArgs(argv, cwd = process.cwd()) {
     else if (a === "--settings") o.settings = value();
     else if (a === "--owner-pid") o.ownerPid = Number(value());
     else if (a === "--owner-check-ms") o.ownerCheckMs = Number(value());
+    else if (a === "--tunnel") o.tunnel = true;
+    else if (a === "--set-tunnel") {
+      const v = value();
+      if (v !== "on" && v !== "off") return "symcc web: --set-tunnel takes on or off";
+      o.setTunnel = v;
+    } else if (a === "--cloudflared") o.cloudflared = value();
     else if (a === "--help" || a === "-h") return USAGE;
     else if (a !== void 0) o.args.push(a);
   }
@@ -784,14 +1246,14 @@ function parseWebInfo(text) {
   };
 }
 async function writeWebInfo(file, info) {
-  mkdirSync(dirname(file), { recursive: true });
+  mkdirSync(dirname2(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, `${JSON.stringify(info)}
+  await writeFile2(tmp, `${JSON.stringify(info)}
 `);
-  await rename(tmp, file);
+  await rename2(tmp, file);
 }
 async function removeWebInfo(file, pid) {
-  const now = parseWebInfo(await readFile2(file, "utf8").catch(() => ""));
+  const now = parseWebInfo(await readFile3(file, "utf8").catch(() => ""));
   if (now?.pid === pid) await unlink(file).catch(() => void 0);
 }
 function pidAlive(pid) {
@@ -812,7 +1274,7 @@ function watchOwner(owner, o, gone) {
     busy = true;
     try {
       if (o.info) {
-        const now = parseWebInfo(await readFile2(o.info, "utf8").catch(() => ""));
+        const now = parseWebInfo(await readFile3(o.info, "utf8").catch(() => ""));
         if (now && now.pid === process.pid && now.owner === void 0) {
           clearInterval(t);
           return log(`kept running after process ${owner} ends (/symcc-web keep)`);
@@ -833,12 +1295,12 @@ var BACKGROUND_WAIT_MS = 25e3;
 async function startInBackground(argv, o, wait = BACKGROUND_WAIT_MS) {
   const root = await realpath2(resolve2(o.root));
   const info = resolve2(o.info ?? join2(root, ".symcc", "web.json"));
-  const logFile = resolve2(o.logFile ?? join2(dirname(info), "web.log"));
-  mkdirSync(dirname(logFile), { recursive: true });
+  const logFile = resolve2(o.logFile ?? join2(dirname2(info), "web.log"));
+  mkdirSync(dirname2(logFile), { recursive: true });
   const fd = openSync(logFile, "w");
   const script = fileURLToPath(import.meta.url);
   const rest = argv.filter((a) => a !== "--background");
-  const child = spawn2(process.execPath, [script, ...rest, "--root", root, "--info", info], { cwd: root, detached: true, stdio: ["ignore", fd, fd] });
+  const child = spawn3(process.execPath, [script, ...rest, "--root", root, "--info", info], { cwd: root, detached: true, stdio: ["ignore", fd, fd] });
   closeSync(fd);
   let exited = false;
   child.on("exit", () => void (exited = true));
@@ -846,8 +1308,8 @@ async function startInBackground(argv, o, wait = BACKGROUND_WAIT_MS) {
   child.unref();
   const until = Date.now() + wait;
   while (Date.now() < until) {
-    const now = parseWebInfo(await readFile2(info, "utf8").catch(() => ""));
-    if (now && now.pid === child.pid) return { lines: [`symcc board for ${now.root}:`, ...now.urls.map((u) => `  ${u}`), ...now.warning ? [now.warning] : []], code: 0 };
+    const now = parseWebInfo(await readFile3(info, "utf8").catch(() => ""));
+    if (now && now.pid === child.pid) return { lines: [`symcc board for ${now.root}:`, ...now.urls.map(linkLine), ...now.warning ? [now.warning] : []], code: 0 };
     if (exited) break;
     await new Promise((done) => setTimeout(done, 100));
   }
@@ -857,7 +1319,7 @@ async function startInBackground(argv, o, wait = BACKGROUND_WAIT_MS) {
     } catch {
     }
   }
-  const tail = (await readFile2(logFile, "utf8").catch(() => "")).trim().split("\n").slice(-5).filter(Boolean);
+  const tail = (await readFile3(logFile, "utf8").catch(() => "")).trim().split("\n").slice(-5).filter(Boolean);
   return { lines: tail.length ? tail : [`symcc web: the server did not start in ${Math.round(wait / 1e3)} s; see ${logFile}`], code: 2 };
 }
 if (isMain()) {
@@ -873,6 +1335,11 @@ if (isMain()) {
 `);
     process.exit(o.startsWith("usage") ? 0 : 2);
   }
+  if (o.setTunnel) {
+    process.stdout.write(`${await setTunnelSetting(resolve2(o.settings ?? defaultSettingsFile()), o.setTunnel === "on")}
+`);
+    process.exit(0);
+  }
   if (o.background) {
     let r;
     try {
@@ -885,9 +1352,26 @@ if (isMain()) {
 `);
     process.exit(r.code);
   }
+  const info = o.info ? resolve2(o.info) : void 0;
+  let root = "";
   let web;
+  const writeInfo = () => info && web ? writeWebInfo(info, {
+    pid: process.pid,
+    started: Date.now() - process.uptime() * 1e3,
+    port: web.port,
+    root,
+    urls: web.urls(),
+    warning: web.warning(),
+    ...o.ownerPid ? { owner: o.ownerPid } : {}
+  }) : Promise.resolve();
+  const relink = async () => {
+    if (!info) return;
+    const now = parseWebInfo(await readFile3(info, "utf8").catch(() => ""));
+    if (now && now.pid === process.pid && now.owner === void 0) o.ownerPid = void 0;
+    await writeInfo();
+  };
   try {
-    web = await startWebServer(o);
+    web = await startWebServer({ ...o, onLinks: () => void relink() });
   } catch (e) {
     process.stderr.write(`${startupError(e, o)}
 `);
@@ -896,19 +1380,8 @@ if (isMain()) {
   const lines = startLines(o.root, web);
   process.stdout.write(`${lines.join("\n")}
 `);
-  const info = o.info ? resolve2(o.info) : void 0;
-  if (info) {
-    const root = await realpath2(resolve2(o.root));
-    await writeWebInfo(info, {
-      pid: process.pid,
-      started: Date.now() - process.uptime() * 1e3,
-      port: web.port,
-      root,
-      urls: web.urls(),
-      warning: web.address !== "127.0.0.1" ? LAN_WARNING : "",
-      ...o.ownerPid ? { owner: o.ownerPid } : {}
-    });
-  }
+  root = await realpath2(resolve2(o.root));
+  await writeInfo();
   const stop = () => void web.close().then(() => info ? removeWebInfo(info, process.pid) : void 0).then(() => process.exit(0));
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
@@ -919,6 +1392,7 @@ export {
   OWNER_CHECK_MS,
   USAGE,
   defaultSettingsFile,
+  linkLine,
   machineNetwork,
   parseArgs,
   parseWebInfo,
