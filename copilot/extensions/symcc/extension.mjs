@@ -7267,166 +7267,11 @@ function withRunTests(runs, tests) {
   return [...runs.slice(0, -1), { ...runs.at(-1), tests }];
 }
 
-// src/engine/core/search.ts
-var BOARD_STATUSES = ["todo", "doing", "review", "waiting", "failed", "paused", "done", "dropped", "backlog"];
-var searchId = (v) => {
-  const m = /^(?:t-?)?(\d+)$/.exec(v);
-  return m ? `T-${Number(m[1])}` : undefined;
-};
-function sinceOf(when2, nowMs, offsetMin) {
-  const ago2 = /^(\d+)(m|h|d|w)$/.exec(when2);
-  if (ago2)
-    return nowMs - Number(ago2[1]) * { m: 60000, h: 3600000, d: 86400000, w: 7 * 86400000 }[ago2[2]];
-  if (/^\d{4}-\d{2}-\d{2}$/.test(when2)) {
-    const at = Date.parse(`${when2}T00:00:00Z`);
-    return Number.isFinite(at) ? at - offsetMin * 60000 : undefined;
-  }
-  return;
-}
-function parseSearch(query, nowMs = Date.now(), offsetMin = localOffset(nowMs), kinds) {
-  const q = { words: [], errors: [] };
-  for (const w of query.toLowerCase().split(/\s+/).filter(Boolean)) {
-    if (w === "stuck") {
-      q.stuck = true;
-      continue;
-    }
-    const m = /^(last|top|since|status|type|role|waits-on|blocks):(.+)$/.exec(w);
-    if (!m) {
-      q.words.push(w);
-      continue;
-    }
-    const [, key, value] = m;
-    const list = value.split(",").filter(Boolean);
-    if (key === "last" || key === "top") {
-      if (/^\d+$/.test(value) && Number(value) > 0)
-        q.pick = { by: key === "last" ? "newest" : "order", n: Number(value) };
-      else
-        q.words.push(w);
-    } else if (key === "since") {
-      const at = sinceOf(value, nowMs, offsetMin);
-      if (at === undefined)
-        q.words.push(w);
-      else
-        q.sinceMs = Math.max(q.sinceMs ?? -Infinity, at);
-    } else if (key === "status") {
-      const bad = list.filter((s) => s !== "open" && !BOARD_STATUSES.includes(s));
-      if (bad.length) {
-        q.errors.push(`unknown status "${bad[0]}": use ${BOARD_STATUSES.join(", ")} or open`);
-        q.words.push(w);
-      } else
-        q.status = [...new Set([...q.status ?? [], ...list.flatMap((s) => s === "open" ? OPEN : [s])])];
-    } else if (key === "type") {
-      const bad = kinds ? list.filter((k) => !kinds.includes(k)) : [];
-      if (bad.length) {
-        q.errors.push(`unknown task type "${bad[0]}"; the task types are: ${kinds.join(", ")}`);
-        q.words.push(w);
-      } else
-        q.kinds = [...q.kinds ?? [], ...list];
-    } else if (key === "waits-on" || key === "blocks") {
-      const found = list.map(searchId);
-      if (!found.length || found.some((x) => !x))
-        q.words.push(w);
-      else if (key === "waits-on")
-        q.waitsOn = [...new Set([...q.waitsOn ?? [], ...found])];
-      else
-        q.blocks = [...new Set([...q.blocks ?? [], ...found])];
-    } else
-      q.roles = [...q.roles ?? [], ...list];
-  }
-  return q;
-}
-var BLOCKING_STATES = ["dropped", "failed", "backlog", "paused"];
-var STUCK_ON = [...BLOCKING_STATES, "waiting"];
-function dependencyHits(tasks, q, archivedDone = []) {
-  if (!q.waitsOn && !q.blocks && !q.stuck)
-    return;
-  const archived = new Set(archivedDone.map((a) => searchId(a.toLowerCase()) ?? a));
-  const byId = new Map(tasks.map((t) => [t.id, t]));
-  const afterOf = (id) => (byId.get(id)?.after ?? []).map((a) => searchId(a.toLowerCase()) ?? a);
-  const reach = (id, through) => {
-    const seen = new Set;
-    const walk = (x) => {
-      for (const a of afterOf(x)) {
-        if (a === id || seen.has(a))
-          continue;
-        seen.add(a);
-        if (through(byId.get(a)))
-          walk(a);
-      }
-    };
-    walk(id);
-    return seen;
-  };
-  const holding = (id) => new Set([...reach(id, (t) => !!t && t.status !== "done")].filter((a) => !archived.has(a)));
-  let hits = new Set(tasks.map((t) => t.id));
-  const keep = (ok) => hits = new Set([...hits].filter((id) => ok(byId.get(id))));
-  if (q.waitsOn)
-    keep((t) => {
-      const all = reach(t.id, () => true);
-      return q.waitsOn.some((x) => all.has(x));
-    });
-  if (q.blocks) {
-    const held = new Set(q.blocks.flatMap((x) => [...holding(x)]));
-    keep((t) => held.has(t.id) && t.status !== "done");
-  }
-  if (q.stuck)
-    keep((t) => t.status === "todo" && [...holding(t.id)].some((a) => !byId.has(a) || STUCK_ON.includes(byId.get(a).status)));
-  return hits;
-}
-var changedMs = (t) => {
-  const u = Date.parse(t.updated_at || "");
-  return Number.isFinite(u) ? u : Date.parse(t.created_at || "");
-};
-function taskMatches(t, query, nowMs = Date.now(), more) {
-  const q = typeof query === "string" ? parseSearch(query, nowMs) : query;
-  if (q.status && !q.status.includes(t.status))
-    return false;
-  if (q.kinds && !q.kinds.includes(kindOf(t)))
-    return false;
-  if (q.roles && !q.roles.includes(roleOf(t).toLowerCase()))
-    return false;
-  if (q.sinceMs !== undefined && !(changedMs(t) >= q.sinceMs))
-    return false;
-  const words = q.words;
-  if (!words.length)
-    return true;
-  const o = originOf(t);
-  const text = [t.title, t.details, roleOf(t), kindOf(t), t.status, STATUS_WORD[t.status] ?? "", o?.by ?? "", o?.scout ?? "", o?.task ?? "", o?.request ?? "", more?.(t) ?? ""].join(`
-`).toLowerCase();
-  const id = idNumber(t.id, 0);
-  return words.every((w) => {
-    const asId = /^(?:t-?)?(\d+)$/.exec(w);
-    if (asId)
-      return Number(asId[1]) === id || text.includes(w);
-    return t.id.toLowerCase().includes(w) || text.includes(w);
-  });
-}
-function searchTasks(tasks, query, nowMs = Date.now(), archivedDone = [], more) {
-  const q = typeof query === "string" ? parseSearch(query, nowMs) : query;
-  const deps = dependencyHits(tasks, q, archivedDone);
-  const hits = tasks.filter((t) => (!deps || deps.has(t.id)) && taskMatches(t, q, nowMs, more));
-  if (!q.pick)
-    return hits;
-  const sorted = q.pick.by === "newest" ? [...hits].sort((x, y) => (changedMs(y) || 0) - (changedMs(x) || 0) || idNumber(y.id, 0) - idNumber(x.id, 0)) : waitOrder(q.status ? hits : hits.filter((t) => t.status === "todo"), byRunOrder);
-  return q.pick.n === undefined ? sorted : sorted.slice(0, q.pick.n);
-}
-function waitOrder(tasks, tie) {
-  const ids = new Set(tasks.map((t) => t.id));
-  const waits = new Map(tasks.map((t) => [t.id, new Set((t.after ?? []).filter((a) => a !== t.id && ids.has(a)))]));
-  const left = [...tasks].sort(tie);
-  const out = [];
-  const placed = new Set;
-  for (let i = 0;i < left.length; ) {
-    const t = left[i];
-    if ([...waits.get(t.id)].every((a) => placed.has(a))) {
-      out.push(t);
-      placed.add(t.id);
-      left.splice(i, 1);
-      i = 0;
-    } else
-      i++;
-  }
-  return [...out, ...left];
+// src/engine/core/dep-facts.ts
+function holdsBack(waiter, prereq) {
+  if (prereq === "backlog")
+    return waiter !== "backlog";
+  return prereq === "dropped" || prereq === "failed" || prereq === "paused" || prereq === "waiting" || prereq === "missing";
 }
 
 // src/engine/core/health.ts
@@ -7460,7 +7305,7 @@ function blockedBy(b, t, a) {
       return;
     return finding(b, "stuck", [t.id, a], `${t.id} waits on ${a}, which is not on the board — it will never start`, `remove ${a} from ${t.id}'s after, or drop ${t.id}`);
   }
-  if (!BLOCKING_STATES.includes(d.status))
+  if (!holdsBack(t.status, d.status))
     return;
   const ids = [t.id, d.id];
   if (d.status === "dropped")
@@ -7469,8 +7314,8 @@ function blockedBy(b, t, a) {
     return finding(b, "stuck", ids, `${t.id} waits on ${d.id}, which failed — it won't start until ${d.id} is retried and done`, `retry ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`);
   if (d.status === "paused")
     return finding(b, "stuck", ids, `${t.id} waits on ${d.id}, which is paused — it won't start until ${d.id} is resumed and done`, `resume ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`);
-  if (t.status === "backlog")
-    return;
+  if (d.status === "waiting")
+    return finding(b, "stuck", ids, `${t.id} waits on ${d.id}, which waits for you — it won't start until ${d.id} is answered and done`, `answer ${d.id}, or remove it from ${t.id}'s after, or drop ${t.id}`);
   return finding(b, "stuck", ids, `${t.id} waits on ${d.id}, which is in the backlog — it won't start until ${d.id} is moved to todo and done`, `move ${d.id} to todo, take it out of ${t.id}'s after, or put ${t.id} in the backlog too`);
 }
 function stuck(b) {
@@ -7664,6 +7509,166 @@ function doneHeading(status) {
   return status === "done" ? "Done" : "Work so far";
 }
 var DETAIL_LABEL_WIDTH = "Research: ".length;
+
+// src/engine/core/search.ts
+var BOARD_STATUSES = ["todo", "doing", "review", "waiting", "failed", "paused", "done", "dropped", "backlog"];
+var searchId = (v) => {
+  const m = /^(?:t-?)?(\d+)$/.exec(v);
+  return m ? `T-${Number(m[1])}` : undefined;
+};
+function sinceOf(when2, nowMs, offsetMin) {
+  const ago2 = /^(\d+)(m|h|d|w)$/.exec(when2);
+  if (ago2)
+    return nowMs - Number(ago2[1]) * { m: 60000, h: 3600000, d: 86400000, w: 7 * 86400000 }[ago2[2]];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(when2)) {
+    const at = Date.parse(`${when2}T00:00:00Z`);
+    return Number.isFinite(at) ? at - offsetMin * 60000 : undefined;
+  }
+  return;
+}
+function parseSearch(query, nowMs = Date.now(), offsetMin = localOffset(nowMs), kinds) {
+  const q = { words: [], errors: [] };
+  for (const w of query.toLowerCase().split(/\s+/).filter(Boolean)) {
+    if (w === "stuck") {
+      q.stuck = true;
+      continue;
+    }
+    const m = /^(last|top|since|status|type|role|waits-on|blocks):(.+)$/.exec(w);
+    if (!m) {
+      q.words.push(w);
+      continue;
+    }
+    const [, key, value] = m;
+    const list = value.split(",").filter(Boolean);
+    if (key === "last" || key === "top") {
+      if (/^\d+$/.test(value) && Number(value) > 0)
+        q.pick = { by: key === "last" ? "newest" : "order", n: Number(value) };
+      else
+        q.words.push(w);
+    } else if (key === "since") {
+      const at = sinceOf(value, nowMs, offsetMin);
+      if (at === undefined)
+        q.words.push(w);
+      else
+        q.sinceMs = Math.max(q.sinceMs ?? -Infinity, at);
+    } else if (key === "status") {
+      const bad = list.filter((s) => s !== "open" && !BOARD_STATUSES.includes(s));
+      if (bad.length) {
+        q.errors.push(`unknown status "${bad[0]}": use ${BOARD_STATUSES.join(", ")} or open`);
+        q.words.push(w);
+      } else
+        q.status = [...new Set([...q.status ?? [], ...list.flatMap((s) => s === "open" ? OPEN : [s])])];
+    } else if (key === "type") {
+      const bad = kinds ? list.filter((k) => !kinds.includes(k)) : [];
+      if (bad.length) {
+        q.errors.push(`unknown task type "${bad[0]}"; the task types are: ${kinds.join(", ")}`);
+        q.words.push(w);
+      } else
+        q.kinds = [...q.kinds ?? [], ...list];
+    } else if (key === "waits-on" || key === "blocks") {
+      const found = list.map(searchId);
+      if (!found.length || found.some((x) => !x))
+        q.words.push(w);
+      else if (key === "waits-on")
+        q.waitsOn = [...new Set([...q.waitsOn ?? [], ...found])];
+      else
+        q.blocks = [...new Set([...q.blocks ?? [], ...found])];
+    } else
+      q.roles = [...q.roles ?? [], ...list];
+  }
+  return q;
+}
+function dependencyHits(tasks, q, archivedDone = []) {
+  if (!q.waitsOn && !q.blocks && !q.stuck)
+    return;
+  const archived = new Set(archivedDone.map((a) => searchId(a.toLowerCase()) ?? a));
+  const byId2 = new Map(tasks.map((t) => [t.id, t]));
+  const afterOf = (id) => (byId2.get(id)?.after ?? []).map((a) => searchId(a.toLowerCase()) ?? a);
+  const reach = (id, through) => {
+    const seen = new Set;
+    const walk = (x) => {
+      for (const a of afterOf(x)) {
+        if (a === id || seen.has(a))
+          continue;
+        seen.add(a);
+        if (through(byId2.get(a)))
+          walk(a);
+      }
+    };
+    walk(id);
+    return seen;
+  };
+  const holding = (id) => new Set([...reach(id, (t) => !!t && t.status !== "done")].filter((a) => !archived.has(a)));
+  let hits = new Set(tasks.map((t) => t.id));
+  const keep = (ok) => hits = new Set([...hits].filter((id) => ok(byId2.get(id))));
+  if (q.waitsOn)
+    keep((t) => {
+      const all = reach(t.id, () => true);
+      return q.waitsOn.some((x) => all.has(x));
+    });
+  if (q.blocks) {
+    const held = new Set(q.blocks.flatMap((x) => [...holding(x)]));
+    keep((t) => held.has(t.id) && t.status !== "done");
+  }
+  if (q.stuck)
+    keep((t) => (t.status === "todo" || t.status === "backlog") && [...holding(t.id)].some((a) => holdsBack(t.status, byId2.get(a)?.status ?? "missing")));
+  return hits;
+}
+var changedMs = (t) => {
+  const u = Date.parse(t.updated_at || "");
+  return Number.isFinite(u) ? u : Date.parse(t.created_at || "");
+};
+function taskMatches(t, query, nowMs = Date.now(), more) {
+  const q = typeof query === "string" ? parseSearch(query, nowMs) : query;
+  if (q.status && !q.status.includes(t.status))
+    return false;
+  if (q.kinds && !q.kinds.includes(kindOf(t)))
+    return false;
+  if (q.roles && !q.roles.includes(roleOf(t).toLowerCase()))
+    return false;
+  if (q.sinceMs !== undefined && !(changedMs(t) >= q.sinceMs))
+    return false;
+  const words = q.words;
+  if (!words.length)
+    return true;
+  const o = originOf(t);
+  const text = [t.title, t.details, roleOf(t), kindOf(t), t.status, STATUS_WORD[t.status] ?? "", o?.by ?? "", o?.scout ?? "", o?.task ?? "", o?.request ?? "", more?.(t) ?? ""].join(`
+`).toLowerCase();
+  const id = idNumber(t.id, 0);
+  return words.every((w) => {
+    const asId = /^(?:t-?)?(\d+)$/.exec(w);
+    if (asId)
+      return Number(asId[1]) === id || text.includes(w);
+    return t.id.toLowerCase().includes(w) || text.includes(w);
+  });
+}
+function searchTasks(tasks, query, nowMs = Date.now(), archivedDone = [], more) {
+  const q = typeof query === "string" ? parseSearch(query, nowMs) : query;
+  const deps = dependencyHits(tasks, q, archivedDone);
+  const hits = tasks.filter((t) => (!deps || deps.has(t.id)) && taskMatches(t, q, nowMs, more));
+  if (!q.pick)
+    return hits;
+  const sorted = q.pick.by === "newest" ? [...hits].sort((x, y) => (changedMs(y) || 0) - (changedMs(x) || 0) || idNumber(y.id, 0) - idNumber(x.id, 0)) : waitOrder(q.status ? hits : hits.filter((t) => t.status === "todo"), byRunOrder);
+  return q.pick.n === undefined ? sorted : sorted.slice(0, q.pick.n);
+}
+function waitOrder(tasks, tie) {
+  const ids = new Set(tasks.map((t) => t.id));
+  const waits = new Map(tasks.map((t) => [t.id, new Set((t.after ?? []).filter((a) => a !== t.id && ids.has(a)))]));
+  const left = [...tasks].sort(tie);
+  const out = [];
+  const placed = new Set;
+  for (let i = 0;i < left.length; ) {
+    const t = left[i];
+    if ([...waits.get(t.id)].every((a) => placed.has(a))) {
+      out.push(t);
+      placed.add(t.id);
+      left.splice(i, 1);
+      i = 0;
+    } else
+      i++;
+  }
+  return [...out, ...left];
+}
 
 // src/engine/core/panel.ts
 var HEADER_PAGES = new Set(["tasks", "live", "scouts", "settings", "roles", "kinds", "testsets"]);
@@ -23179,7 +23184,8 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
   /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
                        (the extension: prints the steps)
   /${S.N.name}-web [keep|stop]     start the web board for this project in the background and show its URLs; it stops
-                       when this session ends, unless keep (also on a running one); stop stops it
+                       when this session ends, unless keep (also on a running one); stop stops it, but a board VS Code
+                       serves stops only there (symcc: Stop web board)
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks · l live · s scouts · c settings · m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify and
@@ -23412,7 +23418,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
 ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts: every task you add goes to the backlog (the answer says "plan mode: ... added to the backlog"), and no new worker or scout starts; workers already running keep going. When plan mode ends you are told once which tasks were added to the backlog during it: ask the owner which to move to todo; don't move them yourself.
 ` : ""}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
-- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it).
+- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it, but a board VS Code serves stops only with symcc: Stop web board in VS Code).
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
@@ -23513,7 +23519,7 @@ var TOOLS = () => [
   {
     name: "board",
     description: `Show the ${S.N.name} task board. With nothing: the open tasks and the backlog in full, done and dropped ones only as counts. With status and/or search: only the tasks that match (search takes filter words like last:5, top:3, since:2d, type:bug, waits-on:T-3, blocks:T-3, stuck); limit / sort keep the newest or next-to-run ones. With task: that one task in full (also an archived one), with its latest worker report and the files of older tries' reports. With view "tasks" or "status": exactly the text of /${S.N.name} tasks or /${S.N.name} status (in chat mode the short chat shape), to post to a chat.`,
-    inputSchema: { type: "object", properties: { view: { type: "string", enum: ["tasks", "status", "html", "report"], description: "tasks: the open tasks list (as /symcc tasks); status: the Live status (as /symcc status). Chat shape in chat mode. html: writes the board as one page file and answers its path, to send as a file. report (with task, and try for an older try): writes that task's report as a formatted page (as /symcc-task T-5 report) and answers its full path, to hand the owner." }, try: { type: "number", description: "With view report: which try's report (1, 2, ...); the latest when not given." }, page: { type: "number", description: 'Chat mode only: 2, 3, ... = the next part of a cut chat text (with view, or with task). Use it when the owner says "more".' }, task: { type: "string", description: "A task id, e.g. T-12, to see in full with its latest report. In chat mode: the short chat text of /symcc-task T-12 instead (page 1; page 2, 3, ... for the next parts)." }, status: { type: "array", items: { type: "string", enum: [...BOARD_STATUSES, "open"] }, description: 'Only tasks with one of these statuses; "open" = everything not done, dropped or backlog. E.g. ["done"] to see the done tasks.' }, search: { type: "string", description: `Words; only tasks matching every word (id, title, details, role, status, origin), the same way as the board panel's search. Filter words too: last:N (the N changed most recently, newest first), top:N (the next N to run), since:30m / 2h / 2d / 2026-11-18 (changed since), status:done (or open), type:bug, role:tester, waits-on:T-3 (tasks waiting on T-3, directly or through a chain), blocks:T-3 (the not-done tasks T-3 still waits for), stuck (todo tasks that can't start: something they wait for is failed, paused, in the backlog, waiting, dropped or missing). E.g. "last:5 status:done" or "waits-on:T-3 status:todo".` }, limit: { type: "number", description: 'Show at most this many (the same as last:N, or top:N with sort "order").' }, sort: { type: "string", enum: ["newest", "order"], description: "newest: most recently changed first (as last:); order: what runs next first (as top:)." } } }
+    inputSchema: { type: "object", properties: { view: { type: "string", enum: ["tasks", "status", "html", "report"], description: "tasks: the open tasks list (as /symcc tasks); status: the Live status (as /symcc status). Chat shape in chat mode. html: writes the board as one page file and answers its path, to send as a file. report (with task, and try for an older try): writes that task's report as a formatted page (as /symcc-task T-5 report) and answers its full path, to hand the owner." }, try: { type: "number", description: "With view report: which try's report (1, 2, ...); the latest when not given." }, page: { type: "number", description: 'Chat mode only: 2, 3, ... = the next part of a cut chat text (with view, or with task). Use it when the owner says "more".' }, task: { type: "string", description: "A task id, e.g. T-12, to see in full with its latest report. In chat mode: the short chat text of /symcc-task T-12 instead (page 1; page 2, 3, ... for the next parts)." }, status: { type: "array", items: { type: "string", enum: [...BOARD_STATUSES, "open"] }, description: 'Only tasks with one of these statuses; "open" = everything not done, dropped or backlog. E.g. ["done"] to see the done tasks.' }, search: { type: "string", description: `Words; only tasks matching every word (id, title, details, role, status, origin), the same way as the board panel's search. Filter words too: last:N (the N changed most recently, newest first), top:N (the next N to run), since:30m / 2h / 2d / 2026-11-18 (changed since), status:done (or open), type:bug, role:tester, waits-on:T-3 (tasks waiting on T-3, directly or through a chain), blocks:T-3 (the not-done tasks T-3 still waits for), stuck (todo or backlog tasks that can't start: something they wait for, directly or through a chain, is failed, paused, waiting, dropped or missing, or in the backlog; a backlog task waiting only on another backlog task does not count). E.g. "last:5 status:done" or "waits-on:T-3 status:todo".` }, limit: { type: "number", description: 'Show at most this many (the same as last:N, or top:N with sort "order").' }, sort: { type: "string", enum: ["newest", "order"], description: "newest: most recently changed first (as last:); order: what runs next first (as top:)." } } }
   },
   {
     name: "add",
@@ -23567,7 +23573,7 @@ var TOOLS = () => [
   },
   {
     name: "settings",
-    description: 'Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_sets (a list of sets {name, when, commands}: commands has the shell commands that must pass before merging, up to 5; when is a list of file patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; a set runs before merging when the task changed at least one matching file, a set with no when always runs; sets run in their order and a command in two sets runs once; default none; [] clears them), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a number past the limits is rounded and cut to them, and the answer says so; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify (' + joinWords(NOTIFY_CHOICES.map((c) => `"${c}"`), "or") + ': what plays when a task is merged or a question from a worker waits for the owner: "voice" says "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project name first), "sound N" a short chime from sound set N, each set with its own "done" and "needs you" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), tests_with_changes ("ask", the default: a change task whose commit edits code but no test file still merges and you are told "T-3 changed code but no test"; "review": such a task waits for the owner to review it instead of merging; "off": not checked; docs-only changes are never flagged), checker ("off", the default, or "on": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs the task waits for the owner with Merge as is / Keep fixing / Drop instead of a new try; investigations and docs-only changes skip it), mode ("paused": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; "review": work runs and every finished task that passes waits for the owner to approve or reject it; "auto", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).',
+    description: 'Read or change how the team works. Called with no params it lists every setting with its current value and default, one per line, under the same category headings as the Settings view (Work, Checks before merging, Workers, Board and alerts; notify also lists the choices this machine can play). Give one or more of these to change them (there is no branch setting: each task merges into the branch you were on when it was made): test_sets (a list of sets {name, when, commands}: commands has the shell commands that must pass before merging, up to 5; when is a list of file patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; a set runs before merging when the task changed at least one matching file, a set with no when always runs; sets run in their order and a command in two sets runs once; default none; [] clears them), test_minutes (how many minutes each test command may run before merging, a whole number 1-120, default 10; a number past the limits is rounded and cut to them, and the answer says so; a test command past it fails like a failing test: a new worker try starts with the output, using one of the auto_retries), max_parallel (agents at once, workers and checkers, 1-8), max_minutes (a worker running longer makes symcc ask the owner for more time: +N min or Stop it), auto_retries (new tries a task gets on its own after failing tests, 0-10, default 2), archive_days (done and dropped tasks older than this many days move to archive.json, 0 = never), open_on_start (open the board panel by itself when a session starts, default true), notify (' + joinWords(NOTIFY_CHOICES.map((c) => `"${c}"`), "or") + ': what plays when a task is merged or a question from a worker waits for the owner: "voice" says "symcc: T-3 done" / "symcc: T-5 needs you" out loud (the project name first), "sound N" a short chime from sound set N, each set with its own "done" and "needs you" chime so the owner can tell which project chimed (on macOS 1: Glass / Ping, 2: Hero / Pop, 3: Submarine / Funk, 4: Bottle / Tink, 5: Purr / Sosumi, 6: Blow / Morse, 7: Frog / Basso); only the session driving the board plays; default sound 2 where this machine can play sounds, else voice where it can only speak, else off; a choice this machine cannot play is refused with the reason; there is no sound_set setting), tests_with_changes ("ask", the default: a change task whose commit edits code but no test file still merges and you are told "T-3 changed code but no test"; "review": such a task waits for the owner to review it instead of merging; "off": not checked; docs-only changes are never flagged), checker ("off", the default, or "on": after the prep step and before a change task joins the merge queue (its tests run once in the queue, after the checker), a fresh checker agent tries to break it; OK goes on as usual, a list of problems sends the task back to its worker with the report, using one of its auto_retries (no test run for that try); after 2 send-backs there is no new try on its own: the task waits instead, in mode review for the owner (Merge as is / Keep fixing / Drop), in mode auto for the lead, who answers Keep fixing or hands it to the owner (only the owner decides Merge as is or Drop); investigations and docs-only changes skip it), mode ("paused": stop every running worker and scout now and start nothing new, tasks in review can still be approved or rejected; "review": work runs and every finished task that passes waits for the owner to approve or reject it; "auto", the default: work runs and finished work that passes merges on its own; going from paused to review or auto starts work again, and going from review to auto does not merge tasks already in review).',
     inputSchema: { type: "object", properties: { project: { type: "string", description: "A project name: with test_sets, sets that project's own test sets (a task of that project merges with them instead of the board's); with path, adds the project (a repo's top folder anywhere on disk; test_sets may come in the same call) or moves it; with remove, takes it out. Add, move and remove only after the owner said yes." }, path: { type: "string", description: "The full path of the repo (~ allowed). Without project, adds it named after its folder (a taken name is refused with a <parent>-<name> suggestion; an already added path answers with its name). With project: a new name adds the project; an existing one moves it (only while none of its open tasks has a copy or branch)." }, remove: { type: "boolean", description: "With project: true removes the project (refused while open tasks use it)." }, test_sets: { type: "array", items: { type: "object", properties: { name: { type: "string" }, when: { type: "array", items: { type: "string" }, description: 'File patterns, the same as the files of a task: a folder like "site/", a file like "README.md", or a glob like "src/**/*.ts"; empty or missing = always.' }, commands: { type: "array", items: { type: "string" } } }, required: ["name", "commands"] }, description: "Named sets of test commands that run when a changed file matches their when; a set with no when always runs (with project: that project's own sets, replacing the board's); [] for none." }, test_minutes: { type: "number", description: "Minutes each test command may run before merging: a whole number 1-120 (default 10)." }, max_parallel: { type: "number" }, max_minutes: { type: "number" }, auto_retries: { type: "number" }, archive_days: { type: "number", description: "Done and dropped tasks older than this many days move to archive.json; 0 = never." }, open_on_start: { type: "boolean" }, notify: { type: "string", enum: [...NOTIFY_CHOICES] }, tests_with_changes: { type: "string", enum: [...TESTS_WITH_CHANGES_CHOICES], description: "A change task that edits code but no test file: ask (default) merges and tells you; review waits for the owner; off does nothing." }, checker: { type: "string", enum: ["off", "on"], description: "on: a fresh checker tries to break each change before it joins the merge queue, where its tests run; off (default): no checker." }, mode: { type: "string", enum: [...MODES] } } }
   },
   {
@@ -23577,7 +23583,7 @@ var TOOLS = () => [
   }
 ];
 var LEAD_USAGE_UNREAD = "the lead's calls can't be read here";
-async function statsText($, args, full, readOnly = false) {
+async function statsText($, args, full, readOnly = false, opens = true) {
   const parsed = parseStatsArgs(args);
   const words = readOnly ? { ...parsed, html: false } : parsed;
   const range = parseStatsRange(words.range, S.N.name);
@@ -23602,6 +23608,8 @@ async function statsText($, args, full, readOnly = false) {
     return statsReport(input);
   const out = path(`${S.N.dir}/stats.html`);
   await $.fs.write(out, statsHtml(statsData(input), folderName(S.root)));
+  if (!opens)
+    return `${S.N.name} stats written to ${out}`;
   const opened = await openInBrowser($, out);
   return `${S.N.name} stats written to ${out}${opened ? " (opened in your browser)" : " (open it in your browser)"}`;
 }
@@ -25099,7 +25107,8 @@ function taskDoLine(id, c) {
       return `The owner ran ${id} now${c.anyway ? " (start anyway)" : ""}`;
   }
 }
-async function runCommand(host, command, args) {
+async function runCommand(host, command, args, how = {}) {
+  const opens = how.opens !== false;
   if (!commandNames(S.N.name).includes(command))
     return null;
   const cmd = parseCommand(command, args, S.N.name);
@@ -25123,7 +25132,7 @@ async function runCommand(host, command, args) {
     if (cmd.kind === "web")
       return say(await webBoardCommand(host, cmd.args).catch((err) => `Could not run the web board: ${err.message}`));
     if (cmd.kind === "stats")
-      return say(await statsText(host, cmd.args).catch((err) => `Could not build the stats: ${err.message}`));
+      return say(await statsText(host, cmd.args, undefined, false, opens).catch((err) => `Could not build the stats: ${err.message}`));
     return say(await doctor(host, cmd.args).catch((err) => `${S.N.name} doctor failed: ${err.message}`));
   }
   if (cmd.kind !== "bad" && cmd.kind !== "help")
@@ -25146,7 +25155,7 @@ async function runCommand(host, command, args) {
     case "status":
       return say(await viewText(host, b, "status"));
     case "board":
-      return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, true).catch((err) => `Could not build the board page: ${err.message}`));
+      return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, opens).catch((err) => `Could not build the board page: ${err.message}`));
     case "open":
       if (!host.features.panel)
         return say(loaded.board ? boardText(b, Date.now(), shortHome(S.root, S.home), S.N.name, undefined, { driving: S.driving, chat: !!S.chat }, S.version) : `${loaded.broken} Then try again.`);
@@ -25297,7 +25306,7 @@ ${taskText(old, false, b.tasks, undefined, b.archived_done)}`);
       const t = find(b, cmd.id) ?? await findArchived(host, cmd.id);
       if (!t)
         return say(`${cmd.id} is not on the board.`);
-      return say(await reportHtmlText(host, t, cmd.try, true).catch((err) => `Could not build the report page: ${err.message}`));
+      return say(await reportHtmlText(host, t, cmd.try, opens).catch((err) => `Could not build the report page: ${err.message}`));
     }
     case "diff": {
       const t = find(b, cmd.id);
