@@ -2,11 +2,9 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
-## Unreleased
+## 0.7.29 (2026-12-26)
 
-### Changed
-- `/symcc-web bind` now says what VS Code does: it serves this chat on the web for this machine and phones on the same Wi-Fi and posts the links in the chat, rather than promising a who-can-open question it no longer asks (T-2039).
-- VS Code/Cursor and web board, Now pane: the "⌀ = tokens · ⌕ = checker" legend is a slim dim line pinned to the pane's bottom edge (and the phone drawer's), with the views scrolling above it, rather than floating after short content (T-2035).
+The board's data shape stays 4; nothing is migrated.
 
 ### Added
 - Web board: an opt-in `tunnel` machine setting (`/symcc-web tunnel on|off`, or `/symcc-web --tunnel` for one start) runs a Cloudflare Quick Tunnel (no account; needs cloudflared) and adds a `trycloudflare.com` link that works from anywhere, marked "(anywhere, via Cloudflare)". Only that exact name is let in, its pages long-poll, the first open moves the token into a Secure cookie, and the 11th wrong token in a minute through the tunnel gets 429 (local and Wi-Fi opens never do); cloudflared stops with the board and restarts after a crash (T-2027).
@@ -32,6 +30,21 @@ When a set of user-facing changes is ready to release, bump the version in both 
   or Skip for each line org-reflection proposes. Workers, checkers and scouts don't get it (T-2015).
 
 ### Changed
+- `/symcc-web bind` now says what VS Code does: it serves this chat on the web for this machine and phones on the
+  same Wi-Fi and posts the links in the chat, rather than promising a who-can-open question it no longer asks
+  (T-2039).
+- VS Code/Cursor and web board, Now pane: the "⌀ = tokens · ⌕ = checker" legend is a slim dim line pinned to the
+  pane's bottom edge (and the phone drawer's), with the views scrolling above it, rather than floating after short
+  content (T-2035).
+- VS Code/Cursor and web board, Tasks tab: running tasks sit as plain rows right under Needs you, outside any fold;
+  the "Active" section and its "Running and Up next" dropdown are gone, Up next is its own group that starts open,
+  and task rows have no chevron (T-2021).
+- VS Code/Cursor and web board, task page: **Back** returns to where you opened the task from (Tasks, Chat, Now,
+  Live…), named on the button ("‹ Chat"), and puts that tab back as it was; ‹ › and dependency links don't change
+  it (T-2022).
+- The built-in `org-reflection` scout answers NOTHING on a board with fewer than 20 finished tasks (archived ones
+  count), as the guide says (T-2029).
+- The shipped `editor/` and Copilot bundles are rebuilt for this release (T-2030).
 - VS Code/Cursor: `/symcc-web bind` and **symcc: Open this chat on the web** ask nothing any more: the board is always
   served for a phone on Wi-Fi too, and its links show in the chat, one per line with a Copy button each and Open, with
   the network warning under them, instead of in a notification; errors are said in the chat too (T-2023).
