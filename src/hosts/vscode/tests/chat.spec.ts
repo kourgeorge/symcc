@@ -282,6 +282,8 @@ function loadChat(): Promise<ChatExports> {
       setSelectedTask: () => undefined,
       getTimelineOpen: () => null,
       setTimelineOpen: () => undefined,
+      getWebviewState: () => ({}),
+      patchWebviewState: () => ({}),
       surface: 'panel' as const,
       webBoard: false,
       boundTo: () => boundFolder,
@@ -853,6 +855,75 @@ describe('Now work pane resizing', () => {
       else Reflect.deleteProperty(globalThis, 'ResizeObserver')
     }
   })
+
+  test('T-2034: the width the Now pane is resized to is kept when Now unmounts and mounts again (a tab switch)', async () => {
+    const { pages } = await loadViews()
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia')
+    const originalResizeObserver = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver')
+    Object.defineProperty(globalThis, 'ResizeObserver', {
+      configurable: true,
+      value: class { observe() {} disconnect() {} },
+    })
+    Object.defineProperty(globalThis, 'matchMedia', {
+      configurable: true,
+      value: () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }),
+    })
+    let persisted: unknown
+    const store = createWebviewStateStore({ getState: () => persisted, setState: next => { persisted = next } })
+    const view: PanelView = {
+      on: true, project: 'project', branch: 'branch', mode: 'review', modes: [], maxParallel: 1,
+      needs: [], lanes: [], next: [], tasks: [], news: [], scouts: [],
+      counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 },
+      idle: { kind: 'done', text: 'idle', next: [], more: 0 },
+      upNext: { tasks: [], more: 0 },
+      orgMem: { file: '', max: 0, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
+      dir: '', nowMs: 0,
+    }
+    // built the way App builds it: the width read from the webview state, a change written back to it
+    const props = (): Parameters<typeof pages.Now>[0] => ({
+      view, chat: [], busy: false, steps: {},
+      lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
+      ready: true, focus: null, draft: '', onDraftChange: () => undefined,
+      onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+      onSay: () => undefined, onTask: () => undefined,
+      nowWidth: store.get().nowWidth ?? null,
+      onNowWidthChange: width => { store.patch({ nowWidth: width }) },
+    })
+    const mount = () => {
+      hookSlots = []
+      hookIndex = 0
+      const tree = pages.Now(props()) as VNode
+      ;(tree.props.ref as { current: unknown }).current = { getBoundingClientRect: () => ({ width: 1000, right: 1000 }) }
+      return tree
+    }
+    const divider = (tree: VNode) => (tree.props.children as Renderable[]).find(node => typeof node === 'object' && node !== null && !Array.isArray(node) && node.props.className === 'now-divider') as VNode
+    try {
+      const first = mount()
+      expect(first.props.style).toBeUndefined()
+      const drag = divider(first)
+      ;(drag.props.onPointerDown as (event: Record<string, unknown>) => void)({
+        button: 0, pointerId: 3, preventDefault: () => undefined, currentTarget: { setPointerCapture: () => undefined },
+      })
+      ;(drag.props.onPointerMove as (event: Record<string, unknown>) => void)({ pointerId: 3, clientX: 550 })
+      expect(store.getNowWidth()).toBe(446)
+      // switching tabs unmounts Now; coming back mounts it afresh (new hook slots)
+      const back = mount()
+      expect((back.props.style as Record<string, string>)['--now-views-width']).toBe('446px')
+      // the arrow keys save too
+      ;(divider(back).props.onKeyDown as (event: Record<string, unknown>) => void)({ key: 'ArrowLeft', preventDefault: () => undefined })
+      expect(store.getNowWidth()).toBe(462)
+      // and a recreated webview (a new store on the same host state) still has it
+      const again = createWebviewStateStore({ getState: () => persisted })
+      expect(again.getNowWidth()).toBe(462)
+      expect((mount().props.style as Record<string, string>)['--now-views-width']).toBe('462px')
+    } finally {
+      hookSlots = null
+      if (originalMatchMedia) Object.defineProperty(globalThis, 'matchMedia', originalMatchMedia)
+      else Reflect.deleteProperty(globalThis, 'matchMedia')
+      if (originalResizeObserver) Object.defineProperty(globalThis, 'ResizeObserver', originalResizeObserver)
+      else Reflect.deleteProperty(globalThis, 'ResizeObserver')
+    }
+  })
 })
 
 describe('T-2018: on a phone the chat fills the page and Now opens as a drawer from a bar above it', () => {
@@ -1261,6 +1332,13 @@ describe('extension chat draft persistence across tab switches and webview recre
     expect(normalizeWebviewState({ draft: 'ok', selectedTask: 'T-7', timelineOpen: false })).toEqual({ draft: 'ok', selectedTask: 'T-7', timelineOpen: false })
     expect(normalizeWebviewState({ timelineOpen: true })).toEqual({ timelineOpen: true })
     expect(normalizeWebviewState({ timelineOpen: null })).toEqual({ timelineOpen: null })
+    // T-2034: the Now pane's width keeps a number and drops a bad one
+    expect(normalizeWebviewState({ nowWidth: 446 })).toEqual({ nowWidth: 446 })
+    expect(normalizeWebviewState({ nowWidth: null })).toEqual({ nowWidth: null })
+    expect(normalizeWebviewState({ draft: 'ok', nowWidth: '446px' })).toEqual({ draft: 'ok' })
+    expect(normalizeWebviewState({ nowWidth: Number.NaN })).toEqual({})
+    expect(normalizeWebviewState({ nowWidth: -5 })).toEqual({})
+    expect(createWebviewStateStore({ getState: () => ({ nowWidth: 'wide' }) }).getNowWidth()).toBeNull()
 
     // Throwing host getState/setState never crashes and falls back to in-memory mirror
     const brokenStore = createWebviewStateStore({

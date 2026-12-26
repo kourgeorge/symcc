@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem, SymccUpdate } from '../../protocol'
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
-import { ask, boundTo, getDraft, getSelectedTask, getTimelineOpen, onMessage, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
+import { ask, boundTo, getDraft, getSelectedTask, getTimelineOpen, getWebviewState, onMessage, patchWebviewState, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
 import { BOUND_CLOSED, BOUND_SET, boundBadge } from '../../../web/web-words'
 import { useDismiss } from './use-dismiss'
 import { GuidePage } from './guide'
@@ -179,6 +179,10 @@ export function App() {
     setTimelineOpenState(open)
     setTimelineOpen(open)
   }, [])
+  // T-2034: the Now pane's chosen width lives in the webview state (not App state, so a drag doesn't redraw the App)
+  const onNowWidthChange = useCallback((width: number | null) => {
+    patchWebviewState({ nowWidth: width })
+  }, [])
   const go = useCallback((p: Page, at: { task?: string; section?: string; from?: BackTo | null; back?: BackTo } = {}) => {
     setActiveSession(null)
     setPage(p)
@@ -313,6 +317,8 @@ export function App() {
         onSelectTask={onSelectTask}
         timelineOpen={timelineOpen}
         onTimelineOpenChange={onTimelineOpenChange}
+        nowWidth={getWebviewState().nowWidth ?? null}
+        onNowWidthChange={onNowWidthChange}
         onSay={say}
         onTask={openTask}
         onOpenSession={openSessionView}

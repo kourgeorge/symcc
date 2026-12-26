@@ -31,6 +31,8 @@ When a set of user-facing changes is ready to release, bump the version in both 
   session is still a tap away from its other link). VS Code's panel is unchanged (T-2019).
 
 ### Fixed
+- VS Code and the web board: the Now pane keeps the width you drag it to (or set with the arrow keys) when you
+  switch to another tab and back, and when the panel is reopened (T-2034).
 - Scouts: **Reset to built-in** on a replaced built-in scout's page now asks first on Claude Code and VS Code, as
   OpenCode and roles do ("Reset scout <name> to the built-in one and delete .symcc/scouts/<name>.md?", Yes, reset /
   Cancel); one click no longer deletes your edited file, which `.symcc/` keeps out of git (T-2028).
