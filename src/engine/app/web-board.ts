@@ -218,14 +218,15 @@ async function stop(host: Host): Promise<string> {
 
 /**
  * T-1988: /<name>-web bind: the editor serves the web board on its own serve (host.webBind), as its command "symcc:
- * Open this chat on the web" does; the editor asks who may open it and shows the links. Other clients can't.
+ * Open this chat on the web" does; since T-2023 it asks nothing: it serves for this machine and phones on the same
+ * Wi-Fi and posts the links in the chat. Other clients can't.
  */
 function bind(host: Host): string {
   const own = `/${S.N.name}-web starts a web board with its own lead instead.`
   if (!host.webBind) return `/${S.N.name}-web bind works from VS Code/Cursor only for now. ${own}`
   // false also where serve runs under a web board's own server (serve-web.ts), whose serve has no editor to ask
   if (!host.webBind()) return `Update the symcc extension to bind: bind works only from VS Code/Cursor, with an extension that can serve the web board on its own chat. ${own}`
-  return `VS Code asks who can open the web board (this machine only, or a phone on Wi-Fi too), then shows its links. It shows this same chat; it stops when this VS Code window closes, or with symcc: Stop web board.`
+  return `VS Code serves this chat on the web for this machine and phones on the same Wi-Fi, and posts the links in this chat. It shows this same chat; it stops when this VS Code window closes, or with symcc: Stop web board.`
 }
 
 let busy: Promise<string> | undefined
