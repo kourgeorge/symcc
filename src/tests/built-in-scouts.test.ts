@@ -24,8 +24,11 @@ const MIN = 60_000
 // same pace; src/tests/example-scouts.sh checks the real files have every_minutes 1440 and 2880.
 const BUILT_IN: Record<string, string> = {
   'org-mem-review.md': '---\nevery_minutes: 1440\nsummary: Checks every org-mem note against the code\n---\nCheck every org-mem note.\n',
-  'org-reflection.md': '---\nevery_minutes: 2880\n---\nLook for patterns across tasks.\n',
+  'org-reflection.md': '---\nevery_minutes: 2880\n---\nFirst: Count the finished (done) tasks with the board or stats tools, archived ones included. With fewer than 20, answer exactly NOTHING and stop.\n\nLook for patterns across tasks.\n',
 }
+// T-2029: the guide (website/guide/scouts.md) promises org-reflection answers NOTHING on a board with fewer than 20
+// finished tasks; this is that rule, word for word as in src/scouts/org-reflection.md.
+const REFLECTION_GATE = 'First: Count the finished (done) tasks with the board or stats tools, archived ones included. With fewer than 20, answer exactly NOTHING and stop.'
 const MINE = `${ROOT}/.symcc/scouts/org-mem-review.md`
 
 /** In-memory files: the plugin's built-in scouts, a board in auto mode driven by this session, and `own` (the
@@ -91,6 +94,8 @@ test('a board with no scouts folder has org-mem-review and org-reflection as bui
   for (let i = 0; i < 200 && w.spawns.length < 2; i++) await turnNow(w.host), await pause(2)
   expect(w.spawns.map(s => s.name).sort()).toEqual(['symcc-scout-org-mem-review', 'symcc-scout-org-reflection'])
   expect(w.spawns.find(s => s.name === 'symcc-scout-org-reflection')!.prompt).toContain('Look for patterns across tasks.')
+  // its first step is the young-board rule: under 20 finished tasks it answers NOTHING
+  expect(w.spawns.find(s => s.name === 'symcc-scout-org-reflection')!.prompt).toContain(REFLECTION_GATE)
   // the next run counts from this one: a day and 2 days later
   for (const [n, every] of [['org-mem-review', 1440], ['org-reflection', 2880]] as const) {
     const st = scoutState.get(n)!
