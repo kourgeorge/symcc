@@ -49,6 +49,11 @@ test('T-1679, T-1698: the MCP server lists and runs the lead tools; alone it sta
       expect(names).toContain('guide')
       expect(names).toContain('command')
       expect((await callText('guide')).length).toBeGreaterThan(100)
+      // T-2015: the board folder's .symcc/owner.md (the owner's confirmed preferences) ends the `guide` tool's text
+      expect(await callText('guide')).not.toContain("The owner's preferences (from")
+      await writeFile(`${dir}/.symcc/owner.md`, '## Replies\n- MCP-PROFILE: short answers.\n')
+      expect(await callText('guide')).toContain("### The owner's preferences (from .symcc/owner.md; the owner confirmed each; take them into account when you plan, recommend, write tasks and talk to the owner)\n\n## Replies\n- MCP-PROFILE: short answers.")
+      await rm(`${dir}/.symcc/owner.md`, { recursive: true, force: true })
 
       await callText('settings', { test_sets: [{ name: 'always', commands: ['test -f hello.txt'] }] })
       const added = await callText('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'test', origin_by: 'owner', request: 'test' })
