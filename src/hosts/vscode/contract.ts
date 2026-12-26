@@ -37,6 +37,9 @@
 //               SYMCC_CACHE: where serve keeps the Cursor SDK it fetches on first use (else the system's cache folder);
 //               SYMCC_NPM_REGISTRY: an npm mirror to fetch it from.
 //               SYMCC_DEBUG: debug lines on stderr. stderr is the log; stdout carries only JSON lines.
+//               SYMCC_EDITOR_WEB_BIND: "1": the extension does the web-bind action (T-1988); without it serve answers
+//               /symcc-web bind with "update the symcc extension". serve drops it from its environment, so no
+//               process serve starts (a web board's own serve) inherits it.
 
 /** The number of this contract. */
 export const PROTOCOL = 1
@@ -89,6 +92,11 @@ export type EditorAction =
   | { do: 'open-board'; page?: BoardPage; task?: string; quiet?: boolean }
   /** a modal question with one button besides Cancel; the extension answers {"op":"confirmed","id":…,"ok":…} */
   | { do: 'confirm'; id: number; text: string; detail?: string; button: string }
+  /**
+   * T-1988: serve the web board on this serve, the same chat (the extension's "symcc: Open this chat on the web"), for
+   * /symcc-web bind; sent only to an extension that set SYMCC_EDITOR_WEB_BIND
+   */
+  | { do: 'web-bind' }
   /** change one of symcc's settings (symcc.proxy, symcc.agents): serve restarts with it */
   | { do: 'setting'; key: 'proxy' | 'agents'; value: string }
 

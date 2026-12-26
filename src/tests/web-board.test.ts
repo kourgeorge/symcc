@@ -311,8 +311,8 @@ test('T-1837: when the start fails inside the editor\'s Electron, the by-hand co
 
 test('T-1829: /symcc-web is a command of every client, in /symcc-help', async () => {
   world()
-  expect(COMMANDS().some(c => c.name === 'symcc-web' && c.argumentHint === '[keep|stop]' && c.description.includes('keep'))).toBe(true)
-  expect(manual('')).toContain('/symcc-web [keep|stop]')
+  expect(COMMANDS().some(c => c.name === 'symcc-web' && c.argumentHint === '[keep|stop|bind]' && c.description.includes('keep'))).toBe(true)
+  expect(manual('')).toContain('/symcc-web [keep|stop|bind]')
   expect(leadGuide()).toContain('/symcc-web')
   // T-1995: both say a board VS Code serves stops only from VS Code
   expect(manual('')).toContain('symcc: Stop web board')
@@ -358,7 +358,7 @@ test('T-1858: /symcc-web passes the session\'s program as --owner-pid; /symcc-we
   expect(w.starts.length).toBe(2)
   expect(w.starts[1]!.includes('--owner-pid')).toBe(false)
   expect(kept).toContain('It keeps running until /symcc-web stop.')
-  for (const bad of ['nonsense', 'keep stop', 'start']) expect(await web(w, bad)).toContain('Usage: /symcc-web [keep|stop]')
+  for (const bad of ['nonsense', 'keep stop', 'start']) expect(await web(w, bad)).toContain('Usage: /symcc-web [keep|stop|bind]')
   expect(w.starts.length).toBe(2)
   // the next call still works
   expect(await web(w, 'keep')).toContain('already running')
@@ -405,4 +405,39 @@ test("T-1858: in VS Code and Cursor the owner is the editor serve's parent (the 
   // the Node CLI (no serve) and the other clients keep their own program
   expect(await ownerPid(w.host, '', { env: {}, ppid: 2222 })).toBe(OWNER)
   expect(await ownerPid(w.host, 'copilot', { env: { SYMCC_SERVE_AGENTS: 'copilot' }, ppid: 2222 })).toBe(OWNER)
+})
+
+test('T-1988: /symcc-web bind asks an editor that can bind to serve this chat on the web; it starts and stops no board of its own', async () => {
+  const w = world()
+  let asked = 0
+  w.host.webBind = () => (asked++, true)
+  const said = await web(w, 'bind')
+  expect(asked).toBe(1)
+  expect(said).toContain('VS Code asks who can open the web board')
+  expect(said).toContain('same chat')
+  expect(said).toContain('symcc: Stop web board')
+  expect(w.starts).toEqual([])
+  expect(w.kills).toEqual([])
+  // the next call still works, and bind again asks again (the editor shows the running board's links)
+  expect(await web(w, 'BIND ')).toContain('VS Code asks')
+  expect(asked).toBe(2)
+  expect(await web(w)).toContain('Started the web board')
+})
+
+test("T-1988: /symcc-web bind with an editor extension too old to bind says to update it, and starts nothing", async () => {
+  const w = world()
+  w.host.webBind = () => false
+  const said = await web(w, 'bind')
+  expect(said).toContain('Update the symcc extension to bind')
+  expect(said).toContain('/symcc-web starts a web board with its own lead')
+  expect(w.starts).toEqual([])
+})
+
+test('T-1988: /symcc-web bind from a client with no editor (Claude Code, OpenCode, Copilot CLI) says it works from VS Code/Cursor only for now', async () => {
+  const w = world()
+  delete w.host.webBind
+  const said = await web(w, 'bind')
+  expect(said).toContain('bind works from VS Code/Cursor only for now')
+  expect(w.starts).toEqual([])
+  expect(w.files.has(INFO)).toBe(false)
 })
