@@ -5,7 +5,8 @@
 # org-mem-review.md (BIG_FILES, BACKLOG_REVIEW, ORG_MEM_REVIEW) match the real files.
 # T-2014: the built-in scouts (src/scouts/*.md) are checked the same way, run at their pace (org-mem-review every
 # day, org-reflection every 2 days), are named exactly by BUILT_IN in src/tests/built-in-scouts.test.ts with the
-# same every_minutes, and none of them is also an example.
+# same every_minutes, and none of them is also an example. T-2029: that test's REFLECTION_GATE is a line of the real
+# org-reflection.md.
 # Plugin tests can't read the real folder, so this is what ties them to it. Usage: sh src/tests/example-scouts.sh
 set -eu
 
@@ -65,6 +66,17 @@ for f in "$built"/*.md; do
   [ "$copy_every" = "$(every_of "$f")" ] || { echo "example-scouts: BUILT_IN's $name in src/tests/built-in-scouts.test.ts has every_minutes $copy_every, src/scouts/$name has $(every_of "$f")"; fail=1; }
   [ ! -f "$dir/$name" ] || { echo "example-scouts: $name is a built-in scout and an example; drop it from examples/scouts/"; fail=1; }
 done
+
+# T-2029: the test's REFLECTION_GATE (org-reflection's NOTHING rule for boards with fewer than 20 finished tasks) is a
+# whole line of the real src/scouts/org-reflection.md
+gate=$(sed -n "s/^const REFLECTION_GATE = '\(.*\)'$/\1/p" "$built_test")
+if [ -z "$gate" ]; then
+  echo "example-scouts: REFLECTION_GATE is missing from src/tests/built-in-scouts.test.ts"
+  fail=1
+elif ! grep -qxF -- "$gate" "$built/org-reflection.md"; then
+  echo "example-scouts: src/scouts/org-reflection.md does not have REFLECTION_GATE's line from src/tests/built-in-scouts.test.ts"
+  fail=1
+fi
 
 [ $fail -eq 0 ] && echo "example-scouts: ok"
 exit $fail

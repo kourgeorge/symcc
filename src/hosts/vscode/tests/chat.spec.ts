@@ -2,11 +2,13 @@
 // extension chat stream, plus theme-token compliance of the chat stylesheet and rebuilt editor bundle.
 import { describe, expect, mock, test } from 'bun:test'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ChatItem, LeadSettings, ModelInfo, PanelBandRow, PanelBranchCell, PanelChatAsk, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView, SlashItem } from '../protocol'
+import type { ChatItem, LeadSettings, ModelInfo, PanelBandRow, PanelBranchCell, PanelChatAsk, PanelLane, PanelNeed, PanelNews, PanelReportResult, PanelStation, PanelStep, PanelTask, PanelTaskBranch, PanelTimeline, PanelView, SlashItem } from '../protocol'
 import { createWebviewStateStore, normalizeWebviewState } from '../extension/webview/state'
 // input-history.ts has no React, so its tests import it directly, without the React mocks loadChat sets up
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
@@ -16,6 +18,7 @@ import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
 import { bandItems, LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, liveBranchBlocks, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
 import { depFacts } from '../../../engine/core/dep-facts'
+import { BACK_ARROW, backText } from '../../../engine/core/page-header'
 import { taskBranchTitle, type TaskBranchFacts } from '../../../engine/core/task-branch'
 import { todayAt } from '../../../tests/day-clock'
 
@@ -67,6 +70,7 @@ function renderToHtml(node: Renderable): string {
     .map(([k, v]) => {
       const name = k === 'className' ? 'class' : k
       if (name.startsWith('aria-') && typeof v === 'boolean') return `${name}="${String(v)}"`
+      if (name === 'style' && typeof v === 'object' && v) return `style="${escapeHtml(Object.entries(v).map(([p, x]) => `${p.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}:${String(x)}`).join(';'))}"`
       return v === true ? name : `${name}="${escapeHtml(String(v))}"`
     })
     .join(' ')
@@ -331,7 +335,7 @@ type PageExports = {
   TaskBody: (props: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; news?: readonly PanelNews[]; steps: Record<string, PanelStep[]>; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedItem: (props: { need: PanelNeed; task?: PanelTask; first?: boolean; focus?: { id: string } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   NeedBody: (props: { need: PanelNeed; task?: PanelTask; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
-  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: PanelView['stages']; columns?: readonly PanelStation[]; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
+  LaneRow: (props: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: PanelView['stages']; columns?: readonly PanelStation[]; focus?: { id: string; seq?: number; back?: boolean } | null; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable
   matchesTaskFilter: (t: PanelTask, filter: string) => boolean
 }
 
@@ -981,6 +985,44 @@ describe('T-2018: on a phone the chat fills the page and Now opens as a drawer f
       else Reflect.deleteProperty(globalThis, 'document')
     }
   })
+
+  test("T-2022: Back to Chat on a phone leaves the drawer shut; a need's own focus still opens it", async () => {
+    const { pages } = await loadViews()
+    let focus: { id: string; back?: boolean } | null = null
+    const hadDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: { addEventListener: () => undefined, removeEventListener: () => undefined } })
+    const render = () => {
+      hookIndex = 0
+      runEffects = true
+      try {
+        return pages.Now({
+          view: phoneView([need('T-1')], 1, 0), chat: [], busy: false, steps: {},
+          lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
+          ready: true, focus, draft: '', onDraftChange: () => undefined,
+          onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
+          onSay: () => undefined, onTask: () => undefined,
+        } as Parameters<typeof pages.Now>[0]) as VNode
+      } finally {
+        runEffects = false
+      }
+    }
+    try {
+      await withMedia(true, () => {
+        hookSlots = []
+        focus = { id: 'T-1', back: true }
+        render()
+        expect(byClass(render(), 'now-views')!.props.className).toBe('now-views')
+        hookSlots = []
+        focus = { id: 'T-1' }
+        render()
+        expect(byClass(render(), 'now-views')!.props.className).toBe('now-views is-open')
+      })
+    } finally {
+      hookSlots = null
+      if (hadDocument) Object.defineProperty(globalThis, 'document', hadDocument)
+      else Reflect.deleteProperty(globalThis, 'document')
+    }
+  })
 })
 
 describe('extension chat input history navigation', () => {
@@ -1488,9 +1530,159 @@ describe('extension task timeline, stage stepper, conversation context, and acce
     const html = renderToHtml(BranchGraph({ branch: { title: '', into: 'main', tip: 'abc', fork: '10:00', dim: false, points: [{ kind: 'own', sha: 'a1' }, { kind: 'catch', sha: 'c1', label: 'caught up' }, { kind: 'own', sha: 'a2' }, { kind: 'merged', sha: 'm1', label: 'merged' }] } }))
     const marks = [...html.matchAll(/class="tb-cell tb-mark ([^"]*)"/g)].map(m => m[1])
     const lines = [...html.matchAll(/class="tb-cell tb-line ([^"]*)"/g)].map(m => m[1])
-    expect(marks).toEqual(['is-drop', 'is-catch', 'is-drop is-merge'])
+    expect(marks).toEqual(['is-fork', 'is-catch'])
     expect(lines).toEqual(['is-corner', 'is-line has-dot', 'is-line is-up', 'is-line has-dot', 'is-end is-up is-merge'])
   })
+
+  // T-2024: the merged one-commit branch of the owner's screenshot, and the other shapes the picture takes
+  const SHAPES: Record<string, PanelTaskBranch> = {
+    merged: { title: '', into: 'main', tip: 'ea6905e · 1h ago', fork: '14:34', dim: false, points: [{ kind: 'own', sha: '14ff837', try: 'try 1' }, { kind: 'merged', sha: 'ea6905e', label: 'merged 15:25 (ea6905e)' }] },
+    open: { title: '', into: 'main', tip: 'abc1234 · 2 min ago', fork: '09:10', dim: false, points: [{ kind: 'main', sha: 'm1' }, { kind: 'own', sha: 'a1b2c3d', try: 'try 1' }] },
+    many: { title: '', into: 'main', tip: 'abc1234 · now', fork: '10:00', dim: false, points: [{ kind: 'own', sha: 'a1a1a1a', try: 'try 1' }, { kind: 'main', sha: 'm1' }, { kind: 'catch', sha: 'c1c1c1c', label: 'caught up 11:00' }, { kind: 'own', sha: 'a2a2a2a', try: 'try 2' }, { kind: 'own', sha: 'a3a3a3a' }, { kind: 'merged', sha: 'm2m2m2m', label: 'merged 12:00 (m2m2m2m)' }, { kind: 'main', sha: 'm3' }] },
+    noFork: { title: '', into: 'main', tip: 'abc1234 · now', dim: true, points: [{ kind: 'own', sha: 'a1a1a1a' }, { kind: 'catch', sha: 'c1c1c1c', label: 'caught up 11:00' }] },
+    empty: { title: '', into: 'main', tip: 'abc1234 · now', fork: '10:00', dim: false, points: [{ kind: 'main', sha: 'm1' }], empty: 'no commits yet' },
+  }
+  const cellsOf = (tree: Renderable): { cls: string; row: number; col: number; text: string }[] => {
+    const out: { cls: string; row: number; col: number; text: string }[] = []
+    const walk = (n: Renderable) => {
+      if (Array.isArray(n)) return n.forEach(walk)
+      if (n == null || typeof n !== 'object') return
+      const style = n.props.style as { gridRow?: number; gridColumn?: number } | undefined
+      const cls = String(n.props.className ?? '')
+      if (cls.startsWith('tb-cell')) out.push({ cls, row: style?.gridRow ?? 0, col: style?.gridColumn ?? 0, text: plain(renderToHtml(n.props.children as Renderable)) })
+      walk(n.props.children as Renderable)
+    }
+    walk(tree)
+    return out
+  }
+
+  test("T-2024: a merged one-commit branch: the corner, the task's line, its dot and the merge's rise on one row, the rise under main's merge dot", async () => {
+    await loadChat()
+    const { BranchGraph } = await import('../extension/webview/task-branch')
+    const cells = cellsOf(BranchGraph({ branch: SHAPES.merged! }) as Renderable)
+    const one = (f: (c: (typeof cells)[number]) => boolean) => cells.filter(f)
+    const fork = one(c => c.cls.includes('tb-main is-fork'))[0]!
+    const corner = one(c => c.cls.includes('tb-line is-corner'))[0]!
+    const own = one(c => c.cls.includes('tb-line') && c.cls.includes('has-dot'))[0]!
+    const rise = one(c => c.cls.includes('tb-line') && c.cls.includes('is-up is-merge'))[0]!
+    expect([corner.row, own.row, rise.row]).toEqual([3, 3, 3])
+    expect(one(c => c.cls.includes('tb-line')).map(c => c.row)).toEqual([3, 3, 3])
+    expect(corner.col).toBe(fork.col)
+    expect(one(c => c.row === 1 && c.cls.includes('has-dot')).map(c => c.col)).toEqual([fork.col, rise.col])
+    // the fork time under main beside the drop; the merge's words beside the rise on the task's row, none under main
+    expect(one(c => c.cls.includes('tb-mark')).map(c => `${c.row}/${c.col} ${c.text}`)).toEqual([`2/${fork.col} 14:34`])
+    expect(rise.text).toBe('merged 15:25 (ea6905e)')
+    // the sha and try under the commit's dot
+    expect(one(c => c.cls.includes('tb-sha') || c.cls.includes('tb-try')).map(c => `${c.row}/${c.col} ${c.text}`)).toEqual([`4/${own.col} 14ff837`, `5/${own.col} try 1`])
+  })
+
+  const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  // every vertical piece meets main's line and the task's line, every dot sits on its line, in Chrome's real layout
+  const MEET = `(() => {
+    const bad = []
+    const near = (a, b) => Math.abs(a - b) <= 0.5
+    for (const g of document.querySelectorAll('.task-branch')) {
+      const shape = g.dataset.shape
+      const box = el => el.getBoundingClientRect()
+      const st = (el, p) => getComputedStyle(el, p)
+      const n = (el, p, k) => parseFloat(st(el, p)[k])
+      const at = (el, row, col) => [...g.querySelectorAll('.tb-cell')].find(c => c.style.gridRow === String(row) && c.style.gridColumn === String(col))
+      const colOf = el => el.style.gridColumn
+      const mainY = el => box(el).top + n(el, '::before', 'top') + 1
+      const lines = [...g.querySelectorAll('.tb-line')]
+      const taskY = []
+      for (const c of lines) {
+        const r = box(c)
+        const main = at(g, 1, colOf(c))
+        const my = mainY(main)
+        const dotX = box(main).left + n(main, '::after', 'left') + n(main, '::after', 'width') / 2
+        if (c.matches('.is-corner') || c.matches('.is-end.is-merge')) {
+          const top = r.top + n(c, '::before', 'top')
+          const bottomBorder = r.bottom - n(c, '::before', 'bottom') - 1
+          const x = c.matches('.is-corner') ? r.left + n(c, '::before', 'left') + 1 : r.left + n(c, '::before', 'left') + n(c, '::before', 'width') + 1
+          if (!(top <= my + 0.5 && top >= my - 1.5)) bad.push(shape + ': ' + c.className + ' starts at ' + top + ', main line at ' + my)
+          if (!near(x, dotX)) bad.push(shape + ': ' + c.className + ' at x ' + x + ', main dot at ' + dotX)
+          taskY.push([c.className, bottomBorder])
+        } else {
+          taskY.push([c.className, r.top + n(c, '::before', 'top') + 1])
+          if (c.matches('.has-dot')) taskY.push([c.className + ' dot', r.top + n(c, '::after', 'top') + n(c, '::after', 'height') / 2])
+          if (c.matches('.is-up')) {
+            const bottom = r.bottom - n(c, '::after', 'bottom')
+            if (!near(bottom, taskY[taskY.length - 1][1] + 1)) bad.push(shape + ': catch-up stub ends at ' + bottom)
+          }
+        }
+        if (!near(my, box(at(g, 1, 2)).top + n(at(g, 1, 2), '::before', 'top') + 1)) bad.push(shape + ': main line moves')
+      }
+      for (const [cls, y] of taskY) if (!near(y, taskY[0][1])) bad.push(shape + ': ' + cls + ' at y ' + y + ', the task line at ' + taskY[0][1])
+      if (!lines.length || !shape) bad.push((shape || '?') + ': nothing measured')
+      const forkLabel = g.querySelector('.tb-mark.is-fork .tb-label')
+      const corner = g.querySelector('.tb-line.is-corner')
+      if (forkLabel && corner) {
+        const f = box(forkLabel)
+        const x = box(corner).left + n(corner, '::before', 'left') + 2
+        if (!(f.left > x && f.top >= mainY(at(g, 1, 2)) && f.bottom <= taskY[0][1])) bad.push(shape + ': fork time not under main beside the drop')
+      }
+      const merged = g.querySelector('.tb-merged')
+      if (merged) {
+        const rise = merged.parentElement
+        const m = box(merged)
+        if (!(m.top >= box(rise).top - 0.5 && m.bottom <= box(rise).bottom + 0.5)) bad.push(shape + ': merged label off the task row')
+        if (!near((m.top + m.bottom) / 2, taskY[0][1])) bad.push(shape + ': merged label not level with the task line')
+        if (m.left + n(merged, null, 'paddingLeft') <= box(rise).left + n(rise, '::before', 'width') + 2) bad.push(shape + ': merged label over the rise')
+      }
+    }
+    return JSON.stringify(bad)
+  })()`
+
+  test.skipIf(!existsSync(CHROME))("T-2024: in Chrome, the fork's corner and the merge's rise meet main's line and the task's line with no gap, in each shape", async () => {
+    await loadChat()
+    const { BranchGraph } = await import('../extension/webview/task-branch')
+    const css = (await readFile(join(root, 'src/hosts/vscode/extension/webview/styles.css'), 'utf8')) + (await readFile(join(root, 'src/hosts/vscode/extension/webview/board.css'), 'utf8'))
+    const graphs = Object.entries(SHAPES)
+      .map(([shape, branch]) => renderToHtml(BranchGraph({ branch }) as Renderable).replace(/<div class="task-branch( is-dim)?"/, `<div data-shape="${shape}" class="task-branch$1"`))
+      .join('<br>')
+    const profile = await mkdtemp(join(tmpdir(), 'symcc-tb-'))
+    const page = join(profile, 'branch.html')
+    await writeFile(page, `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${graphs}</body></html>`)
+    const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--allow-file-access-from-files', 'about:blank'], { stdio: 'ignore' })
+    const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
+    try {
+      let port = ''
+      for (let i = 0; i < 300 && !port; i++) {
+        await pause(100)
+        port = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').then(s => s.split('\n')[0] ?? '', () => '')
+      }
+      expect(port ? 'chrome started' : 'chrome gave no port').toBe('chrome started')
+      const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[]
+      const ws = new WebSocket(targets.find(t => t.type === 'page')?.webSocketDebuggerUrl ?? '')
+      await new Promise(done => (ws.onopen = done))
+      let id = 0
+      const waiting = new Map<number, (m: { result?: { result?: { value?: string } } }) => void>()
+      ws.onmessage = e => {
+        const m = JSON.parse(String(e.data))
+        waiting.get(m.id)?.(m)
+        waiting.delete(m.id)
+      }
+      const cdp = (method: string, params: object = {}) =>
+        new Promise<{ result?: { result?: { value?: string } } }>(done => {
+          waiting.set(++id, done)
+          ws.send(JSON.stringify({ id, method, params }))
+        })
+      await cdp('Page.navigate', { url: `file://${page}` })
+      let seen = ''
+      for (let i = 0; i < 50 && !seen; i++) {
+        await pause(100)
+        const r = await cdp('Runtime.evaluate', { expression: `document.querySelectorAll('.task-branch').length === ${Object.keys(SHAPES).length} ? ${MEET} : ''`, returnByValue: true })
+        seen = r.result?.result?.value ?? ''
+      }
+      expect(seen).toBe('[]')
+      ws.close()
+    } finally {
+      chrome.kill()
+      await pause(300)
+      await rm(profile, { recursive: true, force: true })
+    }
+  }, 60000)
 
   test('T-1917: a task with no branch has no Branch section', async () => {
     const { v, shown } = pageTask(false)
@@ -2388,6 +2580,19 @@ describe('extension views report_result surfacing (done / partial / blocked)', (
         expect(laneHtml).not.toContain('reported')
       }
     }
+  })
+
+  test("T-2022: a lane takes the focus only from Back; a Needs-you click on a task that also has a lane stays on its need", async () => {
+    const { pages } = await loadViews()
+    const { LaneRow } = pages
+    const lane = mkLane('T-5', true, 'done')
+    const html = (focus: { id: string; seq?: number; back?: boolean } | null) => renderToHtml(LaneRow({ lane, focus, onSay: () => undefined, onTask: () => undefined }))
+    expect(html({ id: 'T-5', seq: 1 })).not.toMatch(/class="lane[^"]*focused"/)
+    expect(html(null)).not.toMatch(/class="lane[^"]*focused"/)
+    expect(html({ id: 'T-6', seq: 2, back: true })).not.toMatch(/class="lane[^"]*focused"/)
+    expect(html({ id: 'T-5', seq: 3, back: true })).toMatch(/class="lane[^"]*focused"/)
+    const src = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/now-lanes.tsx'), 'utf8')
+    expect(src).not.toContain('scrollIntoView')
   })
 
   test('T-1933: an open need shows its whole long question, wrapped, with its options below it', async () => {
@@ -4829,6 +5034,56 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     })
   }
 
+  test("T-2022: a task opened from a Now lane says \"‹ Chat\" in core's words; Back returns to Chat with that lane focused", async () => {
+    const { render, done } = await app({ ...view(), pageNav: pageNav() } as PanelView)
+    try {
+      const lane = (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && v.props.className === 'row'
+      expect(renderToHtml(render())).not.toMatch(/class="lane[^"]*focused"/)
+      ;(findVNode(render(), lane)!.props.onClick as (e?: unknown) => void)({ stopPropagation() {}, preventDefault() {} })
+      const page = renderToHtml(render())
+      expect(tabHeaders(page)).toContain('Tasks:true')
+      const back = findVNode(render(), v => v.props['data-action'] === 'tasks-back')!
+      expect(back.props.children).toBe(`${BACK_ARROW}${backText('chat')}`)
+      expect(back.props.children).toBe('‹ Chat')
+      expect(back.props.title).toBe('Back to Chat (b)')
+      ;(back.props.onClick as () => void)()
+      const html = renderToHtml(render())
+      expect(tabHeaders(html)).toContain('Chat:true')
+      expect(html).not.toContain('data-action="tasks-back"')
+      expect(html).toMatch(/<li class="lane lane-divided[^"]*focused"><div class="row-line"><button[^>]*title="T-2 Running work/)
+      // the Tasks tab opened by hand afterwards is its list, and a task opened there goes back to Tasks
+      const tabs = findVNode(render(), v => typeof v.props.onVscTabsSelect === 'function')!.props.onVscTabsSelect as (e: { detail: { selectedIndex: number } }) => void
+      tabs({ detail: { selectedIndex: tabHeaders(html).map(h => h.split(':')[0]).indexOf('Tasks') } })
+      expect(renderToHtml(render())).not.toContain('data-action="tasks-back"')
+    } finally {
+      done()
+    }
+  })
+
+  test("T-2022: Back to Chat from a lane leaves that task's Needs-you item closed, as it was", async () => {
+    const needs = [
+      { id: 'T-9', kind: 'review', title: 'Review T-9', meta: 'T-9 · ready for review', choices: [], actions: [] },
+      { id: 'T-2', kind: 'review', title: 'Review T-2', meta: 'T-2 · ready for review', choices: [], actions: [] },
+    ] as unknown as PanelNeed[]
+    const { render, done } = await app({ ...view(), needs, counts: { ...view().counts, needs: 2 }, pageNav: pageNav() } as PanelView)
+    try {
+      const needOf = (html: string, id: string) => html.match(new RegExp(`aria-expanded="(true|false)" title="Review ${id}"`))?.[1]
+      const before = renderToHtml(render())
+      expect(needOf(before, 'T-9')).toBe('true')
+      expect(needOf(before, 'T-2')).toBe('false')
+      const lane = (v: VNode) => v.type === 'button' && typeof v.props.title === 'string' && v.props.title.startsWith('T-2 Running work') && v.props.className === 'row'
+      ;(findVNode(render(), lane)!.props.onClick as (e?: unknown) => void)({ stopPropagation() {}, preventDefault() {} })
+      expect(tabHeaders(renderToHtml(render()))).toContain('Tasks:true')
+      ;(findVNode(render(), v => v.props['data-action'] === 'tasks-back')!.props.onClick as () => void)()
+      const html = renderToHtml(render())
+      expect(html).toMatch(/<button slot="header" panel aria-selected="true">Chat\b/)
+      expect(needOf(html, 'T-2')).toBe('false')
+      expect(html).toMatch(/<li class="lane lane-divided[^"]*focused"><div class="row-line"><button[^>]*title="T-2 Running work/)
+    } finally {
+      done()
+    }
+  })
+
   test('the tab that lists the tasks reads "Tasks", on the panel and the sidebar', async () => {
     await loadChat()
     const src = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/sidebar.tsx'), 'utf8')
@@ -5406,7 +5661,7 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     await loadViews()
     const { TaskPage } = await import('../extension/webview/board-page')
     const nav = panelView({ ...emptyBoard(), mode: 'review' } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() }).pageNav
-    expect(nav).toEqual({ prev: '‹', next: '›', place: '{n} of {of}' })
+    expect({ prev: nav!.prev, next: nav!.next, place: nav!.place }).toEqual({ prev: '‹', next: '›', place: '{n} of {of}' })
     const order = Array.from({ length: 207 }, (_, i) => `T-${i + 1}`)
     const opened: string[] = []
     const tree = TaskPage({ id: 'T-50', task: mkTask('T-50', 'todo'), order, nav, steps: {}, onSay: () => undefined, onTask: () => undefined, onOpen: id => void opened.push(id), onBack: () => undefined })
@@ -5420,6 +5675,139 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     key('[')
     key(']')
     expect(opened).toEqual(['T-49', 'T-51', 'T-49', 'T-51'])
+  })
+
+  test("T-2022: Back's word for each tab is core's page header's (PageFrom), from view.ts", () => {
+    const back = pageNav().back!
+    expect(back).toEqual({
+      now: BACK_ARROW + backText('chat'),
+      board: BACK_ARROW + backText('tasks'),
+      trees: BACK_ARROW + backText('worktrees'),
+      scouts: BACK_ARROW + backText('scouts'),
+      memory: BACK_ARROW + backText('memory'),
+      settings: BACK_ARROW + backText('settings'),
+      guide: BACK_ARROW + backText('guide'),
+    })
+    expect([back.now, back.board, back.scouts]).toEqual(['‹ Chat', '‹ Tasks', '‹ Scouts'])
+  })
+
+  /** The Board as App draws it: `from` is where the open page came from, Back's onBack and the list's onList recorded. */
+  const boardFrom = async (from: { page: 'now' | 'board' | 'scouts'; id: string } | null) => {
+    const { pages } = await loadViews()
+    const slots: unknown[] = []
+    const backs: unknown[] = []
+    let listed = 0
+    const draw = (focus: { id: string; seq?: number } | null = null) => {
+      slots.length = Math.min(slots.length, 4)
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return (pages.Board as (p: Record<string, unknown>) => Renderable)({ view: first, steps: {}, focus, from, onSay: () => undefined, onTask: () => undefined, onBack: (to: unknown) => void backs.push(to), onList: () => void listed++ })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const press = (tree: Renderable, name: string) => (findVNode(tree, v => v.props['data-action'] === name)!.props.onClick as () => void)()
+    const backOf = (tree: Renderable) => findVNode(tree, v => v.props['data-action'] === 'tasks-back')!.props
+    const pageOf = (tree: Renderable) => renderToHtml(tree).match(/class="page board task-page" data-task="(T-\d+)"/)?.[1]
+    return { draw, press, backOf, pageOf, backs, listed: () => listed, slots }
+  }
+
+  test('T-2022: a page opened from Chat says "‹ Chat"; ‹ › and a task link keep it, and Back goes to Chat at the first task', async () => {
+    const b = await boardFrom({ page: 'now', id: 'T-6' })
+    let tree = b.draw({ id: 'T-6', seq: 1 })
+    expect(b.pageOf(tree)).toBe('T-6')
+    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.backOf(tree).title).toBe('Back to Chat (b)')
+    b.press(tree, 'task-next')
+    tree = b.draw({ id: 'T-6', seq: 1 })
+    expect(b.pageOf(tree)).toBe('T-8')
+    expect(b.backOf(tree).children).toBe('‹ Chat')
+    b.press(tree, 'task-prev')
+    b.press((tree = b.draw({ id: 'T-6', seq: 1 })), 'task-prev')
+    tree = b.draw({ id: 'T-6', seq: 1 })
+    expect(b.pageOf(tree)).toBe('T-3')
+    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.listed()).toBe(0)
+    // a task link on the page (a dependency) opens that task here, Back still going to Chat
+    ;((tree as VNode).props.onTask as (id: string) => void)('T-5')
+    tree = b.draw({ id: 'T-6', seq: 1 })
+    expect(b.pageOf(tree)).toBe('T-5')
+    expect(b.backOf(tree).children).toBe('‹ Chat')
+    // b and Escape are Back too
+    const key = (k: string) => (findVNode(tree, v => typeof v.props.onKeyDown === 'function' && String(v.props.className).includes('task-page'))!.props.onKeyDown as (e: unknown) => void)({ key: k, target: { tagName: 'DIV' }, preventDefault: () => undefined })
+    key('b')
+    key('Escape')
+    ;(b.backOf(tree).onClick as () => void)()
+    expect(b.backs).toEqual([{ page: 'now', id: 'T-6' }, { page: 'now', id: 'T-6' }, { page: 'now', id: 'T-6' }])
+  })
+
+  test('T-2022: a page opened from the Tasks list says "‹ Tasks" and Back puts the list back, not another tab', async () => {
+    const b = await boardFrom(null)
+    ;(findVNode(b.draw(), v => v.type === 'button' && v.props.title === 'Open T-7')!.props.onClick as () => void)()
+    expect(b.listed()).toBe(1)
+    let tree = b.draw()
+    expect(b.backOf(tree).children).toBe('‹ Tasks')
+    b.press(tree, 'task-next')
+    tree = b.draw()
+    expect(b.backOf(tree).children).toBe('‹ Tasks')
+    ;(b.backOf(tree).onClick as () => void)()
+    const list = renderToHtml(b.draw())
+    expect(b.backs).toEqual([])
+    expect(list).toMatch(/<li [^>]*class="task [^"]*focused"><button[^>]*title="Open T-1"/)
+    // from the Tasks tab itself (App's from page 'board') it is the list's Back too
+    const c = await boardFrom({ page: 'board', id: 'T-6' })
+    tree = c.draw({ id: 'T-6', seq: 1 })
+    expect(c.backOf(tree).children).toBe('‹ Tasks')
+    ;(c.backOf(tree).onClick as () => void)()
+    expect(c.backs).toEqual([])
+  })
+
+  test('T-2022: a doing task\'s page header shows its status word with no spinner; the other states keep their icon', async () => {
+    await loadViews()
+    const { TaskPage } = await import('../extension/webview/board-page')
+    const stateOf = (status: PanelTask['status']) => {
+      const tree = TaskPage({ id: 'T-1', task: mkTask('T-1', status), order: ['T-1'], nav: pageNav(), steps: {}, onSay: () => undefined, onTask: () => undefined, onOpen: () => undefined, onBack: () => undefined })
+      return renderToHtml(findVNode(tree, v => v.type === 'p' && String(v.props.className).startsWith('task-page-state'))!)
+    }
+    const doing = stateOf('doing')
+    expect(doing).not.toContain('codicon')
+    expect(doing).not.toMatch(/loading|spin/)
+    expect(doing).toContain('doing')
+    for (const s of ['todo', 'backlog', 'done'] as const) expect(stateOf(s)).toContain('codicon')
+  })
+
+  test("T-2022: the place Back returns to keeps the tab's scrolls and focused element, and puts them back", async () => {
+    const { spotOf, restoreSpot } = await import('../extension/webview/back-to')
+    type El = { children: El[]; parentElement: El | null; scrollTop: number; textContent: string; focused?: unknown; focus: (o?: unknown) => void; querySelectorAll: () => El[]; contains: (e: El) => boolean }
+    const el = (text = '', kids: El[] = []): El => {
+      const e: El = { children: kids, parentElement: null, scrollTop: 0, textContent: text, focus: o => void (e.focused = o), querySelectorAll: () => kids.flatMap(k => [k, ...k.querySelectorAll()]), contains: x => x === e || kids.some(k => k.contains(x)) }
+      kids.forEach(k => (k.parentElement = e))
+      return e
+    }
+    const make = () => {
+      const lane = el('T-2 Running work')
+      const chat = el('chat', [el('a'), el('b')])
+      const work = el('', [el('needs'), el('', [el('T-1 other'), lane])])
+      return { root: el('', [chat, work]), chat, work, lane }
+    }
+    const a = make()
+    a.chat.scrollTop = 420
+    a.work.scrollTop = 35
+    const spot = spotOf(a.root as unknown as Element, a.lane as unknown as Element)!
+    expect(spot).toEqual({ scrolls: [{ path: [0], top: 420 }, { path: [1], top: 35 }], active: { path: [1, 1, 1], text: 'T-2 Running work' } })
+    // the tab is drawn anew on the way back: the same spot in the new elements
+    const b = make()
+    restoreSpot(b.root as unknown as Element, spot)
+    expect([b.chat.scrollTop, b.work.scrollTop]).toEqual([420, 35])
+    expect(b.lane.focused).toEqual({ preventScroll: true })
+    // what had the focus is gone (another element there now): the scrolls only
+    const c = make()
+    c.lane.textContent = 'T-9 Something else'
+    restoreSpot(c.root as unknown as Element, spot)
+    expect(c.chat.scrollTop).toBe(420)
+    expect(c.lane.focused).toBeUndefined()
+    expect(spotOf(null)).toBeUndefined()
   })
 
   test('a task opened from elsewhere opens its page directly, and Back brings its row into view', async () => {
@@ -6116,7 +6504,7 @@ describe("T-1896, T-2010: the strip just above the prompt box shows core's band 
     expect(scouted).toEqual(['gaps-bot'])
   })
 
-  test('T-2010: a worker running, a task in the merge queue, one next up and one waiting for you give all four rows, in bandItems\' order', async () => {
+  test('T-2010, T-2025: a worker running, a task in the merge queue, one next up and one waiting for you: the strip draws bandItems\' rows in order, less the next one', async () => {
     const nowMs = Date.now()
     const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
     const t = (id: string, status: string, more: Record<string, unknown> = {}) => ({ id, title: `Title of ${id}`, status, created_at: iso(60), updated_at: iso(60), files: [`src/${id}/`], timeline: [], attempts: 1, priority: 0, after: [], ...more })
@@ -6136,9 +6524,23 @@ describe("T-1896, T-2010: the strip just above the prompt box shows core's band 
     expect(order.slice(2)).toEqual(['next T-3', 'you T-4'])
     expect((view.band ?? []).map(x => ({ id: x.id, kind: x.kind, icon: x.icon }))).toEqual(core.map(x => ({ id: x.id, kind: x.kind, icon: x.icon })))
     const strip = stripOf((await draw(props(view.band ?? [], []))).html)
-    expect([...strip.matchAll(/data-agent="(\w+)" data-task="(T-\d)"/g)].map(m => `${m[1]} ${m[2]}`)).toEqual(order)
-    expect(strip).toMatch(/data-task="T-3".*class="agent-stage">next up</s)
+    expect([...strip.matchAll(/data-agent="(\w+)" data-task="(T-\d)"/g)].map(m => `${m[1]} ${m[2]}`)).toEqual(order.filter(o => !o.startsWith('next')))
+    expect(strip).not.toContain('data-task="T-3"')
+    expect(strip).not.toContain('next up')
     expect(strip).toMatch(/data-task="T-4".*class="agent-stage">waiting</s)
+  })
+
+  test('T-2025: run + next + you rows draw no next row; a band of only a next row draws no strip', async () => {
+    const { html } = await draw(props([row('T-1', 'run'), row('T-2', 'next', { state: 'next up' }), row('T-3', 'you')], []))
+    const strip = stripOf(html)
+    expect([...strip.matchAll(/data-agent="(\w+)" data-task="(T-\d)"/g)].map(m => `${m[1]} ${m[2]}`)).toEqual(['run T-1', 'you T-3'])
+    expect(html).not.toContain('data-agent="next"')
+    const only = (await draw(props([row('T-2', 'next', { state: 'next up' })], [scout('idle-bot', false)]))).html
+    expect(only).not.toContain('agents-strip')
+    expect(only).not.toContain('agent-row')
+    const withScout = (await draw(props([row('T-2', 'next')], [scout('a-bot', true)]))).html
+    expect(withScout).toContain('data-scout="a-bot"')
+    expect(withScout).not.toContain('data-agent="next"')
   })
 
   test('no cap: every row shows, with no "+N more"; a scout with no handler is no button', async () => {

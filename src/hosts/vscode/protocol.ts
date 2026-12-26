@@ -382,7 +382,9 @@ export type PanelSettings = {
  */
 /** T-1937: a page's place in its list: `prev` and `next` the marks of its buttons ("‹", "›"), `place` the words
  *  between them with `{n}` and `{of}` for the numbers ("{n} of {of}"). */
-export type PanelPageNav = { prev: string; next: string; place: string }
+/** T-2022: `back` holds the task page's Back button for each tab it can be opened from ("‹ Tasks", "‹ Chat"), in core's
+ *  page-header words (backText, BACK_ARROW). */
+export type PanelPageNav = { prev: string; next: string; place: string; back?: Partial<Record<BoardPage, string>> }
 
 export type PanelIdle = { kind: 'fresh' | 'paused' | 'waiting' | 'done'; text: string; hint?: string; next: { id: string; title: string }[]; more: number }
 

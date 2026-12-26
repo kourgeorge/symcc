@@ -27,7 +27,7 @@ afterAll(async () => {
 })
 
 /** A backend that keeps what it is sent and lets the test say what serve says. */
-async function fake(more: { page?: string; bound?: { folder: string }; editorInfo?: () => ExtensionToWebview } = {}) {
+async function fake(more: { page?: string; bound?: { folder: string }; editorInfo?: () => ExtensionToWebview; poll?: boolean; pollMs?: number } = {}) {
   const webview = await mkdtemp(join(tmpdir(), 'symcc-front-'))
   dirs.push(webview)
   await writeFile(join(webview, 'webview.js'), '')
@@ -43,7 +43,15 @@ async function fake(more: { page?: string; bound?: { folder: string }; editorInf
       setting: (k, v) => void settings.push([String(k), v]),
       ...(more.editorInfo ? { editorInfo: more.editorInfo } : {}),
     },
-    { page: more.page ?? '<html>{{NONCE}}</html>', webview, local: true, log: () => undefined, ...(more.bound ? { bound: more.bound } : {}) },
+    {
+      page: more.page ?? '<html>{{NONCE}}</html>',
+      webview,
+      local: true,
+      log: () => undefined,
+      ...(more.bound ? { bound: more.bound } : {}),
+      ...(more.poll ? { poll: true } : {}),
+      ...(more.pollMs ? { pollMs: more.pollMs } : {}),
+    },
   )
   fronts.push(front)
   const base = `http://127.0.0.1:${front.port}`
@@ -229,11 +237,14 @@ test("T-1987: a bound page changes none of VS Code's settings, whose agents run 
   expect(webviewSent(own.sent).map(m => m.type)).toEqual(['agents-set'])
 })
 
-/** page.html's own script, run on fakes of the browser bits it uses: what it tells the webview, its streams and timer. */
-function runPageScript(html: string) {
+/** page.html's own script, run on fakes of the browser bits it uses: what it tells the webview, its streams, polls and timers. */
+function runPageScript(html: string, search = '') {
   const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(html)![1]!
   const told: unknown[] = []
   const posted: unknown[] = []
+  // T-2026: each /poll the page makes, for the test to answer (a JSON body, or a failed fetch)
+  type FakePoll = { url: string; answer: (body: unknown) => void; fail: () => void }
+  const polls: FakePoll[] = []
   type FakeStream = { onopen?: () => void; onerror?: () => void; onmessage?: (e: { data: string }) => void; on: Record<string, (e: { data: string }) => void>; closed: boolean }
   const streams: FakeStream[] = []
   const body = /<body\b([^>]*)>/.exec(html)![1]!
@@ -246,17 +257,23 @@ function runPageScript(html: string) {
     visibilityState: 'visible',
     addEventListener: (k: string, f: () => void) => void (doc[k] = f),
   }
-  // one fake clock: the watchdog's timer, run by `wait`
+  // one fake clock: the watchdog's and the polls' timers, run by `wait`
   let now = 0
-  let timer: { at: number; f: () => void } | undefined
+  let timers: { id: number; at: number; f: () => void }[] = []
+  let ids = 0
   const fakes = {
     window: win,
     document,
-    location: { port: '1' },
+    location: { port: '1', search },
     localStorage: { getItem: () => null, setItem: () => undefined },
-    fetch: (_: string, init: { body: string }) => (posted.push(JSON.parse(init.body)), Promise.resolve()),
-    setTimeout: (f: () => void, ms: number) => ((timer = { at: now + ms, f }), 1),
-    clearTimeout: () => void (timer = undefined),
+    fetch: (url: string, init: { body?: string }) => {
+      if (!url.startsWith('/poll?')) return (posted.push(JSON.parse(init.body!)), Promise.resolve())
+      return new Promise((done, fail) =>
+        polls.push({ url, answer: body => done({ ok: true, json: () => Promise.resolve(body) }), fail: () => fail(new Error('down')) }),
+      )
+    },
+    setTimeout: (f: () => void, ms: number) => (timers.push({ id: ++ids, at: now + ms, f }), ids),
+    clearTimeout: (id: number) => void (timers = timers.filter(t => t.id !== id)),
     EventSource: class {
       onopen?: () => void
       onerror?: () => void
@@ -282,9 +299,10 @@ function runPageScript(html: string) {
   new Function(...Object.keys(fakes), script)(...Object.values(fakes))
   const wait = (ms: number) => {
     now += ms
-    while (timer && timer.at <= now) {
-      const t = timer
-      timer = undefined
+    for (;;) {
+      const t = timers.filter(t => t.at <= now).sort((a, b) => a.at - b.at)[0]
+      if (!t) break
+      timers = timers.filter(x => x !== t)
       t.f()
     }
   }
@@ -293,7 +311,7 @@ function runPageScript(html: string) {
     ;(doc.visibilitychange as () => void)()
   }
   const send = (win.acquireVsCodeApi as () => { postMessage: (m: unknown) => void })().postMessage
-  return { told, posted, streams, get stream() { return streams.at(-1)! }, wait, visible, send }
+  return { told, posted, streams, polls, get stream() { return streams.at(-1)! }, get poll() { return polls.at(-1)! }, wait, visible, send }
 }
 
 test('T-1987: when its event stream drops, a bound page says VS Code closed (once), and asks for the board again when it is back', async () => {
@@ -405,4 +423,196 @@ test('T-2017: a stream starts with retry: 1000 and gets a beat event every beatM
   expect(text.startsWith(': symcc\nretry: 1000\n\n')).toBe(true)
   expect(text).toContain('event: beat\ndata: {}\n\n')
   expect(took >= 250 && took < 5_000).toBe(true)
+})
+
+type PollAnswer = { seq: number; gap?: true; messages: { event?: string; data: Record<string, unknown> }[] }
+/** T-2026: one /poll, as a promise of its answer, and whether it has come yet */
+function pollOnce(base: string, token: string, client: string, after?: number, more: Record<string, string> = {}) {
+  let came = false
+  const res = fetch(`${base}/poll?token=${token}&client=${client}${after === undefined ? '' : `&after=${after}`}`, { headers: more })
+  const answer = res.then(async r => {
+    came = true
+    return { status: r.status, body: r.status === 200 ? (JSON.parse(await r.text()) as PollAnswer) : undefined }
+  })
+  return { answer, came: () => came }
+}
+
+test('T-2026: a poll with nothing new waits and answers as soon as serve sends one, or the tab gets a reply', async () => {
+  const { front, base, post, emit } = await fake()
+  emit({ kind: 'webview', message: { type: 'view', tasks: ['old'] } })
+  // the first poll (no after) answers at once with the newest view, as after a gap
+  const first = (await pollOnce(base, front.token, 'a').answer).body!
+  expect(first.gap).toBe(true)
+  expect(first.messages).toEqual([{ data: { type: 'view', tasks: ['old'] } }])
+
+  const held = pollOnce(base, front.token, 'a', first.seq)
+  await pause(150)
+  expect(held.came()).toBe(false)
+  emit({ kind: 'webview', message: { type: 'chat', items: [], busy: false } })
+  const got = (await held.answer).body!
+  expect(got.gap).toBe(undefined)
+  expect(got.messages).toEqual([{ data: { type: 'chat', items: [], busy: false } }])
+  expect(got.seq > first.seq).toBe(true)
+
+  // a post from the tab: its answer (ready → engine) goes to this tab's poll only; serve's host actions keep their event
+  const mine = pollOnce(base, front.token, 'a', got.seq)
+  const other = pollOnce(base, front.token, 'b', got.seq)
+  await pause(50)
+  expect((await post('a', { type: 'ready' })).status).toBe(204)
+  expect((await mine.answer).body!.messages).toEqual([{ data: { type: 'engine', engine: { state: 'ready' } } }])
+  await pause(50)
+  expect(other.came()).toBe(false)
+  emit({ kind: 'editor', action: { do: 'copy', text: 'x' } })
+  expect((await other.answer).body!.messages).toEqual([{ event: 'host', data: { do: 'copy', text: 'x' } }])
+  expect(front.tabs()).toBe(2)
+})
+
+test('T-2026: a poll with nothing new times out empty; a new poll from the same tab ends the old one', async () => {
+  const { front, base } = await fake({ pollMs: 300 })
+  const { seq } = (await pollOnce(base, front.token, 'a').answer).body!
+  const started = Date.now()
+  const empty = (await pollOnce(base, front.token, 'a', seq).answer).body!
+  const took = Date.now() - started
+  expect(empty).toEqual({ seq, messages: [] })
+  expect(took >= 250 && took < 5_000).toBe(true)
+
+  const old = pollOnce(base, front.token, 'a', seq)
+  await pause(50)
+  const next = pollOnce(base, front.token, 'a', seq)
+  expect((await old.answer).body).toEqual({ seq, messages: [] })
+  await pause(100)
+  expect(next.came()).toBe(false)
+  expect((await next.answer).body).toEqual({ seq, messages: [] })
+})
+
+test('T-2026: a poll whose after is older than the backlog gets the newest view and chat only; one inside it gets what came after', async () => {
+  const { front, base, emit } = await fake()
+  emit({ kind: 'webview', message: { type: 'view', n: 1 } })
+  emit({ kind: 'webview', message: { type: 'chat', n: 1 } })
+  const { seq: before } = (await pollOnce(base, front.token, 'a').answer).body!
+  for (let i = 0; i < 300; i++) emit({ kind: 'webview', message: { type: 'step', i } })
+  emit({ kind: 'webview', message: { type: 'view', n: 2 } })
+  emit({ kind: 'webview', message: { type: 'chat', n: 2 } })
+  const old = (await pollOnce(base, front.token, 'a', before).answer).body!
+  expect(old.gap).toBe(true)
+  expect(old.messages.map(m => m.data)).toEqual([{ type: 'view', n: 2 }, { type: 'chat', n: 2 }])
+
+  // inside the backlog: every other message after it, and of the views and chats only the newest
+  emit({ kind: 'webview', message: { type: 'step', i: 300 } })
+  emit({ kind: 'webview', message: { type: 'view', n: 3 } })
+  emit({ kind: 'webview', message: { type: 'step', i: 301 } })
+  emit({ kind: 'webview', message: { type: 'view', n: 4 } })
+  const recent = (await pollOnce(base, front.token, 'a', old.seq).answer).body!
+  expect(recent.gap).toBe(undefined)
+  expect(recent.messages.map(m => m.data)).toEqual([{ type: 'step', i: 300 }, { type: 'step', i: 301 }, { type: 'view', n: 4 }])
+  // an after from beyond what this front sent (another start) is a gap too
+  expect((await pollOnce(base, front.token, 'a', recent.seq + 1000).answer).body!.gap).toBe(true)
+})
+
+test('T-2026: a poll with a wrong token, Host or Origin gets 403; with no client 400; the next good one still works', async () => {
+  const { front, base } = await fake()
+  expect((await pollOnce(base, 'wrong', 'a').answer).status).toBe(403)
+  expect((await pollOnce(base, `${front.token}x`, 'a').answer).status).toBe(403)
+  expect((await pollOnce(base, front.token, 'a', undefined, { origin: 'https://evil.example' }).answer).status).toBe(403)
+  expect((await pollOnce(base, front.token, 'a', undefined, { host: 'evil.example' }).answer).status).toBe(403)
+  expect((await fetch(`${base}/poll?token=${front.token}`)).status).toBe(400)
+  expect((await pollOnce(base, front.token, 'a').answer).status).toBe(200)
+})
+
+const settle = () => pause(5)
+
+test('T-2026: a page told to poll (data-poll or ?poll=1) long-polls, handles each message as the stream would, and asks again after a gap or error', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const server = await fake({ page, poll: true })
+  const plain = await fake({ page })
+  const pollPage = await (await fetch(`${server.base}/?token=${server.front.token}`)).text()
+  const plainPage = await (await fetch(`${plain.base}/?token=${plain.front.token}`)).text()
+  expect(/<body\b[^>]*data-poll="1"/.test(pollPage)).toBe(true)
+  expect(/<body\b[^>]*data-poll/.test(plainPage)).toBe(false)
+  expect(runPageScript(plainPage).streams.length).toBe(1)
+  for (const run of [runPageScript(pollPage), runPageScript(plainPage, '?token=t&poll=1')]) {
+    expect(run.streams.length).toBe(0)
+    // what the webview posts waits for the first answer; its own ready is not asked twice
+    run.send({ type: 'ready' })
+    expect(run.posted).toEqual([])
+    expect(run.poll.url.includes('after=')).toBe(false)
+    run.poll.answer({ seq: 4, gap: true, messages: [{ data: { type: 'view', n: 1 } }] })
+    await settle()
+    expect(run.told).toEqual([{ type: 'view', n: 1 }])
+    expect(run.posted).toEqual([{ type: 'ready' }])
+    expect(run.polls.length).toBe(2)
+    expect(run.poll.url.endsWith('&after=4')).toBe(true)
+    // an empty answer (timed out) polls again from the same seq, and asks for nothing
+    run.poll.answer({ seq: 4, messages: [] })
+    await settle()
+    run.send({ type: 'send', text: 'up' })
+    run.poll.answer({ seq: 6, messages: [{ data: { type: 'chat', n: 1 } }, { data: { type: 'step', n: 2 } }] })
+    await settle()
+    expect(run.told).toEqual([{ type: 'view', n: 1 }, { type: 'chat', n: 1 }, { type: 'step', n: 2 }])
+    expect(run.posted).toEqual([{ type: 'ready' }, { type: 'send', text: 'up' }])
+    expect(run.poll.url.endsWith('&after=6')).toBe(true)
+    // a gap: it asks for everything again
+    run.poll.answer({ seq: 900, gap: true, messages: [{ data: { type: 'view', n: 2 } }] })
+    await settle()
+    expect(run.posted).toEqual([{ type: 'ready' }, { type: 'send', text: 'up' }, { type: 'ready' }])
+    // an error: posts wait, retried after 1 s, then 2 s, ... up to 5 s; back, it asks again
+    run.posted.length = 0
+    const polls = run.polls.length
+    run.poll.fail()
+    await settle()
+    run.send({ type: 'send', text: 'while down' })
+    run.wait(999)
+    expect(run.polls.length).toBe(polls)
+    run.wait(1)
+    await settle()
+    expect(run.polls.length).toBe(polls + 1)
+    for (const ms of [2_000, 4_000, 5_000, 5_000]) {
+      run.poll.fail()
+      await settle()
+      run.wait(ms - 1)
+      await settle()
+      expect(run.polls.length).toBe(polls + 1)
+      run.wait(1)
+      await settle()
+      expect(run.polls.length).toBe(polls + 2)
+      run.polls.splice(polls, 1)
+    }
+    run.poll.answer({ seq: 901, messages: [] })
+    await settle()
+    expect(run.posted).toEqual([{ type: 'ready' }, { type: 'send', text: 'while down' }])
+  }
+})
+
+test('T-2026: a page whose stream fails to open twice falls back to polling; one that opened once never does', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const f = await fake({ page })
+  const html = await (await fetch(`${f.base}/?token=${f.front.token}`)).text()
+  const run = runPageScript(html)
+  run.stream.onerror!()
+  expect(run.polls.length).toBe(0)
+  run.stream.onerror!()
+  expect(run.streams[0]!.closed).toBe(true)
+  expect(run.polls.length).toBe(1)
+  run.poll.answer({ seq: 1, gap: true, messages: [] })
+  await settle()
+  expect(run.posted).toEqual([{ type: 'ready' }])
+  // the watchdog is off: no stream is reopened
+  run.wait(100_000)
+  expect(run.streams.length).toBe(1)
+
+  // a stream that opens but never hears a thing, twice (a link that holds the stream back), falls back too
+  const held = runPageScript(html)
+  held.stream.onopen!()
+  held.wait(35_000)
+  expect(held.streams.length).toBe(2)
+  held.stream.onopen!()
+  held.wait(35_000)
+  expect(held.polls.length).toBe(1)
+  expect(held.streams.length).toBe(2)
+
+  const ok = runPageScript(html)
+  ok.stream.onopen!()
+  ok.stream.onmessage!({ data: '{"type":"view"}' })
+  for (let i = 0; i < 5; i++) ok.stream.onerror!()
+  expect(ok.polls.length).toBe(0)
 })

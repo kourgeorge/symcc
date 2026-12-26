@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PanelAction, PanelActionId, PanelLane, PanelSeg, PanelStage, PanelStation, PanelStep, PanelTask, PanelTrain, PanelView } from '../../protocol'
-import type { Say } from './App'
+import type { Focus, Say } from './App'
 import { ask } from './bridge'
 import { Segs, segsText } from './now-segs'
 import { Icon, Linked, Size, TaskId, ago, duration, stageWord, tokensWord, useNow } from './parts'
@@ -89,12 +89,19 @@ export function LaneHeader({ stages, columns }: { stages?: readonly PanelStage[]
  * running one always shows the board's own Pause and Drop (the engine stops its worker either way); Drop asks first.
  * T-1888: a running one draws its stage track on that title row (the title is cut to make room), lined up with the
  * header's `columns`; each running lane is its own block with a divider under it.
+ * T-2022: the lane in `focus` (the one whose task page Back came from) is marked and takes the focus again.
  */
-export function LaneRow({ lane, step, task, stages, columns, onSay, onTask }: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: readonly PanelStage[]; columns?: readonly PanelStation[]; onSay: Say; onTask: (id: string) => void }) {
+export function LaneRow({ lane, step, task, stages, columns, focus, onSay, onTask }: { lane: PanelLane; step?: PanelStep; task?: PanelTask; stages?: readonly PanelStage[]; columns?: readonly PanelStation[]; focus?: Focus | null; onSay: Say; onTask: (id: string) => void }) {
   const now = useNow(1000)
   const [confirm, setConfirm] = useState(false)
   const [why, setWhy] = useState('')
   const [sending, setSending] = useState<PanelActionId | null>(null)
+  // only Back's focus: a Needs-you click on a task that also has a lane must land on the need above, not here
+  const focused = !!focus?.back && focus.id === lane.id
+  const li = useRef<HTMLLIElement | null>(null)
+  useEffect(() => {
+    if (focused) li.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [focus])
   const station = lane.stations[lane.at]
   const done = lane.doneMs !== undefined
   // T-1792: a merged lane says when, as the Live tab's: "merged 3m ago" ("merged just now" in its first minute)
@@ -114,7 +121,7 @@ export function LaneRow({ lane, step, task, stages, columns, onSay, onTask }: { 
       .finally(() => setSending(null))
   }
   return (
-    <li className={`lane${done ? ' merged' : ' lane-divided'}${!done && lane.waiting?.length ? ' has-waiting' : ''}`}>
+    <li ref={el => void (li.current = el)} className={`lane${done ? ' merged' : ' lane-divided'}${!done && lane.waiting?.length ? ' has-waiting' : ''}${focused ? ' focused' : ''}`}>
       <div className="row-line">
         <button type="button" className="row" onClick={() => onTask(lane.id)} title={`${lane.id} ${lane.title}${tracked && what ? ` · ${what}` : ''}${facts ? ` · ${facts}` : ''}`}>
           {/* T-1942: one play mark for every active lane, as Claude Code's Live tab's "▶"; the track shows the stage.

@@ -3,8 +3,8 @@
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
 import { scoutListRows, scoutButtons, scoutSourceText, scoutSourceTone, type ViewScout, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S } from '../../engine/engine'
-import { type BoardTask, type DiffFile, isFinished, needsYou, newestFirst, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, DEFAULT_NAME, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, liveTrains, type OrgMemNote, panelSections, localOffset, liveNowSegs, liveColumns, messageTasks, whereLine, bandItems, bandNote } from '../../engine/engine'
-import type { PanelBandRow, PanelDoneDay, PanelFollows, PanelNeed, PanelNews, PanelScout, PanelScoutRun, PanelStation, PanelView, PanelPageNav } from './protocol'
+import { type BoardTask, type DiffFile, isFinished, needsYou, newestFirst, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, DEFAULT_NAME, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, liveTrains, type OrgMemNote, panelSections, localOffset, liveNowSegs, liveColumns, messageTasks, whereLine, BACK_ARROW, backText, type PageFrom, bandItems, bandNote } from '../../engine/engine'
+import type { PanelBandRow, PanelDoneDay, PanelFollows, PanelNeed, PanelNews, PanelScout, PanelScoutRun, PanelStation, PanelView, PanelPageNav, BoardPage } from './protocol'
 import { ms, meta, reportResultOf, taskNeed, chatAsks, depIndex, type TrackBoard, type MergedRead, panelTask, isSentBack, tryRowsOf, SENT_BACK_MARK } from './view-task'
 import { panelLane, PANEL_STAGES, panelOrgMem, panelIdle, panelUpNext, panelNow, panelBranches, panelToday } from './view-live'
 export { checkerOf, statusWord, taskSessions, TIMELINE_SHOWN, CHECKER_SHOWN_CHARS, MERGED_HINT } from './view-task'
@@ -104,10 +104,13 @@ function backlogNewestFirst(tasks: BoardTask[]): BoardTask[] {
   return tasks.map(t => (t.status === 'backlog' ? backlog[i++]! : t))
 }
 
+/** T-2022: the board's tabs as core's page header names them; its Now pane sits under the Chat tab. */
+const BACK_FROM: Record<BoardPage, PageFrom> = { now: 'chat', board: 'tasks', trees: 'worktrees', scouts: 'scouts', memory: 'memory', settings: 'settings', guide: 'guide' }
 /** T-1937: the task page's ‹ › and "N of M" in core's words: the pieces core's page header (whereLine) draws on
  *  Claude Code's task page, its numbers made `{n}` and `{of}` for the webview to fill in. */
 export function pageNav(): PanelPageNav {
   const [prev, place, next] = whereLine('tasks', '', { n: 1, of: 2, prev: '', next: '' }, 0).right
+  const back = Object.fromEntries(Object.entries(BACK_FROM).map(([p, from]) => [p, `${BACK_ARROW}${backText(from)}`])) as Record<BoardPage, string>
   return {
     prev: prev!.text,
     next: next!.text,
@@ -115,6 +118,7 @@ export function pageNav(): PanelPageNav {
       .trim()
       .replace(/^1(?!\d)/, '{n}')
       .replace(/(?<!\d)2$/, '{of}'),
+    back,
   }
 }
 const PAGE_NAV = pageNav()
