@@ -4,7 +4,7 @@ import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
 import type { RenderChildren } from 'claude-code'
 import { row } from './arrows'
-import { SCOUT_CRON_HINT, scoutEditPageVs, scoutEditSettings, scoutPageVs, scoutsListVs } from './vscode-scouts'
+import { SCOUT_CRON_HINT, scoutEditPageVs, scoutEditSettings, scoutPageVs, scoutsListVs, scoutView, type ScoutResetAsk } from './vscode-scouts'
 import { claudeHost } from '../host'
 import { pageHeader, type PageHeader } from './page-header'
 
@@ -112,23 +112,39 @@ export async function scoutsPage($: $, pane: PaneParts) {
     const closeRun = showRun('')
     // the page header (T-751): ‹ Scouts and its place in the list, its name and what it does, its state, its buttons
     const at = placeIn(scoutListNames(scouts), sc.name)
-    const openScout = (name: string) => act(() => panelValues($).updateScoutOpen(() => name))
+    const redraw = () => $.ui.invalidate('ui.render')
+    const openScout = (name: string) => act(() => ((scoutView.confirmReset = ''), panelValues($).updateScoutOpen(() => name)))
+    const buttons = scoutButtons(sc)
+    // T-2028: Reset to built-in deletes the project's file (.symcc/ isn't in git), so it asks first, as roles and OpenCode do
+    const resetAsk: ScoutResetAsk | null =
+      scoutView.confirmReset === sc.name && buttons.some(b => b.id === 'scout-reset')
+        ? {
+            text: `Reset scout ${sc.name} to the built-in one and delete ${scoutFile(sc.name, S.N.name)}?`,
+            yes: act(async () => {
+              scoutView.confirmReset = ''
+              $.ui.toast(S.N.toast(await resetScout(claudeHost($), sc.name)))
+              redraw()
+            }),
+            no: () => ((scoutView.confirmReset = ''), redraw()),
+          }
+        : null
+    const leave = (f: () => void) => () => ((scoutView.confirmReset = ''), f())
     const onPress: Record<string, () => void> = {
-      'scout-run': act(async () => $.ui.toast(S.N.toast(await runScoutNow(claudeHost($), sc.name)))),
-      'scout-edit': act(() => editScout(claudeHost($), sc)),
-      'scout-pause': act(async () => $.ui.toast(S.N.toast(await setScoutPaused(claudeHost($), sc.name, !sc.paused)))),
-      // T-2014: a replaced built-in scout goes back to the plugin's one
-      'scout-reset': act(async () => $.ui.toast(S.N.toast(await resetScout(claudeHost($), sc.name)))),
+      'scout-run': leave(act(async () => $.ui.toast(S.N.toast(await runScoutNow(claudeHost($), sc.name))))),
+      'scout-edit': leave(act(() => editScout(claudeHost($), sc))),
+      'scout-pause': leave(act(async () => $.ui.toast(S.N.toast(await setScoutPaused(claudeHost($), sc.name, !sc.paused))))),
+      // T-2014: a replaced built-in scout goes back to the plugin's one (T-2028: after the question)
+      'scout-reset': () => ((scoutView.confirmReset = sc.name), redraw()),
     }
     const header: PageHeader = {
       from: 'scouts', label: sc.name, place: at, title: scoutAbout(sc), color: 'claude',
       state: scoutStateGroups(sc, nowMs, shown[0]),
-      buttons: scoutButtons(sc).map(b => ({ ...b, onPress: onPress[b.id] ?? (() => undefined) })),
+      buttons: buttons.map(b => ({ ...b, onPress: onPress[b.id] ?? (() => undefined) })),
       onBack: openScout(''), onPrev: at ? openScout(at.prev) : () => undefined, onNext: at ? openScout(at.next) : () => undefined,
-      backFocus: true, nav: NAV_KEYS.claude, backKey: 'scout-back',
+      backFocus: !resetAsk, nav: NAV_KEYS.claude, backKey: 'scout-back',
     }
     // VS Code's side panel: the same header, then its own sections (see vscode-scouts.tsx)
-    if (pane.vscode) return scoutPageVs($, pane, sc, place.run, header)
+    if (pane.vscode) return scoutPageVs($, pane, sc, place.run, header, resetAsk)
     if (opened) {
       // one run's page: its line, then its full report (from its file)
       const text = (await readScoutRunReport(host, opened.run))?.trim() ?? ''
@@ -162,6 +178,15 @@ export async function scoutsPage($: $, pane: PaneParts) {
     return (
       <Box flexDirection="column" gap={1}>
         {pageHeader(pane, header)}
+        {resetAsk ? (
+          <Box key="scout-reset-box" flexDirection="column" borderStyle="round" borderColor={C('warning')} paddingX={1}>
+            <Text color={C('warning')}>{resetAsk.text}</Text>
+            <Box flexDirection="row" gap={1}>
+              <Button key="scout-reset-yes" label="Yes, reset (y)" hotkey="y" autoFocus onPress={resetAsk.yes} />
+              <Button key="scout-reset-cancel" label="Cancel (x)" hotkey="x" onPress={resetAsk.no} />
+            </Box>
+          </Box>
+        ) : null}
         <Text color={C('inactive')}>{scoutProjectsLine(sc.projects, pane.v.projects)}</Text>
         {sc.warning || (problem && !sc.running) ? (
           <Box flexDirection="column">
@@ -242,7 +267,7 @@ export async function scoutsPage($: $, pane: PaneParts) {
       {scouts.map((x, i) => {
         const r = rows[i]!
         return (
-          <Button key={row(`scout:${x.name}`)} plain label={`${x.name}: ${scoutRow(x, nowMs).state || 'waiting'}`} autoFocus={i === 0 ? true : undefined} onPress={act(() => panelValues($).updateScoutOpen(() => x.name))}>
+          <Button key={row(`scout:${x.name}`)} plain label={`${x.name}: ${scoutRow(x, nowMs).state || 'waiting'}`} autoFocus={i === 0 ? true : undefined} onPress={act(() => ((scoutView.confirmReset = ''), panelValues($).updateScoutOpen(() => x.name)))}>
             <Text color={C(r.tone)}>{`  ${r.icon} `}</Text>
             <Text bold={!x.paused} color={C(x.paused ? 'inactive' : 'claude')}>{r.name}</Text>
             {r.from ? <Text color={C(r.fromTone)}>{r.from}</Text> : null}

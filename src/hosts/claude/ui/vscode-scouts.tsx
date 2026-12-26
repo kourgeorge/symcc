@@ -76,7 +76,7 @@ export function scoutsListVs($: $, pane: PaneParts) {
       <Box key={`vs-scout-${x.name}`} flexDirection="row">
         <Text key="icon" color={C(r.tone)}>{hard(`${r.icon} `)}</Text>
         <Box key="name" flexShrink={0} minWidth={r.name.length}>
-          {vsLink(vs, row(`scout:${x.name}`), `${x.paused ? name : `**${name}**`}${pad}`, [[href, act(() => panelValues($).updateScoutOpen(() => x.name))]], x.paused)}
+          {vsLink(vs, row(`scout:${x.name}`), `${x.paused ? name : `**${name}**`}${pad}`, [[href, act(() => ((scoutView.confirmReset = ''), panelValues($).updateScoutOpen(() => x.name)))]], x.paused)}
         </Box>
         {r.from ? <Text key="from" color={C(r.fromTone)}>{hard(r.from)}</Text> : null}
         {r.every ? <Text key="every" color={C('inactive')}>{hard(r.every)}</Text> : null}
@@ -122,8 +122,14 @@ export function scoutsListVs($: $, pane: PaneParts) {
   )
 }
 
+/** T-2028: the scout whose Reset to built-in was pressed and now asks first ('' = none); both Claude Code pages read it. */
+export const scoutView = { confirmReset: '' }
+
+/** T-2028: Reset to built-in's question while it is shown: its words, then Yes, reset and Cancel. */
+export type ScoutResetAsk = { text: string; yes: () => void; no: () => void }
+
 /** One scout's page in VS Code, or one of its runs: `run` is when the open run ended ('' = none, the scout's page). */
-export async function scoutPageVs($: $, pane: PaneParts, sc: SymccScout, run: string, header: PageHeader) {
+export async function scoutPageVs($: $, pane: PaneParts, sc: SymccScout, run: string, header: PageHeader, resetAsk: ScoutResetAsk | null = null) {
   const { Box, Text, Button, act, C, vs } = pane
   const { Markdown } = vs
   const { nowMs } = pane
@@ -174,6 +180,15 @@ export async function scoutPageVs($: $, pane: PaneParts, sc: SymccScout, run: st
   return (
     <Box key="vs-scout-page" flexDirection="column" gap={1}>
       {vsPageHeader(pane, { ...header, color: 'text' })}
+      {resetAsk ? (
+        <Box key="scout-reset-box" flexDirection="column">
+          {plain('scout-reset-box-what', resetAsk.text, 'text')}
+          <Box key="scout-reset-box-yes-row" flexDirection="row" flexWrap="wrap" columnGap={2} alignItems="center">
+            <Button key="scout-reset-yes" label="Yes, reset" variant="primary" autoFocus onPress={resetAsk.yes} />
+            {vsLink(vs, 'scout-reset-cancel', mdLink('Cancel', vsHref('do', 'scout-reset-cancel/cancel')), [[vsHref('do', 'scout-reset-cancel/cancel'), resetAsk.no]])}
+          </Box>
+        </Box>
+      ) : null}
       {plain('vs-scout-projects-line', scoutProjectsLine(sc.projects, pane.v.projects), 'text')}
       {sc.warning || problem ? (
         <Box key="vs-scout-top" flexDirection="column">

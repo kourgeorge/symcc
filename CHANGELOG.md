@@ -35,6 +35,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
   timeline lines and its chat news line read "↺ sent back by the checker" in the warning colour, as Claude Code's
   board says, with the checker's first finding; a try that really failed (tests, clash, timeout) still shows failed, and
   so does a last try the checker failed with no tries left (T-2020).
+- Scouts: **Reset to built-in** on a replaced built-in scout's page now asks first on Claude Code and VS Code, as
+  OpenCode and roles do ("Reset scout <name> to the built-in one and delete .symcc/scouts/<name>.md?", Yes, reset /
+  Cancel); one click no longer deletes your edited file, which `.symcc/` keeps out of git (T-2028).
 - Web board: after its event stream drops (a phone tab that slept), the page asks for the whole board and chat
   again once it reconnects or is shown again, bound or not, so a message no longer waits for the next chat post;
   a stream silent for 35 s is reopened, with a heartbeat every 15 s (T-2017).
