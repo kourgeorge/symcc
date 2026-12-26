@@ -16,7 +16,7 @@ import { ScoutsPart, SafetyPart, AlertsPart, AdvancedPart } from './settings-sco
 import { ModelsPart } from './settings-models'
 import { PROVIDER_TEMPLATES } from '../../providers'
 import { TYPE_WORDS } from './models'
-import { BOUND_SET } from '../../../web/web-words'
+import { APPEARANCE_ABOUT, BOUND_SET } from '../../../web/web-words'
 import './settings.css'
 
 /** The page's sections in order; the `section` prop names one to show. */
@@ -100,7 +100,7 @@ function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[]
         ...(s ? [{ key: 'merge-checks', words: 'before anything merges merge checks tests checker code without tests your approval approve merge review' }] : []),
       ],
     },
-    { id: 'alerts', title: placed.get('alerts')?.title ?? TITLES.alerts, group: placed.get('alerts'), entries: [...board(placed.get('alerts')), machine('notify')] },
+    { id: 'alerts', title: placed.get('alerts')?.title ?? TITLES.alerts, group: placed.get('alerts'), entries: [...board(placed.get('alerts')), machine('notify'), ...(editor?.web ? [{ key: 'web-appearance', words: words('appearance theme dark light system mode colour color', APPEARANCE_ABOUT) }] : [])] },
     ...extra.map(p => ({ ...p, entries: board(p.group) })),
     {
       id: 'advanced',

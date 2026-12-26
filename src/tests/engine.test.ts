@@ -85,6 +85,7 @@ import * as m_core_task_sections from '../engine/core/task-sections'
 import * as m_core_test_sets_page from '../engine/core/test-sets-page'
 import * as m_core_text from '../engine/core/text'
 import * as m_core_timeline from '../engine/core/timeline'
+import * as m_core_tries_table from '../engine/core/tries-table'
 import * as m_core_view_slim from '../engine/core/view-slim'
 import * as m_core_width from '../engine/core/width'
 import * as m_core_workflows from '../engine/core/workflows'
@@ -174,6 +175,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./core/test-sets-page', m_core_test_sets_page],
   ['./core/text', m_core_text],
   ['./core/timeline', m_core_timeline],
+  ['./core/tries-table', m_core_tries_table],
   ['./core/view-slim', m_core_view_slim],
   ['./core/width', m_core_width],
   ['./core/workflows', m_core_workflows],

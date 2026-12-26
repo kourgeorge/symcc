@@ -95,6 +95,7 @@ export { checkerReportOf, type ReportPick, resolveReport, runLines, type Section
 export { deleteTestSetAsk, NEW_TEST_SET_TEXT, newTestSetId, NO_TEST_SETS_TEXT, RAW_TEST_SETS_TEXT, TEST_SET_FIELD_HELP, TEST_SET_FIELD_LABEL, TEST_SET_FIELDS, TEST_SETS_ABOUT, TEST_SETS_HEADS, TEST_SETS_TITLE, testSetCells, testSetCellTone, testSetCursorScope, type TestSetField, type TestSetGroup, testSetGroups, testSetId, testSetIds, testSetsCountText, testSetsKeys, testSetsLayout } from './core/test-sets-page'
 export { jsonObj, plural, shellQuote, shQuote } from './core/text'
 export { TIMELINE_COLOR, timelineEvent, timelineTime } from './core/timeline'
+export { triesRows, type TryRow } from './core/tries-table'
 export { slimView, slimViewStep, trimNote, VIEW_MAX_CHARS, VIEW_TARGET_CHARS } from './core/view-slim'
 export { cutTitle, padWidth, textWidth } from './core/width'
 export { WORKFLOW_NAMES, type WorkflowName } from './core/workflows'

@@ -5,7 +5,7 @@ import type { SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
 import { scoutListRows, scoutButtons, scoutSourceText, scoutSourceTone, type ViewScout, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S } from '../../engine/engine'
 import { type BoardTask, type DiffFile, isFinished, needsYou, newestFirst, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, DEFAULT_NAME, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, liveTrains, type OrgMemNote, panelSections, localOffset, liveNowSegs, liveColumns, messageTasks, whereLine, BACK_ARROW, backText, type PageFrom, bandItems, bandNote } from '../../engine/engine'
 import type { PanelBandRow, PanelDoneDay, PanelFollows, PanelNeed, PanelNews, PanelScout, PanelScoutRun, PanelStation, PanelView, PanelPageNav, BoardPage } from './protocol'
-import { ms, meta, reportResultOf, taskNeed, chatAsks, depIndex, type TrackBoard, type MergedRead, panelTask } from './view-task'
+import { ms, meta, reportResultOf, taskNeed, chatAsks, depIndex, type TrackBoard, type MergedRead, panelTask, isSentBack, sentBackTries, latestTry, tryRowsOf, SENT_BACK_MARK } from './view-task'
 import { panelLane, PANEL_STAGES, panelOrgMem, panelIdle, panelUpNext, panelNow, panelBranches, panelToday } from './view-live'
 export { checkerOf, statusWord, taskSessions, TIMELINE_SHOWN, CHECKER_SHOWN_CHARS, MERGED_HINT } from './view-task'
 
@@ -57,20 +57,35 @@ function newsOf(tasks: readonly BoardTask[], nowMs: number, known: ReadonlySet<s
     const reportResult = reportResultOf(t)
     // a finished task's timeline is kept in its own part file; the board keeps only its marks (merged, failed)
     const lines = t.timeline?.length ? t.timeline : (viewMarks(t) ?? []).map(m => ({ kind: m.kind, at: m.at, text: m.reason ?? '' }))
+    const facts = (h: (typeof lines)[number]) => h as { try?: number; reason?: string }
+    // T-2020: a send-back is one line, the try's (reason 'checker'); the checker's own line of that try is not repeated.
+    // A last try the checker failed is no send-back: its lines stay failed, as before
+    const fl = lines.map(h => ({ kind: h.kind, ...facts(h) }))
+    const latest = latestTry(t, fl)
+    const sentBack = sentBackTries(t, fl)
+    const backs = (h: (typeof lines)[number]) => isSentBack({ kind: h.kind, ...facts(h) }, sentBack, latest)
+    const sentTries = new Set(lines.filter(h => h.kind === 'failed' && facts(h).reason === 'checker' && backs(h)).map(h => facts(h).try ?? latest))
+    const rows = sentBack.size ? tryRowsOf(t) : undefined
     lines.forEach((h, i) => {
       const at = ms(h.at)
       if (at === undefined || at < from || !NEWS_KINDS.has(h.kind)) return
+      if (h.kind === 'checker-problems' && sentTries.has(facts(h).try ?? latest)) return
       const tone = isTimelineKind(h.kind) ? TIMELINE_KINDS[h.kind] : 'other'
       // a long command in it (the test command that failed) is the board's own setting, not news
-      const why = typeof (h as { result?: unknown }).result === 'string' ? (h as { result: string }).result.replace(/`[^`]{60,}`/g, '`…`') : undefined
+      const said = typeof (h as { result?: unknown }).result === 'string' ? (h as { result: string }).result.replace(/`[^`]{60,}`/g, '`…`') : undefined
+      const back = backs(h)
+      const row = back ? rows?.get(facts(h).try ?? latest) : undefined
+      const sent = back ? { mark: SENT_BACK_MARK, ...(row?.ended ? { word: row.ended } : {}) } : undefined
+      const why = row?.finding || said
       out.push({
         key: `${t.id}:${i}:${h.kind}`,
         task: t.id,
         title: t.title,
-        tone: tone === 'good' ? 'good' : tone === 'bad' ? 'bad' : 'other',
+        tone: sent ? 'warn' : tone === 'good' ? 'good' : tone === 'bad' ? 'bad' : 'other',
         kind: h.kind,
         text: h.text,
         atMs: at,
+        ...(sent ?? {}),
         ...(why ? { why } : {}),
         ...(reportResult && OUTCOME_NEWS_KINDS.has(h.kind) ? { reportResult } : {}),
         tasks: messageTasks(`${t.title} ${why ?? ''}`, t.id, known),
