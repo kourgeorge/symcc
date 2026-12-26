@@ -20,6 +20,11 @@ When a set of user-facing changes is ready to release, bump the version in both 
 - `examples/scouts/` no longer has `org-mem-review.md` and `org-reflection.md`: they are built in now. A board that
   already has its own copies keeps them, and they show as replaced (T-2014).
 
+### Fixed
+- Web board: after its event stream drops (a phone tab that slept), the page asks for the whole board and chat
+  again once it reconnects or is shown again, bound or not, so a message no longer waits for the next chat post;
+  a stream silent for 35 s is reopened, with a heartbeat every 15 s (T-2017).
+
 ## 0.7.28 (2026-12-26)
 
 The board's data shape stays 4; nothing is migrated.
