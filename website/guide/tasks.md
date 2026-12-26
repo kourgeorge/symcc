@@ -743,6 +743,23 @@ always says what happened ("T-743 merged", not "Good news: …").
 - **When you ask how, why or what it thinks:** the normal style, plain English and short
   sentences, with a table or a sketch when it helps.
 
+#### Your preferences: .symcc/owner.md
+
+`.symcc/owner.md` in the board's folder holds your confirmed preferences: plain Markdown, short
+lines under headings (for example "## Replies" / "- Short answers, no tables."). On a board with
+several projects, the board folder's file is the one used. Every lead, on every client (Claude
+Code, Copilot, OpenCode, VS Code/Cursor and the MCP `guide` tool), gets it at the end of its guide
+under "The owner's preferences", and takes it into account when it plans, recommends, writes
+tasks and talks to you. The file is read again each time the guide is built, so an edit counts
+from the next message; no file, or an empty one, adds nothing. Past 4,000 characters the text is
+cut, and the guide says "(cut: the rest is in .symcc/owner.md)".
+
+You confirm every line. The lead proposes one when you state a preference in the chat, and the
+org-reflection scout's report may have an "Owner's preferences" section: the lead asks you
+**Apply** or **Skip** for each line and writes only the applied ones into the file. You can also
+edit it by hand. Workers, checkers and scouts never get it: it is about how the lead works with
+you, not about the code.
+
 ### Messages between agents
 
 Every message on the way a task takes, in order. Each row says who sends it, who gets it, its form, and

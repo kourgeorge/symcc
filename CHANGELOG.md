@@ -11,6 +11,10 @@ When a set of user-facing changes is ready to release, bump the version in both 
   built-in** on its page, or `/symcc-scout <name> reset`, deletes your file so the built-in comes back. A built-in
   scout can't be removed: pause it instead. The Scouts list and each scout's page show where a scout comes from
   (built-in, replaced or added) on every board: Claude Code, OpenCode, VS Code/Cursor and the web board (T-2014).
+- The owner's profile: `.symcc/owner.md` in the board's folder holds your confirmed preferences, and every lead
+  (Claude Code, Copilot, OpenCode, VS Code/Cursor, the MCP `guide` tool) gets it at the end of its guide, read fresh
+  each time and cut at 4,000 characters with a note. The lead adds a line when you state a preference, and asks Apply
+  or Skip for each line org-reflection proposes. Workers, checkers and scouts don't get it (T-2015).
 
 ### Changed
 - `examples/scouts/` no longer has `org-mem-review.md` and `org-reflection.md`: they are built in now. A board that

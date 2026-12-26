@@ -1458,6 +1458,13 @@ test('each session is offered only the symcc tools it may call, and the lead get
     expect(toLead.system[0]!.text.startsWith(leadGuide(OPENCODE_FEATURES))).toBe(true)
     // T-1644: the guide ends with one line naming symcc's own docs, from the folder this copy runs from
     expect(toLead.system[0]!.text).toContain(`read ${PLUGIN_ROOT}/website/guide/docs.md first`)
+    // T-2015: the board folder's .symcc/owner.md (the owner's confirmed preferences) ends the lead's guide, read fresh
+    expect(toLead.system[0]!.text).not.toContain("The owner's preferences (from")
+    await writeFile(`${p.main}/.symcc/owner.md`, '## Replies\n- OC-PROFILE: short answers.\n')
+    const withProfile = (await ask(lead)).system[0]!.text
+    expect(withProfile).toContain("### The owner's preferences (from .symcc/owner.md; the owner confirmed each; take them into account when you plan, recommend, write tasks and talk to the owner)\n\n## Replies\n- OC-PROFILE: short answers.")
+    await rm(`${p.main}/.symcc/owner.md`, { recursive: true, force: true })
+    expect((await ask(lead)).system[0]!.text).toBe(toLead.system[0]!.text)
     // T-968: an owner's board action waiting as a "Meanwhile" line goes with the lead's next prompt as one quiet message
     // in its chat (not in the system prompt), and only once
     noteForLead('The owner dropped T-6.')
