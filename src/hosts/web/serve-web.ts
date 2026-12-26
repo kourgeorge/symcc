@@ -26,11 +26,11 @@ import { spawn } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
 import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, dirname, extname, join, resolve, sep } from 'node:path'
+import { delimiter, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EditorAction, EditorSettings, ExtensionToWebview } from '../vscode/contract'
 import { Engine } from '../vscode/extension/src/engine'
-import { LAN_WARNING, startWebFront, type Network, type WebEvent } from './web-front'
+import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebEvent } from './web-front'
 import { agentsNote, optionOf, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue, type WebSettings } from './web-settings'
 
 export type WebOptions = {
@@ -206,16 +206,6 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
       return null
     }
   }
-  /** T-1976: a formatted report page's text: only an .html file in the project's .symcc/reports (null: anything else). */
-  const reportPage = async (file: string): Promise<string | null> => {
-    try {
-      const real = await realpath(resolve(root, file))
-      if (!real.startsWith(join(root, '.symcc', 'reports') + sep) || extname(real) !== '.html') return null
-      return await readFile(real, 'utf8')
-    } catch {
-      return null
-    }
-  }
   /** T-1845: with no editor to open a file in, the page gets it read-only (show-text), or a notice that it can't. */
   const showInstead = async (a: Extract<EditorAction, { do: 'open-file' }>, why: string) => {
     const text = a.folder ? null : await projectText(a.path)
@@ -266,7 +256,7 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
       setting: changeSetting,
       openFile,
       readFile: projectText,
-      reportPage,
+      reportPage: reportPageIn(root),
     },
     {
       page,
