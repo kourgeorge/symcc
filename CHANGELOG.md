@@ -5,6 +5,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ## Unreleased
 
 ### Added
+- Web board: after the first whole board view, each tab gets only what changed (a view patch: the top-level keys that changed, and the task lists by task id), on the event stream and on long-poll alike; the page rebuilds the view, and asks for it whole again when it is out of step (T-2032).
 - Web board: the event stream, the long-poll answers and the page are gzipped when the browser asks for it, with each event and beat flushed at once, so the board keeps up over Tailscale or a tunnel; a browser that doesn't ask gets plain bytes as before (T-2031).
 - Web board: a long-poll path beside the event stream, for links that can't carry one (such as a Cloudflare
   Quick Tunnel). Add `&poll=1` to the link, or the page switches by itself after the stream fails to open twice;

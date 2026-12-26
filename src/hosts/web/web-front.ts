@@ -201,6 +201,65 @@ const POLL_GONE_MS = 60_000
 /** T-2026: the most messages kept for one polling tab alone (its replies) until it polls for them */
 const POLL_PENDING = 1000
 
+/** T-2032: how many of the last views the front keeps, to patch a polling tab a view or two behind */
+const VIEWS_KEPT = 4
+
+/**
+ * T-2032: what changed in the board's view, for a tab that holds view `base`: page.html applies it and gets view `vn`.
+ * `set` has each changed top-level key whole, `del` the keys gone; a changed list of items with ids (the tasks) is in
+ * `items` instead: its ids in order and the items whose JSON changed.
+ */
+export type ViewPatch = {
+  type: 'view-patch'
+  base: number
+  vn: number
+  set: Record<string, unknown>
+  del: string[]
+  items?: Record<string, { ids: string[]; set: Record<string, unknown> }>
+}
+/** T-2032: a view as the front keeps it: its number and each top-level key's JSON (keys set to undefined left out) */
+type HeldView = { n: number; view: Record<string, unknown>; json: Map<string, string> }
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+/** a list whose items all have a string id, none twice */
+function idList(v: unknown): v is { id: string }[] {
+  if (!Array.isArray(v)) return false
+  const ids = new Set<string>()
+  for (const x of v) {
+    if (!isRecord(x) || typeof x.id !== 'string' || ids.has(x.id)) return false
+    ids.add(x.id)
+  }
+  return true
+}
+function viewJson(view: Record<string, unknown>): Map<string, string> {
+  const json = new Map<string, string>()
+  for (const [k, v] of Object.entries(view)) {
+    const text = JSON.stringify(v)
+    if (text !== undefined) json.set(k, text)
+  }
+  return json
+}
+const sameJson = (a: Map<string, string>, b: Map<string, string>) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v)
+
+/** T-2032: the patch that takes a tab from view `from` to view `to` */
+function viewPatch(from: HeldView, to: HeldView): ViewPatch {
+  const set: Record<string, unknown> = {}
+  const items: NonNullable<ViewPatch['items']> = {}
+  for (const [k, text] of to.json) {
+    if (from.json.get(k) === text) continue
+    const was = from.view[k]
+    const now = to.view[k]
+    if (from.json.has(k) && idList(was) && idList(now)) {
+      const old = new Map(was.map(x => [x.id, JSON.stringify(x)]))
+      const changed: Record<string, unknown> = {}
+      for (const x of now) if (old.get(x.id) !== JSON.stringify(x)) changed[x.id] = x
+      items[k] = { ids: now.map(x => x.id), set: changed }
+    } else set[k] = now
+  }
+  const del = [...from.json.keys()].filter(k => !to.json.has(k))
+  return { type: 'view-patch', base: from.n, vn: to.n, set, del, ...(Object.keys(items).length ? { items } : {}) }
+}
+
 /** Same length and same characters, in a time that does not tell how much of it matched. */
 function sameText(a: string, b: string): boolean {
   if (a.length !== b.length) return false
@@ -254,11 +313,20 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   const log = o.log ?? (line => process.stderr.write(`symcc web: ${line}\n`))
 
   /** T-2026: one of the front's messages, numbered; `event` is the stream's event name (none: a plain message) */
-  type Entry = { seq: number; data: unknown; event?: string }
+  // T-2032: n is the view's number, on the newest view's entry when it is one the front patches
+  type Entry = { seq: number; data: unknown; event?: string; n?: number }
   type Waiting = { res: ServerResponse; after: number | undefined; timer: ReturnType<typeof setTimeout> }
   /** a tab: on the event stream (res), or polling (what was sent to it alone, and its one open poll) */
   // T-2031: gz is the stream's gzip in front of res, when the tab asked for it
-  type Client = { id: string; res?: ServerResponse; gz?: Gzip; poll?: { pending: Entry[]; waiting?: Waiting; seenMs: number } }
+  // T-2032: view is the view a stream tab holds (none: it gets the next one whole); a polling tab's viewAt is the view
+  // its answer `seq` brought (whole: a full one), and full says it asked (ready) for the whole view again
+  type Client = {
+    id: string
+    res?: ServerResponse
+    gz?: Gzip
+    view?: number
+    poll?: { pending: Entry[]; waiting?: Waiting; seenMs: number; full?: boolean; viewAt?: { n: number; seq: number; whole: boolean } }
+  }
   /** T-2031: the responses whose request takes gzip */
   const gzipped = new WeakSet<ServerResponse>()
   const clients = new Map<string, Client>()
@@ -280,10 +348,66 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       if (others.length > BACKLOG) floor = others.shift()!.seq
     }
   }
+  // T-2032: the views serve sent, newest last, and the patches to the newest from the ones before it (by base)
+  const views: HeldView[] = []
+  const patches = new Map<number, ViewPatch>()
+  /** the newest view for a tab that holds view `base`: a patch from it, or whole (base none or no longer kept) */
+  const viewMessage = (base: number | undefined): unknown => {
+    const now = views.at(-1)!
+    const from = base === undefined ? undefined : views.find(v => v.n === base)
+    if (!from || from === now) return lastView!.data
+    let patch = patches.get(from.n)
+    if (!patch) patches.set(from.n, (patch = viewPatch(from, now)))
+    return patch
+  }
+  let viewN = 0
+  const newView = (m: { type: 'view' } & Record<string, unknown>) => {
+    if (!isRecord(m.view)) {
+      // not a board view the page can patch (none of serve's): it goes out as it is, and the next view whole
+      views.length = 0
+      patches.clear()
+      for (const c of clients.values()) c.view = undefined
+      return toAll(m)
+    }
+    const json = viewJson(m.view)
+    const last = views.at(-1)
+    // the same view again (serve answers each tab's ready with one): the tabs have it
+    if (last && sameJson(last.json, json)) return
+    const held: HeldView = { n: ++viewN, view: m.view, json }
+    views.push(held)
+    if (views.length > VIEWS_KEPT) views.shift()
+    patches.clear()
+    record({ ...m, vn: held.n })
+    lastView!.n = held.n
+    for (const c of clients.values()) {
+      if (!c.res) {
+        flush(c)
+        continue
+      }
+      write(c, viewMessage(c.view))
+      c.view = held.n
+    }
+  }
+  /** T-2032: a stream tab's ready: the whole newest view again (a polling tab's next answer has it: poll.full) */
+  const viewAgain = (c: Client) => {
+    const now = views.at(-1)
+    if (!c.res || !now) return
+    write(c, lastView!.data)
+    c.view = now.n
+  }
   const missed = (c: Client, after: number | undefined) => {
     const gap = after === undefined || after < floor || after > seq
-    const from = gap ? [lastView, lastChat] : [lastView, lastChat, ...others].filter(e => e && e.seq > after)
-    const own = gap ? c.poll!.pending : c.poll!.pending.filter(e => e.seq > after)
+    const p = c.poll!
+    // T-2032: the newest view as this tab needs it: whole, as a patch from the one it holds, or not at all (it has it)
+    let view = lastView
+    if (lastView?.n !== undefined) {
+      const knows = !gap && p.viewAt !== undefined && after! >= p.viewAt.seq
+      const base = knows && (!p.full || p.viewAt!.whole) ? p.viewAt!.n : undefined
+      p.full = false
+      view = base === lastView.n ? undefined : { seq: lastView.seq, data: viewMessage(base), n: lastView.n }
+    } else if (!gap && lastView && lastView.seq <= after!) view = undefined
+    const from = gap ? [view, lastChat] : [view, lastChat, ...others].filter(e => e && (e === view || e.seq > after!))
+    const own = gap ? p.pending : p.pending.filter(e => e.seq > after!)
     const messages = [...from, ...own].filter((e): e is Entry => e !== undefined).sort((a, b) => a.seq - b.seq)
     return { gap, messages }
   }
@@ -293,6 +417,8 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     clearTimeout(w.timer)
     c.poll!.waiting = undefined
     c.poll!.seenMs = Date.now()
+    const sent = got.messages.find(e => e.n !== undefined)
+    if (sent) c.poll!.viewAt = { n: sent.n!, seq, whole: (sent.data as { type?: unknown }).type === 'view' }
     const body = { seq, messages: got.messages.map(e => (e.event ? { event: e.event, data: e.data } : { data: e.data })), ...(got.gap ? { gap: true } : {}) }
     send(w.res, 200, JSON.stringify(body), 'application/json; charset=utf-8')
   }
@@ -351,6 +477,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       if (e.surface === 'side') return
       const m = e.message as { type?: unknown; id?: unknown } | null
       if (m && typeof m.type === 'string' && REPLIES.has(m.type) && typeof m.id === 'number') return toTab(m as { type: string; id: number })
+      if (m && m.type === 'view') return newView(m as { type: 'view' } & Record<string, unknown>)
       return toAll(o.bound && m ? proxyBlank(m as ExtensionToWebview) : e.message)
     }
     const a = e.action
@@ -370,8 +497,12 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   const fromPage = (clientId: string, client: Client | undefined, m: { type: string } & Record<string, unknown>) => {
     if (m.type === 'ready') {
       if (client) {
+        // T-2032: a polling tab gets it with the engine's state, in the same answer
+        if (client.poll) client.poll.full = true
         write(client, { type: 'engine', engine: backend.state() })
         if (backend.editorInfo) write(client, o.bound ? proxyBlank(backend.editorInfo()) : backend.editorInfo())
+        // T-2032: and the whole view again (serve's answer to ready is mostly the same view, which goes to no tab)
+        viewAgain(client)
       }
     } else if (m.type === 'restart') return void backend.restart?.()
     else if (o.bound && BOUND_ONLY.has(m.type)) {
