@@ -1,12 +1,12 @@
 // Editing scout files: the panel's edit mode and the lead's scouts tool (moved out of scouts.ts, T-935).
 import type { SymccScout } from '../../types'
 import { scoutCronError, scoutCronOf } from '../core/scout-settings'
-import { type ScoutDef, cleanAgents, parseScout, scoutNameError, scoutDraftError, scoutText, scoutProjectNames, scoutProjectsError, everyMinutesOf, leadScoutNameError, leadScoutText, leadScoutsText, safeScoutFile, SCOUT_FILE_NAME_RULE, scoutFileNameError, scoutFile, everyText } from '../board'
+import { type ScoutDef, BUILT_IN_REMOVE_TEXT, hasBuiltIn, cleanAgents, parseScout, scoutNameError, scoutDraftError, scoutText, scoutProjectNames, scoutProjectsError, everyMinutesOf, leadScoutNameError, leadScoutText, leadScoutsText, safeScoutFile, SCOUT_FILE_NAME_RULE, scoutFileNameError, scoutFile, everyText } from '../board'
 import { publish } from './lead'
 import { S, scoutState, updateScoutOpen, type ScoutDraft } from './state'
 import type { Host } from '../host'
 import { path, load } from './store'
-import { scheduleScouts, loadScouts, pausedNow, runScoutNow, scoutRunsWithTasks } from './scouts'
+import { scheduleScouts, loadScouts, pausedNow, runScoutNow, scoutRunsWithTasks, builtInScoutText } from './scouts'
 
 /** A scout file's text, or null when there is none (or it can't be read). */
 export async function readScoutFile(host: Host, scout: string): Promise<string | null> {
@@ -14,6 +14,12 @@ export async function readScoutFile(host: Host, scout: string): Promise<string |
   if (rel === null) return null
   const file = path(rel)
   return (await host.fs.exists(file).catch(() => false)) ? await host.fs.read(file).catch(() => null) : null
+}
+
+/** T-2014: the text a scout's edit starts from: the project's file, else the built-in one's in the plugin (an edit
+ *  then writes the project's file, which replaces the built-in). Null when neither is there. */
+export async function scoutTextFor(host: Host, scout: string): Promise<string | null> {
+  return (await readScoutFile(host, scout)) ?? (await builtInScoutText(host, scout))
 }
 
 /** The panel's edit mode with its Cron box (T-1826): the cron as typed, '' or "none" for none. */
@@ -24,7 +30,7 @@ const scoutEditDraft = (): ScoutEditDraft | null => S.draft
 
 /** Opens the panel's edit mode for scout `sc`, filled from its file (or from what the panel knows). */
 export async function editScout(host: Host, sc: SymccScout) {
-  const text = await readScoutFile(host, sc.name)
+  const text = await scoutTextFor(host, sc.name)
   const def = text === null ? null : parseScout(sc.name, text)
   const draft: ScoutEditDraft = { scout: sc.name, isNew: false, every: def?.bad_every ?? String(def?.bad_cron_every ?? def?.every_minutes ?? sc.every_minutes), cron: def ? (def.cron ?? def.bad_cron ?? '') : (sc.cron ?? ''), model: def?.model ?? sc.model ?? '', summary: def?.summary ?? sc.summary ?? '', projects: (def?.projects ?? sc.projects ?? []).join(', '), body: def?.prompt ?? sc.prompt ?? '', error: '' }
   S.draft = draft
@@ -73,12 +79,14 @@ export async function saveScout(host: Host) {
     host.ui.refresh()
     return
   }
-  const old = await readScoutFile(host, d.scout)
-  if (d.isNew && old !== null) {
+  const own = await readScoutFile(host, d.scout)
+  if (d.isNew && own !== null) {
     d.error = `a scout named ${d.scout} already exists`
     host.ui.refresh()
     return
   }
+  // T-2014: a built-in scout's edit keeps the rest of its front matter; the project's file then replaces it
+  const old = own ?? (d.isNew ? null : await builtInScoutText(host, d.scout))
   const text = scoutText(old, { every_minutes: everyMinutesOf(d.every)!, cron, model: modelOf(d.model), summary: d.summary, projects }, d.body)
   await host.run(['mkdir', '-p', path(S.N.scouts)])
   await host.fs.write(path(rel), text)
@@ -102,10 +110,12 @@ const modelOf = (v: string): string => (v.trim().toLowerCase() === 'none' ? '' :
 const leadEvery = (v: unknown): number | null => (typeof v === 'number' ? (Number.isSafeInteger(v) && v >= 0 ? v : null) : typeof v === 'string' ? everyMinutesOf(v) : null)
 
 /**
- * The lead's scouts tool: list (default; with name, one scout in full), add, edit, remove, run.
- * add and edit write .<name>/scouts/<scout>.md like the panel's editor; add, edit and remove reschedule the
- * scouts so the board shows the change at once. run is the owner's "run now". Pause and resume are refused:
- * only the owner does those.
+ * The lead's scouts tool: list (default; with name, one scout in full), add, edit, remove, reset, run.
+ * add and edit write .<name>/scouts/<scout>.md like the panel's editor (T-2014: an edit of a built-in scout writes
+ * that file from the built-in one, which it then replaces); add, edit, remove and reset reschedule the scouts so the
+ * board shows the change at once. remove refuses a built-in scout (pause it instead); reset removes the project's
+ * file of a replaced built-in, so the built-in comes back. run is the owner's "run now". Pause and resume are
+ * refused: only the owner does those.
  */
 export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string> {
   const action = typeof a.action === 'string' && a.action.trim() ? a.action.trim().toLowerCase() : 'list'
@@ -134,12 +144,25 @@ export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string>
     if (!name) return 'say which scout to run (name)'
     return runScoutNow(host, name)
   }
-  if (action !== 'add' && action !== 'edit' && action !== 'remove') return `unknown action "${action}": use list, add, edit, remove or run`
-  // The name was checked above (add: leadScoutNameError, a stricter rule; edit and remove: safeScoutFile), so this is a file.
+  if (action !== 'add' && action !== 'edit' && action !== 'remove' && action !== 'reset') return `unknown action "${action}": use list, add, edit, remove, reset or run`
+  // The name was checked above (add: leadScoutNameError, a stricter rule; edit, remove and reset: safeScoutFile), so this is a file.
   const file = safeScoutFile(name, S.N.name)!
-  const old = await readScoutFile(host, name)
+  const own = await readScoutFile(host, name)
+  // T-2014: a built-in scout (as it comes, or replaced by the project's file)
+  const source = defs.find(d => d.name === name)?.source
+  if (action === 'reset') {
+    if (source === 'built-in') return `${name} is already the built-in scout`
+    if (source !== 'replaced') return `${name} is not a built-in scout, so it has nothing to reset to (built-in: ${defs.filter(hasBuiltIn).map(d => d.name).join(', ') || 'none'})`
+    const r = await host.run(['rm', '-f', '--', path(file)])
+    if (r.exitCode !== 0) return `could not remove ${file}: ${r.stderr || r.stdout || `exit ${r.exitCode}`}`
+    await scheduleScouts(host)
+    await publish(host, await load(host))
+    host.ui.refresh()
+    return `reset scout ${name} to the built-in one (removed ${file}); its runs are kept`
+  }
   if (action === 'remove') {
-    if (old === null && !known) return `no scout named ${name} (${have()})`
+    if (source && hasBuiltIn({ source })) return `${BUILT_IN_REMOVE_TEXT}${source === 'replaced' ? ` (or reset it to the built-in one: removes ${file})` : ''}`
+    if (own === null && !known) return `no scout named ${name} (${have()})`
     // An argument list (no shell), with "--" so the path can never be read as an option.
     const r = await host.run(['rm', '-f', '--', path(file)])
     if (r.exitCode !== 0) return `could not remove ${file}: ${r.stderr || r.stdout || `exit ${r.exitCode}`}`
@@ -148,7 +171,9 @@ export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string>
     host.ui.refresh()
     return `removed scout ${name} (${file})`
   }
-  if (action === 'add' && (old !== null || known)) return `a scout named ${name} already exists; use action "edit" to change it`
+  if (action === 'add' && (own !== null || known)) return `a scout named ${name} already exists; use action "edit" to change it`
+  // T-2014: a built-in scout's edit starts from its built-in file
+  const old = own ?? (action === 'edit' && source === 'built-in' ? await builtInScoutText(host, name) : null)
   if (action === 'edit' && old === null) return `no scout named ${name} (${have()})`
   const def = old === null ? null : parseScout(name, old)
   // T-1356: cron (5 fields, local time): left out keeps the file's, "" (or "none") removes it
@@ -176,8 +201,11 @@ export async function leadScouts(host: Host, a: LeadScoutInput): Promise<string>
   await scheduleScouts(host)
   await publish(host, await load(host))
   host.ui.refresh()
-  return `${action === 'add' ? 'added' : 'saved'} scout ${name} (${file}): runs ${everyText(every, cron)}${agents ? `, agents ${agents}` : ''}${model ? `, model ${model}` : ''}${projects.length ? `, projects ${projects.join(', ')}` : ''}`
+  return `${action === 'add' ? 'added' : 'saved'} scout ${name} (${file}${source === 'built-in' ? ', now replacing the built-in one' : ''}): runs ${everyText(every, cron)}${agents ? `, agents ${agents}` : ''}${model ? `, model ${model}` : ''}${projects.length ? `, projects ${projects.join(', ')}` : ''}`
 }
+
+/** T-2014: Reset to built-in on a scout's page (and /<name>-scout <name> reset): the lead's scouts tool's reset. */
+export const resetScout = (host: Host, name: string): Promise<string> => leadScouts(host, { action: 'reset', name })
 
 /** Leaves the edit mode (and the new scout name box) without saving. */
 export function cancelScoutEdit(host: Host) {

@@ -41,6 +41,8 @@ export type Command =
   /** /<name>-scout <name> remove [yes]: without yes it only asks (as the board's Remove), with yes it deletes the
    *  scout's file as the lead's scouts tool's remove */
   | { kind: 'scout-remove'; name: string; yes: boolean }
+  /** T-2014: /<name>-scout <name> reset: removes the project's file of a built-in scout, so the built-in comes back */
+  | { kind: 'scout-reset'; name: string }
   /** /<name>-settings roles|types: the Roles or Task types page's table as text */
   | { kind: 'def-list'; def: 'role' | 'kind' }
   /** /<name>-settings role|type <name>: one role or task type in full, as the lead's roles or kinds tool's list with a name */
@@ -199,6 +201,7 @@ export function parseCommand(command: string, args: string, name: string = DEFAU
       if (!words.length) return { kind: 'scouts' }
       if (words.length === 1) return { kind: 'scout', name: id! }
       if (words.length === 2 && /^(pause|resume)$/i.test(words[1]!)) return { kind: 'scout-pause', name: id!, paused: words[1]!.toLowerCase() === 'pause' }
+      if (words.length === 2 && /^reset$/i.test(words[1]!)) return { kind: 'scout-reset', name: id! }
       const field = (words[1] ?? '').toLowerCase() as ScoutEditField
       if (field === ('remove' as string) && (words.length === 2 || (words.length === 3 && words[2]!.toLowerCase() === 'yes'))) return { kind: 'scout-remove', name: id!, yes: words.length === 3 }
       // <name> new <instructions>: the name comes first, so a new scout may have any name
@@ -208,7 +211,7 @@ export function parseCommand(command: string, args: string, name: string = DEFAU
         const value = s.replace(/^\S+\s+\S+\s*/, '').trim()
         return { kind: 'scout-edit', name: id!, field, value: (field === 'model' || field === 'cron' || field === 'agents') && value.toLowerCase() === 'none' ? '' : value }
       }
-      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>; to delete it: /${name}-scout <name> remove`)
+      return use(`/${name}-scout <name> (run it now), /${name}-scout <name> pause, or /${name}-scout <name> resume; to change it: /${name}-scout <name> every <minutes>, cron <5 fields|none>, agents <sdk|none>, model <model|none>, projects <names|none> or prompt <instructions>; a new one: /${name}-scout <name> new <instructions>; to delete it: /${name}-scout <name> remove; a built-in one back as it comes: /${name}-scout <name> reset`)
     }
     case 'settings': {
       const defWord = (id ?? '').toLowerCase()

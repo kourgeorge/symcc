@@ -366,7 +366,7 @@ test("a scout changed on the page goes as /symcc-scout NAME ... does: paused, re
     expect(paused.text.replace('; the run going now finishes first', '')).toBe("bugs paused: it doesn't run on its timer until you resume it (run now still runs it)")
     expect(await s.scoutSet({ name: 'bugs', field: 'every', value: '30' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min' })
     expect(await s.scoutSet({ name: 'bugs', field: 'model', value: 'gpt-5.5' })).toEqual({ ok: true, text: 'saved scout bugs (.symcc/scouts/bugs.md): runs every 30 min, model gpt-5.5' })
-    expect(await s.scoutSet({ name: 'bugs', field: 'findings' as never, value: 'backlog' })).toEqual({ ok: false, text: "a scout's findings can't be set: set pause, resume, every, cron, agents, model, projects" })
+    expect(await s.scoutSet({ name: 'bugs', field: 'findings' as never, value: 'backlog' })).toEqual({ ok: false, text: "a scout's findings can't be set: set pause, resume, reset, every, cron, agents, model, projects" })
     await until(() => bugs()?.everyMinutes === 30 && bugs()?.model === 'gpt-5.5' && bugs()?.paused === true, 10_000, 'the page to show the scout as set')
     expect((await s.scoutSet({ name: 'bugs', field: 'model' })).ok).toBe(true)
     await until(() => !!bugs() && bugs()!.model === undefined, 10_000, 'the model cleared')

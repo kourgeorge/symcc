@@ -1,8 +1,8 @@
 // The board panel's view for the Cursor extension, worked out from the view each publish hands the host
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
-import type { SymccScout, SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
-import { scoutListRows, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S } from '../../engine/engine'
+import type { SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
+import { scoutListRows, scoutButtons, scoutSourceText, scoutSourceTone, type ViewScout, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S } from '../../engine/engine'
 import { type BoardTask, type DiffFile, isFinished, needsYou, newestFirst, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, DEFAULT_NAME, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, liveTrains, type OrgMemNote, panelSections, localOffset, liveNowSegs, liveColumns, messageTasks, whereLine, bandItems, bandNote } from '../../engine/engine'
 import type { PanelBandRow, PanelDoneDay, PanelFollows, PanelNeed, PanelNews, PanelScout, PanelScoutRun, PanelStation, PanelView, PanelPageNav } from './protocol'
 import { ms, meta, reportResultOf, taskNeed, chatAsks, depIndex, type TrackBoard, type MergedRead, panelTask } from './view-task'
@@ -158,12 +158,12 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
   const rows = scoutListRows(rawScouts, nowMs, Number.MAX_SAFE_INTEGER, 0)
   const allRuns = o.scoutRuns ?? (v as { scout_runs?: ScoutRuns }).scout_runs ?? {}
   const scouts = rawScouts.map(
-    (s: SymccScout, i: number): PanelScout => {
+    (s: ViewScout, i: number): PanelScout => {
       const r = rows[i]!
       const last = r.last.trim()
       const state = r.state.trim()
       const found = foundBadge(last, r.lastTone)
-      const row = { mark: r.icon, every: r.every.trim(), state, ...(found ? { found } : {}) }
+      const row = { mark: r.icon, every: r.every.trim(), state, ...(found ? { found } : {}), ...(r.from.trim() ? { from: r.from.trim() } : {}) }
       const runs = panelRuns(Array.isArray(allRuns[s.name]) ? allRuns[s.name] : undefined, nowMs)
       const problem = s.running ? '' : scoutLastRunProblem([...(allRuns[s.name] ?? [])].reverse().map(x => x.run))
       return {
@@ -180,7 +180,10 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
       ...(s.cron ? { cron: s.cron } : {}),
       ...(s.model ? { model: s.model } : {}),
       ...(s.projects?.length ? { projects: [...s.projects] } : {}),
-      file: scoutFile(s.name, o.name ?? DEFAULT_NAME),
+      // a built-in scout has no file in the project (its file is in the plugin; an edit writes the project's one)
+      ...(s.source === 'built-in' ? {} : { file: scoutFile(s.name, o.name ?? DEFAULT_NAME) }),
+      ...(s.source ? { source: scoutSourceText(s), sourceTone: scoutSourceTone(s) } : {}),
+      ...(scoutButtons(s).some(b => b.id === 'scout-reset') ? { canReset: true } : {}),
       ...(last ? { last, lastTone: r.lastTone } : {}),
       row,
       ...(r.stateTone === 'warning' && state ? { bad: state } : {}),

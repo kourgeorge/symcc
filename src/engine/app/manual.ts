@@ -255,7 +255,12 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   Pause one with ${features.panel ? 'p on its page or ' : ''}/${S.N.name}-scout NAME pause: it doesn't run on its timer
   until you resume it, but run now still runs it once (it stays paused). A run going on finishes first. The pause
   is kept in ${S.N.dir}/scouts.json, so its file is not changed.
-  Examples: examples/scouts/ in the plugin.`,
+  Built-in scouts come with ${S.N.name} on every board (the plugin's src/scouts/): org-mem-review
+  (every day) and org-reflection (every 2 days). A file of yours with the same name replaces one
+  (its list shows "replaced"); an edit or /${S.N.name}-scout NAME every ... writes that file.
+  /${S.N.name}-scout NAME reset removes it, so the built-in comes back. A built-in can't be removed:
+  pause it instead.
+  Examples to copy: examples/scouts/ in the plugin.`,
   safety: `Safety
   • Changes outside a task's files, or that fail the tests, are never merged.
   • Review step (optional): in mode review (/${S.N.name}-settings mode review) or for a task with needs_review,

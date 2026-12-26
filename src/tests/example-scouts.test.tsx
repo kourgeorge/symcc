@@ -9,7 +9,7 @@ import type { ProcessRunResult } from 'claude-code'
 import { parseScout } from '../engine/board'
 
 const T0 = 1_800_000_000_000
-const EXAMPLES = ['backlog-review', 'big-files', 'bugs', 'deps', 'docs-check', 'gaps', 'ideabot', 'org-mem-review', 'org-reflection', 'recent-changes', 'secrets', 'simplify', 'test-gaps']
+const EXAMPLES = ['backlog-review', 'big-files', 'bugs', 'deps', 'docs-check', 'gaps', 'ideabot', 'recent-changes', 'secrets', 'simplify', 'test-gaps']
 const EVERY_MINUTES = 5
 const example = (n: string) => `---\nevery_minutes: ${EVERY_MINUTES}\n---\nExample ${n}.\n`
 // A copy of the shipped examples/scouts/big-files.md (plugin tests can't read the real folder). The shell check
@@ -33,9 +33,11 @@ same time; a big file that does one thing well can stay as it is.
 Skip typos, style and anything already on the board or just finished. If nothing is worth
 splitting, start your report with NOTHING.
 `
-// Copies of the shipped examples/scouts/org-mem-review.md and backlog-review.md (T-940), checked the same way.
+// Copies of the built-in src/scouts/org-mem-review.md (T-2014: no longer an example, it ships built in) and the
+// shipped examples/scouts/backlog-review.md (T-940), checked the same way.
 const ORG_MEM_REVIEW = `---
 every_minutes: 1440
+summary: Checks every org-mem note against the code and suggests fixes: out of date, repeated, too narrow or too long
 ---
 You are symcc's organizational memory (org-mem) reviewer. Org-mem is .symcc/org-mem.md: at most 60 one-line notes (each "- <date> [<topic>] <note>") that every worker, checker and scout gets in its prompt. Only the lead changes it; your job is to suggest what the lead should fix. Change nothing yourself.
 
@@ -261,17 +263,19 @@ test('the shipped big-files scout is copied paused with the others on first setu
   expect(s.prompt).toContain('start your report with NOTHING')
 })
 
-test('the shipped org-mem-review and backlog-review scouts are copied paused on first setup, and parse as daily scouts', async ($, on) => {
+test('the shipped backlog-review scout is copied paused on first setup; org-mem-review is built in (not copied); both parse as daily scouts', async ($, on) => {
   const w = world(on, { files: { '/.symcc/board.json': board({ mode: 'auto' }) }, real: true })
   await start($)
   expect(paused(w.files)).toEqual(EXAMPLES)
-  expect(paused(w.files)).toContain('org-mem-review')
   expect(paused(w.files)).toContain('backlog-review')
-  const org = w.files.get('/.symcc/scouts/org-mem-review.md')!
-  expect(org).toBe(ORG_MEM_REVIEW)
-  const o = parseScout('org-mem-review', org)!
+  // T-2014: the built-in ones are no examples: nothing of theirs is copied into the project
+  expect(paused(w.files)).not.toContain('org-mem-review')
+  expect(w.files.has('/.symcc/scouts/org-mem-review.md')).toBe(false)
+  expect(w.files.has('/.symcc/scouts/org-reflection.md')).toBe(false)
+  const o = parseScout('org-mem-review', ORG_MEM_REVIEW)!
   expect(o.every_minutes).toBe(1440)
   expect(o.warning).toBeUndefined()
+  expect(o.summary).toContain('org-mem note')
   expect(o.prompt).toContain('over about 100 characters')
   const back = w.files.get('/.symcc/scouts/backlog-review.md')!
   expect(back).toBe(BACKLOG_REVIEW)

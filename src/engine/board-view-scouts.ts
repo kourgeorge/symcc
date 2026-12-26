@@ -1,7 +1,7 @@
 // The board panel's Scouts tab (T-559), as plain data (T-798: split out of board-view.ts): the list of scouts, a
 // scout's page and one run's page.
 import type { SymccScout } from '../types'
-import { sortScouts, scoutListRows, scoutHowTo, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFile, scoutProjectsLine } from './board'
+import { sortScouts, scoutListRows, scoutHowTo, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutFileText, scoutProjectsLine } from './board'
 import { placeIn, scoutAbout, scoutListNames, scoutStateGroups } from './core/page-header'
 import type { ViewFile } from './board-view-file'
 import { type PanelChoice, type PanelButton, type Body, bodyMaker, backButton, textLines, scoutNamed, scoutRunsIn, buttonLines, BACK_BUTTON, headerLines, scoutButtons } from './board-view'
@@ -37,6 +37,7 @@ export function scoutsBody(f: ViewFile, choice: PanelChoice, nowMs: number, w: n
         { text: x.name === selected ? '› ' : '  ', color: 'ide', bold: true },
         { text: `${r.icon} `, color: r.tone },
         { text: r.name, color: x.paused ? 'inactive' : 'claude', ...(x.paused ? {} : { bold: true }) },
+        ...(r.from ? [{ text: r.from, color: r.fromTone }] : []),
         { text: r.every, color: 'inactive' },
         { text: r.state, color: r.stateTone },
         { text: r.last, color: r.lastTone },
@@ -106,6 +107,6 @@ function scoutPage(f: ViewFile, sc: SymccScout, choice: PanelChoice, nowMs: numb
   }
   b.blank()
   b.heading('File')
-  b.add([{ text: `  ${scoutFile(sc.name, f.name)}`, color: 'autoAccept' }])
+  b.add([{ text: `  ${scoutFileText(sc, f.name)}`, color: 'autoAccept' }])
   return { ...b, ids, selected, head: headLines }
 }

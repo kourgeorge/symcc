@@ -6,7 +6,7 @@
 // One scout's page: the page header (T-751, vsPageHeader: "‹ Scouts" and the "‹ 2 of 6 ›" pager, the name and what
 // it does, its state as chips, Run now / Edit / Pause as buttons, a divider), then the instructions, and its Runs (newest first; a press opens that run's full report, with a "← <scout>" button back;
 // the page itself shows no report text). It says when its last run ended on an API error or a refusal. No key hints.
-import { scoutRow, scoutFile, scoutHowTo, scoutListRows, type ScoutListRow, isNothing, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutProjectsHint, scoutProjectsLine, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlaceValue, cancelScoutEdit, saveScout, newScout, S, scoutSettingsFor, type ScoutSettingId } from '../../../engine/engine'
+import { scoutRow, scoutFile, scoutHowTo, scoutListRows, type ScoutListRow, isNothing, scoutRunTasks, scoutRunLine, scoutOutcomeTone, scoutLastRunProblem, scoutProjectsHint, scoutProjectsLine, loadScoutRunHistory, loadScoutResults, readScoutRunReport, scoutPlaceValue, cancelScoutEdit, saveScout, newScout, S, scoutSettingsFor, scoutFileText, type ScoutSettingId } from '../../../engine/engine'
 import type { SymccScout } from '../../../engine/engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
@@ -69,7 +69,7 @@ export function scoutsListVs($: $, pane: PaneParts) {
     const href = vsHref('scout', x.name)
     const name = mdLink(x.name, href)
     const pad = ' '.repeat(Math.max(0, r.name.length - x.name.length))
-    const lead = r.icon.length + 1 + r.name.length + r.every.length + r.state.length
+    const lead = r.icon.length + 1 + r.name.length + r.from.length + r.every.length + r.state.length
     const end = scoutRowEnd(x, r, room - lead)
     // the name a link that opens it (text, not a Button: VS Code draws a Button as a blue box)
     return (
@@ -78,6 +78,7 @@ export function scoutsListVs($: $, pane: PaneParts) {
         <Box key="name" flexShrink={0} minWidth={r.name.length}>
           {vsLink(vs, row(`scout:${x.name}`), `${x.paused ? name : `**${name}**`}${pad}`, [[href, act(() => panelValues($).updateScoutOpen(() => x.name))]], x.paused)}
         </Box>
+        {r.from ? <Text key="from" color={C(r.fromTone)}>{hard(r.from)}</Text> : null}
         {r.every ? <Text key="every" color={C('inactive')}>{hard(r.every)}</Text> : null}
         {r.state ? <Text key="state" color={C(r.stateTone)}>{hard(r.state)}</Text> : null}
         {end ? <Text key="end" wrap="truncate" color={C('inactive')}>{hard(end)}</Text> : null}
@@ -126,7 +127,7 @@ export async function scoutPageVs($: $, pane: PaneParts, sc: SymccScout, run: st
   const { Box, Text, Button, act, C, vs } = pane
   const { Markdown } = vs
   const { nowMs } = pane
-  const file = scoutFile(sc.name, S.N.name)
+  const file = scoutFileText(sc, S.N.name)
   const plain = (key: string, text: string, color = 'inactive', bold?: true) => (
     <Text key={key} wrap="wrap" bold={bold} color={C(color)}>
       {text}

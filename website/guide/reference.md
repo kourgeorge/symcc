@@ -147,7 +147,8 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 | `/symcc-scout <name> pause` / `resume` | Pause a scout's timer (it doesn't run on its timer until you resume it; run now still runs it once and it stays paused), or resume it. `p` on the scout's page in the panel does the same |
 | `/symcc-scout <name> projects <a,b\|none>` | Choose the projects a scout looks at: `/symcc-scout docs-check projects api,web`; `none` means every project |
 | `/symcc-scout <name> prompt <instructions>` | Replace the scout's instructions (one line of text) |
-| `/symcc-scout <name> remove` / `remove yes` | Delete a scout: without `yes` it only asks; `remove yes` deletes `.symcc/scouts/<name>.md`, as the lead's scouts tool's remove. See [Scouts](scouts.md) |
+| `/symcc-scout <name> remove` / `remove yes` | Delete a scout: without `yes` it only asks; `remove yes` deletes `.symcc/scouts/<name>.md`, as the lead's scouts tool's remove. A built-in scout can't be removed: pause it instead. See [Scouts](scouts.md) |
+| `/symcc-scout <name> reset` | Take a built-in scout you replaced back to the built-in one: deletes your `.symcc/scouts/<name>.md` (its runs stay). **Reset to built-in** on the scout's page does the same. See [Built-in scouts](scouts.md#built-in-scouts) |
 | `/symcc-settings [name value]` | Open the Settings view, or set one setting: `/symcc-settings mode review` (`paused`, `review` or `auto`), `/symcc-settings max_parallel 5`, `/symcc-settings notify sound 2`, `/symcc-settings test_minutes 20` |
 | `/symcc-settings git setup` | Set up git when the folder has no repo or no commit: `git init` on main, a `.gitignore` and a first commit; never pushes |
 | `/symcc-settings orgmem delete N` | Delete note N from the [organizational memory](org-mem.md) (its number on the Organizational memory page) |
@@ -247,7 +248,9 @@ told once and nothing plays; the setting is kept. Only the session driving the b
 ## Scouts and task statuses
 
 A scout is one Markdown file in `.symcc/scouts/`: how often it runs at the top, its
-instructions below. `every_minutes: 0` (or a value that is not a whole number) means it
+instructions below. Every board also has the built-in scouts `org-mem-review` (every day) and
+`org-reflection` (every 2 days), from the plugin's `src/scouts/`; a file of yours with the same
+name replaces one (see [built-in scouts](scouts.md#built-in-scouts)). `every_minutes: 0` (or a value that is not a whole number) means it
 runs only on demand. An optional `cron:` line (five fields, local time, e.g.
 `0 9 * * 1-5`) runs it at set times, alone or with `every_minutes` as the gap since its last
 run. See [scouts](scouts.md#running-at-set-times-cron). A task is `todo`, `doing`,

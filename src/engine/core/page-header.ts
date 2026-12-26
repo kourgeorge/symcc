@@ -23,7 +23,7 @@ import { rowTime, STEP_WORD, panelSections } from './panel'
 import { searchTasks, type SearchMore } from './search'
 import { type ActionGroup, GROUP_ORDER } from './task-actions'
 import { stageStep, taskPhase } from './phase'
-import { everyText, scoutRanText, scoutStateText, type ScoutRunRecord, sortScouts } from './scouts'
+import { everyText, scoutRanText, scoutStateText, type ScoutRunRecord, sortScouts, type ViewScout, scoutSourceText, scoutSourceTone } from './scouts'
 import { liveLanes, liveTrains, type LiveTrain, type LiveView } from './live'
 import { localOffset } from './days'
 import { plural } from './text'
@@ -184,11 +184,13 @@ export function sizeSegs(t: Pick<BoardTask, 'size' | 'merged' | 'branch' | 'stat
 /** Line 3 of a scout's page, in groups: its state or how often it runs ("◉ running now", "◷ every 2 days"), when
  *  it runs next, and when it last ran with what came of it ("last ran 2h ago: 2 findings → T-736, T-739"). `last`:
  *  its newest run and the tasks made from it. */
-export function scoutStateGroups(sc: SymccScout, nowMs: number, last?: { run: ScoutRunRecord; tasks: readonly string[] }): Seg[][] {
+export function scoutStateGroups(sc: ViewScout, nowMs: number, last?: { run: ScoutRunRecord; tasks: readonly string[] }): Seg[][] {
   const state = scoutStateText(sc, nowMs)
   const first: Seg[] = sc.running ? [{ text: '◉ running now', color: 'ide', bold: true }, dot(), { text: everyText(sc.every_minutes, sc.cron), color: 'text' }] : [{ text: `◷ ${everyText(sc.every_minutes, sc.cron)}`, color: 'text' }]
   if (!sc.running && state && state !== 'paused') first.push(dot(), { text: state, color: 'inactive' })
   if (sc.model) first.push(dot(), { text: sc.model, color: 'inactive' })
+  // T-2014: where it comes from (built-in, replaced, added), in the Roles table's FROM colors
+  if (sc.source) first.push(dot(), { text: scoutSourceText(sc), color: scoutSourceTone(sc) })
   const ran = scoutRanText(sc, nowMs)
   const lastSegs: Seg[] = [{ text: ran.startsWith('ran ') ? `last ${ran}` : ran, color: 'inactive' }]
   if (last && ran.startsWith('ran ')) {
@@ -277,13 +279,15 @@ export function navRow(from: PageFrom, right: string, width: number): { left: Wh
 const EDIT_WORD = 'Edit '.trim()
 
 /** The buttons of a scout's page header (the ones it has had: Run now, Edit, Pause or Resume), each in its group,
- *  and "⏸ paused" as a fact while it is paused. */
-export function scoutButtons(sc: Pick<SymccScout, 'running' | 'paused'>): HeaderButton[] {
+ *  and "⏸ paused" as a fact while it is paused; T-2014: a built-in scout the project's file replaces also gets
+ *  Reset to built-in (d), as a replaced role's page has. */
+export function scoutButtons(sc: Pick<ViewScout, 'running' | 'paused' | 'source'>): HeaderButton[] {
   return [
     ...(sc.running ? [] : [{ id: 'scout-run', label: 'Run now', group: 'main' as const, key: 'r' }]),
     { id: 'scout-edit', label: EDIT_WORD, group: 'task', key: 'e' },
     { id: 'scout-pause', label: sc.paused ? 'Resume' : 'Pause', group: 'page', key: 'p' },
     ...(sc.paused ? [{ id: 'scout-paused', label: '⏸ paused', group: 'page' as const, fact: true }] : []),
+    ...(sc.source === 'replaced' ? [{ id: 'scout-reset', label: 'Reset to built-in', group: 'danger' as const, key: 'd' }] : []),
   ]
 }
 

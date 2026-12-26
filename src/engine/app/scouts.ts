@@ -1,5 +1,6 @@
 import type { SymccScout, SymccTask, SymccTokens } from '../../types'
-import { type ScoutDef, parseScout, modeOf, OPEN, scoutPrompt, recentClosed, scoutAgentName, scoutDescription, parseScoutMemory, lastRunOf, scoutMemoryText, scoutPausedText, everyText, SCOUT_REPORT_CHARS, scoutLeadMessage, scoutWhyNot, scoutFile, scoutProjectsError, scoutProjectTable, onDemand, onNotReady, SCOUT_RETRY_MS, inPlan, addScoutRun, keepScoutUsage, safeScoutFile, SCOUT_FILE_NAME, scoutFileNameError, type ScoutRunRecord, parseScoutRuns, scoutRunsText, addScoutRunRecord, scoutRunsFile, scoutRunReportFile, isScoutRunReport, scoutRunOutcome, scoutRunTasks, linkScoutRunTask, countFindings, reportText, parseScoutUsage, scoutResultsLine } from '../board'
+import type { ViewScout } from '../core/scouts'
+import { type ScoutDef, BUILT_IN_SCOUTS_DIR, mergeScouts, parseScout, modeOf, OPEN, scoutPrompt, recentClosed, scoutAgentName, scoutDescription, parseScoutMemory, lastRunOf, scoutMemoryText, scoutPausedText, everyText, SCOUT_REPORT_CHARS, scoutLeadMessage, scoutWhyNot, scoutFile, scoutProjectsError, scoutProjectTable, onDemand, onNotReady, SCOUT_RETRY_MS, inPlan, addScoutRun, keepScoutUsage, safeScoutFile, SCOUT_FILE_NAME, scoutFileNameError, type ScoutRunRecord, parseScoutRuns, scoutRunsText, addScoutRunRecord, scoutRunsFile, scoutRunReportFile, isScoutRunReport, scoutRunOutcome, scoutRunTasks, linkScoutRunTask, countFindings, reportText, parseScoutUsage, scoutResultsLine } from '../board'
 import { publish, refreshStatus, drivesHere } from './lead'
 import { S, onHere, scoutState, scoutRuns, heard, timers, stopped, movedAgents, movedRefused, DRIVING_MOVED } from './state'
 import { type FileTouch, type Host, type HostAgentStarted, notReadyYet } from '../host'
@@ -24,9 +25,45 @@ export const unreadableScoutsText = () => unreadableScouts.map(f => `${f}: can't
 
 const toldProjects = new Set<string>()
 
-/** The scouts in <dir>/scouts/*.md. A file that can't be read is skipped (and kept in unreadableScouts), so one
- *  broken file never stops the other scouts or the session start. */
+/** T-2014: the plugin's folder of built-in scouts (src/scouts/), as a full path. */
+const builtInScoutsDir = (host: Host) => `${host.plugin.root}/${BUILT_IN_SCOUTS_DIR}`
+
+/** T-2014: the plugin's built-in scouts (src/scouts/*.md, the same format as the project's files). A folder or file
+ *  that can't be read gives none, never an error: the project's own scouts still load. */
+export async function loadBuiltInScouts(host: Host): Promise<ScoutDef[]> {
+  const dir = builtInScoutsDir(host)
+  const files = await Promise.resolve()
+    .then(() => host.fs.list(dir))
+    .catch(() => [])
+  const out: ScoutDef[] = []
+  for (const f of files) {
+    if (f.kind !== 'file' || !f.name.endsWith('.md') || !SCOUT_FILE_NAME.test(f.name.replace(/\.md$/, ''))) continue
+    const text = await Promise.resolve()
+      .then(() => host.fs.read(`${dir}/${f.name}`))
+      .catch(() => null)
+    const d = typeof text === 'string' ? parseScout(f.name.replace(/\.md$/, ''), text) : null
+    if (d) out.push(d)
+  }
+  return out
+}
+
+/** T-2014: the text of built-in scout `scout`'s file in the plugin, or null when there is no such built-in. */
+export async function builtInScoutText(host: Host, scout: string): Promise<string | null> {
+  if (!SCOUT_FILE_NAME.test(scout)) return null
+  return Promise.resolve()
+    .then(() => host.fs.read(`${builtInScoutsDir(host)}/${scout}.md`))
+    .catch(() => null)
+}
+
+/** The board's scouts: the plugin's built-in ones (T-2014) with the project's <dir>/scouts/*.md over them (a file
+ *  with a built-in's name replaces it), each with its source. A project file that can't be read is skipped (and kept
+ *  in unreadableScouts), so one broken file never stops the other scouts or the session start. */
 export async function loadScouts(host: Host): Promise<ScoutDef[]> {
+  return mergeScouts(await loadBuiltInScouts(host), await loadProjectScouts(host))
+}
+
+/** The project's own scout files, <dir>/scouts/*.md (see loadScouts). */
+async function loadProjectScouts(host: Host): Promise<ScoutDef[]> {
   const dir = path(S.N.scouts)
   if (!(await host.fs.exists(dir))) return (unreadableScouts = [], [])
   const out: ScoutDef[] = []
@@ -619,7 +656,7 @@ export async function scheduleScouts(host: Host) {
     // after a restart a scout's last run and report come from its newest run (T-808)
     const old: Pick<SymccScout, 'last_run' | 'running' | 'last_report' | 'paused'> | undefined = known ?? { ...(await lastFromRuns(host, s.name)), running: false, ...(saved[s.name]?.paused ? { paused: true } : {}) }
     const timed = !onDemand(s)
-    const st: SymccScout = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt }
+    const st: ViewScout = { name: s.name, every_minutes: s.every_minutes, last_run: old?.last_run ?? null, running: old?.running ?? false, prompt: s.prompt }
     if (timed) {
       const keep = known && known.every_minutes === s.every_minutes && known.cron === s.cron && Number.isFinite(Date.parse(known.next_run ?? '')) ? known.next_run : undefined
       st.next_run = keep ?? new Date(nextRunFor(s, st.last_run, soon)).toISOString()
@@ -630,6 +667,7 @@ export async function scheduleScouts(host: Host) {
     if (s.summary) st.summary = s.summary
     if (s.projects?.length) st.projects = s.projects
     if (s.warning) st.warning = s.warning
+    if (s.source) st.source = s.source
     if (old?.last_report !== undefined) st.last_report = old.last_report
     if (old?.paused) st.paused = true
     scoutState.set(s.name, st)
