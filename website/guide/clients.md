@@ -673,6 +673,19 @@ The board is plain http: the link, token and all, travels unencrypted over your 
 Wi-Fi. To reach it from outside, use a VPN such as [Tailscale](https://tailscale.com) and open the link with
 the computer's VPN address; don't open a port on your router.
 
+For a link that opens from any device, anywhere, with no sign-in and no account, turn on the `tunnel`
+machine setting (`"tunnel": true` in `~/.symcc/web-settings.json`, or `serve-web --set-tunnel on|off`), or
+start once with `--tunnel`. It needs [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+installed (`brew install cloudflared` on a Mac). Every start, and **symcc: Open this chat on the web**, then
+also runs a Cloudflare Quick Tunnel for the board's port and adds its `https://….trycloudflare.com/?token=…`
+link last, marked "(anywhere, via Cloudflare)". The board waits at most 20 s for that address; without
+cloudflared it still starts on Wi-Fi and says how to install it. cloudflared stops with the board; if it
+crashes it is started again and the new link is printed (or posted in the chat). Anyone with this link can
+run your agents, so don't share it. To keep it safer: only that exact trycloudflare name is let in; the first
+open moves the token into a Secure, HttpOnly cookie and drops it from the address bar; each wrong token waits a
+little longer, and after 10 wrong tries in a minute that address gets 429. Tunnel pages long-poll by themselves.
+Tailscale stays an option when you'd rather not go through Cloudflare.
+
 The page gets its updates over an event stream. Where a link can't carry one (some tunnels and proxies),
 add `&poll=1` to it: the page then asks for updates with long polls instead. It also switches by itself when
 the stream fails to open twice.

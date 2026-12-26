@@ -5,12 +5,16 @@
 // The bound board keeps <project>/.symcc/web.json with `bound: true` and the editor's own pid, which /symcc-web never
 // signals (src/engine/app/web-board.ts); it lives as long as the editor's window (no owner checks). This file has no
 // vscode import, so it runs in tests with a fake engine.
+// T-2027: with the machine setting `tunnel` on (~/.symcc/web-settings.json) it also starts cloudflared for a link from
+// anywhere (./web-tunnel.ts), last among the links; a new one after a crash is posted in the chat.
 
 import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
 import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebEvent, type WebFront } from './web-front'
+import { missingLine, readTunnelSetting, startTunnel, TUNNEL_NOTE, TUNNEL_WAIT_MS, type Tunnel } from './web-tunnel'
 
 /** What web.json holds: a board /symcc-web started (serve-web.ts) or, with `bound`, one an editor serves itself. */
 export type BoardInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number; bound?: true }
@@ -38,6 +42,12 @@ export type WebBindOptions = {
   network?: () => Network
   token?: string
   log?: (line: string) => void
+  /** T-2027: the web board's machine settings file, whose `tunnel` turns the link from anywhere on (default: ~/.symcc/web-settings.json) */
+  settings?: string
+  /** T-2027: the cloudflared program (default: cloudflared on the PATH; tests: a fake) */
+  cloudflared?: string
+  /** T-2027: how long the bind waits for the tunnel's address (default 20 s; tests) */
+  tunnelWaitMs?: number
 }
 
 export type WebBind = {
@@ -45,8 +55,10 @@ export type WebBind = {
   urls: () => string[]
   port: number
   token: string
-  /** the warning under the links when other devices can reach the board ('' with local) */
+  /** the warning under the links when other devices can reach the board ('' with local), and the tunnel's lines */
   warning: string
+  /** T-2027: the Cloudflare tunnel, when one was started */
+  tunnel?: Tunnel
   /** how many browser tabs are connected */
   tabs: () => number
   /** serve's post to the editor's webviews (`surface`: one of them; none: all) */
@@ -174,21 +186,54 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
       log,
     },
   )
-  const warning = front.address !== '127.0.0.1' ? LAN_WARNING : ''
-  const info: BoardInfo = { pid: process.pid, started: Date.now() - process.uptime() * 1000, port: front.port, root, urls: front.urls(), warning, bound: true }
-  try {
+  const notes: string[] = []
+  let tunnel: Tunnel | undefined
+  let closed: Promise<void> | undefined
+  const started = Date.now() - process.uptime() * 1000
+  const infoNow = (): BoardInfo => ({ pid: process.pid, started, port: front.port, root, urls: front.urls(), warning: [...(front.address !== '127.0.0.1' ? [LAN_WARNING] : []), ...notes].join(' '), bound: true })
+  const writeInfo = async () => {
     await mkdir(dirname(infoFile), { recursive: true })
     const tmp = `${infoFile}.${process.pid}.tmp`
-    await writeFile(tmp, `${JSON.stringify(info)}\n`)
+    await writeFile(tmp, `${JSON.stringify(infoNow())}\n`)
     await rename(tmp, infoFile)
+  }
+  try {
+    // T-2027: the link from anywhere, when the machine setting asks for it
+    if (await readTunnelSetting(resolve(o.settings ?? join(homedir(), '.symcc', 'web-settings.json')))) {
+      if (o.local) notes.push('No link from anywhere: this board is on this machine only.')
+      else {
+        tunnel = startTunnel({
+          port: front.port,
+          ...(o.cloudflared ? { bin: o.cloudflared } : {}),
+          waitMs: o.tunnelWaitMs ?? TUNNEL_WAIT_MS,
+          log,
+          onHost: h => {
+            if (closed) return
+            front.setTunnel(h)
+            const link = `https://${h}/?token=${front.token}`
+            log(`cloudflared started again: the link from anywhere is now ${link}`)
+            o.engine.send({ op: 'note', text: 'The web board\'s link from anywhere changed (cloudflared started again):', links: [link] })
+            void writeInfo().catch(() => undefined)
+          },
+        })
+        const h = await tunnel.ready
+        front.setTunnel(h)
+        if (tunnel.missing()) notes.push(missingLine())
+        else if (!h) notes.push('No link from anywhere yet: cloudflared gave no address in time.')
+        else notes.push(TUNNEL_NOTE)
+      }
+    }
+    await writeInfo()
   } catch (e) {
+    await tunnel?.stop()
     await front.close()
     throw e
   }
+  const warning = infoNow().warning
 
-  let closed: Promise<void> | undefined
   const close = () =>
     (closed ??= (async () => {
+      await tunnel?.stop()
       await front.close()
       const kept = parseBoardInfo(await readFile(infoFile, 'utf8').catch(() => ''))
       if (kept?.bound && kept.pid === process.pid && kept.port === front.port) await unlink(infoFile).catch(() => undefined)
@@ -200,6 +245,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
     port: front.port,
     token: front.token,
     warning,
+    ...(tunnel ? { tunnel } : {}),
     tabs: front.tabs,
     webview: (message, surface) => emit({ kind: 'webview', message, ...(surface ? { surface } : {}) }),
     state: s => emit({ kind: 'state', state: s }),

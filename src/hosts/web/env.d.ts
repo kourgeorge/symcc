@@ -5,6 +5,7 @@
 declare const process: {
   env: Record<string, string | undefined>
   execPath: string
+  platform: string
   /** bun: set under bun only */
   versions?: { bun?: string }
   argv: string[]
@@ -26,7 +27,7 @@ interface ImportMeta {
 declare class URL {
   constructor(url: string, base?: string)
   readonly pathname: string
-  readonly searchParams: { get(name: string): string | null }
+  readonly searchParams: { get(name: string): string | null; has(name: string): boolean; delete(name: string): void; toString(): string }
 }
 type TimerId = { readonly __timer: unique symbol }
 declare function setTimeout(fn: () => void, ms?: number): TimerId
@@ -68,6 +69,7 @@ declare module 'node:http' {
     method?: string
     url?: string
     headers: Record<string, string | string[] | undefined>
+    socket?: { remoteAddress?: string }
     on(event: 'data', fn: (chunk: { length: number; toString(): string }) => void): void
     on(event: 'end' | 'close', fn: () => void): void
     on(event: 'error', fn: (err: Error) => void): void

@@ -21,6 +21,9 @@
 //       T-1858: --owner-pid <pid> (from /symcc-web) makes it stop, as on SIGTERM, once that process is gone; it checks
 //       every 10 s (--owner-check-ms). Each check also reads --info: a file of this server with no owner (written by
 //       /symcc-web keep) means it keeps running from then on. Started by hand it has no owner and runs until Ctrl-C.
+//       T-2027: with the machine setting `tunnel` on (--set-tunnel on|off sets it; --tunnel: on for this start) it also
+//       starts cloudflared (./web-tunnel.ts) for a https://….trycloudflare.com link from anywhere, put last, waiting at
+//       most 20 s for it; with no cloudflared it starts anyway and says how to install it. --local keeps it off.
 
 import { spawn } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
@@ -31,6 +34,7 @@ import { fileURLToPath } from 'node:url'
 import type { EditorAction, EditorSettings, ExtensionToWebview } from '../vscode/contract'
 import { Engine } from '../vscode/extension/src/engine'
 import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebEvent } from './web-front'
+import { missingLine, readTunnelSetting, setTunnelSetting, startTunnel, TUNNEL_MARK, TUNNEL_NOTE, TUNNEL_WAIT_MS, TUNNEL_WARNING, tunnelOn, type Tunnel } from './web-tunnel'
 import { agentsNote, optionOf, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue, type WebSettings } from './web-settings'
 
 export type WebOptions = {
@@ -66,6 +70,16 @@ export type WebOptions = {
   ownerPid?: number
   /** T-1858: how often the owner is checked (default 10 s; tests) */
   ownerCheckMs?: number
+  /** T-2027: start the Cloudflare tunnel this time, whatever the setting (--tunnel) */
+  tunnel?: boolean
+  /** T-2027, the command line only: turn the tunnel setting on or off in --settings, and exit (--set-tunnel on|off) */
+  setTunnel?: 'on' | 'off'
+  /** T-2027: the cloudflared program (default: cloudflared on the PATH; tests: a fake) */
+  cloudflared?: string
+  /** T-2027: how long a start waits for the tunnel's address (default 20 s; tests) */
+  tunnelWaitMs?: number
+  /** T-2027: the links changed after the start (cloudflared started again with a new address) */
+  onLinks?: () => void
 }
 
 /** T-1843: where the web board keeps its machine settings when --settings names no file. */
@@ -79,8 +93,10 @@ export async function readWebSettings(file: string): Promise<WebSettings> {
 /** T-1843: writes `set` to `file` whole (a temp file renamed over it), making its folder when needed. */
 export async function writeWebSettings(file: string, set: WebSettings): Promise<void> {
   mkdirSync(dirname(file), { recursive: true })
+  // T-2027: the tunnel setting is kept beside the page's settings, and stays as it is
+  const tunnel = tunnelOn(await readFile(file, 'utf8').catch(() => ''))
   const tmp = `${file}.${process.pid}.tmp`
-  await writeFile(tmp, `${JSON.stringify(set, null, 2)}\n`)
+  await writeFile(tmp, `${JSON.stringify(tunnel ? { ...set, tunnel: true } : set, null, 2)}\n`)
   await rename(tmp, file)
 }
 /** What a running server keeps in its --info file (/symcc-web reads it): who it is, where, and the URLs it printed. */
@@ -94,16 +110,24 @@ export type WebServer = {
   token: string
   /** the address listened on: 127.0.0.1 with local, else :: (or 0.0.0.0 where there is no IPv6) */
   address: string
+  /** T-2027: the lines under the URLs: the LAN warning when other devices can reach it, and the tunnel's */
+  warning: () => string
+  /** T-2027: the Cloudflare tunnel, when one was started */
+  tunnel?: Tunnel
   close: () => Promise<void>
 }
 export type { Network } from './web-front'
 export { LAN_WARNING, machineNetwork, splitHost } from './web-front'
 
+/** T-2027: a URL as printed: the Cloudflare one marked. */
+export const linkLine = (u: string) => (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\//.test(u) ? `  ${u} ${TUNNEL_MARK}` : `  ${u}`)
+
 /** What the command prints on start: each URL, and the warning when other devices can reach it. */
 export function startLines(root: string, web: WebServer): string[] {
   const urls = web.urls()
-  const lines = [`symcc board for ${root}:`, ...urls.map(u => `  ${u}`)]
-  if (web.address !== '127.0.0.1') lines.push(LAN_WARNING)
+  const lines = [`symcc board for ${root}:`, ...urls.map(linkLine)]
+  const warning = web.warning()
+  if (warning) lines.push(warning)
   return lines
 }
 
@@ -270,14 +294,42 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
   )
   engine.start()
 
+  // T-2027: the link from anywhere, when the setting or --tunnel asks for it
+  const wanted = o.tunnel === true || (await readTunnelSetting(settingsFile))
+  const notes: string[] = []
+  let tunnel: Tunnel | undefined
+  if (wanted && o.local) notes.push('No link from anywhere with --local: the board stays on this machine.')
+  else if (wanted) {
+    tunnel = startTunnel({
+      port: front.port,
+      ...(o.cloudflared ? { bin: o.cloudflared } : {}),
+      waitMs: o.tunnelWaitMs ?? TUNNEL_WAIT_MS,
+      log,
+      onHost: h => {
+        front.setTunnel(h)
+        const link = `https://${h}/?token=${front.token}`
+        log(`cloudflared started again: the link from anywhere is now ${link}`)
+        emit({ kind: 'editor', action: { do: 'notify', level: 'info', text: `The link from anywhere changed (cloudflared started again): ${link}` } })
+        o.onLinks?.()
+      },
+    })
+    const h = await tunnel.ready
+    front.setTunnel(h)
+    if (tunnel.missing()) notes.push(missingLine())
+    else if (!h) notes.push('No link from anywhere yet: cloudflared gave no address in time; see the log.')
+    else notes.push(TUNNEL_NOTE, ...(o.tunnel ? [TUNNEL_WARNING] : []))
+  }
+  const warning = () => [...(front.address !== '127.0.0.1' ? [LAN_WARNING] : []), ...notes].join(' ')
+
   let closed: Promise<void> | undefined
   const close = () =>
     (closed ??= (async () => {
+      await tunnel?.stop()
       await front.close()
       await engine.stop()
       await saving
     })())
-  return { url: front.url, urls: front.urls, port: front.port, token: front.token, address: front.address, close }
+  return { url: front.url, urls: front.urls, port: front.port, token: front.token, address: front.address, warning, ...(tunnel ? { tunnel } : {}), close }
 }
 
 /** A startWebServer failure as the one line the command prints: what to fix, no stack trace. */
@@ -289,7 +341,7 @@ export function startupError(e: unknown, o: WebOptions): string {
   return `symcc web: ${typeof err.message === 'string' ? err.message : String(e)}`
 }
 
-export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--background] [serve options]'
+export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--tunnel] [--set-tunnel on|off] [--background] [serve options]'
 
 /** The command line as WebOptions, or the line to print instead; --root defaults to `cwd` (the current folder). */
 export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptions | string {
@@ -312,6 +364,12 @@ export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptio
     else if (a === '--settings') o.settings = value()
     else if (a === '--owner-pid') o.ownerPid = Number(value())
     else if (a === '--owner-check-ms') o.ownerCheckMs = Number(value())
+    else if (a === '--tunnel') o.tunnel = true
+    else if (a === '--set-tunnel') {
+      const v = value()
+      if (v !== 'on' && v !== 'off') return 'symcc web: --set-tunnel takes on or off'
+      o.setTunnel = v
+    } else if (a === '--cloudflared') o.cloudflared = value()
     else if (a === '--help' || a === '-h') return USAGE
     else if (a !== undefined) o.args!.push(a)
   }
@@ -426,7 +484,7 @@ export async function startInBackground(argv: string[], o: WebOptions, wait: num
   const until = Date.now() + wait
   while (Date.now() < until) {
     const now = parseWebInfo(await readFile(info, 'utf8').catch(() => ''))
-    if (now && now.pid === child.pid) return { lines: [`symcc board for ${now.root}:`, ...now.urls.map(u => `  ${u}`), ...(now.warning ? [now.warning] : [])], code: 0 }
+    if (now && now.pid === child.pid) return { lines: [`symcc board for ${now.root}:`, ...now.urls.map(linkLine), ...(now.warning ? [now.warning] : [])], code: 0 }
     if (exited) break
     await new Promise<void>(done => setTimeout(done, 100))
   }
@@ -451,6 +509,10 @@ if (isMain()) {
     process.stderr.write(`${o}\n`)
     process.exit(o.startsWith('usage') ? 0 : 2)
   }
+  if (o.setTunnel) {
+    process.stdout.write(`${await setTunnelSetting(resolve(o.settings ?? defaultSettingsFile()), o.setTunnel === 'on')}\n`)
+    process.exit(0)
+  }
   if (o.background) {
     let r: { lines: string[]; code: number }
     try {
@@ -461,30 +523,40 @@ if (isMain()) {
     ;(r.code ? process.stderr : process.stdout).write(`${r.lines.join('\n')}\n`)
     process.exit(r.code)
   }
-  let web: WebServer
+  const info = o.info ? resolve(o.info) : undefined
+  let root = ''
+  let web: WebServer | undefined
+  const writeInfo = () =>
+    info && web
+      ? writeWebInfo(info, {
+          pid: process.pid,
+          started: Date.now() - process.uptime() * 1000,
+          port: web.port,
+          root,
+          urls: web.urls(),
+          warning: web.warning(),
+          ...(o.ownerPid ? { owner: o.ownerPid } : {}),
+        })
+      : Promise.resolve()
+  // T-2027: a new tunnel address goes into --info, for /symcc-web to show (keeping /symcc-web keep's choice)
+  const relink = async () => {
+    if (!info) return
+    const now = parseWebInfo(await readFile(info, 'utf8').catch(() => ''))
+    if (now && now.pid === process.pid && now.owner === undefined) o.ownerPid = undefined
+    await writeInfo()
+  }
   try {
-    web = await startWebServer(o)
+    web = await startWebServer({ ...o, onLinks: () => void relink() })
   } catch (e) {
     process.stderr.write(`${startupError(e, o)}\n`)
     process.exit(2)
   }
-  const lines = startLines(o.root, web)
+  const lines = startLines(o.root, web!)
   process.stdout.write(`${lines.join('\n')}\n`)
-  const info = o.info ? resolve(o.info) : undefined
-  if (info) {
-    const root = await realpath(resolve(o.root))
-    await writeWebInfo(info, {
-      pid: process.pid,
-      started: Date.now() - process.uptime() * 1000,
-      port: web.port,
-      root,
-      urls: web.urls(),
-      warning: web.address !== '127.0.0.1' ? LAN_WARNING : '',
-      ...(o.ownerPid ? { owner: o.ownerPid } : {}),
-    })
-  }
+  root = await realpath(resolve(o.root))
+  await writeInfo()
   const stop = () =>
-    void web
+    void web!
       .close()
       .then(() => (info ? removeWebInfo(info, process.pid) : undefined))
       .then(() => process.exit(0))

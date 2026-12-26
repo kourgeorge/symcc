@@ -70,13 +70,23 @@ export type WebFrontOptions = {
   poll?: boolean
   /** T-2026: how long a /poll with nothing new is held open (default POLL_MS; tests) */
   pollMs?: number
+  /** T-2027: the wait added for each wrong token in the last minute from a client (default WRONG_WAIT_MS; tests) */
+  wrongWaitMs?: number
 }
 
 export type WebFront = {
   /** the 127.0.0.1 URL, with the token */
   url: string
-  /** every URL that reaches the board, with the token: 127.0.0.1 first, then one per LAN address (IPv4 before IPv6) */
+  /**
+   * every URL that reaches the board, with the token: 127.0.0.1 first, then one per LAN address (IPv4 before IPv6), then
+   * the Cloudflare one when there is a tunnel
+   */
   urls: () => string[]
+  /**
+   * T-2027: the Cloudflare Quick Tunnel's hostname (none: no tunnel). Only that exact name is let in as a Host, over
+   * https, and its pages long-poll.
+   */
+  setTunnel: (host: string | undefined) => void
   port: number
   token: string
   /** the address listened on: 127.0.0.1 with local, else :: (or 0.0.0.0 where there is no IPv6) */
@@ -200,6 +210,13 @@ export const BACKLOG = 200
 const POLL_GONE_MS = 60_000
 /** T-2026: the most messages kept for one polling tab alone (its replies) until it polls for them */
 const POLL_PENDING = 1000
+/** T-2027: wrong tokens a client may send in a minute; past them each of its requests gets 429 until the minute is over */
+export const WRONG_PER_MINUTE = 10
+/** T-2027: the wait before answering a wrong token, times the client's wrong ones in the last minute */
+export const WRONG_WAIT_MS = 200
+/** T-2027: the most clients whose wrong tokens are counted at once */
+const WRONG_CLIENTS = 10_000
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
 /** T-2032: how many of the last views the front keeps, to patch a polling tab a view or two behind */
 const VIEWS_KEPT = 4
@@ -542,18 +559,41 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   const lan = o.local !== true
   const net = o.network ?? machineNetwork
   const cookieName = () => `symcc_web_${port}`
+  let tunnel: string | undefined
+  /** T-2027: the request came through the tunnel: its Host is the tunnel's exact name (https: no port, or 443) */
+  const viaTunnel = (req: IncomingMessage) => {
+    const host = (header(req, 'host') ?? '').toLowerCase()
+    return tunnel !== undefined && (host === tunnel || host === `${tunnel}:443`)
+  }
+  /** T-2027: who sent it: through the tunnel cloudflared's Cf-Connecting-IP (only from cloudflared, on loopback) */
+  const clientIp = (req: IncomingMessage) => {
+    const socket = req.socket?.remoteAddress ?? ''
+    const cf = header(req, 'cf-connecting-ip')
+    return cf && LOOPBACK.has(socket) && viaTunnel(req) ? `cf ${cf.trim().slice(0, 64)}` : socket
+  }
+  /** T-2027: each client's wrong tokens in the last minute (times) */
+  const wrong = new Map<string, number[]>()
+  const wrongNow = (ip: string) => {
+    const since = Date.now() - 60_000
+    const list = (wrong.get(ip) ?? []).filter(t => t > since)
+    if (list.length) wrong.set(ip, list)
+    else wrong.delete(ip)
+    return list
+  }
 
   /** Why a request is refused, or undefined when it names this machine, comes from a page of this server, with the token. */
   const refusal = (req: IncomingMessage, url: URL): string | undefined => {
     const host = (header(req, 'host') ?? '').toLowerCase()
+    const tunneled = viaTunnel(req)
     const at = splitHost(host)
-    if (!at || at.port !== port || !machineNames(lan, net).has(at.name)) return 'wrong Host'
+    if (!tunneled && (!at || at.port !== port || !machineNames(lan, net).has(at.name))) return 'wrong Host'
     const origin = header(req, 'origin')
-    if (origin !== undefined && origin.toLowerCase() !== `http://${host}`) return 'wrong Origin'
+    if (origin !== undefined && origin.toLowerCase() !== (tunneled ? `https://${tunnel}` : `http://${host}`)) return 'wrong Origin'
     if (req.method === 'POST' && origin === undefined) return 'a POST with no Origin'
     if (header(req, 'sec-fetch-site') === 'cross-site') return 'cross-site'
-    const given = url.searchParams.get('token') ?? cookie(req, cookieName()) ?? ''
-    if (!sameText(given, token)) return 'no token'
+    const given = url.searchParams.get('token') ?? cookie(req, cookieName())
+    if (given === undefined) return 'no token'
+    if (!sameText(given, token)) return 'wrong token'
     return undefined
   }
 
@@ -578,23 +618,47 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     } catch {
       return send(res, 400, 'bad request\n')
     }
+    const ip = clientIp(req)
+    if (wrongNow(ip).length >= WRONG_PER_MINUTE) {
+      log(`refused ${req.method} ${url.pathname}: too many wrong tokens from ${ip} in a minute`)
+      return send(res, 429, 'too many wrong tokens; try again in a minute\n', undefined, { 'retry-after': '60' })
+    }
     const why = refusal(req, url)
     if (why) {
       log(`refused ${req.method} ${url.pathname}: ${why}`)
+      if (why === 'wrong token') {
+        // T-2027: a guess waits longer each time, and the eleventh in a minute gets 429 (above)
+        const list = wrongNow(ip)
+        list.push(Date.now())
+        if (!wrong.has(ip) && wrong.size >= WRONG_CLIENTS) wrong.delete(wrong.keys().next().value!)
+        wrong.set(ip, list)
+        await new Promise<void>(done => setTimeout(done, list.length * (o.wrongWaitMs ?? WRONG_WAIT_MS)))
+      }
       return send(res, 403, 'forbidden\n')
     }
     if (acceptsGzip(req)) gzipped.add(res)
     const clientId = (url.searchParams.get('client') ?? '').slice(0, 64)
+    const tunneled = viaTunnel(req)
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+      if (tunneled && url.searchParams.has('token')) {
+        // T-2027: the public link's first open: the token goes into a cookie, and off the address (history, screenshots)
+        url.searchParams.delete('token')
+        const rest = url.searchParams.toString()
+        return send(res, 302, '', undefined, {
+          location: `${url.pathname}${rest ? `?${rest}` : ''}`,
+          'set-cookie': `${cookieName()}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`,
+        })
+      }
       const nonce = randomBytes(16).toString('base64')
       let html = o.page.replaceAll('{{NONCE}}', nonce).replaceAll('{{TOKEN}}', token)
       // T-1987: page.html's script and the webview read these off the body (web-words.ts has the words)
       if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-bound="${attr(o.bound!.folder)}" data-closed="${attr(BOUND_CLOSED)}">`)
-      if (o.poll) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-poll="1">`)
+      // T-2027: a Quick Tunnel carries no SSE: its pages long-poll
+      if (o.poll || tunneled) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-poll="1">`)
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
       return send(res, 200, html, 'text/html; charset=utf-8', {
         'content-security-policy': csp,
-        'set-cookie': `${cookieName()}=${token}; HttpOnly; SameSite=Strict; Path=/`,
+        'set-cookie': `${cookieName()}=${token}; HttpOnly;${tunneled ? ' Secure;' : ''} SameSite=Strict; Path=/`,
       })
     }
     if (req.method === 'GET' && url.pathname.startsWith('/webview/')) {
@@ -750,6 +814,13 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       })
     })())
   const url = (host: string) => `http://${host}:${port}/?token=${token}`
-  const urls = () => [url('127.0.0.1'), ...(lan ? net().addresses.filter(a => address === '::' || !a.includes(':')).map(a => url(urlHost(a))) : [])]
-  return { url: url('127.0.0.1'), urls, port, token, address, tabs: () => clients.size, close }
+  const urls = () => [
+    url('127.0.0.1'),
+    ...(lan ? net().addresses.filter(a => address === '::' || !a.includes(':')).map(a => url(urlHost(a))) : []),
+    ...(tunnel ? [`https://${tunnel}/?token=${token}`] : []),
+  ]
+  const setTunnel = (host: string | undefined) => {
+    tunnel = host?.toLowerCase()
+  }
+  return { url: url('127.0.0.1'), urls, setTunnel, port, token, address, tabs: () => clients.size, close }
 }
