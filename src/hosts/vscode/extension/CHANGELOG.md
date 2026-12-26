@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.7.28
 
+- Carries symcc 0.7.28 (see symcc's CHANGELOG).
 - **Chat tab**: type `/symcc-web bind` to do the same as **symcc: Open this chat on the web** (an older extension
   answers "Update the symcc extension to bind").
 - **Strip above the prompt**: shows every active task, the same rows as Claude Code's band, with no 3-row cap.

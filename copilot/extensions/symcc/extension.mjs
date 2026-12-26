@@ -6576,6 +6576,10 @@ function orgMemTopics(notes) {
     counts.set(x.topic, (counts.get(x.topic) ?? 0) + 1);
   return [...counts].map(([topic, count]) => ({ topic, count })).sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic));
 }
+function orgMemStrayDetails(guide, names) {
+  const keys = new Set(orgMemNotes(guide).map((x) => `${orgMemNoteKey(x.text)}.md`));
+  return names.filter((n) => /^[0-9a-f]{6}\.md$/.test(n) && !keys.has(n)).sort();
+}
 function orgMemList(guide, file, o = {}) {
   const notes = [...orgMemNotes(guide)].reverse();
   const topics = o.topics ?? {};
@@ -6584,8 +6588,12 @@ ${TOPICS_UNREADABLE} Why: ${o.topicsProblem}.` : "";
   const orphans = Object.keys(topics).filter((t) => !notes.some((x) => x.topic === t));
   const patterns = orphans.length ? `
 Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].join(", ")})`).join(", ")}` : "";
+  const strays = (o.strays ?? []).map((x) => `
+Details files with no note: ${x.file} (first line: ${x.first.length > 80 ? `${x.first.slice(0, 79)}…` : x.first})`).join("");
+  const strayHint = strays ? `
+(A headline edited by hand loses its details file: give the note that text again with replace and details, or delete the file.)` : "";
   if (!notes.length)
-    return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}`;
+    return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}${strays}${strayHint}`;
   const details = (x) => {
     const d = o.details?.(x.text);
     return d ? ` (details: ${plural(d.length, "character")})` : "";
@@ -6593,7 +6601,7 @@ Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].j
   return [
     `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
     ...notes.map((x) => `#${x.n} ${x.date ? `${x.date} ` : ""}[${x.topic}] ${x.text}${details(x)}`),
-    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}${broken}`
+    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}${broken}${strays}${strayHint}`
   ].join(`
 `);
 }
@@ -13967,7 +13975,17 @@ async function orgMemTool(host, a) {
     for (const x of orgMemNotes(guide))
       details2.set(x.text, await readDetails(host, x.text));
     const tf = await readTopicsFile(host);
-    const list = orgMemList(guide, file, { details: (t) => details2.get(t) || undefined, topics: tf.topics, topicsProblem: tf.problem });
+    const strays = [];
+    if (!problem) {
+      const names = (await Promise.resolve().then(() => host.fs.list(path(orgMemDetailsDir(S.N.dir)))).catch(() => [])).filter((e) => e.kind === "file").map((e) => e.name);
+      for (const n of orgMemStrayDetails(guide, names)) {
+        const rel = `${orgMemDetailsDir(S.N.dir)}/${n}`;
+        const first = await Promise.resolve().then(() => host.fs.read(path(rel))).then((t) => String(t).split(`
+`).find((l) => l.trim())?.trim() ?? "", () => "");
+        strays.push({ file: rel, first });
+      }
+    }
+    const list = orgMemList(guide, file, { details: (t) => details2.get(t) || undefined, topics: tf.topics, topicsProblem: tf.problem, strays });
     return problem ? `${file} can't be read (${problem}): no notes shown; fix it before changing org-mem.
 ${list}` : list;
   }
@@ -23183,9 +23201,10 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        branch (they can't be got back); for other tasks such work is only listed
   /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
                        (the extension: prints the steps)
-  /${S.N.name}-web [keep|stop]     start the web board for this project in the background and show its URLs; it stops
+  /${S.N.name}-web [keep|stop|bind]  start the web board for this project in the background and show its URLs; it stops
                        when this session ends, unless keep (also on a running one); stop stops it, but a board VS Code
-                       serves stops only there (symcc: Stop web board)
+                       serves stops only there (symcc: Stop web board); bind (VS Code, Cursor only) shows this same
+                       chat on the web instead, served by the window
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks · l live · s scouts · c settings · m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify and
@@ -23418,7 +23437,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
 ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts: every task you add goes to the backlog (the answer says "plan mode: ... added to the backlog"), and no new worker or scout starts; workers already running keep going. When plan mode ends you are told once which tasks were added to the backlog during it: ask the owner which to move to todo; don't move them yourself.
 ` : ""}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
-- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it, but a board VS Code serves stops only with symcc: Stop web board in VS Code).
+- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it, but a board VS Code serves stops only with symcc: Stop web board in VS Code). In VS Code or Cursor, /${S.N.name}-web bind puts this same chat on the web instead of a board with its own lead.
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
@@ -25010,14 +25029,26 @@ async function stop(host) {
     return `Could not stop the web board (pid ${info.pid}): ${lastLine(k.stderr) || `exit ${k.exitCode}`}.`;
   for (let waited = 0;await alive(host, info) && waited < STOP_WAIT_MS; waited += 200)
     await host.clock.sleep(200);
+  if (await alive(host, info))
+    return `Asked the web board (pid ${info.pid}) to stop; it is still running after ${STOP_WAIT_MS / 1000} s. Run /${S.N.name}-web stop again in a moment.`;
   await removeFile(host, webInfoFile());
   return `Stopped the web board (pid ${info.pid}).`;
+}
+function bind(host) {
+  const own = `/${S.N.name}-web starts a web board with its own lead instead.`;
+  if (!host.webBind)
+    return `/${S.N.name}-web bind works from VS Code/Cursor only for now. ${own}`;
+  if (!host.webBind())
+    return `Update the symcc extension to bind: bind works only from VS Code/Cursor, with an extension that can serve the web board on its own chat. ${own}`;
+  return `VS Code asks who can open the web board (this machine only, or a phone on Wi-Fi too), then shows its links. It shows this same chat; it stops when this VS Code window closes, or with symcc: Stop web board.`;
 }
 var busy;
 async function webBoardCommand(host, args) {
   const a = args.trim().toLowerCase();
-  if (a !== "" && a !== "stop" && a !== "keep")
-    return `Usage: /${S.N.name}-web [keep|stop]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it.`;
+  if (a !== "" && a !== "stop" && a !== "keep" && a !== "bind")
+    return `Usage: /${S.N.name}-web [keep|stop|bind]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it; /${S.N.name}-web bind (VS Code, Cursor) shows this same chat on the web instead.`;
+  if (a === "bind")
+    return bind(host);
   while (busy)
     await busy.catch(() => {
       return;
@@ -25049,7 +25080,7 @@ function COMMANDS(features = ALL_FEATURES) {
     { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects; set up git afterwards (the board's Set up git button, /${S.N.name}-settings git setup, or a yes to the lead); where a board exists it changes nothing` },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
     { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
-    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; it stops when this session ends (keep: it runs until stopped); when it already runs, show its URLs (keep switches it to running until stopped); stop stops it`, argumentHint: "[keep|stop]" },
+    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; it stops when this session ends (keep: it runs until stopped); when it already runs, show its URLs (keep switches it to running until stopped); stop stops it; bind (VS Code, Cursor) shows this same chat on the web, served by the window`, argumentHint: "[keep|stop|bind]" },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: "[topic]" }
   ];
 }

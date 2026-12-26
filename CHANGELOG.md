@@ -2,13 +2,17 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
-## Unreleased
+## 0.7.28 (2026-12-26)
+
+The board's data shape stays 4; nothing is migrated.
 
 ### Added
 - VS Code/Cursor: type `/symcc-web bind` in the chat to do the same as **symcc: Open this chat on the web**. Other
   clients answer that it works from VS Code/Cursor only for now; an older extension answers "Update the symcc
   extension to bind" (T-1988).
 - Website: a search box on every page finds guide pages, blog posts and research notes (T-2007).
+- Website: a new blog post, "Coding was never the bottleneck", on where an agent task's time really goes (T-1875).
+- Docs: the `/symcc-web bind` command in the reference and the VS Code web section (T-2012).
 
 ### Changed
 - VS Code/Cursor and the web board: the strip above the prompt shows every active task, the same rows as Claude
@@ -17,6 +21,8 @@ When a set of user-facing changes is ready to release, bump the version in both 
   from under the task id (T-2009).
 - `orgmem list` names every details file in `.symcc/org-mem/` that no note points to any more (for example after a
   headline was edited by hand), with a hint to reattach or delete it (T-1852).
+- The shipped `editor/` and Copilot bundles are rebuilt for this release; the leftover `TryRun` type alias is gone
+  (T-1864).
 
 ### Fixed
 - Web board VS Code serves: "Open formatted" opens the formatted report instead of "not found" (T-2005).

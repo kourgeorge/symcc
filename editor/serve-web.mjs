@@ -4,9 +4,9 @@ import { createRequire as __symccRequire } from 'node:module'; const require = _
 // ../web/serve-web.ts
 import { spawn as spawn2 } from "node:child_process";
 import { closeSync, mkdirSync, openSync, realpathSync } from "node:fs";
-import { readFile as readFile2, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { readFile as readFile2, realpath as realpath2, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, dirname, extname as extname2, join, resolve as resolve2, sep as sep2 } from "node:path";
+import { delimiter, dirname, join as join2, resolve as resolve2, sep as sep2 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // extension/src/engine.ts
@@ -154,16 +154,27 @@ var Engine = class {
 
 // ../web/web-front.ts
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { createServer } from "node:http";
 import { hostname, networkInterfaces } from "node:os";
-import { extname, resolve, sep } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 
 // ../web/web-words.ts
 var BOUND_SET = "set in VS Code";
 var BOUND_CLOSED = "VS Code closed \u2014 this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.";
 
 // ../web/web-front.ts
+function reportPageIn(root) {
+  return async (file) => {
+    try {
+      const real = await realpath(resolve(root, file));
+      if (!real.startsWith(join(root, ".symcc", "reports") + sep) || extname(real) !== ".html") return null;
+      return await readFile(real, "utf8");
+    } catch {
+      return null;
+    }
+  };
+}
 var LAN_WARNING = "Anyone on your network who has this link can control the board; use --local to keep it on this machine.";
 function machineNetwork() {
   const v4 = [];
@@ -548,7 +559,7 @@ function shownSettings(defaults, set, args) {
 }
 
 // ../web/serve-web.ts
-var defaultSettingsFile = () => join(homedir(), ".symcc", "web-settings.json");
+var defaultSettingsFile = () => join2(homedir(), ".symcc", "web-settings.json");
 async function readWebSettings(file) {
   return parseWebSettings(await readFile2(file, "utf8").catch(() => ""));
 }
@@ -595,13 +606,13 @@ var DEFAULTS = {
   "safety.sandboxWritable": []
 };
 async function startWebServer(o) {
-  const root = await realpath(resolve2(o.root));
+  const root = await realpath2(resolve2(o.root));
   const symcc = resolve2(o.symcc ?? home);
-  const webview = join(symcc, "editor", "webview");
+  const webview = join2(symcc, "editor", "webview");
   const log = o.log ?? ((line) => process.stderr.write(`symcc web: ${line}
 `));
-  const page = await readFile2(join(home, "src", "hosts", "web", "page.html"), "utf8");
-  const version = await readFile2(join(symcc, ".claude-plugin", "plugin.json"), "utf8").then((t) => String(JSON.parse(t).version ?? "")).catch(() => "");
+  const page = await readFile2(join2(home, "src", "hosts", "web", "page.html"), "utf8");
+  const version = await readFile2(join2(symcc, ".claude-plugin", "plugin.json"), "utf8").then((t) => String(JSON.parse(t).version ?? "")).catch(() => "");
   const settingsFile = resolve2(o.settings ?? defaultSettingsFile());
   let set = await readWebSettings(settingsFile);
   let noted = "";
@@ -611,7 +622,7 @@ async function startWebServer(o) {
     return { ...o.env ?? {}, ...p ? { HTTPS_PROXY: p, https_proxy: p, HTTP_PROXY: p, http_proxy: p } : {} };
   };
   const serveArgs = () => {
-    const base = optionOf(given(), "state-dir") ? given() : [...given(), "--state-dir", join(root, ".symcc", "web")];
+    const base = optionOf(given(), "state-dir") ? given() : [...given(), "--state-dir", join2(root, ".symcc", "web")];
     const args = webServeArgs(set, base, delimiter);
     const note = agentsNote(webAgents(set, given()), { ...process.env, ...serveEnv() });
     if (!note || note === noted) return args;
@@ -642,17 +653,8 @@ async function startWebServer(o) {
   };
   const projectText = async (file) => {
     try {
-      const real = await realpath(resolve2(root, file));
+      const real = await realpath2(resolve2(root, file));
       if (real !== root && !real.startsWith(root + sep2)) return null;
-      return await readFile2(real, "utf8");
-    } catch {
-      return null;
-    }
-  };
-  const reportPage = async (file) => {
-    try {
-      const real = await realpath(resolve2(root, file));
-      if (!real.startsWith(join(root, ".symcc", "reports") + sep2) || extname2(real) !== ".html") return null;
       return await readFile2(real, "utf8");
     } catch {
       return null;
@@ -681,7 +683,7 @@ async function startWebServer(o) {
   const engine = new Engine(
     {
       root,
-      serve: () => join(symcc, "editor", "serve.mjs"),
+      serve: () => join2(symcc, "editor", "serve.mjs"),
       node: () => set.nodePath || o.node || defaultNode(),
       args: serveArgs,
       env: serveEnv
@@ -704,7 +706,7 @@ async function startWebServer(o) {
       setting: changeSetting,
       openFile,
       readFile: projectText,
-      reportPage
+      reportPage: reportPageIn(root)
     },
     {
       page,
@@ -829,9 +831,9 @@ function watchOwner(owner, o, gone) {
 }
 var BACKGROUND_WAIT_MS = 25e3;
 async function startInBackground(argv, o, wait = BACKGROUND_WAIT_MS) {
-  const root = await realpath(resolve2(o.root));
-  const info = resolve2(o.info ?? join(root, ".symcc", "web.json"));
-  const logFile = resolve2(o.logFile ?? join(dirname(info), "web.log"));
+  const root = await realpath2(resolve2(o.root));
+  const info = resolve2(o.info ?? join2(root, ".symcc", "web.json"));
+  const logFile = resolve2(o.logFile ?? join2(dirname(info), "web.log"));
   mkdirSync(dirname(logFile), { recursive: true });
   const fd = openSync(logFile, "w");
   const script = fileURLToPath(import.meta.url);
@@ -896,7 +898,7 @@ if (isMain()) {
 `);
   const info = o.info ? resolve2(o.info) : void 0;
   if (info) {
-    const root = await realpath(resolve2(o.root));
+    const root = await realpath2(resolve2(o.root));
     await writeWebInfo(info, {
       pid: process.pid,
       started: Date.now() - process.uptime() * 1e3,

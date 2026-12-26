@@ -56337,6 +56337,10 @@ function orgMemTopics(notes) {
   for (const x of notes) counts.set(x.topic, (counts.get(x.topic) ?? 0) + 1);
   return [...counts].map(([topic, count4]) => ({ topic, count: count4 })).sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic));
 }
+function orgMemStrayDetails(guide, names2) {
+  const keys = new Set(orgMemNotes(guide).map((x) => `${orgMemNoteKey(x.text)}.md`));
+  return names2.filter((n) => /^[0-9a-f]{6}\.md$/.test(n) && !keys.has(n)).sort();
+}
 function orgMemList(guide, file, o = {}) {
   const notes = [...orgMemNotes(guide)].reverse();
   const topics = o.topics ?? {};
@@ -56345,7 +56349,10 @@ ${TOPICS_UNREADABLE} Why: ${o.topicsProblem}.` : "";
   const orphans = Object.keys(topics).filter((t) => !notes.some((x) => x.topic === t));
   const patterns = orphans.length ? `
 Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].join(", ")})`).join(", ")}` : "";
-  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}`;
+  const strays = (o.strays ?? []).map((x) => `
+Details files with no note: ${x.file} (first line: ${x.first.length > 80 ? `${x.first.slice(0, 79)}\u2026` : x.first})`).join("");
+  const strayHint = strays ? "\n(A headline edited by hand loses its details file: give the note that text again with replace and details, or delete the file.)" : "";
+  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}${strays}${strayHint}`;
   const details = (x) => {
     const d = o.details?.(x.text);
     return d ? ` (details: ${plural(d.length, "character")})` : "";
@@ -56353,7 +56360,7 @@ Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].j
   return [
     `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
     ...notes.map((x) => `#${x.n} ${x.date ? `${x.date} ` : ""}[${x.topic}] ${x.text}${details(x)}`),
-    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}${broken}`
+    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}${broken}${strays}${strayHint}`
   ].join("\n");
 }
 function dropTaskIds(guide) {
@@ -59824,6 +59831,31 @@ var BAND_STAGE = {
   queue: { icon: STEP_ICON.queue },
   test: { icon: STEP_ICON.testing },
   merge: { icon: STEP_ICON.merging }
+};
+var NEXT_UP_STATE = "next up";
+function bandItems(view, nowMs, since2 = () => void 0, note2 = (t) => shownNote(t, nowMs)) {
+  const tasks = view.tasks;
+  const you = tasks.filter((t) => needsYou(t, nowMs)).sort(newestFirst);
+  const youIds = new Set(you.map((t) => t.id));
+  const lanes = liveLanes(view, nowMs).filter((l) => !youIds.has(l.id));
+  const byId2 = new Map(tasks.map((t) => [t.id, t]));
+  const tail = (t) => rowEndText(t, taskPhase(t, nowMs), note2(t));
+  const runs = lanes.map((l) => {
+    const s = BAND_STAGE[l.stage];
+    const ended = toMs(byId2.get(l.id)?.runs?.at(-1)?.ended);
+    const at3 = l.stage === "worker" ? ended === void 0 ? l.sinceMs ?? toMs(since2(l.id)) : toMs(since2(l.id)) ?? l.sinceMs : l.station === "work" ? ended ?? l.sinceMs : l.sinceMs;
+    const time = at3 !== void 0 ? rowDuration(Math.max(0, nowMs - at3)) : "";
+    const tries = l.tryNo > 1 ? `\u21BA${l.tryNo}` : "";
+    return { id: l.id, title: l.title, kind: "run", icon: s.icon, forms: [[time, tries].filter(Boolean).join(" "), tries, ""], tail: tail(byId2.get(l.id)), ...at3 !== void 0 ? { sinceMs: at3 } : {}, tries };
+  });
+  const next = liveTrains(view, nowMs).next.find((x) => !x.stuck.length);
+  const nextRow = next ? [{ id: next.id, title: next.title, kind: "next", icon: STATUS_MARK.todo, forms: [NEXT_UP_STATE], tail: "" }] : [];
+  const yours = you.map((t) => ({ id: t.id, title: rowTitle(t), kind: "you", icon: rowMark(t, nowMs), forms: [statusCell(t, nowMs, since2(t.id))], tail: tail(t) }));
+  return [...runs, ...nextRow, ...yours];
+}
+var toMs = (x) => {
+  const n = typeof x === "number" ? x : Date.parse(x ?? "");
+  return Number.isFinite(n) ? n : void 0;
 };
 var bandHasState = (t, nowMs, since2) => t.status === "doing" && statusCell(t, nowMs, since2) !== "";
 var STATE_NOTES = /* @__PURE__ */ new Set(["worker on it", STEP_NOTE.testing, STEP_NOTE.merging, "starting at the next turn", "worker starting"]);
@@ -63445,7 +63477,16 @@ async function orgMemTool(host, a) {
     const details = /* @__PURE__ */ new Map();
     for (const x of orgMemNotes(guide)) details.set(x.text, await readDetails(host, x.text));
     const tf = await readTopicsFile(host);
-    const list2 = orgMemList(guide, file, { details: (t) => details.get(t) || void 0, topics: tf.topics, topicsProblem: tf.problem });
+    const strays = [];
+    if (!problem) {
+      const names2 = (await Promise.resolve().then(() => host.fs.list(path(orgMemDetailsDir(S.N.dir)))).catch(() => [])).filter((e) => e.kind === "file").map((e) => e.name);
+      for (const n of orgMemStrayDetails(guide, names2)) {
+        const rel = `${orgMemDetailsDir(S.N.dir)}/${n}`;
+        const first = await Promise.resolve().then(() => host.fs.read(path(rel))).then((t) => String(t).split("\n").find((l) => l.trim())?.trim() ?? "", () => "");
+        strays.push({ file: rel, first });
+      }
+    }
+    const list2 = orgMemList(guide, file, { details: (t) => details.get(t) || void 0, topics: tf.topics, topicsProblem: tf.problem, strays });
     return problem ? `${file} can't be read (${problem}): no notes shown; fix it before changing org-mem.
 ${list2}` : list2;
   }
@@ -71649,9 +71690,10 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
                        branch (they can't be got back); for other tasks such work is only listed
   /${S.N.name}-update              check GitHub for a newer ${S.N.name} and update it for this client
                        (the extension: prints the steps)
-  /${S.N.name}-web [keep|stop]     start the web board for this project in the background and show its URLs; it stops
+  /${S.N.name}-web [keep|stop|bind]  start the web board for this project in the background and show its URLs; it stops
                        when this session ends, unless keep (also on a running one); stop stops it, but a board VS Code
-                       serves stops only there (symcc: Stop web board)
+                       serves stops only there (symcc: Stop web board); bind (VS Code, Cursor only) shows this same
+                       chat on the web instead, served by the window
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 c settings \xB7 m switch approve merge / auto merge.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify and
@@ -71880,7 +71922,7 @@ ${popup() ? `- Ask every question for the owner that isn't about one task (a set
 - Ideas or work that is not clear yet go to the backlog (${S.N.name} add with backlog: true); they never start until moved to todo (${S.N.name} change backlog: false). Say 'stash this' / 'move T-5 to todo'. A scout's "maybe later" finding can go to the backlog too. A backlog task starts only when the owner moves it to todo (or you do, on the owner's word). ${S.N.name} change backlog: true stashes a to do, paused or failed task (a running one is stopped first). The mode (paused, review, auto) does not touch backlog items.
 ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts: every task you add goes to the backlog (the answer says "plan mode: ... added to the backlog"), and no new worker or scout starts; workers already running keep going. When plan mode ends you are told once which tasks were added to the backlog during it: ask the owner which to move to todo; don't move them yourself.
 ` : ""}- ${S.N.name} checks every two minutes on its own: it starts ready tasks, asks the owner for more time for a worker that runs longer than max_minutes (${S.N.name} settings), and reminds you about failed tasks nobody handled.
-- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it, but a board VS Code serves stops only with symcc: Stop web board in VS Code).
+- When the owner wants the board in a browser or on their phone, tell them to type /${S.N.name}-web (it starts the web board and shows its URLs; it stops when the session that started it ends, unless they type /${S.N.name}-web keep; /${S.N.name}-web stop stops it, but a board VS Code serves stops only with symcc: Stop web board in VS Code). In VS Code or Cursor, /${S.N.name}-web bind puts this same chat on the web instead of a board with its own lead.
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
@@ -73211,14 +73253,22 @@ async function stop(host) {
   const k = await host.run(["kill", String(info.pid)], { timeoutMs: 5e3 }).catch((e) => ({ exitCode: 1, stdout: "", stderr: e?.message ?? String(e) }));
   if (k.exitCode !== 0) return `Could not stop the web board (pid ${info.pid}): ${lastLine(k.stderr) || `exit ${k.exitCode}`}.`;
   for (let waited = 0; await alive(host, info) && waited < STOP_WAIT_MS; waited += 200) await host.clock.sleep(200);
+  if (await alive(host, info)) return `Asked the web board (pid ${info.pid}) to stop; it is still running after ${STOP_WAIT_MS / 1e3} s. Run /${S.N.name}-web stop again in a moment.`;
   await removeFile(host, webInfoFile());
   return `Stopped the web board (pid ${info.pid}).`;
+}
+function bind(host) {
+  const own = `/${S.N.name}-web starts a web board with its own lead instead.`;
+  if (!host.webBind) return `/${S.N.name}-web bind works from VS Code/Cursor only for now. ${own}`;
+  if (!host.webBind()) return `Update the symcc extension to bind: bind works only from VS Code/Cursor, with an extension that can serve the web board on its own chat. ${own}`;
+  return `VS Code asks who can open the web board (this machine only, or a phone on Wi-Fi too), then shows its links. It shows this same chat; it stops when this VS Code window closes, or with symcc: Stop web board.`;
 }
 var busy;
 async function webBoardCommand(host, args) {
   const a = args.trim().toLowerCase();
-  if (a !== "" && a !== "stop" && a !== "keep")
-    return `Usage: /${S.N.name}-web [keep|stop]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it.`;
+  if (a !== "" && a !== "stop" && a !== "keep" && a !== "bind")
+    return `Usage: /${S.N.name}-web [keep|stop|bind]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it; /${S.N.name}-web bind (VS Code, Cursor) shows this same chat on the web instead.`;
+  if (a === "bind") return bind(host);
   while (busy) await busy.catch(() => void 0);
   const p = a === "stop" ? stop(host) : start(host, a === "keep");
   busy = p;
@@ -73246,7 +73296,7 @@ function COMMANDS(features = ALL_FEATURES) {
     { name: `${S.N.name}-init`, description: `Set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; a folder that is not a repo becomes a control center that works with projects; set up git afterwards (the board's Set up git button, /${S.N.name}-settings git setup, or a yes to the lead); where a board exists it changes nothing` },
     { name: `${S.N.name}-drive`, description: `Make this session drive the ${S.N.name} board (start workers, merge, run scouts); another driving session hands over first` },
     { name: `${S.N.name}-update`, description: `Check GitHub for a newer ${S.N.name} and update it for this client (or print the steps)` },
-    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; it stops when this session ends (keep: it runs until stopped); when it already runs, show its URLs (keep switches it to running until stopped); stop stops it`, argumentHint: "[keep|stop]" },
+    { name: `${S.N.name}-web`, description: `Start the ${S.N.name} web board for this project in the background (a browser tab, a phone on the same Wi-Fi) and show its URLs; it stops when this session ends (keep: it runs until stopped); when it already runs, show its URLs (keep switches it to running until stopped); stop stops it; bind (VS Code, Cursor) shows this same chat on the web, served by the window`, argumentHint: "[keep|stop|bind]" },
     { name: S.N.help, description: `Show the ${S.N.name} manual: how the board, lead, workers and scouts work, and every command`, argumentHint: "[topic]" }
   ];
 }
@@ -75741,6 +75791,8 @@ function panelView(v, o) {
   const runningLanes = liveLanes(view, nowMs);
   const trains = liveTrains(view, nowMs, runningLanes);
   const lanes = [...runningLanes.map((l) => panelLane(l, byId2.get(l.id), nowMs, trains.lanes[l.id])), ...liveFinishedLanes(view, nowMs).map((l) => panelLane(l, byId2.get(l.id), nowMs))];
+  const driving = v.driving ?? S.driving;
+  const band = bandItems(view, nowMs, void 0, (t) => bandNote(t, nowMs, void 0, driving)).map((x) => ({ id: x.id, title: x.title, kind: x.kind, icon: x.icon, state: x.kind === "run" ? x.sinceMs !== void 0 ? x.tries ?? "" : x.forms[0] ?? "" : x.forms[0] ?? "", ...x.sinceMs !== void 0 ? { sinceMs: x.sinceMs } : {}, tail: x.tail }));
   const branches = panelBranches({ ...view, ...v.branches ? { branches: v.branches } : {} }, nowMs);
   const today = panelToday({ tasks, ...v.today_team ? { today_team: v.today_team } : {}, ...v.archived ? { archived: v.archived } : {} }, nowMs, liveNowSegs({ ...view, scouts: v.scouts ?? [] }, runningLanes, nowMs).slice(1));
   const sections = panelSections(tasks, nowMs, localOffset(nowMs));
@@ -75804,6 +75856,7 @@ function panelView(v, o) {
     needs,
     asks,
     lanes,
+    band,
     stages: PANEL_STAGES,
     laneColumns: liveColumns(runningLanes, v.checker === true),
     next: next.map((t) => panelTask(t, nowMs, o.checkers, deps, rowBoard)),
@@ -76934,6 +76987,7 @@ async function openCursorSession(o) {
     ...base,
     ...o.clock ? { clock: o.clock } : {},
     features: o.features ?? CURSOR_FEATURES,
+    ...o.webBind ? { webBind: o.webBind } : {},
     lead: { send: (text3, how) => lead.send(text3, "symcc", how), usage: async () => ({}) },
     ui: {
       ...noUi,
@@ -78817,6 +78871,8 @@ async function main() {
 `) : void 0;
   const leadAgentsId = opts.agents ?? AGENT_CHOICES[0].id;
   process.env.SYMCC_SERVE_AGENTS = leadAgentsId;
+  const editorBinds = process.env.SYMCC_EDITOR_WEB_BIND === "1";
+  delete process.env.SYMCC_EDITOR_WEB_BIND;
   const workerAgentsId = opts["worker-agents"]?.trim() || void 0;
   if (workerAgentsId && !AGENT_CHOICES.some((c) => c.id === workerAgentsId)) {
     throw new Error(`--worker-agents is one of ${AGENT_CHOICES.map((c) => c.id).join(", ")}, not ${workerAgentsId}`);
@@ -78898,6 +78954,8 @@ async function main() {
     onView: (view) => tty ? void 0 : board.onView(view),
     onOpen: (page) => tty ? void 0 : board.onOpen(page),
     onStep: (agent, step) => tty ? void 0 : board.onStep(agent, step),
+    // T-1988: /symcc-web bind; in a terminal there is no editor to ask
+    ...tty ? {} : { webBind: () => editorBinds ? (out({ event: "editor", action: { do: "web-bind" } }), true) : false },
     ...debug ? { log: debug } : {},
     // the Cursor SDK's login is not for the workers' commands: the folder it is kept in shows empty to them, and the
     // key in the environment is dropped from theirs
