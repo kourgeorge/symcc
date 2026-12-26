@@ -7,6 +7,8 @@
 // (T-1143, T-1903: the header is the symcc logo (home) then Get started · How it works · Docs · Pipeline · Blog · GitHub; the documentation pages get a
 // left list of every doc page). Links to these pages are rewritten from .md to .html; links to other files in the
 // repo (README.md too) point to GitHub; images that pages use are copied next to them. HTML in the markdown text is escaped.
+// (T-2007) It also writes search-index.json (every guide page, blog post and research note, cut at its headings) for the
+// header's search box (website/pages/search.js).
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 
@@ -436,6 +438,36 @@ ${items}
 const RSS_LINK = '<link rel="alternate" type="application/rss+xml" title="symcc blog" href="rss.xml">'
 
 
+// ---------- the site search (T-2007) ----------
+
+export type SearchSection = { id: string; heading: string; text: string }
+export type SearchPage = { url: string; title: string; kind: 'Guide' | 'Blog' | 'Research'; sections: SearchSection[] }
+const SECTION_CHARS = 1000
+
+const flat = (html: string) => stripTags(html.replace(/<\/(p|li|h[1-6]|pre|tr|td|th|blockquote|div)>|<br>/g, ' ')).replace(/\s+/g, ' ').trim()
+
+// A page body cut at its h1..h3 headings (and the releases of What's new): each heading's anchor, its text and the plain
+// text under it (code blocks too), cut to SECTION_CHARS. Text above the first heading is a section without a heading.
+export function searchSections(body: string): SearchSection[] {
+  const re = /<h([1-3]) id="([^"]+)">([\s\S]*?)<\/h\1>|<li class="release" id="([^"]+)"><h2>([\s\S]*?)<\/h2>/g
+  const out: SearchSection[] = []
+  let cur: SearchSection = { id: '', heading: '', text: '' }
+  let from = 0
+  const end = (to: number) => {
+    const text = cut(flat(body.slice(from, to)), SECTION_CHARS)
+    if (cur.heading || text) out.push({ ...cur, text })
+  }
+  for (const m of body.matchAll(re)) {
+    end(m.index!)
+    cur = { id: m[2] ?? m[4]!, heading: flat((m[3] ?? m[5]!).replace(/ <a class="anchor"[^>]*>#<\/a>/, '')), text: '' }
+    from = m.index! + m[0].length
+  }
+  end(body.length)
+  return out
+}
+
+const searchKind = (src: string): SearchPage['kind'] => (src.startsWith('website/blog/') ? 'Blog' : src.startsWith('docs/research/') ? 'Research' : 'Guide')
+
 // ---------- pages ----------
 
 // T-1638: the one page shell. Every page gets its head links, header (one logo, one nav) and footer from here:
@@ -447,10 +479,16 @@ const BRAND = '<a class="brand" href="index.html">symcc</a>'
 const NAV_LINKS: [string, string][] = [['get-started.html', 'Get started'], ['how-it-works.html', 'How it works'], ['docs.html', 'Docs'], ['pipeline.html', 'Pipeline'], ['blog/index.html', 'Blog'], [GITHUB, 'GitHub']]
 const FONTS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap'
 
-// `here`: the nav link of the current page, marked
+// `here`: the nav link of the current page, marked. T-2007: then the search box (website/pages/search.js fills it; hidden
+// without JS); on phones it is a magnifier button that opens the box full width.
+const SEARCH_BOX = `  <div class="site-search" role="search" hidden>
+    <button type="button" class="search-open" aria-label="Search the site" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    <input type="search" class="search-input" placeholder="Search docs" aria-label="Search the guide, blog and research notes" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-results">
+    <div class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden></div>
+  </div>`
 function siteHeader(here: string): string {
   const links = NAV_LINKS.map(([href, label]) => `    <a href="${href}"${href === here ? ' aria-current="page"' : ''}>${label}</a>`).join('\n')
-  return `<header class="site">\n  ${BRAND}\n  <nav>\n${links}\n  </nav>\n</header>`
+  return `<header class="site">\n  ${BRAND}\n  <nav>\n${links}\n  </nav>\n${SEARCH_BOX}\n</header>`
 }
 
 const SITE_FOOTER = `<footer class="site">
@@ -461,7 +499,8 @@ const HEAD_LINKS = `<meta name="color-scheme" content="dark">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${FONTS}">
-<link rel="stylesheet" href="style.css">`
+<link rel="stylesheet" href="style.css">
+<script src="search.js" defer></script>`
 
 // A page of the shell: markers filled, links moved to the page's depth. `here` is the marked nav link.
 export function fillShell(html: string, depth: number, here: string): string {
@@ -688,6 +727,7 @@ export function build(root: string, out: string): string[] {
   if (existsSync(pipelineFile)) writeFileSync(pipelineFile, fillShell(readFileSync(pipelineFile, 'utf8'), 0, 'pipeline.html'))
 
   const written = ['index.html']
+  const search: SearchPage[] = []
   for (const page of pages) {
     const ctx: Ctx = { page, slugs: new Map(), images, pages: byPath, root }
     let md = readFileSync(join(root, page.src), 'utf8').replace(/\r\n?/g, '\n')
@@ -715,10 +755,16 @@ export function build(root: string, out: string): string[] {
       isPost = true
     }
     writeFileSync(file, render(page, body, head, isPost))
+    // the two index pages are lists of links: not searched
+    if (page !== DOCS_INDEX && page !== RESEARCH_INDEX) search.push({ url: page.out, title: page.title, kind: searchKind(page.src), sections: searchSections(body) })
     written.push(page.out)
     writeFileSync(join(out, mdOut(page)), mdCopy(md.includes('{{stats:') ? fillStats(md, needStats(page.src), 'md') : md, { ...ctx, md: true }))
   }
   writeFileSync(join(out, 'llms.txt'), llmsTxt(pages, root))
+  // T-2007: guide pages first, then research notes and blog posts (website/pages/search.js ranks guide pages first on ties too)
+  const rank = { Guide: 0, Blog: 1, Research: 2 }
+  search.sort((a, b) => rank[a.kind] - rank[b.kind])
+  writeFileSync(join(out, 'search-index.json'), JSON.stringify({ pages: search }))
 
   // T-1143: the Blog link is always in the top bar, so the blog list is always made (it may be empty)
   {

@@ -273,13 +273,13 @@ if (existsSync(join(out, 'style.css'))) {
   if (!wl || !wl.startsWith("- [What's new](") || wl.includes('When a set of user-facing changes')) bad(`llms.txt line for whats-new.md is wrong: ${wl}`)
   if (!t.includes(`<p>${log.length} releases from `)) bad('whats-new.html has no release count and date range')
   if (!/<h3>Added<\/h3>/.test(t)) bad('whats-new.html has no Added lists')
-  if (/<script/.test(t)) bad('whats-new.html has a script')
+  if (/<script(?! src="search\.js" defer><\/script>)/.test(t)) bad('whats-new.html has a script')
   if (!t.includes('<aside class="docs-side">') || !t.includes('<li><a href="whats-new.html"')) bad('whats-new.html is not in the documentation list')
   if (!read('built-with-symcc.html').includes('href="whats-new.html"')) bad('built-with-symcc.html does not link What\'s new')
   // (T-1190) the Built with symcc charts
   {
     const b = read('built-with-symcc.html')
-    if (/<script/.test(b)) bad('built-with-symcc.html has a script')
+    if (/<script(?! src="search\.js" defer><\/script>)/.test(b)) bad('built-with-symcc.html has a script')
     if (/How tasks ended/.test(b)) bad('built-with-symcc.html still has How tasks ended')
     if (!/<div class="chart cols"[^>]*aria-label="Tasks done per day"/.test(b)) bad('built-with-symcc.html: no vertical day chart')
     if (!/<div class="chart cols turn"[^>]*aria-label="Tasks each scout found"/.test(b)) bad('built-with-symcc.html: no scouts column chart')
@@ -353,6 +353,75 @@ if (existsSync(join(out, 'style.css'))) {
   if (!/main\.post \{[^}]*max-width: 4\dre?m/.test(css)) bad('style.css: no narrow reading column for posts')
   if (!/main\.post h2 \{[^}]*border-bottom: 0/.test(css)) bad('style.css: post h2 still has the docs rule')
   if (!/main\.post \.dek/.test(css)) bad('style.css: no dek style for posts')
+}
+
+// The site search (T-2007): search-index.json covers every guide page, blog post and research note,
+// every page's header has the box and loads search.js, and search.js's matcher ranks well.
+{
+  const idxFile = join(out, 'search-index.json')
+  let pages = null
+  if (!existsSync(idxFile)) bad('missing search-index.json')
+  else {
+    try { pages = JSON.parse(readFileSync(idxFile, 'utf8')).pages } catch (e) { bad(`search-index.json does not parse: ${e}`) }
+    if (!Array.isArray(pages)) { bad('search-index.json has no pages list'); pages = null }
+  }
+  const all = html.map(f => relative(out, f))
+  const want = new Map()
+  for (const p of all) {
+    if (!p.includes('/')) { if (!['index.html', 'docs.html', 'pipeline.html'].includes(p)) want.set(p, 'Guide') }
+    else if (p.startsWith('blog/') && p !== 'blog/index.html') want.set(p, 'Blog')
+    else if (p.startsWith('research/') && p !== 'research/index.html') want.set(p, 'Research')
+  }
+  if (pages) {
+    const got = new Map(pages.map(e => [e.url, e]))
+    for (const [p, kind] of want) {
+      const e = got.get(p)
+      if (!e) { bad(`search-index.json: no entry for ${p}`); continue }
+      if (e.kind !== kind) bad(`search-index.json: ${p} is kind ${e.kind}, want ${kind}`)
+      if (!e.title || !Array.isArray(e.sections) || !e.sections.length) { bad(`search-index.json: ${p} has no title or sections`); continue }
+      const have = ids(join(out, p))
+      for (const s of e.sections) {
+        if (typeof s.heading !== 'string' || typeof s.text !== 'string') bad(`search-index.json: ${p} has a section without heading or text`)
+        if (s.id ? !have.has(s.id) : !!s.heading) bad(`search-index.json: ${p}#${s.id} is not an anchor on the page`)
+        if (s.text.length > 1100) bad(`search-index.json: ${p}#${s.id} text is not cut (${s.text.length} chars)`)
+      }
+    }
+    for (const e of pages) if (!want.has(e.url)) bad(`search-index.json: unexpected entry ${e.url}`)
+    const om = got.get('org-mem.html')?.sections.find(s => s.id === 'how-it-is-saved')
+    if (!om || om.heading !== 'How it is saved' || !om.text.includes('.symcc/')) bad('search-index.json: org-mem.html has no "How it is saved" section at #how-it-is-saved')
+    if (!got.get('org-mem.html')?.sections.some(s => s.text.includes('──suggests──▶ lead'))) bad('search-index.json: code blocks are not in the text (org-mem.html diagram)')
+
+    const scope = {}
+    try { new Function('globalThis', readFileSync(join(out, 'search.js'), 'utf8'))(scope) } catch (e) { bad(`search.js does not run without a page: ${e}`) }
+    const s = scope.symccSearch
+    if (!s || typeof s.match !== 'function') bad('search.js: no symccSearch.match')
+    else {
+      const top = q => s.match(pages, q)[0]
+      if (top('org-mem details')?.page.url !== 'org-mem.html') bad(`search: "org-mem details" finds ${top('org-mem details')?.page.url} first, not org-mem.html`)
+      if (top('DETAILS org-mem')?.page.url !== 'org-mem.html') bad('search: words are not matched in any order and case')
+      if (s.match(pages, 'zzqqxx nothing').length) bad('search: a nonsense query finds something')
+      if (s.match(pages, 'o').length) bad('search: one character already searches')
+      const hits = s.match(pages, 'scouts')
+      if (hits[0]?.page.url !== 'scouts.html') bad(`search: "scouts" finds ${hits[0]?.page.url} first, not scouts.html (title hit, guide first)`)
+      for (let i = 1; i < hits.length; i++) if (hits[i].score > hits[i - 1].score) bad('search: hits are not sorted by score')
+      const fake = [
+        { url: 'r.html', title: 'R', kind: 'Research', sections: [{ id: 'a', heading: 'Alpha', text: 'x' }] },
+        { url: 'b.html', title: 'B', kind: 'Blog', sections: [{ id: 'a', heading: 'Alpha', text: 'x' }] },
+        { url: 'g.html', title: 'G', kind: 'Guide', sections: [{ id: 'a', heading: 'Beta', text: 'alpha' }, { id: 'b', heading: 'Alpha', text: 'x' }] },
+      ]
+      const order = s.match(fake, 'alpha').map(h => `${h.page.url}#${h.section.id}`).join(' ')
+      if (order !== 'g.html#b b.html#a r.html#a g.html#a') bad(`search: heading over text, guide over blog over research: got ${order}`)
+    }
+  }
+  for (const p of all) {
+    const t = readFileSync(join(out, p), 'utf8')
+    const head = t.match(/<header class="site"[\s\S]*?<\/header>/)?.[0] ?? ''
+    if (!/class="site-search"/.test(head) || !/<input type="search" class="search-input"/.test(head) || !/class="search-open"/.test(head)) bad(`${p}: header has no search box`)
+    const up = '../'.repeat(p.split('/').length - 1)
+    if (!t.includes(`<script src="${up}search.js" defer></script>`)) bad(`${p}: does not load ${up}search.js`)
+  }
+  const css = readFileSync(join(out, 'style.css'), 'utf8')
+  if (!/@media \(max-width: 600px\) \{\s*\.site-search \{[^}]*\}\s*\.site-search \.search-open \{ display: inline-block/.test(css)) bad('style.css: no phone magnifier button for the search')
 }
 
 for (const f of fails) console.log(`FAIL: ${f}`)
