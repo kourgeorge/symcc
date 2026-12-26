@@ -4,17 +4,17 @@
 import type { PanelBandRow, PanelScout } from '../../protocol'
 import { Icon, TaskId, duration, useNow } from './parts'
 
-function TaskRow({ r, now, onTask }: { r: PanelBandRow; now: number; onTask: (id: string) => void }) {
-  const time = r.sinceMs !== undefined ? duration(now - r.sinceMs) : ''
-  const state = [time, r.state].filter(Boolean).join(' ')
+function TaskRow({ a, now, onTask }: { a: PanelBandRow; now: number; onTask: (id: string) => void }) {
+  const time = a.sinceMs !== undefined ? duration(now - a.sinceMs) : ''
+  const state = [time, a.state].filter(Boolean).join(' ')
   return (
-    <li className={`agent-row${r.kind === 'you' ? ' agent-you' : ''}`} data-agent={r.kind} data-task={r.id}>
-      <button type="button" className="agent-btn" title={`${r.id} ${r.title}${state ? ` (${state})` : ''}`} onClick={() => onTask(r.id)}>
-        <span className="agent-icon" aria-hidden="true">{r.icon}</span>
-        <TaskId id={r.id} />
+    <li className={`agent-row${a.kind === 'you' ? ' agent-you' : ''}`} data-agent={a.kind} data-task={a.id}>
+      <button type="button" className="agent-btn" title={`${a.id} ${a.title}${state ? ` (${state})` : ''}`} onClick={() => onTask(a.id)}>
+        <span className="agent-icon" aria-hidden="true">{a.icon}</span>
+        <TaskId id={a.id} />
         {state ? <span className="agent-stage">{state}</span> : null}
-        <span className="agent-title">{r.title}</span>
-        {r.tail ? <span className="agent-tail dim">{r.tail}</span> : null}
+        <span className="agent-title">{a.title}</span>
+        {a.tail ? <span className="agent-tail dim">{a.tail}</span> : null}
       </button>
     </li>
   )
@@ -50,7 +50,7 @@ export function AgentsStrip({ band, scouts = [], onTask, onScout }: { band: read
   return (
     <ul className="agents-strip" aria-label="Active tasks">
       {band.map(r => (
-        <TaskRow key={`${r.kind}-${r.id}`} r={r} now={now} onTask={onTask} />
+        <TaskRow key={`${r.kind}-${r.id}`} a={r} now={now} onTask={onTask} />
       ))}
       {running.map(s => (
         <ScoutRow key={`scout-${s.name}`} s={s} now={now} onScout={onScout} />
