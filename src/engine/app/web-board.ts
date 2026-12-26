@@ -208,6 +208,9 @@ async function stop(host: Host): Promise<string> {
   const k = await host.run(['kill', String(info.pid)], { timeoutMs: 5_000 }).catch((e: unknown) => ({ exitCode: 1, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
   if (k.exitCode !== 0) return `Could not stop the web board (pid ${info.pid}): ${lastLine(k.stderr) || `exit ${k.exitCode}`}.`
   for (let waited = 0; (await alive(host, info)) && waited < STOP_WAIT_MS; waited += 200) await host.clock.sleep(200)
+  // T-2006: on SIGTERM the server waits for its engine and last save, which can take longer; web.json stays until it
+  // is really gone, so the next /<name>-web finds it (no second board) and the next stop asks again. No SIGKILL.
+  if (await alive(host, info)) return `Asked the web board (pid ${info.pid}) to stop; it is still running after ${STOP_WAIT_MS / 1000} s. Run /${S.N.name}-web stop again in a moment.`
   await removeFile(host, webInfoFile())
   return `Stopped the web board (pid ${info.pid}).`
 }

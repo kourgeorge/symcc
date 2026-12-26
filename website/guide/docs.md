@@ -1,6 +1,6 @@
 # Documentation
 
-Every detail of symcc, one topic per page. New here? Start with [Get started](get-started.md) and [How it works](how-it-works.md).
+Every detail of symcc, one topic per page. New here? Start with [Get started](get-started.md) and [How it works](how-it-works.md). To find a word, use the search box at the top of every page: it looks through the guide, the blog and the research notes.
 
 ## Using symcc
 

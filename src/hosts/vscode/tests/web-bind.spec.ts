@@ -3,9 +3,9 @@
 // the extension's does (a line `webview` goes to board.fromWebview, `confirmed` to board.confirmed) and posts to the
 // panel and to the bound board, as extension.ts does. A browser tab is a real SSE stream and POSTs.
 import { afterAll, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { openBoard, type BoardSession } from '../board'
 import type { EditorAction, EngineState, ExtensionLine, Surface } from '../contract'
 import type { ChatItem, PanelView, PanelWorktree, ToWebview } from '../protocol'
@@ -14,6 +14,8 @@ import { until } from './fake-sdk'
 
 type WebResponse = {
   status: number
+  headers: { get(name: string): string | null }
+  text(): Promise<string>
   body: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> } } | null
 }
 const { fetch, TextDecoder } = globalThis as unknown as {
@@ -285,4 +287,29 @@ test('T-1992: Stop during a start waits for it, closes what it started and leave
   expect(await slot.stop()).toBe(true)
   expect(f.servers[1]!.closed).toBe(1)
   expect(slot.current()).toBe(undefined)
+})
+
+test("T-2005: /report-page on the bound board serves a report's formatted page from .symcc/reports, as /symcc-web does; nothing else", async () => {
+  const w = await world()
+  await mkdir(join(w.root, '.symcc', 'reports'), { recursive: true })
+  await writeFile(join(w.root, '.symcc', 'reports', 'T-7-try-2.html'), '<!doctype html><html><body>The answer</body></html>\n')
+  await writeFile(join(w.root, '.symcc', 'reports', 'T-7-try-2.md'), '# The answer\n')
+  await writeFile(join(w.root, 'page.html'), 'not a report')
+  const outside = join(dirname(w.root), `outside-${w.bind.port}.html`)
+  await writeFile(outside, 'secret')
+  const page = (file: string, token = w.bind.token) => fetch(`${w.base}/report-page?token=${token}&file=${encodeURIComponent(file)}`)
+  try {
+    const ok = await page(join(w.root, '.symcc', 'reports', 'T-7-try-2.html'))
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    expect(ok.headers.get('content-security-policy')).toContain("default-src 'none'")
+    expect(await ok.text()).toContain('The answer')
+    expect((await page('.symcc/reports/T-7-try-2.html')).status).toBe(200)
+    for (const file of ['.symcc/reports/T-7-try-2.md', 'page.html', outside, '.symcc/reports/gone.html', '.symcc/reports/%2e%2e/%2e%2e/page.html', ''])
+      expect([file, (await page(file)).status]).toEqual([file, 404])
+    expect((await page('.symcc/reports/T-7-try-2.html', 'nope')).status).toBe(403)
+    expect((await page('.symcc/reports/T-7-try-2.html')).status).toBe(200)
+  } finally {
+    await rm(outside, { force: true })
+  }
 })
