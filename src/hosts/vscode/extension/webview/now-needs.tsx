@@ -17,8 +17,9 @@ export function NeedItem({ need, task, first = false, focus, onSay, onTask, onOp
   useEffect(() => {
     if (focus?.id !== need.id) return
     setOpen(true)
-    li.current?.scrollIntoView({ block: 'nearest' })
-    li.current?.querySelector('button')?.focus()
+    // T-2022: Back to here puts the list back as it was (App restores its scroll), so no scroll of its own
+    if (!focus.back) li.current?.scrollIntoView({ block: 'nearest' })
+    li.current?.querySelector('button')?.focus({ preventScroll: !!focus.back })
   }, [focus])
   return (
     <li ref={li} className={`need is-${need.kind}${open ? ' open' : ''}`}>
