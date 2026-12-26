@@ -49,6 +49,8 @@ export const TASK_STATUS_ICON: Record<PanelTask['status'], string> = {
 const TIMELINE_ICON: Record<PanelTimeline['tone'], string> = {
   good: 'check',
   bad: 'close',
+  // T-2020: a checker send-back draws its own mark (↺) in the node; this is only its fallback
+  warn: 'history',
   step: 'circle-filled',
   other: 'circle-outline',
 }
@@ -190,11 +192,11 @@ export function timelineEventsOf(task: PanelTask, news: readonly PanelNews[] = [
     .reverse()
     .map(
       (n): PanelTimeline => ({
-        mark: n.tone === 'good' ? '✓' : n.tone === 'bad' ? '✗' : '○',
-        tone: n.tone === 'good' ? 'good' : n.tone === 'bad' ? 'bad' : 'other',
+        mark: n.mark ?? (n.tone === 'good' ? '✓' : n.tone === 'bad' ? '✗' : '○'),
+        tone: n.tone === 'good' ? 'good' : n.tone === 'bad' ? 'bad' : n.tone === 'warn' ? 'warn' : 'other',
         at: clock(n.atMs),
         said: n.text || n.kind,
-        ...(n.why ? { result: n.why } : {}),
+        ...(n.word || n.why ? { result: n.word ?? n.why } : {}),
       }),
     )
   if (matched.length) return matched
@@ -309,7 +311,7 @@ export function TaskTimelineList({ task, news = [], defaultChronological = false
         {lines.map((h, i) => (
           <li key={`${h.at ?? ''}-${h.label ?? ''}-${h.said}-${i}`} className={`vtimeline-item is-${h.tone}`}>
             <span className="vtimeline-node" aria-hidden="true">
-              <Icon name={TIMELINE_ICON[h.tone]} />
+              {h.tone === 'warn' && h.mark ? <span className="vtimeline-mark">{h.mark}</span> : <Icon name={TIMELINE_ICON[h.tone]} />}
             </span>
             <div className="vtimeline-content">
               <div className="vtimeline-meta">

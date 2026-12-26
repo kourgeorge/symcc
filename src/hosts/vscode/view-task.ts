@@ -3,6 +3,8 @@
 import type { SymccTask, PaneView, LiveLane, SectionLine } from '../../engine/engine'
 import { laneRight, S, detailRows, taskSections, when, hasMergedChanges, type mergedChanges, depFacts, type DepFact, type DepState } from '../../engine/engine'
 import { type BoardTask, type DiffFile, type TaskAction, isAnswered, kindOf, needsYou, taskAsks, taskActions, whyFailed, shownStatus, roleOf, sizeText, type ChangeSize, type Seg, timelineEvent, timelineTime, taskReports, showsAnswer, sizeSegs, checkerReportOf, normId, rowMark, statusMark, statusCell, rowCell, statusWordOf, bandNote, STAGE_IDS, STAGE_FALLBACK, type StageId, modeOf, workflowOf, closedAsks, taskStateGroups } from '../../engine/engine'
+// T-2020: engine.ts does not pass triesRows on; the webview files import core this way too (deps.tsx core/dep-facts)
+import { triesRows, type TryRow } from '../../engine/core/tries-table'
 import type { PanelAction, PanelActionId, PanelChatAsk, PanelChecker, PanelDepRef, PanelDetailRow, PanelTimeline, PanelNeed, PanelReportResult, PanelSession, PanelSize, PanelTask, PanelTaskBranch, PanelTaskChanges, PanelStation, PanelTrack } from './protocol'
 
 export const ms = (iso: unknown): number | undefined => {
@@ -126,15 +128,32 @@ export const TIMELINE_SHOWN = 30
 /** The most of a checker's report the panel gets; the rest is in its file. */
 export const CHECKER_SHOWN_CHARS = 12_000
 
+/** T-2020: the mark of a checker send-back, as Claude Code's board draws it (core/live-today.ts "↺ n sent back"). */
+export const SENT_BACK_MARK = '↺'
+
+/** T-2020: whether timeline line `h` is a checker send-back, from its saved facts (never its words): the try's line with
+ *  `reason: 'checker'` or the checker's own problems line. A try that failed its tests, clashed or timed out is not. */
+export const isSentBack = (h: { kind: string; reason?: string }): boolean => h.reason === 'checker' || h.kind === 'checker-problems'
+
+/** T-2020: each try of `t` in core's words (core/tries-table.ts triesRows: "sent back by the checker", its first finding). */
+export const tryRowsOf = (t: Pick<BoardTask, 'timeline'>): ReadonlyMap<number, TryRow> => new Map(triesRows(t, Infinity).map(r => [r.try, r]))
+
 /** A task's timeline, newest first, each line with who wrote it, as the task page draws it (core/task-sections.ts timelineLines). */
 function panelTimeline(t: BoardTask, nowMs: number): PanelTimeline[] {
+  const rows = tryRowsOf(t)
   return t.timeline
     .slice(-TIMELINE_SHOWN)
     .reverse()
     .map(h => {
       const e = timelineEvent(h)
       const at = timelineTime(e.at, nowMs)
-      return { mark: e.mark, tone: e.tone, said: e.said, ...(at ? { at } : {}), ...(e.who ? { who: e.who } : {}), ...(e.label ? { label: e.label } : {}), ...(e.result ? { result: e.result } : {}) }
+      const base = { said: e.said, ...(at ? { at } : {}), ...(e.who ? { who: e.who } : {}), ...(e.label ? { label: e.label } : {}) }
+      if (isSentBack(h)) {
+        // the try's line ends in core's word for it; the checker's own line keeps what it found
+        const result = h.kind === 'checker-problems' ? e.result : (rows.get(h.try ?? e.try)?.ended ?? e.result)
+        return { mark: SENT_BACK_MARK, tone: 'warn' as const, ...base, ...(result ? { result } : {}) }
+      }
+      return { mark: e.mark, tone: e.tone, ...base, ...(e.result ? { result: e.result } : {}) }
     })
 }
 

@@ -26,6 +26,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
   session is still a tap away from its other link). VS Code's panel is unchanged (T-2019).
 
 ### Fixed
+- VS Code/Cursor and the web board: a try the checker sent back to its worker no longer shows as failed. Its
+  timeline lines and its chat news line read "↺ sent back by the checker" in the warning colour, as Claude Code's
+  board says, with the checker's first finding; a try that really failed (tests, clash, timeout) still shows failed (T-2020).
 - Web board: after its event stream drops (a phone tab that slept), the page asks for the whole board and chat
   again once it reconnects or is shown again, bound or not, so a message no longer waits for the next chat post;
   a stream silent for 35 s is reopened, with a heartbeat every 15 s (T-2017).
