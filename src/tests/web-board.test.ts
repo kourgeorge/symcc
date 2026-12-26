@@ -26,12 +26,14 @@ function world(opts: { bun?: boolean; bundle?: boolean } = {}) {
   const kills: number[] = []
   const sets: string[][] = []
   let tunnelSetting = false
+  let setFails = ''
   let bun = opts.bun ?? true
   let nextPid = 4100
   const run = async (argv: readonly string[]) => {
     const a = [...argv]
     if (a.includes('--set-tunnel')) {
       sets.push(a)
+      if (setFails) return done({ exitCode: 1, stderr: setFails })
       const on = a[a.indexOf('--set-tunnel') + 1] === 'on'
       const was = tunnelSetting
       tunnelSetting = on
@@ -93,7 +95,7 @@ function world(opts: { bun?: boolean; bundle?: boolean } = {}) {
   S.writing = Promise.resolve()
   // T-1858: the program this session runs in (host.processes.self)
   w.host.processes = { self: () => ({ pid: OWNER, started: Date.now() - 60_000 }), alive: async () => undefined }
-  return { ...w, files, live, starts, kills, sets, setBun: (on: boolean) => void (bun = on) }
+  return { ...w, files, live, starts, kills, sets, setBun: (on: boolean) => void (bun = on), failSets: (stderr: string) => void (setFails = stderr) }
 }
 
 const web = async (w: ReturnType<typeof world>, args = '') => (await runCommand(w.host, 'symcc-web', args))!.text
@@ -464,6 +466,39 @@ test("T-2027: /symcc-web tunnel on|off sets the web board's tunnel setting throu
   expect(w.starts).toEqual([])
   for (const bad of ['tunnel', 'tunnel maybe', 'tunnel on off', 'stop --tunnel', 'bind --tunnel']) expect(await web(w, bad)).toContain('Usage: /symcc-web')
   expect(w.starts).toEqual([])
+})
+
+test("T-2042: /symcc-web tunnel on says why serve-web couldn't write the setting, and the command to run; the next call still works", async () => {
+  const w = world()
+  w.failSets('symcc web: could not write /home/me/.symcc/web-settings.json: EACCES\n')
+  const said = await web(w, 'tunnel on')
+  expect(w.sets).toEqual([['bun', SCRIPT, '--set-tunnel', 'on']])
+  expect(said).toContain('Could not change the setting from here (symcc web: could not write /home/me/.symcc/web-settings.json: EACCES)')
+  expect(said).toContain(`bun ${SCRIPT} --root ${ROOT} --set-tunnel on`)
+  expect(said).not.toContain('Bun v')
+  w.failSets('')
+  expect(await web(w, 'tunnel on')).toContain("don't share it")
+  expect(w.starts).toEqual([])
+})
+
+test('T-2042: /symcc-web tunnel on with serve-web missing says it is missing and runs nothing', async () => {
+  const w = world()
+  w.files.delete(SCRIPT)
+  const said = await web(w, 'tunnel on')
+  expect(said).toContain(`(${SCRIPT} is missing)`)
+  expect(said).toContain('--set-tunnel on')
+  expect(w.sets).toEqual([])
+  expect(w.starts).toEqual([])
+})
+
+test('T-2042: /symcc-web tunnel on|off with a web board running says the running board keeps its links', async () => {
+  const w = world()
+  await web(w)
+  const on = await web(w, 'tunnel on')
+  expect(on).toContain('The running web board keeps its links')
+  expect(on).toContain('/symcc-web stop, then /symcc-web')
+  expect(await web(w, 'tunnel off')).toContain('The running web board keeps its links')
+  expect(w.starts.length).toBe(1)
 })
 
 test('T-2027: /symcc-web --tunnel (and keep --tunnel) starts with --tunnel and shows the Cloudflare link last, marked; a plain start passes none', async () => {

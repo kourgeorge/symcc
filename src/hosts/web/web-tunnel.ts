@@ -6,7 +6,7 @@
 // crashes (the new link is printed or posted). A Quick Tunnel carries no SSE: pages through it long-poll (T-2026).
 
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 /** How long a start waits for cloudflared's address before it goes on without it. */
@@ -62,8 +62,14 @@ export async function setTunnelSetting(file: string, on: boolean): Promise<strin
   if (was !== on) {
     await mkdir(dirname(file), { recursive: true })
     const tmp = `${file}.${Date.now()}.tmp`
-    await writeFile(tmp, `${JSON.stringify(j, null, 2)}\n`)
-    await rename(tmp, file)
+    try {
+      await writeFile(tmp, `${JSON.stringify(j, null, 2)}\n`)
+      await rename(tmp, file)
+    } catch (e) {
+      // T-2042: a failed write or rename leaves no .tmp behind; the caller says why
+      await rm(tmp, { recursive: true, force: true }).catch(() => {})
+      throw e
+    }
   }
   if (!on) return was ? 'The link from anywhere is off: the next web board starts without cloudflared.' : 'The link from anywhere is already off.'
   if (was) return 'The link from anywhere is already on.'

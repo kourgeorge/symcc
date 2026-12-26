@@ -510,7 +510,17 @@ if (isMain()) {
     process.exit(o.startsWith('usage') ? 0 : 2)
   }
   if (o.setTunnel) {
-    process.stdout.write(`${await setTunnelSetting(resolve(o.settings ?? defaultSettingsFile()), o.setTunnel === 'on')}\n`)
+    const file = resolve(o.settings ?? defaultSettingsFile())
+    let said = ''
+    try {
+      said = await setTunnelSetting(file, o.setTunnel === 'on')
+    } catch (e) {
+      // T-2042: one line with the reason (no stack trace), the last line /symcc-web tunnel shows
+      const why = (e as { code?: unknown })?.code ?? (e as Error)?.message ?? String(e)
+      process.stderr.write(`symcc web: could not write ${file}: ${String(why)}\n`)
+      process.exit(1)
+    }
+    process.stdout.write(`${said}\n`)
     process.exit(0)
   }
   if (o.background) {

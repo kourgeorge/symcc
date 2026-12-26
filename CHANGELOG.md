@@ -2,6 +2,11 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## Unreleased
+
+### Fixed
+- Web board: when `/symcc-web tunnel on|off` can't write the settings file (read-only folder, permissions, full disk), it now says why, e.g. "could not write ~/.symcc/web-settings.json: EACCES", instead of the runtime's version line; `serve-web --set-tunnel` prints that one line, exits 1 with no stack trace and leaves no .tmp file (T-2042).
+
 ## 0.7.29 (2026-12-26)
 
 The board's data shape stays 4; nothing is migrated.

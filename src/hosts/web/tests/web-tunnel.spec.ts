@@ -4,9 +4,10 @@
 // board stops cloudflared. With the setting off nothing starts; with cloudflared missing the board says how to install it.
 import { afterAll, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { ExtensionLine } from '../../vscode/contract'
 import { parseArgs, startLines, startWebServer, type WebOptions, type WebServer } from '../serve-web'
 import { startWebBind } from '../web-bind'
@@ -263,3 +264,37 @@ test('the setting: off by default, the warning once when turned on, other keys k
   expect(typeof s === 'string' ? s : s.setTunnel).toBe('on')
   expect(typeof parseArgs(['--set-tunnel', 'maybe'], '/p')).toBe('string')
 })
+
+test('T-2042: --set-tunnel on with a settings file that cannot be written says why in one stderr line (file and code), exits 1, no stack trace, no .tmp left', async () => {
+  const dir = await tmp()
+  const locked = join(dir, 'locked')
+  await mkdir(locked, { recursive: true })
+  spawnSync('chmod', ['555', locked], { encoding: 'utf8' })
+  const script = join(dirname(dirname(fileURLToPath(import.meta.url))), 'serve-web.ts')
+  try {
+    const file = join(locked, 'web-settings.json')
+    const r = spawnSync(process.execPath, [script, '--set-tunnel', 'on', '--settings', file], { encoding: 'utf8', timeout: 30_000 })
+    expect(r.status).toBe(1)
+    const lines = r.stderr.trim().split('\n')
+    expect(lines.at(-1)).toBe(`symcc web: could not write ${file}: EACCES`)
+    expect(lines.length).toBe(1)
+    expect(/\bat\s|Bun v/.test(r.stderr)).toBe(false)
+    expect(spawnSync('ls', ['-A', locked], { encoding: 'utf8' }).stdout).toBe('')
+    // a folder that can't be made (under a plain file) takes the same path
+    await writeFile(join(dir, 'plain'), '')
+    const under = join(dir, 'plain', 'web-settings.json')
+    const r2 = spawnSync(process.execPath, [script, '--set-tunnel', 'on', '--settings', under], { encoding: 'utf8', timeout: 30_000 })
+    expect(r2.status).toBe(1)
+    expect(r2.stderr.startsWith(`symcc web: could not write ${under}: E`)).toBe(true)
+    expect(r2.stderr.trim().split('\n').length).toBe(1)
+    // a rename that fails (the settings path is a folder) removes its .tmp
+    const folder = join(dir, 'as-folder')
+    await mkdir(folder, { recursive: true })
+    const r3 = spawnSync(process.execPath, [script, '--set-tunnel', 'on', '--settings', folder], { encoding: 'utf8', timeout: 30_000 })
+    expect(r3.status).toBe(1)
+    expect(r3.stderr.startsWith(`symcc web: could not write ${folder}: E`)).toBe(true)
+    expect(spawnSync('ls', ['-A', dir], { encoding: 'utf8' }).stdout.includes('.tmp')).toBe(false)
+  } finally {
+    spawnSync('chmod', ['755', locked], { encoding: 'utf8' })
+  }
+}, 60_000)
