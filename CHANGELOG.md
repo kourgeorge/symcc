@@ -5,6 +5,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 ## Unreleased
 
 ### Added
+- Web board: a long-poll path beside the event stream, for links that can't carry one (such as a Cloudflare
+  Quick Tunnel). Add `&poll=1` to the link, or the page switches by itself after the stream fails to open twice;
+  the event stream stays the default (T-2026).
 - Built-in scouts: `org-mem-review` (every day) and `org-reflection` (every 2 days) now ship with symcc in
   `src/scouts/`, so every board has them and they get better with each update. A project file of the same name in
   `.symcc/scouts/` replaces one (it shows as "replaced"); editing a built-in one writes that file for you. **Reset to
@@ -20,6 +23,8 @@ When a set of user-facing changes is ready to release, bump the version in both 
   or Skip for each line org-reflection proposes. Workers, checkers and scouts don't get it (T-2015).
 
 ### Changed
+- VS Code/Cursor and the web board: the strip above the prompt no longer shows the up-next task, only tasks that run
+  or need you and running scouts; Claude Code's band still shows it (T-2025).
 - `examples/scouts/` no longer has `org-mem-review.md` and `org-reflection.md`: they are built in now. A board that
   already has its own copies keeps them, and they show as replaced (T-2014).
 - Web board on a phone: the chat's message box is more compact, with 14px text and no "Lead session" chip (the lead's

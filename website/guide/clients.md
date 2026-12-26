@@ -673,6 +673,10 @@ The board is plain http: the link, token and all, travels unencrypted over your 
 Wi-Fi. To reach it from outside, use a VPN such as [Tailscale](https://tailscale.com) and open the link with
 the computer's VPN address; don't open a port on your router.
 
+The page gets its updates over an event stream. Where a link can't carry one (some tunnels and proxies),
+add `&poll=1` to it: the page then asks for updates with long polls instead. It also switches by itself when
+the stream fails to open twice.
+
 #### A host of its own
 
 The web board is a client of its own, like Claude Code, OpenCode or VS Code. It is not a window onto the
