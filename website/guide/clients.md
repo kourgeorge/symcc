@@ -703,7 +703,8 @@ on by default, kept in that browser) mutes one browser, e.g. a board open on the
 #### A host of its own
 
 The web board is a client of its own, like Claude Code, OpenCode or VS Code. It is not a window onto the
-client that started it: it has its own lead chat and agents, and it keeps running when that client closes.
+client that started it: it has its own lead chat and agents, and it keeps running when that client closes. The one exception is
+`/symcc-web bind`, which shows a client's own chat instead (see the two parts after this one).
 
 - **Its settings:** the same machine settings the VS Code extension has: lead and worker agents, lead and
   worker models, proxy, Node path and the safety switches. You change them on the web board's Settings page.
@@ -750,6 +751,44 @@ chat too when you typed the command there. There is no second symcc:
   link" to find it. On the web board itself, the part only says that this page is the web board.
 
 The page comes from the symcc copy in use (`src/hosts/web/page.html`). If that copy has none, update it first.
+
+#### Claude Code's own chat on the web
+
+`/symcc-web bind` also works in Claude Code. There, the web board's chat is this terminal session's own chat:
+what you type on the page goes to the session as your message, and the lead's answers show on the page. In
+VS Code and Cursor, bind shows the extension's chat instead (see above). In OpenCode and Copilot CLI, bind
+answers that it doesn't work there yet.
+
+- **Start:** type `/symcc-web bind` in Claude Code. It starts a small helper program
+  (`editor/claude-bind.mjs`, run with Node; in a copy of symcc that has no built file yet, bun runs
+  `src/hosts/vscode/claude-bind.ts`). It answers "Bound this Claude Code session's chat to the web board" with
+  the links, token included, and the network warning. If a board you started with `/symcc-web` is running, it is
+  stopped first, and the answer says so. If another Claude Code session is bound, it tells you to stop that one
+  first with `/symcc-web stop`.
+- **What the page shows:** a badge "Bound to Claude Code · <folder> — the same chat as the terminal". The chat
+  opens with this session's history. A message you send shows in the terminal as "From the web board: …",
+  once. If Claude Code is in the middle of a turn, the message waits and runs as its own turn after that one.
+  The board, its tasks, answers to symcc's questions and scout runs work as on any web board.
+- **Stop:** `/symcc-web stop` stops only the helper; Claude Code keeps running. The helper also stops by itself
+  when the Claude Code session ends. The page then says "Claude Code closed — this board was bound to its
+  chat."
+
+What stays in the terminal:
+
+- **Permission prompts.** When Claude Code asks whether a tool may run, answer in the terminal. The page
+  doesn't show the question.
+- **The chat's own commands.** `/model`, `/plan`, `/agent`, `/stop`, `/clear` and `/summarize` are not offered
+  on the page. If you type one, the page answers "… is not in Claude Code's web board: type it in the
+  terminal."
+- **Settings.** The Settings page shows them read-only, marked "set in Claude Code". Change them there, for
+  example with `/symcc-settings`.
+- **Live typing.** The page reads the answers from the session's log, so each reply shows once it is written
+  there, one message at a time, not word by word.
+
+**The tunnel.** Bind uses the same `tunnel` setting as every web board (`/symcc-web tunnel on|off`; bind takes
+no `--tunnel`). When the link from anywhere is on, the answer starts with a warning: anyone who has that link
+can type into this Claude Code session, with its permissions (the token in the link is still needed). Keep the
+link to yourself; `/symcc-web stop` ends it.
 
 ### Run symcc's own lead without an editor
 
