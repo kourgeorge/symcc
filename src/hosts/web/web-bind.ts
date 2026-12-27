@@ -17,7 +17,8 @@ import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebEvent, 
 import { missingLine, readTunnelSetting, startTunnel, TUNNEL_NOTE, TUNNEL_WAIT_MS, type Tunnel } from './web-tunnel'
 
 /** What web.json holds: a board /symcc-web started (serve-web.ts) or, with `bound`, one an editor serves itself. */
-export type BoardInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number; bound?: true }
+/** T-2067: `client` 'claude': a Claude Code session's chat, served by the helper claude-bind.ts (pid: the helper's, owner: Claude Code's). */
+export type BoardInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number; bound?: true; client?: 'claude' }
 
 type Confirm = Extract<EditorAction, { do: 'confirm' }>
 
@@ -50,6 +51,12 @@ export type WebBindOptions = {
   tunnelWaitMs?: number
   /** T-2049: told when the board changes while it runs: a tab connects or leaves, or the link from anywhere changes */
   changed?: () => void
+  /**
+   * T-2067: whose chat it is: 'claude', a Claude Code session's (claude-bind.ts serves it; the page says so). web.json
+   * then names this process (the helper) as pid, and `owner`, Claude Code's own pid, which /symcc-web stop never signals.
+   */
+  client?: 'claude'
+  owner?: number
 }
 
 export type WebBind = {
@@ -101,6 +108,7 @@ export function parseBoardInfo(text: string): BoardInfo | undefined {
     warning: typeof i.warning === 'string' ? i.warning : '',
     ...(Number.isInteger(i.owner) && i.owner! > 0 ? { owner: i.owner } : {}),
     ...(i.bound === true ? { bound: true as const } : {}),
+    ...(i.client === 'claude' ? { client: 'claude' as const } : {}),
   }
 }
 
@@ -135,7 +143,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
   // only one web board per project
   const now = parseBoardInfo(await readFile(infoFile, 'utf8').catch(() => ''))
   if (now && now.pid !== process.pid && running(now.pid)) {
-    if (now.bound) throw new Error(`another editor window (pid ${now.pid}) already serves this project's web board: ${now.urls[0] ?? ''}`)
+    if (now.bound) throw new Error(`${now.client === 'claude' ? 'another Claude Code session' : 'another editor window'} (pid ${now.owner ?? now.pid}) already serves this project's web board: ${now.urls[0] ?? ''}`)
     o.replacing?.(now)
     await stopUnbound(now)
   }
@@ -183,7 +191,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
       webview: o.webview,
       local: o.local,
       // T-1987: the page says it is VS Code's chat, shows VS Code's settings read-only and says so when VS Code closes
-      bound: { folder: basename(root) },
+      bound: { folder: basename(root), ...(o.client ? { client: o.client } : {}) },
       ...(o.port !== undefined ? { port: o.port } : {}),
       ...(o.network ? { network: o.network } : {}),
       ...(o.token !== undefined ? { token: o.token } : {}),
@@ -197,7 +205,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
   let tunnel: Tunnel | undefined
   let closed: Promise<void> | undefined
   const started = Date.now() - process.uptime() * 1000
-  const infoNow = (): BoardInfo => ({ pid: process.pid, started, port: front.port, root, urls: front.urls(), warning: [...(front.address !== '127.0.0.1' ? [LAN_WARNING] : []), ...notes].join(' '), bound: true })
+  const infoNow = (): BoardInfo => ({ pid: process.pid, started, port: front.port, root, urls: front.urls(), warning: [...(front.address !== '127.0.0.1' ? [LAN_WARNING] : []), ...notes].join(' '), bound: true, ...(o.client ? { client: o.client } : {}), ...(o.owner ? { owner: o.owner } : {}) })
   const writeInfo = async () => {
     await mkdir(dirname(infoFile), { recursive: true })
     const tmp = `${infoFile}.${process.pid}.tmp`

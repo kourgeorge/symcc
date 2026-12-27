@@ -17,6 +17,7 @@ import type { StatusView } from '../core/live-text'
 import { type DriverFacts, driverFacts, noticeText } from '../core/driver-notice'
 import { tellLead } from './tell'
 import { leadRulesNow } from './lead-rules'
+import { bindView } from './chat-bind'
 
 // ---------------- who drives the board ----------------
 // Only one session (the driver) starts workers, merges, runs scouts and the regular check.
@@ -616,6 +617,8 @@ async function publishView(host: Host, b: Board) {
     }
   }
   await updateView(host, () => fit.view, fit.fitted)
+  // T-2067: a web board bound to this session's chat draws the same view (whole, not trimmed)
+  bindView(host, v)
   shownDriver = v.driver
   // the banner logo plays a move when something happened (a merge, a worker start, a scout finding, all done)
   void logoOnPublish(host, v).catch(() => undefined)

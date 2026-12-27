@@ -17,7 +17,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import * as nodeZlib from 'node:zlib'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
 import type { WebNotice } from './web-notice'
-import { BOUND_CLOSED, BOUND_SET } from './web-words'
+import { boundClosed, boundSet, type BoundClient } from './web-words'
 
 /** What serve says, as the front gets it from the backend. */
 export type WebEvent =
@@ -63,7 +63,7 @@ export type WebFrontOptions = {
    * T-1987: the page is an editor's own chat (web-bind.ts): it says so (data-bound, with `folder`), shows the editor's
    * settings with proxy blank, and changes none of them
    */
-  bound?: { folder: string }
+  bound?: { folder: string; client?: BoundClient }
   log?: (line: string) => void
   /** T-2049: told the number of tabs connected whenever it changes (a tab connects or leaves) */
   onTabs?: (n: number) => void
@@ -561,7 +561,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     } else if (m.type === 'restart') return void backend.restart?.()
     else if (o.bound && BOUND_ONLY.has(m.type)) {
       log(`${m.type}: a board bound to the editor's chat changes none of its settings; ignored`)
-      if (client && typeof m.id === 'number') write(client, { type: 'reply', id: m.id, ok: false, text: `This board is bound to VS Code's chat: that is ${BOUND_SET}.` })
+      if (client && typeof m.id === 'number') write(client, { type: 'reply', id: m.id, ok: false, text: `This board is bound to ${o.bound.client === 'claude' ? "Claude Code's" : "VS Code's"} chat: that is ${boundSet(o.bound.client)}.` })
       return
     }
     else if (m.type === 'editor-setting') return void backend.setting?.(m.key, m.value)
@@ -690,7 +690,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       const nonce = randomBytes(16).toString('base64')
       let html = o.page.replaceAll('{{NONCE}}', nonce).replaceAll('{{TOKEN}}', token)
       // T-1987: page.html's script and the webview read these off the body (web-words.ts has the words)
-      if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-bound="${attr(o.bound!.folder)}" data-closed="${attr(BOUND_CLOSED)}">`)
+      if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-bound="${attr(o.bound!.folder)}"${o.bound!.client === 'claude' ? ' data-bound-client="claude"' : ''} data-closed="${attr(boundClosed(o.bound!.client))}">`)
       // T-2027: a Quick Tunnel carries no SSE: its pages long-poll
       if (o.poll || tunneled) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-poll="1">`)
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`

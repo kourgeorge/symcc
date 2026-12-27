@@ -27,7 +27,7 @@ import type { ChatImage, ChatItem, LeadSettings, ModelInfo, PanelBandRow, PanelC
 import { AgentsStrip } from './agents-strip'
 import { LEAD_AGENT, turnSteps } from '../../steps'
 import { ask, tell } from './bridge'
-import { CHAT_COMMANDS, runChatCommand, type Say } from './chat-commands'
+import { chatCommands, runChatCommand, type Say } from './chat-commands'
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory, type InputHistoryState } from './input-history'
 import { Icon, Linked, Mark, Markdown, TaskId, clock, dayWord, duration, tokensWord, useNow } from './parts'
 import { LeadMode, ModelPicker, type Agents } from './pickers'
@@ -674,7 +674,7 @@ export function Composer({
     pendingHydrate.current = null
     onDraftChangeRef.current?.('')
   }
-  const adapter = useMemo(() => slashAdapter([...CHAT_COMMANDS, ...slash]), [slash])
+  const adapter = useMemo(() => slashAdapter([...chatCommands(), ...slash]), [slash])
   const run = (item: TriggerItem) => {
     if (item.type !== 'chat') return
     aui.composer().setText(aui.composer().getState().text.trim())

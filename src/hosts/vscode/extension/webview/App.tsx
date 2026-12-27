@@ -9,8 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem, SymccUpdate, WebBoardState } from '../../protocol'
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
-import { ask, boundTo, getDraft, getSelectedTask, getTimelineOpen, getWebviewState, onMessage, patchWebviewState, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
-import { BOUND_CLOSED, BOUND_SET, DEVICE_SOUND_LABEL, boundBadge } from '../../../web/web-words'
+import { ask, boundClient, boundTo, getDraft, getSelectedTask, getTimelineOpen, getWebviewState, onMessage, patchWebviewState, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
+import { DEVICE_SOUND_LABEL, boundBadge, boundClosed, boundHelp, boundSet } from '../../../web/web-words'
 import { browserStore, deviceSoundOn, setDeviceSound } from '../../../web/web-notice'
 import { useDismiss } from './use-dismiss'
 import { GuidePage } from './guide'
@@ -384,13 +384,13 @@ export function App() {
 
   const bound = boundTo()
   // T-1987: page.html says this once the stream of a page bound to VS Code's chat drops
-  const closed = !!bound && engine.state !== 'ready' && engine.text === BOUND_CLOSED
+  const closed = !!bound && engine.state !== 'ready' && engine.text === boundClosed(boundClient())
   return (
     <div className="app">
       {bound && !closed && (
-        <p className="bound-badge" role="status">
+        <p className="bound-badge" role="status" title={boundHelp(boundClient()) || undefined}>
           <Icon name="link" />
-          <span>{boundBadge(bound)}</span>
+          <span>{boundBadge(bound, boundClient())}</span>
         </p>
       )}
       {closed ? (
@@ -886,7 +886,7 @@ export function NetworkCard({ problem, onSay }: { problem: NetworkProblem; onSay
           {boundTo() ? '' : problem.proxy ? `It ran through the proxy ${problem.proxy.replace(/\/\/[^@/]*@/, '//***@')}.` : 'It ran with no proxy.'} The lead and the workers need {problem.service}'s servers. On a network that needs a proxy, enter it here; symcc restarts with it. In a terminal, <code>echo $HTTPS_PROXY</code> shows the one your shell uses.
         </p>
         {boundTo() ? (
-          <p className="dim">The proxy is {BOUND_SET}.</p>
+          <p className="dim">The proxy is {boundSet(boundClient())}.</p>
         ) : (
         <div className="field-row">
           <Textfield aria-label="Proxy" placeholder="http://proxy.example.com:912" value={text} disabled={saving} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Enter' && save()} />
@@ -908,7 +908,7 @@ export function BoundClosed() {
   return (
     <section className="welcome" role="alert">
       <Mark size={40} />
-      <p>{BOUND_CLOSED}</p>
+      <p>{boundClosed(boundClient())}</p>
     </section>
   )
 }

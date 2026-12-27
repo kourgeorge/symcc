@@ -21,6 +21,7 @@ import type { FileTouch, Host } from '../host'
 import type { SymccTokens } from '../../types'
 import { noteEnded, askCall, checkEdit, guardFailed, stoppedText, stoppedTextFor, movedAway, movedText, listedKind, type AgentKindOf } from './ask'
 import { publish } from './lead'
+import { endChatBind } from './chat-bind'
 import { loadRoles } from './roles'
 import { loadKinds } from './kinds'
 import { checkerFinished } from './checker'
@@ -54,6 +55,8 @@ export { sessionStarting, watchdogTick, leadBeat, sessionStart, guardStart, sess
  */
 export async function sessionEnd(host: Host) {
   releaseHeldLeadLines(host)
+  // T-2067: a web board bound to this session's chat stops with it
+  await endChatBind(host)
   await endSession(host)
 }
 export { BOARD_OPENED, boardOpened, COMMANDS, taskDoTool, runCommand, type CommandAnswer } from './slash-commands'
