@@ -8,7 +8,7 @@ import { runCommand } from '../../node/host'
 import { openCursorSession } from '../session'
 import type { PanelView } from '../protocol'
 import { statusOf } from '../board'
-import { fakeSdk, until } from './fake-sdk'
+import { SLOW_MS, SLOW_TEST_MS, fakeSdk, until } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const git = (repo: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
@@ -39,7 +39,7 @@ test('a question answered in another window leaves every surface of the live pan
     const added = await s.tool('question', { action: 'add', text: '15 tasks merged since 0.7.29. Release a new version?', options: ['Yes', 'Not yet'] })
     const id = /Q-\d+/.exec(added)?.[0] ?? ''
     expect(id).toMatch(/^Q-\d+$/)
-    await until(() => !!last && offersOpen(last, id).includes('chat asks') && offersOpen(last, id).includes('needs'), 30_000, 'the open question on the panel')
+    await until(() => !!last && offersOpen(last, id).includes('chat asks') && offersOpen(last, id).includes('needs'), SLOW_MS, 'the open question on the panel')
 
     // another window answers it on its board: it writes board.json itself, this session hears nothing
     const file = `${repo}/.symcc/board.json`
@@ -48,7 +48,7 @@ test('a question answered in another window leaves every surface of the live pan
     await writeFile(`${file}.other`, JSON.stringify(b, null, 2))
     await rename(`${file}.other`, file)
 
-    await until(() => !!last && offersOpen(last, id).length === 0, 20_000, `${id} gone from every surface`)
+    await until(() => !!last && offersOpen(last, id).length === 0, SLOW_MS, `${id} gone from every surface`)
     expect(offersOpen(last!, id)).toEqual([])
     // a file caught mid-write (cut short) is not drawn, and the watch reports nothing (no "broken" copy, toast or lead
     // message): the next look draws the whole file
@@ -61,14 +61,14 @@ test('a question answered in another window leaves every surface of the live pan
     // the panel keeps following: a second change in another window is drawn too
     const later = await s.tool('question', { action: 'add', text: 'Another question?', options: ['Yes', 'No'] })
     const id2 = /Q-\d+/.exec(later)?.[0] ?? ''
-    await until(() => !!last && offersOpen(last, id2).includes('needs'), 30_000, 'the second question on the panel')
+    await until(() => !!last && offersOpen(last, id2).includes('needs'), SLOW_MS, 'the second question on the panel')
     const b2 = JSON.parse(await readFile(file, 'utf8')) as { questions: Record<string, unknown>[] }
     b2.questions = b2.questions.map(q => (q.id === id2 ? { ...q, dropped: true, answered_at: new Date().toISOString() } : q))
     await writeFile(`${file}.other`, JSON.stringify(b2, null, 2))
     await rename(`${file}.other`, file)
-    await until(() => !!last && offersOpen(last, id2).length === 0, 20_000, `${id2} gone from every surface`)
+    await until(() => !!last && offersOpen(last, id2).length === 0, SLOW_MS, `${id2} gone from every surface`)
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 180_000)
+}, SLOW_TEST_MS)

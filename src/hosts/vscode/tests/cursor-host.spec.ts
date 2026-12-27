@@ -24,7 +24,7 @@ import { modelInfos, type SdkRunResult, type SdkStep, type SdkToolVerdict } from
 import { claudeGuard, copilotGuard, cursorGuard, shellFolder } from '../guard'
 import { skillOf } from '../skills'
 import { parseLog, parseNumstat, parseWorktreeList } from '../worktrees'
-import { fakeSdk, until, type Turn } from './fake-sdk'
+import { SLOW_MS, SLOW_TEST_MS, fakeSdk, until, type Turn } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -75,7 +75,7 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     await writeFile(`${repo}/.symcc/owner.md`, '## Replies\n- VSC-OLD-PROFILE: long answers.\n')
     expect(await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })).toContain('sh check.sh')
     expect(await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })).toContain('added T-1')
-    await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'done', SLOW_MS, 'T-1 to be done')
 
     // the worker ran in the task's worktree, with ask_owner as its tool and no subagents, and its prompt names the tool
     const w = sdk.agents.find(a => 'ask_owner' in a.tools)!
@@ -90,7 +90,7 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     expect((await git(repo, 'show', 'main:hello.txt')).stdout).toBe('hello from the fake worker\n')
 
     // the lead was woken with the news: a turn of its own, from symcc, with the lead guide in front of the first one
-    await until(() => lead.some(e => e.type === 'message' && e.from === 'symcc' && e.text.includes('T-1')) && !!sdk.agents.find(a => 'add' in a.tools)?.turns.length, 20_000, 'the lead to be told')
+    await until(() => lead.some(e => e.type === 'message' && e.from === 'symcc' && e.text.includes('T-1')) && !!sdk.agents.find(a => 'add' in a.tools)?.turns.length, SLOW_MS, 'the lead to be told')
     const leadAgent = sdk.agents.find(a => 'add' in a.tools)!
     expect(leadAgent.turns[0]!.text).toContain('you are the lead')
     expect(leadAgent.turns[0]!.text).toContain('### Your rules (from .symcc/lead.md;')
@@ -113,7 +113,7 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     await rm(repo, { recursive: true, force: true })
     await rm(home, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test('T-1521: with the container setting on, a Cursor task runs its worker as a claude -p process in a container (fake podman), not as an SDK agent, and merges', async () => {
   const repo = await scratchRepo()
@@ -135,7 +135,7 @@ test('T-1521: with the container setting on, a Cursor task runs its worker as a 
     await s.command('symcc-init')
     expect(await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }], container: 'fake-image' })).toContain('fake-image')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'done', SLOW_MS, 'T-1 to be done')
     // no SDK worker: the fake podman ran the worker's command
     expect(sdk.agents.find(a => 'ask_owner' in a.tools)).toBe(undefined)
     expect(await readFile(`${state}/run.args`, 'utf8')).toContain('fake-image')
@@ -153,7 +153,7 @@ test('T-1521: with the container setting on, a Cursor task runs its worker as a 
     await rm(home, { recursive: true, force: true })
     await rm(dir, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("a Cursor worker's ask_owner call reaches the board as a question for the owner", async () => {
   const repo = await scratchRepo()
@@ -168,13 +168,13 @@ test("a Cursor worker's ask_owner call reaches the board as a question for the o
   try {
     await s.command('symcc-init')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(async () => (await s.tool('board', { task: 'T-1' })).includes('Which greeting should hello.txt hold?'), 60_000, 'the question on the board')
+    await until(async () => (await s.tool('board', { task: 'T-1' })).includes('Which greeting should hello.txt hold?'), SLOW_MS, 'the question on the board')
     expect((await board(repo)).tasks[0]?.status).not.toBe('done')
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("the owner's answer to a worker's question goes on in the same worker, in a turn in which it can write (T-1244): its follow-up after the hand-back only reads, and the turn with the answer is a working one", async () => {
   const repo = await scratchRepo()
@@ -196,11 +196,11 @@ test("the owner's answer to a worker's question goes on in the same worker, in a
     await s.command('symcc-init')
     await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), 60_000, 'T-1 to wait with the question')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), SLOW_MS, 'T-1 to wait with the question')
     // only once its follow-up about organizational memory has ended does the answer go back to the same worker
     const asked = askedWorkers.get('T-1')!.agentId
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
-    await until(() => worker.turns.length === 2 && !debriefing(asked), 20_000, 'the follow-up after the hand-back to end')
+    await until(() => worker.turns.length === 2 && !debriefing(asked), SLOW_MS, 'the follow-up after the hand-back to end')
     // the engine may still be testing and merging the hand-back's check ("try again in a moment"): try again until it is over
     let sent = ''
     await until(async () => {
@@ -211,9 +211,9 @@ test("the owner's answer to a worker's question goes on in the same worker, in a
         if (!String(e).includes('try again in a moment')) throw e
         return false
       }
-    }, 20_000, 'the answer to be taken')
+    }, SLOW_MS, 'the answer to be taken')
     expect(sent).toContain('the answer went to the same worker')
-    await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'done', SLOW_MS, 'T-1 to be done')
 
     // one worker did it all: it asked, answered the follow-up in a plan turn, and wrote in the turn with the answer
     expect(sdk.agents.filter(a => 'ask_owner' in a.tools).length).toBe(1)
@@ -224,7 +224,7 @@ test("the owner's answer to a worker's question goes on in the same worker, in a
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test('a finished SDK agent gets a follow-up that only reads, but one the engine holds as a running worker again gets a working turn, which says so and ends with the check of its files', async () => {
   const sdk = fakeSdk(async t => ({ status: 'finished', result: `${t.mode}: ${t.text.slice(0, 40)}` }))
@@ -423,7 +423,7 @@ test("the lead chat on Cursor: it loads the project's and plugins' settings, a t
     await s.lead.idle()
     s.lead.configure({ model: { id: 'gpt-x', params: [{ id: 'reasoning', value: 'high' }] }, mode: 'plan' })
     expect(await s.message('/tidy src only', [{ data: 'AAAA', mimeType: 'image/png' }])).toEqual({ sent: 'started' })
-    await until(() => leadTurns().some(t => t.text.includes('"tidy"')), 20_000, "the skill's turn")
+    await until(() => leadTurns().some(t => t.text.includes('"tidy"')), SLOW_MS, "the skill's turn")
     const turn = leadTurns().find(t => t.text.includes('"tidy"'))!
     expect(turn.text).toContain(`Use the skill "tidy": read ${repo}/.cursor/skills/tidy/SKILL.md and follow it.`)
     expect(turn.text.endsWith('\n\nsrc only')).toBe(true)
@@ -431,7 +431,7 @@ test("the lead chat on Cursor: it loads the project's and plugins' settings, a t
     // a message that only starts with a slash is the owner's words
     await s.lead.idle()
     await s.message('/tmp/x is full')
-    await until(() => leadTurns().some(t => t.text.endsWith('/tmp/x is full')), 20_000, 'the plain message')
+    await until(() => leadTurns().some(t => t.text.endsWith('/tmp/x is full')), SLOW_MS, 'the plain message')
 
     // the owner chose plan, so the plain message's turn was a plan turn too; once the owner chooses agent again the
     // next turn says so, since the SDK keeps a turn's mode for the next ones
@@ -439,12 +439,12 @@ test("the lead chat on Cursor: it loads the project's and plugins' settings, a t
     await s.lead.idle()
     s.lead.configure({ model: undefined, mode: 'agent' })
     await s.message('now change it')
-    await until(() => leadTurns().some(t => t.text.endsWith('now change it')), 20_000, 'the turn after the owner chose agent again')
+    await until(() => leadTurns().some(t => t.text.endsWith('now change it')), SLOW_MS, 'the turn after the owner chose agent again')
     expect(leadTurns().find(t => t.text.endsWith('now change it'))!.mode).toBe('agent')
 
     // the lead loads the project's and plugins' settings; a worker loads none, as before
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
+    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), SLOW_MS, 'the worker')
     expect(sdk.agents.filter(a => 'add' in a.tools).map(a => a.options.settings)).toEqual([['project', 'plugins']])
     expect(sdk.agents.filter(a => 'ask_owner' in a.tools).map(a => a.options.settings)).toEqual([undefined])
   } finally {
@@ -452,7 +452,7 @@ test("the lead chat on Cursor: it loads the project's and plugins' settings, a t
     await rm(repo, { recursive: true, force: true })
     await rm(home, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test('T-1967: on Cursor the typed /symcc-answer (from COMMANDS()) answers a waiting task and a question for you', async () => {
   const repo = await scratchRepo()
@@ -472,7 +472,7 @@ test('T-1967: on Cursor the typed /symcc-answer (from COMMANDS()) answers a wait
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test('the lead chat: Stop ends the running turn, summarize waits for an idle lead', async () => {
   const sdk = fakeSdk(async t => (t.text.includes('long') ? await t.onCancel.then(() => ({ status: 'cancelled' })) : { status: 'finished', result: 'ok' }))
@@ -623,7 +623,7 @@ test("T-4: the lead's words reach the board before its answer, though words go o
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 60_000)
+}, SLOW_TEST_MS)
 
 test("before a Cursor worker hands back, files it changed outside its task are its to undo: it gets a turn or two, and its report stays the answer", async () => {
   const sdk = fakeSdk(async t => ({ status: 'finished', result: t.text.startsWith('Before you hand back') ? 'Undid them.' : 'Wrote hello.txt.' }))
@@ -675,7 +675,7 @@ test("with the three switches off, a Cursor worker gets no allow list and no che
     await s.command('symcc-init')
     await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }], auto_retries: 0 })
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(async () => (await board(repo)).tasks[0]?.status === 'failed', 60_000, 'T-1 to fail')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'failed', SLOW_MS, 'T-1 to fail')
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
     expect([worker.options.allowedTools, worker.options.guard]).toEqual([undefined, undefined])
     expect(worker.turns.filter(t => t.mode !== 'plan').length).toBe(1)
@@ -683,13 +683,13 @@ test("with the three switches off, a Cursor worker gets no allow list and no che
     expect(await s.tool('board', { task: 'T-1' })).toContain('.scratch/try.sh')
 
     await s.message('hello')
-    await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
+    await until(() => sdk.agents.some(a => 'add' in a.tools), SLOW_MS, 'the lead')
     expect(sdk.agents.find(a => 'add' in a.tools)!.options.guard).toBe(undefined)
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("a worker's throwaway script in .scratch/, where the project keeps files in git, is undone before it hands back, and its task merges", async () => {
   const repo = await scratchRepo()
@@ -713,7 +713,7 @@ test("a worker's throwaway script in .scratch/, where the project keeps files in
     await s.command('symcc-init')
     await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'done', SLOW_MS, 'T-1 to be done')
     const turns = sdk.agents.flatMap(a => a.turns).filter(t => isWorker(t) && t.mode !== 'plan')
     expect(turns.length).toBe(2)
     expect(turns[1]!.text).toContain('.scratch/try.sh')
@@ -724,7 +724,7 @@ test("a worker's throwaway script in .scratch/, where the project keeps files in
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("the Worktrees page: a worker's folder against the branch it merges into, the project and another checkout; only a finished task's folder can be removed", async () => {
   const repo = await scratchRepo()
@@ -777,7 +777,7 @@ test("the Worktrees page: a worker's folder against the branch it merges into, t
     await rm(repo, { recursive: true, force: true })
     await rm(other, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("the Worktrees page on a board with projects: a worker's folder of a project's task and the project's own checkouts are listed too, also where the board's folder is no repository", async () => {
   const base = await realpath(await mkdtemp('/tmp/symcc-cursor-trees-'))
@@ -811,7 +811,7 @@ test("the Worktrees page on a board with projects: a worker's folder of a projec
     await s.close()
     await rm(base, { recursive: true, force: true })
   }
-}, 60_000)
+}, SLOW_TEST_MS)
 
 test("git's worktree list, numstat and log as the Worktrees page reads them", () => {
   expect(parseWorktreeList('worktree /p\nHEAD abc\nbranch refs/heads/main\n\nworktree /p/.symcc/worktrees/T-2\nHEAD def\ndetached\nlocked\n\nworktree /gone\nHEAD 123\nbranch refs/heads/x\nprunable gitdir file points to non-existent location\n')).toEqual([
@@ -864,7 +864,7 @@ test("the board panel: a task in review is a card with Approve first, Approve on
     await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })
     expect(await s.mode('review')).toContain('approve merge')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(() => s.view().needs.some(n => n.id === 'T-1' && n.kind === 'review' && !!n.files?.length), 60_000, 'T-1 to wait for review')
+    await until(() => s.view().needs.some(n => n.id === 'T-1' && n.kind === 'review' && !!n.files?.length), SLOW_MS, 'T-1 to wait for review')
     const need = s.view().needs.find(n => n.id === 'T-1')!
     expect(need.actions.map(a => a.id)).toEqual(['approve', 'show-changes', 'reject'])
     expect(need.actions[0]!.primary).toBe(true)
@@ -875,20 +875,20 @@ test("the board panel: a task in review is a card with Approve first, Approve on
     expect(await s.act('T-1', 'show-changes')).toContain('hello from the fake worker')
 
     await s.act('T-1', 'approve')
-    await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to merge')
-    await until(() => s.view().needs.length === 0 && s.view().news.some(n => n.task === 'T-1' && n.kind === 'merged'), 20_000, 'the merge in the news')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'done', SLOW_MS, 'T-1 to merge')
+    await until(() => s.view().needs.length === 0 && s.view().news.some(n => n.task === 'T-1' && n.kind === 'merged'), SLOW_MS, 'the merge in the news')
     expect(s.view().counts.doneToday).toBe(1)
     expect(views.length).toBeGreaterThan(2)
     // nothing runs: the board says why in its own words (live.ts liveIdleFacts)
     expect(views.find(v => v.idle.kind === 'fresh')?.idle.text).toBe('No tasks yet. Tell the lead what you want built.')
-    await until(() => s.view().idle.kind === 'done', 20_000, 'all done')
+    await until(() => s.view().idle.kind === 'done', SLOW_MS, 'all done')
     expect(s.view().idle.text).toMatch(/^All done · last merged T-1, /)
     expect(s.view().idle.hint).toBe("Tell the lead what's next.")
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("the board panel: a worker's question is a card with its options, and an answer on the panel sends the task back to work", async () => {
   const repo = await scratchRepo()
@@ -905,20 +905,20 @@ test("the board panel: a worker's question is a card with its options, and an an
   try {
     await s.command('symcc-init')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(() => s.view().needs.some(n => n.id === 'T-1'), 60_000, 'the question on the panel')
+    await until(() => s.view().needs.some(n => n.id === 'T-1'), SLOW_MS, 'the question on the panel')
     const need = s.view().needs.find(n => n.id === 'T-1')!
     expect(need.kind).toBe('asks')
     expect(need.title).toContain('Which greeting should hello.txt hold?')
     expect(need.choices).toEqual(['hello', 'hi', 'Answer…'])
     // the card shows while the worker's hand-back still runs; until it ends, an answer is refused as "try again in a moment"
-    await until(async () => !/try again/.test(await s.answer('T-1', 'hi')), 20_000, 'the answer to be taken')
-    await until(() => !s.view().needs.some(n => n.id === 'T-1'), 20_000, 'the card to go')
+    await until(async () => !/try again/.test(await s.answer('T-1', 'hi')), SLOW_MS, 'the answer to be taken')
+    await until(() => !s.view().needs.some(n => n.id === 'T-1'), SLOW_MS, 'the card to go')
     expect((await board(repo)).tasks[0]?.status).not.toBe('waiting')
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("a worker's steps reach the panel as they come, its lane and task name its agent, and its session is saved", async () => {
   const repo = await scratchRepo()
@@ -939,23 +939,23 @@ test("a worker's steps reach the panel as they come, its lane and task name its 
   try {
     await s.command('symcc-init')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(() => got.some(([, x]) => x.kind === 'tool' && x.status === 'completed'), 60_000, 'the tool step')
+    await until(() => got.some(([, x]) => x.kind === 'tool' && x.status === 'completed'), SLOW_MS, 'the tool step')
     // the lead's own turn starts come before, between or after the worker's steps, as timing falls: leave them out
     const worker = got.filter(([a]) => a !== LEAD_AGENT)
     const agent = worker[0]![0]
     // the thinking came in two pieces and goes out as one, before the tool call that came after it
     expect(worker.map(([a, x]) => `${a === agent ? '' : a}${x.kind}:${x.status ?? ''}:${x.text}`)).toEqual(['status::running', 'thinking::Write the greeting.', 'tool:running:ls', 'tool:completed:ls'])
     expect(s.steps()[agent]!.map(x => x.kind)).toEqual(['status', 'thinking', 'tool'])
-    await until(() => s.view().lanes.some(l => l.id === 'T-1' && l.agentId === agent), 20_000, 'the lane to name its agent')
+    await until(() => s.view().lanes.some(l => l.id === 'T-1' && l.agentId === agent), SLOW_MS, 'the lane to name its agent')
     expect(s.view().tasks.find(t => t.id === 'T-1')!.sessions).toEqual([{ label: 'Try 1', agent, running: true }])
-    await until(async () => readSteps(await readFile(`${repo}/.symcc/sessions/${agent}.jsonl`, 'utf8').catch(() => '')).length === 3, 5000, 'the saved session')
+    await until(async () => readSteps(await readFile(`${repo}/.symcc/sessions/${agent}.jsonl`, 'utf8').catch(() => '')).length === 3, SLOW_MS, 'the saved session')
     const saved = readSteps(await readFile(`${repo}/.symcc/sessions/${agent}.jsonl`, 'utf8'))
     expect(saved.map(x => [x.kind, x.text, x.status])).toEqual([['status', 'running', undefined], ['thinking', 'Write the greeting.', undefined], ['tool', 'ls', 'completed']])
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test('steps: words join the words before them, a tool call is replaced by its end, and a session reads as Markdown', () => {
   let list: PanelStep[] = []
@@ -1082,13 +1082,13 @@ test("a checker's saved report is read from its file and reaches the panel with 
     b.tasks = [{ id: 'T-1', title: 'Say hello', status: 'review', details: '', attempts: 1, created_at: now, updated_at: now, timeline: [{ kind: 'checker-ok', at: now, text: 'try 1: checker: OK', try: 1, agent: 'symcc-T-1-checker', report }] } as unknown as BoardFile['tasks'][number]]
     await writeFile(`${repo}/.symcc/board.json`, JSON.stringify(b, null, 2))
     await s.mode('review')
-    await until(() => !!s.view().tasks.find(t => t.id === 'T-1')?.checker, 10_000, 'the checker report on the panel')
+    await until(() => !!s.view().tasks.find(t => t.id === 'T-1')?.checker, SLOW_MS, 'the checker report on the panel')
     expect(s.view().tasks.find(t => t.id === 'T-1')!.checker).toEqual({ title: 'Checker (try 1) · symcc-T-1-checker', ok: true, file: report, text: 'Found no problems.\n\n- the test covers the greeting' })
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 60_000)
+}, SLOW_TEST_MS)
 
 test('panel actions are sent as the owner’s own commands', () => {
   expect(actionCommand('symcc', 'T-5', 'approve')).toEqual({ command: 'symcc-task', args: 'T-5 approve' })
@@ -1110,7 +1110,7 @@ test("on Copilot's agents symcc's guard judges each tool call first: a worker's 
   try {
     await s.command('symcc-init')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
+    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), SLOW_MS, 'the worker')
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
     const guard = worker.options.guard!
     expect(await guard({ toolName: 'create', toolArgs: { path: 'hello.txt', file_text: 'hi' } })).toBe(undefined)
@@ -1123,14 +1123,14 @@ test("on Copilot's agents symcc's guard judges each tool call first: a worker's 
     expect(shell && 'args' in shell ? (shell.args as { command: string }).command : '').toContain(`cd -- '${worker.options.cwd}'`)
 
     await s.message('hello')
-    await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
+    await until(() => sdk.agents.some(a => 'add' in a.tools), SLOW_MS, 'the lead')
     const lead = sdk.agents.find(a => 'add' in a.tools)!
     expect(await lead.options.guard!({ toolName: 'create', toolArgs: { path: `${repo}/notes.txt`, file_text: 'hi' } })).toBe(undefined)
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("on Claude's agents symcc's guard judges each of Claude's tool calls by its name in Copilot's words: Write and Edit as edits of their file, Bash as a shell command run from the folder, symcc's own tools by their names", async () => {
   const repo = await scratchRepo()
@@ -1141,7 +1141,7 @@ test("on Claude's agents symcc's guard judges each of Claude's tool calls by its
   try {
     await s.command('symcc-init')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
+    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), SLOW_MS, 'the worker')
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
     const guard = worker.options.guard!
     expect(await guard({ toolName: 'Write', toolArgs: { file_path: `${worker.options.cwd}/hello.txt`, content: 'hi' } })).toBe(undefined)
@@ -1159,7 +1159,7 @@ test("on Claude's agents symcc's guard judges each of Claude's tool calls by its
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("on Cursor's agents the SDK asks symcc's guard before each shell command and file write: a worker's edit outside its task's files or its folder is refused, its commands are judged from the folder they run in, a stopped agent is refused, the lead's go on", async () => {
   const repo = await scratchRepo()
@@ -1170,7 +1170,7 @@ test("on Cursor's agents the SDK asks symcc's guard before each shell command an
   try {
     await s.command('symcc-init')
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
+    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), SLOW_MS, 'the worker')
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
     const dir = worker.options.cwd
     // T-1512: the SDK runs each of the worker's commands in the folder it names (default: this one), the task's own worktree
@@ -1205,7 +1205,7 @@ test("on Cursor's agents the SDK asks symcc's guard before each shell command an
     expect(denied(await guard({ toolName: 'delete', toolArgs: { path: `${dir}/hello.txt` } }))).toContain("can't tell what this delete call would touch")
 
     await s.message('hello')
-    await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
+    await until(() => sdk.agents.some(a => 'add' in a.tools), SLOW_MS, 'the lead')
     const lead = sdk.agents.find(a => 'add' in a.tools)!.options.guard!
     expect(await lead({ toolName: 'edit', toolArgs: { path: `${repo}/notes.txt` } })).toBe(undefined)
     expect(await lead({ toolName: 'shell', toolArgs: { command: `echo hi > ${repo}/notes.txt`, workingDirectory: repo } })).toBe(undefined)
@@ -1218,7 +1218,7 @@ test("on Cursor's agents the SDK asks symcc's guard before each shell command an
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("the folder a Cursor agent's shell call names is read as the SDK reads it: ~ is the home folder, a file URL is its path, a relative path starts at the agent's folder", () => {
   expect(shellFolder('/w', '/p/./q/', '/home/me')).toBe('/p/q')
@@ -1250,27 +1250,27 @@ test("Run now from the panel: a task that waits asks first and starts once told 
     await s.act('T-3', 'drop', 'not needed')
     await s.lead.idle()
     await s.message('anything new?')
-    await until(() => leadTurns().some(t => t.text.endsWith('anything new?')), 20_000, "the owner's message")
+    await until(() => leadTurns().some(t => t.text.endsWith('anything new?')), SLOW_MS, "the owner's message")
     const turn = leadTurns().find(t => t.text.endsWith('anything new?'))!
     expect(turn.text).toContain('Meanwhile (nothing to answer):')
     expect(turn.text).toContain('T-3')
     await s.lead.idle()
     await s.message('and now?')
-    await until(() => leadTurns().some(t => t.text.endsWith('and now?')), 20_000, 'the next message')
+    await until(() => leadTurns().some(t => t.text.endsWith('and now?')), SLOW_MS, 'the next message')
     expect(leadTurns().find(t => t.text.endsWith('and now?'))!.text).not.toContain('Meanwhile')
 
-    await until(() => !!s.view().tasks.find(t => t.id === 'T-2')?.actions.some(a => a.id === 'run-now'), 10_000, 'Run now on T-2')
+    await until(() => !!s.view().tasks.find(t => t.id === 'T-2')?.actions.some(a => a.id === 'run-now'), SLOW_MS, 'Run now on T-2')
     expect(await s.act('T-2', 'run-now')).toMatch(/T-2 waits on T-1 \([^)]+\)\. Start anyway\?/)
     expect(await status('T-2')).toBe('todo')
     await s.act('T-2', 'run-now', 'anyway')
-    await until(async () => (await status('T-2')) === 'doing', 60_000, 'T-2 running')
-    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), 60_000, 'the worker')
+    await until(async () => (await status('T-2')) === 'doing', SLOW_MS, 'T-2 running')
+    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools), SLOW_MS, 'the worker')
     expect(await status('T-1')).toBe('todo')
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("organizational memory on the panel: its notes newest first in the board's words; a delete takes only the note the panel showed, and the lead hears of it", async () => {
   const repo = await scratchRepo()
@@ -1282,7 +1282,7 @@ test("organizational memory on the panel: its notes newest first in the board's 
     await s.command('symcc-init')
     await writeFile(file, '- 2026-11-20 [tests] Run one test file at a time.\n- 2026-11-21 [git] Rebase before asking for review.\n- Ask before touching legacy/.\n')
     await s.mode('paused')
-    await until(() => s.view().orgMem.notes.length === 3, 10_000, 'the notes on the panel')
+    await until(() => s.view().orgMem.notes.length === 3, SLOW_MS, 'the notes on the panel')
     const mem = s.view().orgMem
     expect([mem.file, mem.max, mem.title, mem.empty]).toEqual(['.symcc/org-mem.md', 60, 'Organizational memory (org-mem)', 'No notes yet.'])
     expect(mem.notes.map(x => [x.n, x.topic, x.head])).toEqual([
@@ -1298,24 +1298,24 @@ test("organizational memory on the panel: its notes newest first in the board's 
     expect(await s.forget(2, mem.notes[0]!.key)).toContain('nothing deleted')
     expect(await s.forget(2, rebase.key)).toContain('Deleted note 2 from .symcc/org-mem.md (2026-11-21).')
     expect(await readFile(file, 'utf8')).toBe('- 2026-11-20 [tests] Run one test file at a time.\n- Ask before touching legacy/.\n')
-    await until(() => s.view().orgMem.notes.length === 2, 10_000, 'the note gone from the panel')
+    await until(() => s.view().orgMem.notes.length === 2, SLOW_MS, 'the note gone from the panel')
 
     await s.lead.idle()
     await s.message('anything new?')
-    await until(() => leadTurns().some(t => t.text.endsWith('anything new?')), 20_000, "the owner's message")
+    await until(() => leadTurns().some(t => t.text.endsWith('anything new?')), SLOW_MS, "the owner's message")
     expect(leadTurns().find(t => t.text.endsWith('anything new?'))!.text).toContain('The owner deleted org-mem note 2: "Rebase before asking for review."')
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 60_000)
+}, SLOW_TEST_MS)
 
 test("the engine process's first line is ready, with symcc's version, the protocol number, what became of the three switches (each on unless it says off) and that it takes models lines", async () => {
   const repo = await scratchRepo()
   try {
     // stdin is empty, so the process ends right after it is ready
     const first = async (...args: string[]) => {
-      const r = await runCommand([process.execPath, `${PLUGIN_ROOT}/src/hosts/vscode/main.ts`, '--root', repo, ...args], { cwd: repo, timeoutMs: 30_000 })
+      const r = await runCommand([process.execPath, `${PLUGIN_ROOT}/src/hosts/vscode/main.ts`, '--root', repo, ...args], { cwd: repo, timeoutMs: SLOW_MS })
       return JSON.parse(r.stdout.split('\n')[0] ?? '') as unknown
     }
     const version = (JSON.parse(await readFile(`${PLUGIN_ROOT}/.claude-plugin/plugin.json`, 'utf8')) as { version: string }).version
@@ -1327,7 +1327,7 @@ test("the engine process's first line is ready, with symcc's version, the protoc
   } finally {
     await rm(repo, { recursive: true, force: true })
   }
-}, 60_000)
+}, SLOW_TEST_MS)
 
 test("T-1508: the owner's answer to a worker's question given on the Cursor board reaches the lead at once as a board update, not as a Meanwhile line", async () => {
   const repo = await scratchRepo()
@@ -1347,19 +1347,19 @@ test("T-1508: the owner's answer to a worker's question given on the Cursor boar
     await s.command('symcc-init')
     await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), 60_000, 'T-1 to wait with the question')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), SLOW_MS, 'T-1 to wait with the question')
     const asked = askedWorkers.get('T-1')!.agentId
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
-    await until(() => worker.turns.length === 2 && !debriefing(asked), 20_000, 'the follow-up after the hand-back to end')
-    await until(async () => !String(await s.answer('T-1', 'the usual one')).includes('try again in a moment'), 20_000, 'the answer to be taken')
-    await until(() => sdk.agents.some(a => 'add' in a.tools && a.turns.some(t => t.text.includes('The owner answered T-1 ("the usual one")'))), 30_000, 'the lead to hear of the answer')
+    await until(() => worker.turns.length === 2 && !debriefing(asked), SLOW_MS, 'the follow-up after the hand-back to end')
+    await until(async () => !String(await s.answer('T-1', 'the usual one')).includes('try again in a moment'), SLOW_MS, 'the answer to be taken')
+    await until(() => sdk.agents.some(a => 'add' in a.tools && a.turns.some(t => t.text.includes('The owner answered T-1 ("the usual one")'))), SLOW_MS, 'the lead to hear of the answer')
     const turn = sdk.agents.find(a => 'add' in a.tools)!.turns.find(t => t.text.includes('The owner answered T-1'))!
     expect(turn.text).not.toContain('Meanwhile')
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("T-1742: board merges during the owner's turn wait for the lead's answer, then go as exactly one board-update turn", async () => {
   const repo = await scratchRepo()
@@ -1378,14 +1378,14 @@ test("T-1742: board merges during the owner's turn wait for the lead's answer, t
     const before = leadTurns().length
     const answersBefore = ev.filter(e => e.type === 'answer').length
     await s.message(ask)
-    await until(() => !!open, 10_000, "the owner's turn to start")
+    await until(() => !!open, SLOW_MS, "the owner's turn to start")
     for (const n of [1, 2, 3]) tellLead(s.host, `✓ T-${n} merged.`, { kind: 'done' })
     // the merges wait while the owner's turn runs: nothing goes into it, no turn starts
     await new Promise(r => setTimeout(r, 1800))
     expect(leadTurns().length).toBe(before + 1)
     expect(leadTurns().at(-1)!.steered).toEqual([])
     open!()
-    await until(() => leadTurns().some(t => t.text.includes('T-3 merged')), 10_000, 'the held merges to reach the lead')
+    await until(() => leadTurns().some(t => t.text.includes('T-3 merged')), SLOW_MS, 'the held merges to reach the lead')
     await s.lead.idle()
     await new Promise(r => setTimeout(r, 300))
     const turns = leadTurns().slice(before)
@@ -1399,7 +1399,7 @@ test("T-1742: board merges during the owner's turn wait for the lead's answer, t
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 60_000)
+}, SLOW_TEST_MS)
 
 test('context-limit classification distinguishes terminal model context limits from transient service, rate-limit, auth, and usage errors', () => {
   const ctxErrors: SdkRunResult[] = [
@@ -1574,7 +1574,7 @@ test('end-to-end board session: a worker that hits the context limit is compacte
   try {
     await sA.command('symcc-init')
     await sA.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(async () => (await board(repoA)).tasks[0]?.status === 'done', 60_000, 'T-1 done after compaction')
+    await until(async () => (await board(repoA)).tasks[0]?.status === 'done', SLOW_MS, 'T-1 done after compaction')
     const t1 = (await board(repoA)).tasks[0]!
     expect(t1.status).toBe('done')
     expect(await readFile(`${repoA}/hello.txt`, 'utf8')).toBe('hello from the fake worker\n')
@@ -1585,7 +1585,7 @@ test('end-to-end board session: a worker that hits the context limit is compacte
     await sA.close()
     await rm(repoA, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test('end-to-end board session: with no compaction, a context-limit end is an explicit board failure, and a retry starts a fresh worker on the kept worktree', async () => {
   // compaction unavailable -> explicit board failure with exact provider error, preserved worktree, and safe fresh-worker retry
@@ -1611,7 +1611,7 @@ test('end-to-end board session: with no compaction, a context-limit end is an ex
   try {
     await sB.command('symcc-init')
     await sB.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(async () => (await board(repoB)).tasks[0]?.status === 'failed', 60_000, 'T-1 failed with explicit context error')
+    await until(async () => (await board(repoB)).tasks[0]?.status === 'failed', SLOW_MS, 'T-1 failed with explicit context error')
     const failed = (await board(repoB)).tasks[0]!
     expect(failed.note).toContain('context_length_exceeded: 40000 tokens > 32768 max')
     expect(failed.note).toContain('has no compaction')
@@ -1627,13 +1627,13 @@ test('end-to-end board session: with no compaction, a context-limit end is an ex
     // Retry starts a fresh worker that continues from the preserved worktree and finishes cleanly
     // the task shows failed a moment before its check step has ended; retry answers "again when that ends" until then
     let said = ''
-    await until(async () => !(said = await sB.act('T-1', 'merge-now')).includes('when that ends'), 20_000, 'retry accepted')
+    await until(async () => !(said = await sB.act('T-1', 'merge-now')).includes('when that ends'), SLOW_MS, 'retry accepted')
     expect(said).toContain('queued')
-    await until(async () => (await board(repoB)).tasks[0]?.status === 'done', 60_000, 'T-1 done on retry')
+    await until(async () => (await board(repoB)).tasks[0]?.status === 'done', SLOW_MS, 'T-1 done on retry')
     expect(await readFile(`${repoB}/hello.txt`, 'utf8')).toBe('hello from the fake worker\n')
   } finally {
     await sB.close()
     await rm(repoB, { recursive: true, force: true })
   }
-}, 120_000)
+}, SLOW_TEST_MS)
 

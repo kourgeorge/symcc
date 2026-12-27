@@ -109,6 +109,13 @@ export function fakeSdk(behave: Behave, models: SdkModelInfo[] = [], o: FakeSdkO
   }
 }
 
+/** T-2086: the limit for an `until` that waits on symcc's real work (git, worktrees, test sets, a merge, the engine's
+ *  processes). It is only a backstop: the wait ends as soon as the event comes (about 2 s for a task end to end on a quiet
+ *  machine), but a machine busy with parallel merges (load 25+) runs those child processes many times slower. */
+export const SLOW_MS = 300_000
+/** T-2086: the timeout for a test that waits SLOW_MS, longer so its own `until` fails first and names what it waited for. */
+export const SLOW_TEST_MS = 600_000
+
 /** Resolves once `cond` holds, checking every 50 ms; throws after `ms` of real time (performance.now(), which a test's
  *  setSystemTime doesn't stop, T-2040). */
 export async function until(cond: () => boolean | Promise<boolean>, ms = 20_000, what = 'the condition'): Promise<void> {

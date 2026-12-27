@@ -27,7 +27,7 @@ import type { PanelStep } from '../protocol'
 import { providerGuards, type ShellArgs, type ShellCore, type SdkToolGuard } from '../sdk'
 import { bwrapArgs, sandboxedCommand, sandboxFor, type Sandbox, type SandboxOptions } from '../sandbox'
 import { SDK_KEYS, closedText, noSandboxHere, noSandboxHereText, noSandboxText, noWorkerSandboxText, sandboxSetting, sandboxText, workerSandboxes } from '../sandboxes'
-import { fakeSdk, until, type Turn } from './fake-sdk'
+import { SLOW_MS, SLOW_TEST_MS, fakeSdk, until, type Turn } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -213,14 +213,14 @@ test("with the setting on, only a worker's guard is wrapped: a scout and a check
     try {
       await s.command('symcc-init')
       await s.message('hello')
-      await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
+      await until(() => sdk.agents.some(a => 'add' in a.tools), SLOW_MS, 'the lead')
       const lead = sdk.agents.find(a => 'add' in a.tools)!
       expect(await lead.options.guard!(shellCall(`echo hi > ${repo}/notes.txt`, repo))).toBe(undefined)
     } finally {
       await s.close()
     }
   })
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("with the check before each call off (serve's --check-calls off), no agent gets symcc's guard, but a worker's shell commands still run in its sandbox: a command symcc would refuse comes out as the sandbox's line, and a file write goes as it is; with no sandbox the worker gets no guard at all", async () => {
   await withScratch(async base => {
@@ -235,10 +235,10 @@ test("with the check before each call off (serve's --check-calls off), no agent 
       try {
         await s.command('symcc-init')
         await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-        await until(() => !!workerIn(repo) && sdk.agents.some(isWorkerAgent), 60_000, 'the worker')
+        await until(() => !!workerIn(repo) && sdk.agents.some(isWorkerAgent), SLOW_MS, 'the worker')
         const worker = sdk.agents.find(isWorkerAgent)!
         await s.message('hello')
-        await until(() => sdk.agents.some(a => 'add' in a.tools), 20_000, 'the lead')
+        await until(() => sdk.agents.some(a => 'add' in a.tools), SLOW_MS, 'the lead')
         expect(sdk.agents.find(a => 'add' in a.tools)!.options.guard).toBe(undefined)
         if (!sandboxed) {
           expect(worker.options.guard).toBe(undefined)
@@ -253,7 +253,7 @@ test("with the check before each call off (serve's --check-calls off), no agent 
       }
     }
   })
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("should the machine have no sandbox tool after all (serve looks before it opens a session, so this is a tool that went away since), the workers' commands run with the guard's own verdicts, as before, and the owner is told why once a session, whichever worker hits it first", async () => {
   await withScratch(async base => {
@@ -287,7 +287,7 @@ test("in a session, a sandbox tool that went away is told of once, as a step of 
     try {
       await s.command('symcc-init')
       await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-      await until(() => !!workerIn(repo) && sdk.agents.some(isWorkerAgent), 60_000, 'the worker')
+      await until(() => !!workerIn(repo) && sdk.agents.some(isWorkerAgent), SLOW_MS, 'the worker')
       const worker = sdk.agents.find(isWorkerAgent)!
       const dir = worker.options.cwd
       for (const command of ['cat hello.txt', 'ls']) expect(await worker.options.guard!(shellCall(command, dir))).toBe(undefined)
@@ -298,13 +298,13 @@ test("in a session, a sandbox tool that went away is told of once, as a step of 
       expect(logs.filter(l => l.startsWith('workers are not sandboxed'))).toEqual(['workers are not sandboxed on this machine: Windows has no sandbox tool symcc can use'])
       expect(worker.turns[0]!.text.endsWith(`\n\n${sandboxText('win32')}`)).toBe(true)
       // the Settings page and the Guide say so too
-      await until(() => s.view().settings?.safety.sandbox === 'none', 10_000, 'the Safety part to say there is no sandbox')
+      await until(() => s.view().settings?.safety.sandbox === 'none', SLOW_MS, 'the Safety part to say there is no sandbox')
       expect(s.view().settings!.safety.sandboxWhy).toBe('Windows has no sandbox tool symcc can use')
     } finally {
       await s.close()
     }
   })
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test("where the worker's folder can't have a sandbox, it is a worktree of no repository of the board, a folder to write would open the project, or symcc has no record of the worker, its shell commands are refused with the reason, and its file writes keep the guard's verdict", async () => {
   await withScratch(async base => {
@@ -410,7 +410,7 @@ test("each worker's own /tmp is a folder of its user's only, kept from one comma
     // the first worker's turn ends: its /tmp goes, the other's stays
     await agents.send(first, 'end now')
     await until(() => ended.includes(first))
-    await until(async () => !(await exists(one)), 5_000, "the ended worker's /tmp to go")
+    await until(async () => !(await exists(one)), SLOW_MS, "the ended worker's /tmp to go")
     expect(await readdir(tmps)).toEqual([basename(two)])
     // a command of the ended agent after that (a later turn of its) gets a sandbox with a new /tmp
     const again = tmpOf(await sdk.agents[0]!.options.guard!(shellCall('ls')))
@@ -427,7 +427,7 @@ test("each worker's own /tmp is a folder of its user's only, kept from one comma
     for (const letGo of ['close', 'release'] as const) {
       const late = workerSandboxes({ machine: { os: 'linux', path: slow }, tmpRoot: tmps, worker: () => ({ worktree, branch: BRANCH }), repos })
       const asked = late.guard(standIn, 'w9', worktree)(shellCall('ls'))
-      await until(async () => (await readdir(tmps)).length === 1, 5_000, 'its /tmp to be made')
+      await until(async () => (await readdir(tmps)).length === 1, SLOW_MS, 'its /tmp to be made')
       await (letGo === 'close' ? late.close() : late.release('w9'))
       expect([letGo, await asked]).toEqual([letGo, { deny: closedText }])
       expect(await readdir(tmps)).toEqual([])
@@ -442,7 +442,7 @@ test("each worker's own /tmp is a folder of its user's only, kept from one comma
     expect(await readdir(tmps)).toEqual([])
   })
   expect(closedText).toBe('Refused: your sandbox is closed (your turn ended, or symcc is stopping), so no shell command runs now.')
-}, 60_000)
+}, SLOW_TEST_MS)
 
 test("with the setting on, a worker's first prompt ends with what the sandbox means for it, an errand's with the folders outside the project it may write, which its sandbox opens; a scout's prompt says nothing of it", async () => {
   await withScratch(async base => {
@@ -616,7 +616,7 @@ live("a worker's real commands through symcc's guard, its sandbox and the SDK's 
       try {
         await s.command('symcc-init')
         await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-        await until(() => !!workerIn(repo) && sdk.agents.some(isWorkerAgent), 60_000, 'the worker')
+        await until(() => !!workerIn(repo) && sdk.agents.some(isWorkerAgent), SLOW_MS, 'the worker')
         const guard = sdk.agents.find(isWorkerAgent)!.options.guard!
         const w = workerIn(repo)![1]
         const run = (command: string) => runAsSdk(guard, command, w.worktree)
@@ -644,4 +644,4 @@ live("a worker's real commands through symcc's guard, its sandbox and the SDK's 
   } finally {
     delete process.env.SYMCC_TEST_SERVICE_KEY
   }
-}, 120_000)
+}, SLOW_TEST_MS)
