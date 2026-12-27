@@ -109,19 +109,20 @@ export function liveIdle(view: Pick<LiveView, 'tasks' | 'mode' | 'archived_done'
   const backlog = items.length
   const first = last ? `${LIVE_IDLE.done} · last merged ${last.t.id}, ${idleAgo(nowMs - last.at)} ago` : LIVE_IDLE.done
   const second = `${LIVE_IDLE.next}${backlog ? `, or move ${backlog === 1 ? 'the backlog item' : `one of ${backlog} backlog items`} to todo` : ''}.`
-  // T-924: the next backlog items (lowest priority first, then oldest), one line each, then how many more
+  // T-924, T-2082: the backlog items (lowest priority first, then newest), one line each, then how many more
   const next = items.slice(0, IDLE_BACKLOG).map(t => fitText(`  ${STATUS_MARK.backlog} ${t.id}  ${rowTitle(t)}`, w))
   const more = backlog - next.length
   return [fitText(first, w), ...wrap(second), ...next, ...(more > 0 ? [fitText(`  … ${more} more in the backlog`, w)] : [])]
 }
-/** The last merged task (when it is known) and the backlog items in run order: what the "All done" lines name. */
+/** The last merged task (when it is known) and the backlog items, lowest priority first, then newest (T-2082: the
+ *  latest ideas, not the oldest): what the "All done" lines name. */
 function idleDone(tasks: readonly BoardTask[]): { last?: { t: BoardTask; at: number }; items: BoardTask[] } {
   const last = tasks
     .filter(t => t.status === 'done')
     .map(t => ({ t, at: finishedAt(t)?.atMs }))
     .filter((x): x is { t: BoardTask; at: number } => x.at !== undefined)
     .sort((a, b) => b.at - a.at || idNumber(b.t.id, 0) - idNumber(a.t.id, 0))[0]
-  return { ...(last ? { last } : {}), items: tasks.filter(t => t.status === 'backlog').sort(byRunOrder) }
+  return { ...(last ? { last } : {}), items: tasks.filter(t => t.status === 'backlog').sort((x, y) => (x.priority ?? 0) - (y.priority ?? 0) || idNumber(y.id, 0) - idNumber(x.id, 0)) }
 }
 
 /**

@@ -706,15 +706,15 @@ words as bold headings with the same spacing):
     that waits on several open tasks names the first and counts the rest: `waits for T-2 +3`)
   - no open task at all: `All done · last merged T-891, 12m ago`, then `Tell the lead what's next, or move one of 23 backlog items to todo.`
     (no backlog part when the backlog is empty, no "last merged" part when nothing merged yet).
-    Under it, the next 3 backlog items (lowest priority first, then oldest), one line each, then how
+    Under it, the next 3 backlog items (lowest priority first, then newest), one line each, then how
     many more there are:
 
     ```
     All done · last merged T-922, 3m ago
     Tell the lead what's next, or move one of 39 backlog items to todo.
-      ◇ T-744  Board written by a newer symcc: …
+      ◇ T-812  Board written by a newer symcc: …
       ◇ T-801  …
-      ◇ T-812  …
+      ◇ T-744  …
       … 36 more in the backlog
 
                                            work✧    check✧   queue    tests    done

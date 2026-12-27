@@ -27,15 +27,16 @@ const CASES: { name: string; mode: 'auto' | 'paused'; tasks: unknown[]; lines: s
   {
     name: 'all done',
     mode: 'auto',
-    tasks: [merged('T-890', 120), merged('T-891', 12), task('T-892', 'dropped'), task('T-893', 'backlog'), task('T-894', 'backlog')],
-    lines: ['All done · last merged T-891, 12m ago', "Tell the lead what's next, or move one of 2 backlog items to todo.", '  ◇ T-893  Task T-893', '  ◇ T-894  Task T-894'],
+    tasks: [merged('T-890', 120), merged('T-891', 12), task('T-892', 'dropped'), task('T-893', 'backlog'), task('T-896', 'backlog'), task('T-894', 'backlog')],
+    // T-2082: same priority, so the newest first
+    lines: ['All done · last merged T-891, 12m ago', "Tell the lead what's next, or move one of 3 backlog items to todo.", '  ◇ T-896  Task T-896', '  ◇ T-894  Task T-894', '  ◇ T-893  Task T-893'],
   },
   {
-    // T-924: the next 3 backlog items (lowest priority first, then oldest), then how many more
+    // T-924: the next 3 backlog items (lowest priority first, then newest: T-2082), then how many more
     name: 'big backlog',
     mode: 'auto',
     tasks: [merged('T-891', 3), task('T-895', 'backlog', { priority: 1 }), task('T-893', 'backlog', { priority: 9 }), task('T-896', 'backlog', { priority: 1 }), task('T-894', 'backlog', { priority: 2 }), task('T-897', 'backlog', { priority: 19 })],
-    lines: ['All done · last merged T-891, 3m ago', "Tell the lead what's next, or move one of 5 backlog items to todo.", '  ◇ T-895  Task T-895', '  ◇ T-896  Task T-896', '  ◇ T-894  Task T-894', '  … 2 more in the backlog'],
+    lines: ['All done · last merged T-891, 3m ago', "Tell the lead what's next, or move one of 5 backlog items to todo.", '  ◇ T-896  Task T-896', '  ◇ T-895  Task T-895', '  ◇ T-894  Task T-894', '  … 2 more in the backlog'],
   },
   { name: 'empty', mode: 'auto', tasks: [], lines: ['No tasks yet. Tell the lead what you want built.'] },
 ]
@@ -92,8 +93,8 @@ for (const c of CASES) {
   // the backlog" with the first 3 backlog rows (◇, the id in the mono face, the title) and "2 more in the backlog", a
   // quiet button that opens the Tasks tab's Backlog; every idle case ends with the primary "Tell the lead" button
   const VS_DONE: Record<string, { first: string; next: string[]; more?: string }> = {
-    'all done': { first: '✓ All done · last merged T-891 12m ago', next: ['T-893', 'T-894'] },
-    'big backlog': { first: '✓ All done · last merged T-891 3m ago', next: ['T-895', 'T-896', 'T-894'], more: '2 more in the backlog' },
+    'all done': { first: '✓ All done · last merged T-891 12m ago', next: ['T-896', 'T-894', 'T-893'] },
+    'big backlog': { first: '✓ All done · last merged T-891 3m ago', next: ['T-896', 'T-895', 'T-894'], more: '2 more in the backlog' },
   }
   test(`T-903, T-973: the VS Code Live tab shows the "${c.name}" idle lines`, async ($, on) => {
     seedBoard(on, { view: viewOf(c) })
