@@ -7858,3 +7858,48 @@ describe("T-2023: a board note with links (the web board's)", () => {
     expect(renderToHtml(ChatLine({ c: { key: 'p', who: 'note', text: 'plain', atMs: 1 } as ChatItem }))).not.toContain('note-links')
   })
 })
+
+describe('T-2072: a multi-line board note (the /symcc-web reply) keeps one line per line', () => {
+  type Md = { type: string; value?: string; url?: string; children?: Md[] }
+  /** the props of each Markdown body ChatLine draws (react-markdown is mocked: its element keeps the plugins) */
+  const markdownsOf = (node: Renderable): Record<string, unknown>[] => {
+    if (node == null || typeof node !== 'object') return []
+    if (Array.isArray(node)) return node.flatMap(markdownsOf)
+    if ('remarkPlugins' in node.props) return [node.props]
+    if (typeof node.type === 'function') return markdownsOf((node.type as (p: Record<string, unknown>) => Renderable)(node.props))
+    return markdownsOf(node.props.children as Renderable)
+  }
+  /** one paragraph as remark (with GitHub's autolinks) parses it: text, with each bare URL a link */
+  const parse = (text: string): Md => ({
+    type: 'root',
+    children: [{ type: 'paragraph', children: text.split(/(https?:\/\/\S+)/).map((p, i): Md => (i % 2 ? { type: 'link', url: p, children: [{ type: 'text', value: p }] } : { type: 'text', value: p })).filter(n => n.type === 'link' || n.value) }],
+  })
+  /** what the owner sees: a break starts a new line; a plain newline is a space, as HTML draws it */
+  const seen = (n: Md): string => (n.type === 'break' ? '\n' : n.type === 'text' ? (n.value ?? '').replace(/\n/g, ' ') : (n.children ?? []).map(seen).join(''))
+  const shown = (props: Record<string, unknown>) => {
+    const tree = parse(props.children as string)
+    for (const plugin of props.remarkPlugins as (() => ((t: Md) => void) | undefined)[]) plugin()?.(tree)
+    return seen(tree).split('\n').map(l => l.trim())
+  }
+  const urls = ['http://127.0.0.1:4567/?token=abc', 'http://192.168.1.20:4567/?token=abc', 'http://10.0.0.7:4567/?token=abc', 'https://some-words-here.trycloudflare.com/?token=abc']
+  const replies = [
+    ['Started the web board for this project (pid 4242; its log is .symcc/web.log). Open one of:', ...urls.slice(0, 3).map(u => `  ${u}`), `  ${urls[3]} (anywhere, via Cloudflare)`, 'Anyone on your Wi-Fi with a link can use the board.', 'It stops when the session that started it ends; /symcc-web keep keeps it running.', 'Stop it with /symcc-web stop.'],
+    ['The web board is already running for this project (pid 4242):', `  ${urls[0]}`, 'It keeps running until /symcc-web stop.', 'Stop it with /symcc-web stop.'],
+    ["The web board is bound to VS Code for this project (pid 77): it shows that window's chat. Open one of:", 'Tunnel: none. This board started without one; symcc: Stop web board in VS Code, then /symcc-web --tunnel starts it with one.', ...urls.slice(0, 2).map(u => `  ${u}`), 'It stops when that VS Code window closes; stop it from VS Code: symcc: Stop web board.'],
+  ]
+  test('each link, the warning, the life line and the stop hint show on their own line, in the text and in after', async () => {
+    const { ChatLine } = await loadChat()
+    for (const lines of replies) {
+      const text = lines.join('\n')
+      const [body] = markdownsOf(ChatLine({ c: { key: 'w', who: 'note', text, atMs: 1 } as ChatItem }))
+      expect(shown(body!)).toEqual(lines.map(l => l.trim()))
+      const after = markdownsOf(ChatLine({ c: { key: 'a', who: 'note', text: 'On the web:', links: [urls[0]!], after: text, atMs: 1 } as ChatItem }))
+      expect(shown(after[1]!)).toEqual(lines.map(l => l.trim()))
+    }
+  })
+  test("the lead's Markdown keeps joining a paragraph's lines, as before", async () => {
+    await loadChat()
+    const { Markdown } = await import('../extension/webview/parts')
+    expect(shown(markdownsOf(Markdown({ text: 'one\ntwo' }) as unknown as VNode)[0]!)).toEqual(['one two'])
+  })
+})

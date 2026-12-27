@@ -400,9 +400,9 @@ export function ChatLine({ c }: { c: ChatItem }) {
             <time className="msg-time">{clock(c.atMs)}</time>
           </div>
           <div className="note-body">
-            {c.who === 'error' ? <p><Linked text={c.text} onTask={onTask} /></p> : <Markdown text={c.text} onTask={onTask} />}
+            {c.who === 'error' ? <p><Linked text={c.text} onTask={onTask} /></p> : <Markdown text={c.text} onTask={onTask} breaks />}
             {!!c.links?.length && <NoteLinks links={c.links} />}
-            {!!c.after && <Markdown text={c.after} onTask={onTask} />}
+            {!!c.after && <Markdown text={c.after} onTask={onTask} breaks />}
           </div>
         </div>
       </MessagePrimitive.Root>
