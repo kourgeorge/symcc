@@ -34,10 +34,10 @@ export type LiveSeg = { text: string; tone: LiveTone }
  *  waiting train's id is 'run' too (T-819) and its title 'wait' (dim, as the rest of its row); an org-mem topic is 'topic' (blue, T-819). */
 export const LIVE_TONE: Record<LiveTone, string> = { id: 'claude', title: 'text', passed: 'success', current: 'ide', future: 'inactive', text: 'text', dim: 'inactive', warning: 'warning', bar: 'ide', heading: 'suggestion', mark: 'suggestion', run: 'claude', now: 'claude', wait: 'inactive', topic: 'ide', failed: 'error', paused: 'permission', workers: 'ide', checkers: 'autoAccept', scouts: 'suggestion', lead: 'success' }
 
-// T-747: the Live tab's sections (Tasks, Today, Branches, Organizational memory; T-820 put Today after Branches) each start with a "▍Name" heading,
+// T-747: the Live tab's sections (Tasks, Today, Branches, Lead rules (T-2053), Organizational memory; T-820 put Today after Branches) each start with a "▍Name" heading,
 // as the task page's "▍Details", and the lines under it are indented by LIVE_INDENT.
 /** The section names, in their order on the tab. */
-export const LIVE_SECTIONS = { needs: 'Needs you', tasks: 'Tasks', branches: 'Branches', today: 'Today', orgMem: 'Organizational memory' } as const
+export const LIVE_SECTIONS = { needs: 'Needs you', tasks: 'Tasks', branches: 'Branches', today: 'Today', leadRules: 'Lead rules', orgMem: 'Organizational memory' } as const
 
 /** What the lines under a section heading start with. */
 export const LIVE_INDENT = ' '

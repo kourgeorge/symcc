@@ -2,6 +2,7 @@
 // numbers; claude/ui/live.tsx draws them on the terminal panel).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
+import type { On } from 'claude-code'
 import { liveLanes, liveTaskLanes, liveLayout, laneLines, liveLabelLine, liveLabelSegs, LIVE_AGENT_MARK, liveStations, liveTrains, trainRows, type LiveTrain, liveBlink, liveHeader, liveHeaderSegs, liveScoutMark, scoutsRunning, scoutNext, tabRow, LIVE_TABS, LIVE_LEGEND, liveLegend, LANE_WARN_TIMES, laneTimes } from '../engine/core/live'
 import { LIVE_TONE, segText, LIVE_INDENT, liveInner } from '../engine/core/live-seg'
 import { liveToday, todayLines, liveTodayLines, liveTodayRows, pastDays, pastLines } from '../engine/core/live-today'
@@ -19,6 +20,7 @@ import { publish } from '../engine/app/lead'
 import { S, scoutRuns, scoutState, type PaneView } from '../engine/app/state'
 import { emptyBoard } from '../engine/core/board-file'
 import { fakeHost } from './fake-host'
+import { leadRulesLive } from '../engine/core/live-lead-rules'
 
 const iso = (minAgo: number) => new Date(T0 - minAgo * 60_000).toISOString()
 const task = (id: string, title: string, x: Record<string, unknown> = {}) => ({ id, title, details: '', files: [], status: 'doing', note: '', priority: 0, after: [], attempts: 1, timeline: [], branch: null, created_at: iso(300), updated_at: iso(1), ...x })
@@ -1103,4 +1105,46 @@ test('T-1670: the merge beat is 60 s; with no beat the merge is fresh until FINI
   expect(FINISH_STALE_MS).toBe(3 * FINISH_BEAT_MS)
   expect(checkStepNow(t, ms + FINISH_STALE_MS - 1)).toBe('testing')
   expect(checkStepNow(t, ms + FINISH_STALE_MS + 1)).toBe('')
+})
+
+/** T-2053: seeds the view with lead_rules (none: an older view). */
+function seedRules(on: On, lead_rules: unknown) {
+  const v = liveView(calm(TASKS))
+  seedBoard(on, { view: { ...v, value: { ...v.value, ...(lead_rules ? { lead_rules } : {}) } } })
+  on('ui.toast', () => ({ value: undefined }))
+}
+
+/** T-2053: the terminal Live tab's lines at 80 columns, each checked to fit. */
+async function rulesLines(ui: { press: (k: { key: string }) => Promise<unknown>; drawn: () => Promise<unknown>; unmount: () => Promise<unknown> }): Promise<string[]> {
+  await ui.press({ key: 'tab-live' })
+  const lines = await liveLines(ui)
+  for (const l of lines) expect(textWidth(l)).toBeLessThanOrEqual(80)
+  await ui.unmount()
+  return lines
+}
+
+const RULES_PANE = { ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' as const }
+
+test("T-2053: the terminal Live tab draws core's Lead rules section above Organizational memory: each part, its rules, the latest changes", async ($, on) => {
+  const history = JSON.stringify({ at: iso(5), action: 'add', part: 'Always ask', new: 'Releases.', reason: 'you said so' }) + '\n'
+  seedRules(on, leadRulesLive('## Always ask\n- Releases.\n', history))
+  const lines = await rulesLines(await $.ui.mount(RULES_PANE))
+  const at = lines.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))
+  expect(at > lines.findIndex(l => l.startsWith('─── ❯ TODAY'))).toBe(true)
+  expect(lines.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY')) > at).toBe(true)
+  expect(lines.slice(at + 2, at + 9)).toEqual([' Decide on your own', '   (none yet)', ' Always ask', '   • Releases.', ' How to work', '   (none yet)', ' Latest changes'])
+  expect(lines[at + 9]!.endsWith('added to Always ask: "Releases." — you said so')).toBe(true)
+})
+
+test('T-2053: the terminal Live tab: an empty lead.md shows its one line', async ($, on) => {
+  seedRules(on, leadRulesLive(null, null))
+  const lines = await rulesLines(await $.ui.mount(RULES_PANE))
+  expect(lines[lines.findIndex(l => l.startsWith('─── ❯ LEAD RULES')) + 2]).toBe(' No rules yet: the lead adds them when you say so.')
+})
+
+test('T-2053: the terminal Live tab: an older view without lead_rules has no Lead rules section', async ($, on) => {
+  seedRules(on, undefined)
+  const lines = await rulesLines(await $.ui.mount(RULES_PANE))
+  expect(lines.some(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))).toBe(true)
+  expect(lines.some(l => l.startsWith('─── ❯ LEAD RULES'))).toBe(false)
 })

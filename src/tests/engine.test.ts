@@ -58,6 +58,7 @@ import * as m_core_driver_notice from '../engine/core/driver-notice'
 import * as m_core_live from '../engine/core/live'
 import * as m_core_live_branches from '../engine/core/live-branches'
 import * as m_core_live_orgmem from '../engine/core/live-orgmem'
+import * as m_core_live_lead_rules from '../engine/core/live-lead-rules'
 import * as m_core_live_seg from '../engine/core/live-seg'
 import * as m_core_live_today from '../engine/core/live-today'
 import * as m_core_logo from '../engine/core/logo'
@@ -148,6 +149,7 @@ const SOURCES: [string, Record<string, unknown>][] = [
   ['./core/live', m_core_live],
   ['./core/live-branches', m_core_live_branches],
   ['./core/live-orgmem', m_core_live_orgmem],
+  ['./core/live-lead-rules', m_core_live_lead_rules],
   ['./core/live-seg', m_core_live_seg],
   ['./core/live-today', m_core_live_today],
   ['./core/logo', m_core_logo],

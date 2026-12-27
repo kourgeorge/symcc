@@ -513,7 +513,14 @@ test('T-902: /symcc status prints the Live tab as text (needs you, the lanes and
       const now = Date.now()
       await writeFile(`${repo}/.symcc/board.json`, JSON.stringify({ ...statusBoard(now), mode: 'paused' }))
       const text = await slashCommand(s, 'symcc', 'status')
-      expect(statusHeadings(text).filter(h => h !== 'BRANCHES')).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'ORGANIZATIONAL MEMORY'])
+      // T-2053: LEAD RULES, with no lead.md its one empty line; with one, its parts and the latest changes
+      expect(statusHeadings(text).filter(h => h !== 'BRANCHES')).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'LEAD RULES', 'ORGANIZATIONAL MEMORY'])
+      expect(statusSection(text, 'LEAD RULES')).toEqual([' No rules yet: the lead adds them when you say so.'])
+      await writeFile(`${repo}/.symcc/lead.md`, '## Always ask\n- Releases.\n')
+      await writeFile(`${repo}/.symcc/lead-rules-history.jsonl`, JSON.stringify({ at: new Date(now).toISOString(), action: 'add', part: 'Always ask', new: 'Releases.', reason: 'you said so' }) + '\n')
+      const ruled = statusSection(await slashCommand(s, 'symcc', 'status'), 'LEAD RULES')
+      expect(ruled.slice(0, 7)).toEqual([' Decide on your own', '   (none yet)', ' Always ask', '   • Releases.', ' How to work', '   (none yet)', ' Latest changes'])
+      expect(ruled[7]!.endsWith('added to Always ask: "Releases." — you said so')).toBe(true)
       expect(statusSection(text, 'TASKS').some(l => l.startsWith(' ▶ T-2') && l.endsWith('↺2'))).toBe(true)
       expect(statusSection(text, 'TASKS').includes('   └─◇ T-4 Write the export  waits')).toBe(true)
       // T-938: TODAY's first row is "Now:" the mode line (no stand-alone mode line above the sections), then the figures

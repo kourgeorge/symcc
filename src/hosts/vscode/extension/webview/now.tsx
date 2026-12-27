@@ -8,6 +8,7 @@ import { latestStep, type SessionRequest } from './session'
 import { Badge, Collapsible } from './ui'
 import { TodayView } from './now-today'
 import { BranchesView } from './now-branches'
+import { LeadRulesView } from './now-lead-rules'
 import { NeedItem } from './now-needs'
 import { LaneHeader, LaneRow, UpNextList } from './now-lanes'
 import './now.css'
@@ -298,6 +299,7 @@ export function WorkViews({
       </Collapsible>
       <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
       <TodayView today={view.today} now={view.now} onScouts={onScouts} stacked={stacked} {...(todayRange ? { range: todayRange } : {})} {...(onTodayRange ? { onRange: onTodayRange } : {})} />
+      <LeadRulesView rules={view.leadRules} stacked={stacked} />
     </div>
   )
 }

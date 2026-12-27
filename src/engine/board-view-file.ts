@@ -5,6 +5,7 @@ import type { PaneView } from './app/state'
 import { type ScoutRunRecord, type RoleDef, type KindDef, isCheckerRole } from './board'
 import { type DefSource, type BrokenDef, defSource, brokenNamed, brokenLabel, defNamed } from './core/def-files'
 import type { TaskBranchFacts } from './core/task-branch'
+import { leadRulesIn } from './core/live-lead-rules'
 import { type RoleChange, changesOfRole } from './core/role-changes'
 import { defActions } from './core/page-header'
 import { isObj } from './core/text'
@@ -148,6 +149,10 @@ export function parseViewFile(text: string | null | undefined): ViewFile | null 
       const ok = (x: Partial<TaskBranchFacts> | null) => !!x && typeof x === 'object' && typeof x.branch === 'string' && typeof x.into === 'string' && !!x.tip && typeof x.tip.sha === 'string' && Array.isArray(x.main) && Array.isArray(x.commits)
       rest.task_branches = Object.fromEntries(Object.entries(rest.task_branches).filter(([, x]) => ok(x as Partial<TaskBranchFacts> | null)))
     } else delete rest.task_branches
+    // T-2053: the Live tab's Lead rules section; a broken one is left out (no section)
+    const lr = leadRulesIn(rest.lead_rules)
+    if (lr) rest.lead_rules = lr
+    else delete rest.lead_rules
     const view ={ ...rest, ...runs, working: Array.isArray(f.view.working) ? f.view.working : [], scouts: Array.isArray(f.view.scouts) ? f.view.scouts : [] }
     const om = f.open_now
     const open_now = om && typeof om === 'object' && typeof om.session === 'string' && Number.isFinite(om.at) ? { open_now: { session: om.session, at: om.at } } : {}
