@@ -781,7 +781,7 @@ file by hand. You can still edit it by hand yourself.
 | Tool action | What it does |
 |---|---|
 | `rules` action `list` (the default) | Every rule with its number, under its part |
-| `rules` action `add` | Adds `text` at the end of `part` (Decide on your own, Always ask or How to work); a rule that repeats one already there, in any part, even in other case or spacing, is refused |
+| `rules` action `add` | Adds `text` at the end of `part` (Decide on your own, Always ask or How to work); a rule with the same words as one already there (letter case, spacing and punctuation left out), in any part, is refused; a longer or narrower rule, such as an exception ("ask about X, but decide X when Y"), is added, in the same part or another |
 | `rules` action `remove` | Takes out rule `which` (its number from `list`, or its text) |
 | `rules` action `replace` | Puts `by` in the place of rule `which`; with `part`, it moves to the end of that part |
 | `rules` action `history` | The latest changes (`limit`, 20 when left out), newest first |
