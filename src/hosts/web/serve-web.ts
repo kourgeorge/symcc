@@ -56,8 +56,6 @@ export type WebOptions = {
   /** the token (default: a random one) */
   token?: string
   log?: (line: string) => void
-  /** false: open-file does not run `code -g` (tests) */
-  code?: boolean
   /** the command line only: start the server as a process of its own and exit once it is up (see background) */
   background?: boolean
   /** the command line only: the file the running server keeps its WebInfo in (removed when it stops) */
@@ -230,23 +228,15 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
       return null
     }
   }
-  /** T-1845: with no editor to open a file in, the page gets it read-only (show-text), or a notice that it can't. */
+  /** T-1845: with no editor to open a file in (always, on the web), the page gets it read-only (show-text), or a notice that it can't. */
   const showInstead = async (a: Extract<EditorAction, { do: 'open-file' }>, why: string) => {
     const text = a.folder ? null : await projectText(a.path)
     log(`open-file: ${why}; ${text === null ? 'told the page' : 'shown in the page instead'}`)
     if (text === null) emit({ kind: 'editor', action: { do: 'notify', level: 'warning', text: `Could not open ${a.path} here (${why}).` } })
     else emit({ kind: 'editor', action: { do: 'show-text', name: a.path, language: 'markdown', content: text } })
   }
-  const openFile = (a: Extract<EditorAction, { do: 'open-file' }>) => {
-    if (o.code === false) return void showInstead(a, 'no editor')
-    const args = a.folder ? [a.path] : ['-g', a.line ? `${a.path}:${a.line}` : a.path]
-    try {
-      const child = spawn('code', args, { cwd: root, stdio: 'ignore' })
-      child.on('error', () => void showInstead(a, 'no `code` command on the PATH'))
-    } catch {
-      void showInstead(a, 'could not run `code`')
-    }
-  }
+  /** T-2073: never `code -g` on the board's machine: the person at the page may be on another one */
+  const openFile = (a: Extract<EditorAction, { do: 'open-file' }>) => void showInstead(a, 'a web board has no editor')
 
   /** serve's events, for the front (startWebFront listens once) */
   const listeners = new Set<(e: WebEvent) => void>()

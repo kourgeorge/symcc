@@ -865,8 +865,9 @@ export function ModeMenu({ view, onSay, short }: { view: PanelView; onSay: Say; 
   )
 }
 
-/** The engine can't reach Cursor's servers: what failed, and a place to give it the proxy. */
-export function NetworkCard({ problem, onSay }: { problem: NetworkProblem; onSay: Say }) {
+/** The engine can't reach Cursor's servers: what failed, and a place to give it the proxy. `web` (T-2073): a web board
+ * can't open the log, so it says where the log is instead. */
+export function NetworkCard({ problem, onSay, web = webBoard }: { problem: NetworkProblem; onSay: Say; web?: boolean }) {
   const [text, setText] = useState(problem.proxy)
   const [saving, setSaving] = useState(false)
   const save = () => {
@@ -893,10 +894,17 @@ export function NetworkCard({ problem, onSay }: { problem: NetworkProblem; onSay
           <Button disabled={saving} onClick={save} {...(saving ? { icon: 'loading', iconSpin: true } : {})}>
             Use and restart
           </Button>
-          <Button secondary onClick={() => tell({ type: 'log' })}>
-            Open the log
-          </Button>
+          {!web && (
+            <Button secondary onClick={() => tell({ type: 'log' })}>
+              Open the log
+            </Button>
+          )}
         </div>
+        )}
+        {web && !boundTo() && (
+          <p className="dim">
+            The log is in <code>&lt;project&gt;/.symcc/web.log</code> on the board's machine.
+          </p>
         )}
       </div>
     </div>
