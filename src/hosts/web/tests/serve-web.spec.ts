@@ -50,7 +50,6 @@ async function start(more: Partial<WebOptions> = {}): Promise<WebServer> {
     // T-1843: never the owner's own ~/.symcc/web-settings.json
     settings: join(state, 'web-settings.json'),
     env: { SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead },
-    code: false,
     log: () => undefined,
     ...more,
   })
@@ -183,12 +182,12 @@ test('a missing --root and a busy --port each give one plain line', async () => 
   const tmp = await mkdtemp(join(tmpdir(), 'symcc-web-'))
   dirs.push(tmp)
   const missing = join(tmp, 'does-not-exist')
-  const noRoot = { root: missing, code: false, log: () => undefined }
+  const noRoot = { root: missing, log: () => undefined }
   expect(startupError(await failed(startWebServer(noRoot)), noRoot)).toBe(`symcc web: ${missing} is not a folder`)
 
   const first = await start()
   const { root, state } = await project()
-  const busy = { root, port: first.port, args: ['--state-dir', state], code: false, log: () => undefined }
+  const busy = { root, port: first.port, args: ['--state-dir', state], log: () => undefined }
   expect(startupError(await failed(startWebServer(busy)), busy)).toBe(`symcc web: port ${first.port} is in use; pick another --port, or 0 for any free port`)
   // the first server still answers after the second one failed
   expect((await fetch(first.url)).status).toBe(200)
@@ -354,7 +353,7 @@ test('T-1858: --owner-pid and --owner-check-ms take numbers', () => {
 
 test("close() ends quickly for a server whose --node can't be started", async () => {
   const { root, state } = await project()
-  const web = await startWebServer({ root, node: join(state, 'no-such-node'), args: ['--state-dir', state], settings: join(state, 'web-settings.json'), code: false, log: () => undefined })
+  const web = await startWebServer({ root, node: join(state, 'no-such-node'), args: ['--state-dir', state], settings: join(state, 'web-settings.json'), log: () => undefined })
   servers.push(web)
   await new Promise<void>(r => setTimeout(r, 300))
   const at = Date.now()
@@ -574,8 +573,16 @@ test('T-1843: the web host follows while another session drives, and takes over 
   await t.stop()
 }, 120_000)
 
-test('T-1845: View reads a report for the tab that asked (only files in the project); open-file with no editor shows the file in the page, or says it is not there', async () => {
+test('T-1845, T-2073: View reads a report for the tab that asked (only files in the project); open-file never starts `code`: it shows the file in the page, or says it is not there', async () => {
   const { root, state } = await project()
+  // T-2073: a `code` on the PATH that leaves a mark if anything starts it
+  const bin = join(state, 'bin')
+  const mark = join(state, 'code-ran')
+  await mkdir(bin, { recursive: true })
+  await writeFile(join(bin, 'code'), `#!/bin/sh\necho "$@" >> '${mark}'\n`)
+  spawnSync('chmod', ['+x', join(bin, 'code')], { encoding: 'utf8' })
+  const path = process.env.PATH
+  process.env.PATH = `${bin}:${path ?? ''}`
   await mkdir(join(root, '.symcc', 'reports'), { recursive: true })
   await writeFile(join(root, '.symcc', 'reports', 'T-7-try-2.md'), '# The answer\n\nUse postgres.\n')
   await writeFile(join(dirname(root), 'outside.md'), 'secret')
@@ -601,6 +608,13 @@ test('T-1845: View reads a report for the tab that asked (only files in the proj
   expect((await post(web, 'tab1', { type: 'open-file', path: '.symcc/reports/gone.md' })).status).toBe(204)
   const notice = await s.waitFor(e => e.event === 'host' && e.data.do === 'notify')
   expect(String(notice.data.text)).toContain('gone.md')
+  // a folder (Show it in the file manager): only a notice
+  expect((await post(web, 'tab1', { type: 'open-file', path: '.symcc', folder: true })).status).toBe(204)
+  const folder = await s.waitFor(e => e.event === 'host' && e.data.do === 'notify' && String(e.data.text).includes('.symcc here'))
+  expect(String(folder.data.text)).toContain('no editor')
+  await new Promise<void>(done => setTimeout(done, 500))
+  process.env.PATH = path
+  expect(await readFile(mark, 'utf8').catch(() => 'not run')).toBe('not run')
   await s.stop()
   await other.stop()
 }, 120_000)

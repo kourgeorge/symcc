@@ -240,6 +240,25 @@ test("T-1987: a bound page changes none of VS Code's settings, whose agents run 
   expect(webviewSent(own.sent).map(m => m.type)).toEqual(['agents-set'])
 })
 
+test("T-2074: serve's setting (chat agent picker, proxy's Use and restart) reaches an own board's backend, not a bound one's", async () => {
+  const own = await fake()
+  own.emit({ kind: 'editor', action: { do: 'setting', key: 'agents', value: 'claude' } })
+  own.emit({ kind: 'editor', action: { do: 'setting', key: 'proxy', value: 'http://proxy:3128' } })
+  // an empty proxy (none) goes through too
+  own.emit({ kind: 'editor', action: { do: 'setting', key: 'proxy', value: '' } })
+  expect(own.settings).toEqual([['agents', 'claude'], ['proxy', 'http://proxy:3128'], ['proxy', '']])
+  // the next action still goes through
+  const tab = await stream(own.base, own.front.token, 'a')
+  own.emit({ kind: 'editor', action: { do: 'show-text', name: 'a.md', language: 'markdown', content: 'hi' } })
+  expect((await tab.waitFor(e => e.data.do === 'show-text')).event).toBe('host')
+  await tab.stop()
+
+  const bound = await fake({ bound: { folder: 'proj' } })
+  bound.emit({ kind: 'editor', action: { do: 'setting', key: 'agents', value: 'claude' } })
+  bound.emit({ kind: 'editor', action: { do: 'setting', key: 'proxy', value: 'http://proxy:3128' } })
+  expect(bound.settings).toEqual([])
+})
+
 /** page.html's own script, run on fakes of the browser bits it uses: what it tells the webview, its streams, polls and timers. */
 function runPageScript(html: string, search = '', o: { light?: boolean; store?: Map<string, string> } = {}) {
   const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(html)![1]!
