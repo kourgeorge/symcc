@@ -245,6 +245,8 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/core/live-orgmem`**: `liveOrgMem`
 
+**`src/engine/core/live-lead-rules`**: `liveLeadRulesOf`
+
 **`src/engine/core/live-seg`**: `LIVE_INDENT`, `LIVE_SECTIONS`, `LIVE_TONE`, `liveHeading`, `liveIndented`, `liveInner`, `type LiveSeg`, `segText`
 
 **`src/engine/core/live-today`**: `liveTodayLines`, `liveTodayRows`, `nextRange`, `TODAY_RANGES`, `todayHeading`, `type TodayRange`

@@ -2,8 +2,10 @@
 // in three parts; see core/lead-rules.ts) and keeps every change as one JSON line in .<name>/lead-rules-history.jsonl.
 // The lead changes rules only on the owner's word or an org-reflection proposal the owner applied.
 import { leadRuleAdd, leadRuleRemove, leadRuleReplace, leadRulesFile, leadRulesHistoryFile, leadRulesHistoryText, leadRulesList, type LeadRulesChange } from '../core/lead-rules'
+import { leadRulesLive, type LeadRulesLive } from '../core/live-lead-rules'
+import { localOffset } from '../core/days'
 import type { Host } from '../host'
-import { S } from './state'
+import { S, updateView } from './state'
 import { now, oneAtATime, path, safeWrite } from './store'
 
 /** What the lead's rules tool gets (see TOOLS in tools.ts). */
@@ -40,6 +42,16 @@ async function keepChange(host: Host, c: LeadRulesChange): Promise<string> {
       return ` (not kept in ${rel}: ${String((e as Error)?.message || e).slice(0, 200)})`
     }
   })
+}
+
+/**
+ * T-2053: the Live tab's Lead rules section (core/live-lead-rules.ts) from the two files as they are now; a file
+ * that is missing or can't be read counts as empty. Every board draws it from the view's `lead_rules` (publish puts it there).
+ */
+export async function leadRulesNow(host: Host, nowMs = Date.now()): Promise<LeadRulesLive> {
+  const rules = await readFile(host, leadRulesFile(S.N.dir)).catch(() => ({ text: null }))
+  const history = await readFile(host, leadRulesHistoryFile(S.N.dir)).catch(() => ({ text: null }))
+  return leadRulesLive(rules.text, history.text, localOffset(nowMs))
 }
 
 /**
@@ -91,6 +103,9 @@ export async function leadRulesTool(host: Host, a: LeadRulesInput): Promise<stri
   })
   if (typeof change === 'string') return change
   const kept = await keepChange(host, change)
+  // T-2053: every board's Lead rules section shows the change now
+  const lead_rules = await leadRulesNow(host).catch(() => undefined)
+  if (lead_rules) await updateView(host, v => ({ ...v, lead_rules }) as typeof v)
   const said =
     change.action === 'add' ? `Added to ${file} under "${change.part}": "${change.new}".`
     : change.action === 'remove' ? `Removed from ${file} ("${change.part}"): "${change.old}".`
