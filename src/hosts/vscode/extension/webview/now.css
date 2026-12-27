@@ -672,6 +672,10 @@ vscode-collapsible.view > [slot='decorations'] {
   .row-sub > span:not(.size) {
     overflow-wrap: anywhere;
   }
+  /* T-2048: a running task's current command takes too much room on a phone */
+  .row-sub.lane-step {
+    display: none;
+  }
   .row-confirm {
     margin-left: 12px;
   }
