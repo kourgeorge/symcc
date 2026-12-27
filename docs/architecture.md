@@ -195,7 +195,7 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/app/starts`**: `drainStarts`, `leadTurn`, `StartCancelled`, `starterEnded`
 
-**`src/engine/app/state`**: `approving`, `changesCache`, `checkerRuns`, `finishing`, `onHere`, `openDays`, `type PaneView`, `queuedWorkers`, `S`, `saveProblem`, `scoutRuns`, `scoutState`, `starting`, `toolName`, `useName`, `type Worker`, `workers`
+**`src/engine/app/state`**: `approving`, `changesCache`, `checkerRuns`, `finishing`, `onHere`, `openCall`, `openDays`, `type PaneView`, `queuedWorkers`, `S`, `saveProblem`, `scoutRuns`, `scoutState`, `starting`, `toolName`, `useName`, `type Worker`, `workers`
 
 **`src/engine/app/store`**: `boardMtime`, `load`, `path`, `safeWrite`, `startingText`, `taskWithParts`
 
