@@ -57,7 +57,7 @@ test('T-1071: just after midnight TODAY shows the yesterday and last 7 days line
 function statusTextHasLiveSections(now: number) {
   const b = statusBoard(now)
   const text = liveStatusText(b as never, notes as never, now)
-  expect(statusHeadings(text)).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'ORGANIZATIONAL MEMORY'])
+  expect(statusHeadings(text)).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'MEMORY'])
   expect(statusSection(text, 'NEEDS YOU')).toEqual([' ⚠ T-3 ready for review: Fix the login page', ' ⚠ T-1 asks: Postgres or SQLite?'])
   const tasks = statusSection(text, 'TASKS')
   // T-2: its second try in tests (◉ under "tests"), the time there and "↺2"; T-4 waits for it; T-3 sits at "you"
@@ -84,9 +84,10 @@ function statusTextHasLiveSections(now: number) {
   // T-1325: one empty line between the Now row and the figures
   expect(statusSection(text, 'TODAY')[1]).toBe('')
   expect(statusSection(text, 'TODAY')[2]!.startsWith(' ✓ 2 merged')).toBe(true)
-  // the count and the 3 newest notes
-  expect(text).toContain('ORGANIZATIONAL MEMORY   4 / 60')
-  expect(statusSection(text, 'ORGANIZATIONAL MEMORY').length).toBe(3)
+  // T-2085: MEMORY is one summary line (no lead.md here: 0 rules; the 4 notes), not the notes themselves
+  expect(statusSection(text, 'MEMORY')).toEqual([' 0 rules · 4 notes'])
+  expect(text.includes('ORGANIZATIONAL MEMORY')).toBe(false)
+  expect(text.includes('LEAD RULES')).toBe(false)
   // T-933: the ✧ / ⌀ legend is never under the task rows; it is the last lines, after the hint line
   expect(text.includes('✧ =')).toBe(true)
   expect(tasks.some(l => l.includes('✧ ='))).toBe(false)
@@ -192,9 +193,9 @@ test('T-1228: an asking task still counts as a busy agent, and the idle line say
 test('T-902: NEEDS YOU is left out when nothing waits; BRANCHES comes between the tasks and today once git was read', () => {
   const now = Date.now()
   const quiet = liveStatusText(statusBoard(now, true) as never, [], now)
-  expect(statusHeadings(quiet)).toEqual(['TASKS', 'TODAY', 'ORGANIZATIONAL MEMORY'])
+  expect(statusHeadings(quiet)).toEqual(['TASKS', 'TODAY', 'MEMORY'])
   const br = liveStatusText({ tasks: branchTasks(now), branches: branchFactsAt(now) } as never, [], now)
-  expect(statusHeadings(br)).toEqual(['NEEDS YOU', 'TASKS', 'BRANCHES', 'TODAY', 'ORGANIZATIONAL MEMORY'])
+  expect(statusHeadings(br)).toEqual(['NEEDS YOU', 'TASKS', 'BRANCHES', 'TODAY', 'MEMORY'])
   expect(statusSection(br, 'BRANCHES')[0]!.startsWith('  main   ●')).toBe(true)
   expect(statusSection(br, 'BRANCHES').some(l => l.includes('T-721 ▶ work · +3 commits · 1 behind'))).toBe(true)
   // T-913: a paused, a failed, a waiting, a review and a running task's row each say their state
@@ -212,14 +213,14 @@ test('T-902: /symcc status answers with the Live text and opens no panel, with a
     const w = world(features, b)
     const r = await runCommand(w.host, S.N.name, 'status')
     expect(r?.isTextDisplayOnly).toBe(true)
-    // T-2053: LEAD RULES too (no lead.md here: its one empty line)
-    expect(statusHeadings(r!.text)).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'LEAD RULES', 'ORGANIZATIONAL MEMORY'])
-    expect(statusSection(r!.text, 'LEAD RULES')).toEqual([' No rules yet: the lead adds them when you say so.'])
+    // T-2085: one MEMORY summary line in place of the LEAD RULES and ORGANIZATIONAL MEMORY sections (no lead.md here)
+    expect(statusHeadings(r!.text)).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'MEMORY'])
+    expect(statusSection(r!.text, 'MEMORY')).toEqual([' 0 rules · 0 notes'])
     expect(statusSection(r!.text, 'TODAY')).toEqual(statusTodayLines(b, now))
     expect(statusTail(r!.text, statusHint(S.N.name))).toEqual(statusTailWant(statusHint(S.N.name)))
     expect(w.opened).toEqual([])
     const q = world(features, statusBoard(now, true))
-    expect(statusHeadings((await runCommand(q.host, S.N.name, 'status'))!.text)).toEqual(['TASKS', 'TODAY', 'LEAD RULES', 'ORGANIZATIONAL MEMORY'])
+    expect(statusHeadings((await runCommand(q.host, S.N.name, 'status'))!.text)).toEqual(['TASKS', 'TODAY', 'MEMORY'])
     expect(q.opened).toEqual([])
   }
 })

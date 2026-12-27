@@ -21,10 +21,10 @@ import { type PhaseStage, type PhaseTask, stageStep, taskPhase } from './phase'
 export * from './failure'
 
 /** The pages of the board panel (every board: the terminal panel, VS Code's side panel, OpenCode's panel): the four
- *  tabs' lists, the lists under Settings (Roles, Kinds, Test sets), the Organizational memory page (opened from the Live tab),
- *  and the pages of one thing. */
+ *  tabs' lists, the lists under Settings (Roles, Kinds, Test sets), the Memory page (T-2085: opened from the Live tab, m) and the
+ *  Organizational memory page (opened from the Memory page), and the pages of one thing. */
 export type BoardPage =
-  | 'tasks' | 'live' | 'scouts' | 'settings' | 'roles' | 'kinds' | 'testsets' | 'orgmem'
+  | 'tasks' | 'live' | 'scouts' | 'settings' | 'roles' | 'kinds' | 'testsets' | 'memory' | 'orgmem'
   | 'task' | 'question' | 'scout' | 'scout-run' | 'scout-edit' | 'role' | 'role-edit' | 'role-prompt' | 'kind' | 'kind-edit'
 
 /** The pages that list things, and so show the board header. */

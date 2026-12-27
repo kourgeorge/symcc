@@ -1,9 +1,9 @@
 // The Organizational memory page (T-619) on the terminal panel (and desktop and mobile; VS Code has its own,
-// vscode-orgmem.tsx). T-687, T-718: it is opened from the Organizational memory section (newest notes and topics) at the
-// bottom of the Live tab (live.tsx, key m), and its Back returns to the Live tab; it is no longer under Settings. T-718: opened from a
-// topic in the Live tab's org-mem section it shows only that topic's notes ("Organizational memory · tests"); from a
-// newest note there, all notes with the focus on that one (live.tsx's orgMemPick says which).
-import { S, ORG_MEM_EMPTY, ORG_MEM_SUBTITLE, orgMemPageCount, orgMemAbout, orgMemOfTopic, orgMemPageTitle, orgMemTopicEmpty, orgMemDeleteAsk, orgMemKeys, orgMemNoteHead, orgMemFind, type OrgMemNote, orgMemView, deleteOrgMem, resetOrgMemView } from '../../../engine/engine'
+// vscode-orgmem.tsx). T-2085: it is opened from the Organizational memory part (newest notes and topics) of the Memory
+// page (memory.tsx, opened from the Live tab with m), and its Back returns to the Memory page. T-718: opened from a
+// topic there it shows only that topic's notes ("Organizational memory · tests"); from a newest note, all notes with
+// the focus on that one (live.tsx's orgMemPick says which).
+import { S, ORG_MEM_EMPTY, ORG_MEM_SUBTITLE, orgMemPageCount, orgMemAbout, orgMemOfTopic, orgMemPageTitle, orgMemTopicEmpty, orgMemDeleteAsk, orgMemKeys, orgMemNoteHead, orgMemFind, type OrgMemNote, orgMemView, deleteOrgMem } from '../../../engine/engine'
 import { type $ } from '../panel'
 import type { PaneParts } from './parts'
 import { arrows, row } from './arrows'
@@ -22,7 +22,7 @@ const focusedNote = (notes: readonly OrgMemNote[]) => {
 }
 
 /** The Organizational memory page, opened from the Organizational memory section at the bottom of the Live tab: what org-mem is, then its notes newest first
- *  (number, date, text); Enter on a note or Delete (x) asks to delete it (y yes, x cancel); Back (b) to the Live tab.
+ *  (number, date, text); Enter on a note or Delete (x) asks to delete it (y yes, x cancel); Back (b) to the Memory page.
  *  T-1850: Enter on a note with details opens or closes them under its text (read-only). */
 export function orgMemPage($: $, pane: PaneParts, all: OrgMemNote[], file: string) {
   if (pane.vscode) return orgMemPageVs($, pane, all, file)
@@ -59,12 +59,12 @@ export function orgMemPage($: $, pane: PaneParts, all: OrgMemNote[], file: strin
     <Box flexDirection="column">
       {header('orgmem')}
       {simplePageHeader(pane, {
-        from: 'live',
+        from: 'memory',
         right: orgMemPageCount(notes.length, all.length, topic),
         title: orgMemPageTitle(topic),
         subtitle: ORG_MEM_SUBTITLE,
         buttons: notes.length && !ask ? [{ id: 'orgmem-delete', label: 'Delete', key: 'x', onPress: () => askDelete(focusedNote(notes))() }] : [],
-        onBack: () => (resetOrgMemView(), redraw()),
+        onBack: () => ((orgMemView.open = false), (orgMemView.confirm = null), (orgMemView.memory = true), redraw()),
         backKey: 'orgmem-back',
       })}
       {heading('About')}

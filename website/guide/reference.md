@@ -127,7 +127,7 @@ Type these in the chat. `/symcc` opens everything; `/symcc-<word>` does one thin
 |---|---|
 | `/symcc` | Open the board panel (tasks, scouts and settings), on the Live view; where there is no panel, print the board as text |
 | `/symcc html` | Write the board as one self-contained web page (`.symcc/board.html`) and open it; the lead's board tool does the same with `view: "html"` (also in OpenCode; scouts and checkers are refused) |
-| `/symcc status` | Print what the board's Live tab shows, as text in the chat (every client; it never opens the panel): NEEDS YOU (only when something waits for you), TASKS (each running task's steps, time and try, and what waits for it), BRANCHES, TODAY (with yesterday and the last 7 days) and ORGANIZATIONAL MEMORY (the count and the 3 newest notes) |
+| `/symcc status` | Print what the board's Live tab shows, as text in the chat (every client; it never opens the panel): NEEDS YOU (only when something waits for you), TASKS (each running task's steps, time and try, and what waits for it), BRANCHES, TODAY (with yesterday and the last 7 days) and MEMORY (one line: the lead rules' and org-mem notes' counts) |
 | `/symcc tasks` | Print a clear list of the open tasks in the chat, grouped like the board (every client; it never opens the panel). In chat mode: short plain lines, at most 3,500 characters |
 | `/symcc-answer T-5 <answer>` | Answer a waiting task, or a question for you with `Q-3 <answer>` (every client: Claude Code, Copilot CLI, OpenCode, VS Code/Cursor, the Node CLI and the web board). The board panel sends this for you |
 | `/symcc-disable` | Disable symcc for this project: Claude works as normal (no lead guide, workers, scouts, updates, sounds or voice); the board is kept |

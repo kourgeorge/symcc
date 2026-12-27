@@ -245,9 +245,9 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/core/live-orgmem`**: `liveOrgMem`
 
-**`src/engine/core/live-lead-rules`**: `liveLeadRulesOf`
+**`src/engine/core/live-lead-rules`**: `liveLeadRules`, `liveLeadRulesOf`
 
-**`src/engine/core/memory-page`**: `leadRulesCount`, `MEMORY_PAGE_TITLE`, `MEMORY_PARTS`, `type MemoryPage`, `memoryPage`, `type MemoryPartKey`, `memorySummary`
+**`src/engine/core/memory-page`**: `leadRulesCount`, `liveMemorySegs`, `memoryCounts`, `MEMORY_KEY`, `memoryKeys`, `MEMORY_PAGE_TITLE`, `MEMORY_PARTS`, `type MemoryPage`, `memoryPage`, `type MemoryPartKey`, `memorySummary`
 
 **`src/engine/core/live-seg`**: `LIVE_INDENT`, `LIVE_SECTIONS`, `LIVE_TONE`, `liveHeading`, `liveIndented`, `liveInner`, `type LiveSeg`, `segText`
 
@@ -315,7 +315,7 @@ T-1680: each update built for the lead goes to every onLeadNews listener in memo
 
 **`src/engine/name`**: `cleanName`, `dataDir`, `DEFAULT_NAME`, `ICON`, `namesFor`
 
-**`src/engine/board-view`**: `actionCommand`, `answerOptions`, `approveInProgress`, `type ApproveSent`, `approveSent`, `BACKLOG_MORE_ID`, `bandDraw`, `type BandHit`, `boardPageOf`, `branchIdTask`, `CHOICE_KEYS`, `type ChoiceKey`, `dayId`, `dayOfId`, `DEF_EDIT_BOXES`, `type DefDraft`, `defDraftOf`, `defPageId`, `draftChanges`, `draftError`, `EDIT_CANCEL_ID`, `EDIT_FIRST_BOX`, `EDIT_SAVE_ID`, `editBoxId`, `editOf`, `groupId`, `groupOf`, `GROUPS_OPEN`, `hasPage`, `LETTER_KEYS`, `type LetterKey`, `type Line`, `LIVE_OM_ALL_ID`, `liveNoteId`, `liveTopicId`, `moveCursor`, `NEW_OPEN_MS`, `newNameError`, `ORG_MEM_PAGE`, `orgMemIn`, `orgMemNoteOf`, `orgMemPageId`, `orgMemPageTopic`, `OWN_ANSWER`, `pagePlace`, `PANEL_MARK`, `PANEL_TABS`, `type PanelAction`, `type PanelChoice`, `type PanelDraw`, `type PanelGroup`, `type PanelHit`, `type PanelKey`, `panelKeys`, `panelLines`, `panelRoleChoices`, `type PanelTab`, `panelTaskActions`, `parseViewFile`, `removeAsk`, `reportPickId`, `reportPickOf`, `resetAsk`, `rolePromptId`, `type ScoutRuns`, `scoutRunsIn`, `settingGroupId`, `settingGroupOf`, `SETTINGS_OPEN`, `settingsPlace`, `SETUP_GIT_ASK`, `TASK_ACTION_COMMANDS`, `TEST_SETS_PAGE`, `VIEW_FILE`, `VIEW_RUNS_KEPT`, `type ViewChanges`, `type ViewDef`, `viewDefs`, `type ViewFile`, `viewFileText`
+**`src/engine/board-view`**: `actionCommand`, `answerOptions`, `approveInProgress`, `type ApproveSent`, `approveSent`, `BACKLOG_MORE_ID`, `bandDraw`, `type BandHit`, `boardPageOf`, `branchIdTask`, `CHOICE_KEYS`, `type ChoiceKey`, `dayId`, `dayOfId`, `DEF_EDIT_BOXES`, `type DefDraft`, `defDraftOf`, `defPageId`, `draftChanges`, `draftError`, `EDIT_CANCEL_ID`, `EDIT_FIRST_BOX`, `EDIT_SAVE_ID`, `editBoxId`, `editOf`, `groupId`, `groupOf`, `GROUPS_OPEN`, `hasPage`, `LETTER_KEYS`, `type LetterKey`, `type Line`, `LIVE_MEMORY_ID`, `LIVE_OM_ALL_ID`, `liveNoteId`, `liveTopicId`, `MEMORY_PAGE`, `moveCursor`, `NEW_OPEN_MS`, `newNameError`, `ORG_MEM_PAGE`, `orgMemIn`, `orgMemNoteOf`, `orgMemPageId`, `orgMemPageTopic`, `OWN_ANSWER`, `pagePlace`, `PANEL_MARK`, `PANEL_TABS`, `type PanelAction`, `type PanelChoice`, `type PanelDraw`, `type PanelGroup`, `type PanelHit`, `type PanelKey`, `panelKeys`, `panelLines`, `panelRoleChoices`, `type PanelTab`, `panelTaskActions`, `parseViewFile`, `removeAsk`, `reportPickId`, `reportPickOf`, `resetAsk`, `rolePromptId`, `type ScoutRuns`, `scoutRunsIn`, `settingGroupId`, `settingGroupOf`, `SETTINGS_OPEN`, `settingsPlace`, `SETUP_GIT_ASK`, `TASK_ACTION_COMMANDS`, `TEST_SETS_PAGE`, `VIEW_FILE`, `VIEW_RUNS_KEPT`, `type ViewChanges`, `type ViewDef`, `viewDefs`, `type ViewFile`, `viewFileText`
 
 **`src/engine/process/agents`**: `type AgentRunner`, `type ProcessAgents`, `processAgents`
 

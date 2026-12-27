@@ -16,6 +16,7 @@ import { liveStatusText } from '../engine/core/live-text'
 import { segText, LIVE_INDENT } from '../engine/core/live-seg'
 import { textWidth } from '../engine/core/width'
 import { panelLines, lineText, parseViewFile, viewFileText } from '../engine/board-view'
+import { MEMORY_PAGE } from '../engine/board-view-live'
 import { statusHeadings, statusSection } from './status-fixture'
 
 const RULES = 'Some words the owner wrote.\n\n## Decide on your own\n- When a worker asks for more time, give +30 min.\n- Retry once on a test timeout.\n\n## Always ask\n- Releases.\n\n## How to work\n- Short answers, no tables.\n'
@@ -96,27 +97,31 @@ test('T-2053: the terminal lines: each part, its rules as "• …", "Latest cha
   }
 })
 
-test('T-2053: /symcc status and the board panel draw LEAD RULES between TODAY and ORGANIZATIONAL MEMORY, from the view; an older view has none', () => {
+test('T-2053, T-2085: /symcc status has one MEMORY summary line; the board panel\'s Live tab its Memory line, and its Memory page draws LEAD RULES above ORGANIZATIONAL MEMORY, from the view', () => {
   const now = Date.parse('2026-12-07T12:00:00Z')
   const lead_rules = leadRulesLive(RULES, HISTORY)
   const text = liveStatusText({ tasks: [], mode: 'paused', lead_rules } as never, [], now)
-  expect(statusHeadings(text)).toEqual(['TASKS', 'TODAY', 'LEAD RULES', 'ORGANIZATIONAL MEMORY'])
-  expect(statusSection(text, 'LEAD RULES')).toEqual(liveLeadRules(lead_rules, 80).lines.map(l => (LIVE_INDENT + segText(l)).trimEnd()))
-  expect(statusHeadings(liveStatusText({ tasks: [], mode: 'paused' } as never, [], now))).toEqual(['TASKS', 'TODAY', 'ORGANIZATIONAL MEMORY'])
+  expect(statusHeadings(text)).toEqual(['TASKS', 'TODAY', 'MEMORY'])
+  expect(statusSection(text, 'MEMORY')).toEqual([' 4 rules · 0 notes'])
+  expect(statusSection(liveStatusText({ tasks: [], mode: 'paused' } as never, [], now), 'MEMORY')).toEqual([' 0 rules · 0 notes'])
   expect(liveLeadRulesOf(undefined, 80)).toBe(null)
   expect(liveLeadRulesOf(lead_rules, 80)).toEqual(liveLeadRules(lead_rules, 80))
-  // the panel (what OpenCode's TUI draws): the view file keeps the section; the Live tab draws it above org-mem
+  // the panel (what OpenCode's TUI draws): the view file keeps the section; the Live tab has only its Memory line
   const f = parseViewFile(viewFileText({ view: { tasks: [], working: [], scouts: [], mode: 'paused', lead_rules } } as never))!
   expect(f.view.lead_rules).toEqual(lead_rules)
   const ll = panelLines(f, { tab: 'live', opened: '', cursor: 0 }, now, 100).lines.map(lineText)
-  const head = ll.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))
-  const om = ll.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))
-  expect(head > ll.findIndex(l => l.startsWith('─── ❯ TODAY'))).toBe(true)
+  expect(ll.some(l => l.includes('LEAD RULES') || l.includes('ORGANIZATIONAL MEMORY'))).toBe(false)
+  expect(ll.some(l => l.slice(1).startsWith('Memory: 4 rules · 0 notes  m opens'))).toBe(true)
+  // the Memory page: Lead rules first, then Organizational memory
+  const mm = panelLines(f, { tab: 'live', opened: MEMORY_PAGE, cursor: 0 }, now, 100).lines.map(lineText)
+  const head = mm.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))
+  const om = mm.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))
+  expect(head >= 0).toBe(true)
   expect(om > head).toBe(true)
-  expect(ll.slice(head + 2, head + 5)).toEqual([' Decide on your own', '   • When a worker asks for more time, give +30 min.', '   • Retry once on a test timeout.'])
+  expect(mm.slice(head + 1, om).some(l => l === '   • When a worker asks for more time, give +30 min.')).toBe(true)
   const broken = parseViewFile(viewFileText({ view: { tasks: [], working: [], scouts: [], mode: 'paused', lead_rules: 'x' } } as never))!
   expect(broken.view.lead_rules).toBe(undefined)
-  expect(panelLines(broken, { tab: 'live', opened: '', cursor: 0 }, now, 100).lines.map(lineText).some(l => l.includes('LEAD RULES'))).toBe(false)
+  expect(panelLines(broken, { tab: 'live', opened: MEMORY_PAGE, cursor: 0 }, now, 100).lines.map(lineText).some(l => l.includes(' No rules yet'))).toBe(true)
 })
 
 test('T-2053: leadRulesNow reads both files fresh; the rules tool puts the changed section in the published view', async () => {

@@ -4,7 +4,8 @@
 // their topics). The Live tab keeps only what happens now plus one summary line (memorySummary) that opens this page.
 // Read-only apart from org-mem's delete. Worked out once here; boards only draw it.
 import { leadRulesLive, type LeadRulesLive } from './live-lead-rules'
-import { LIVE_SECTIONS } from './live-seg'
+import { LIVE_SECTIONS, type LiveSeg } from './live-seg'
+import type { KeyHint } from './panel'
 import { ORG_MEM_ALL, ORG_MEM_EMPTY, orgMemNewest, orgMemTopicCounts, type OrgMemNote } from './org-mem'
 import { plural } from './text'
 
@@ -22,8 +23,30 @@ export type MemoryPartKey = (typeof MEMORY_PARTS)[number]['key']
 /** How many rules lead.md has, over its three parts. */
 export const leadRulesCount = (rules: LeadRulesLive | null | undefined) => (rules?.parts ?? []).reduce((n, p) => n + p.rules.length, 0)
 
+/** T-2085: the counts alone, "12 rules · 58 notes" (/<name> status's MEMORY line). */
+export const memoryCounts = (rules: number, notes: number) => `${plural(rules, 'rule')} · ${plural(notes, 'note')}`
+
 /** The Live tab's one line about the Memory page: "Memory: 12 rules · 58 notes". */
-export const memorySummary = (rules: number, notes: number) => `${MEMORY_PAGE_TITLE}: ${plural(rules, 'rule')} · ${plural(notes, 'note')}`
+export const memorySummary = (rules: number, notes: number) => `${MEMORY_PAGE_TITLE}: ${memoryCounts(rules, notes)}`
+
+/** T-2085: the key that opens the Memory page from the Live tab on the terminal boards (Claude Code's panel, OpenCode's
+ *  panel): m, free there (it changes the board mode only on the Tasks list; j and k move on OpenCode). */
+export const MEMORY_KEY = 'm'
+
+/** T-2085: the Memory page's key hints on the terminal boards: ↑↓ between [all], the newest notes and the topics, Enter
+ *  opens the Organizational memory page there (where x deletes a note), b back to the Live tab. */
+export const memoryKeys = (): KeyHint[] => [
+  { key: '↑↓', word: 'move' },
+  { key: 'Enter', word: 'open notes' },
+  { key: 'b', word: 'back' },
+  { key: 'Esc', word: 'close' },
+]
+
+/** T-2085: the Live tab's summary line on the terminal boards: the summary, then (dim) the key that opens the page. */
+export const liveMemorySegs = (summary: string): LiveSeg[] => [
+  { text: summary, tone: 'text' },
+  { text: `  ${MEMORY_KEY} opens`, tone: 'dim' },
+]
 
 /** The page's data: its title, its two parts in order (lead rules first) and the Live tab's summary line. */
 export type MemoryPage = {
