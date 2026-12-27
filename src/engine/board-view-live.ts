@@ -171,11 +171,16 @@ export function memoryBody(f: ViewFile, cursor: number, w: number): Body {
   b.add(liveSegs(om.head))
   about(org.about)
   b.blank()
-  /** A cell's segments with "›" in its first column when the cursor is on it (the first cell of a row indented). */
+  /** A cell's segments with "›" when the cursor is on it: in its first column (the first cell of a row, indented), or
+   *  for a later cell of a row in its gap's last column, right before its name (not after the previous cell's count). */
   const marked = (xs: readonly LiveSeg[], id: string, first = true): Line => {
     const line = first ? under(xs, { open: id }) : liveSegs(xs, { open: id })
     const head = line[0]
-    if (id === selected && head?.text.startsWith(' ')) line.splice(0, 1, { text: '›', color: 'ide', bold: true, hit: { open: id } }, { ...head, text: head.text.slice(1) })
+    if (id === selected && head?.text.startsWith(' ')) {
+      const at = first ? 0 : head.text.length - head.text.trimStart().length - 1
+      const before = head.text.slice(0, at)
+      line.splice(0, 1, ...(before ? [{ ...head, text: before }] : []), { text: '›', color: 'ide', bold: true, hit: { open: id } }, { ...head, text: head.text.slice(at + 1) })
+    }
     return line
   }
   // T-866: "  newest [all]": the [all] button (a click, or Enter with the cursor on it) opens all notes

@@ -2885,6 +2885,17 @@ test('T-718, T-2085: OpenCode: the Memory page\'s org-mem part draws the header,
   expect(hasPage(f, 'orgmem:tests', 'live')).toBe(true)
 })
 
+test('T-2085: OpenCode: on the Memory page the cursor\'s "›" sits right before a topic\'s name for a topic that is not first in its row (not after the previous count)', () => {
+  const f = orgMemViewFile(TOPIC_NOTES)
+  const at0 = panelLines(f, { tab: 'live', opened: 'memory', cursor: 0 }, NOW, 100)
+  for (const topic of ['git', 'opencode']) {
+    const d = panelLines(f, { tab: 'live', opened: 'memory', cursor: at0.ids.indexOf(`om-topic:${topic}`) }, NOW, 100)
+    const row = d.lines.map(lineText).find(l => l.includes('›') && l.includes(topic))!
+    expect([topic, row.includes(`›${topic} `), row.startsWith(' ')]).toEqual([topic, true, true])
+    expect(textWidthOf(row)).toBe(textWidthOf(lineText(at0.lines[d.lines.map(lineText).indexOf(row)]!)))
+  }
+})
+
 test('T-718, T-2085: startTui: on the Memory page Enter on a topic opens its notes\' page, b returns to the Memory page; x there deletes the right note; Enter on a newest note opens all notes on it', async () => {
   const f = orgMemViewFile(TOPIC_NOTES)
   const files = new Map([['/work/proj/.symcc/view.json', viewFileText(f)]])
