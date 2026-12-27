@@ -24,6 +24,8 @@ The source is in [`src/`](../src/): the engine in [`src/engine/`](../src/engine/
 
 **The lead's rules (T-2051, replacing T-2015's `owner.md`):** `leadGuideText` (`src/engine/app/symcc.ts`), which every client uses for the lead's guide (Claude Code, Copilot, OpenCode, VS Code/Cursor, the MCP `guide` tool), ends with the board folder's `.symcc/lead.md` (three parts: Decide on your own, Always ask, How to work) under one heading that says what each part means, read fresh each time through the host's fs and cut at 4,000 characters with a note (`src/engine/core/lead-rules.ts`); `.symcc/owner.md` is no longer read, and worker, checker and scout prompts never get the rules.
 
+**The lead's `rules` tool (T-2052):** a lead-only tool in `TOOLS()` (`src/engine/app/tools.ts`, so every client registers it: Claude Code, MCP, OpenCode, VS Code/Cursor, Copilot) runs `leadRulesTool` (`src/engine/app/lead-rules.ts`): list, add, remove, replace and history over `.symcc/lead.md`, with the parsing and changes in `src/engine/core/lead-rules.ts` (a repeated rule is refused). Each change is saved with `safeWrite` under `oneAtATime` and appends one JSON line (`at`, `action`, `part`, `from`, `old`, `new`, `reason`) to `.symcc/lead-rules-history.jsonl`.
+
 **Two rules the loader needs:**
 
 - A function that takes `$` and is imported from another file must be a `function` declaration, not an arrow `const`.

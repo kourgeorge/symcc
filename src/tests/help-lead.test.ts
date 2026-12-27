@@ -15,7 +15,7 @@ test('/symcc-help lead names every lead tool and every setting', () => {
   const text = manual('lead')
   for (const t of TOOLS()) expect(text).toContain(t.name)
   for (const s of SETTINGS) expect(text).toContain(s.name)
-  expect(text).toContain('scouts · roles · kinds · orgmem · stats · setup_git')
+  expect(text).toContain('scouts · roles · kinds · orgmem · rules · stats · setup_git')
 })
 
 test('T-1580: the lead guide says to end a pull request with the symcc line, not Claude Code\'s', () => {
