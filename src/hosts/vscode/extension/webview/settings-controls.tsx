@@ -229,28 +229,35 @@ export const SCOPE: Record<Scope, { word: string; title: (dir: string) => string
 /**
  * A setting as VS Code's Settings editor draws one: its label, where it is kept, what it does, its control and how its
  * latest change went; while it is not at its default, a bar on its left and a Reset.
+ * T-2050: one row: the label and what it does on the left, the control on the same line on the right; a `wide` control
+ * (a list, links, a note) goes full width under the label instead. `below` (a note, an "are you sure?") goes under the row.
  */
-export function Item({ id, label, scope, about, modified = false, reset, resetTitle, flags, said, className = '', children }: { id: string; label: ReactNode; scope?: Scope; about?: ReactNode; modified?: boolean; reset?: (() => void) | undefined; resetTitle?: string; flags?: ReactNode; said?: Said | null; className?: string; children?: ReactNode }) {
+export function Item({ id, label, scope, about, modified = false, reset, resetTitle, flags, said, className = '', wide = false, below, children }: { id: string; label: ReactNode; scope?: Scope; about?: ReactNode; modified?: boolean; reset?: (() => void) | undefined; resetTitle?: string; flags?: ReactNode; said?: Said | null; className?: string; wide?: boolean; below?: ReactNode; children?: ReactNode }) {
   const dir = useContext(Dir)
   return (
     <div className={`set-item${modified ? ' modified' : ''}${className ? ` ${className}` : ''}`} id={domId(id)}>
-      <div className="set-head">
-        <span className="set-label">{label}</span>
-        {modified && <span className="sr">(changed)</span>}
-        {scope && (
-          <span className="set-scope" title={SCOPE[scope].title(dir)}>
-            {SCOPE[scope].word}
-          </span>
-        )}
-        {flags}
-        {modified && reset && (
-          <button type="button" className="link set-reset" title={resetTitle} onClick={reset}>
-            Reset
-          </button>
-        )}
+      <div className={`set-line${wide ? ' wide' : ''}`}>
+        <div className="set-say">
+          <div className="set-head">
+            <span className="set-label">{label}</span>
+            {modified && <span className="sr">(changed)</span>}
+            {scope && (
+              <span className="set-scope" title={SCOPE[scope].title(dir)}>
+                {SCOPE[scope].word}
+              </span>
+            )}
+            {flags}
+            {modified && reset && (
+              <button type="button" className="link set-reset" title={resetTitle} onClick={reset}>
+                Reset
+              </button>
+            )}
+          </div>
+          {about && <p className="set-about">{about}</p>}
+        </div>
+        {children && <div className="set-ctl">{children}</div>}
       </div>
-      {about && <p className="set-about">{about}</p>}
-      {children && <div className="set-ctl">{children}</div>}
+      {below && <div className="set-below">{below}</div>}
       <SaidLine said={said ?? null} />
     </div>
   )
@@ -297,9 +304,10 @@ export function Select({ label, value, options, disabled, combobox = false, onCh
   )
 }
 
-export function Check({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
+/** A checkbox; T-2050: on a row with its label on the left it has no text of its own, and `label` names it for a screen reader. */
+export function Check({ checked, disabled, label, onChange, children }: { checked: boolean; disabled?: boolean; label?: string; onChange: (on: boolean) => void; children?: ReactNode }) {
   return (
-    <Checkbox className="set-check" checked={checked} disabled={!!disabled} onChange={e => onChange((e.target as HTMLInputElement).checked)}>
+    <Checkbox className="set-check" checked={checked} disabled={!!disabled} {...(label ? { 'aria-label': label } : {})} onChange={e => onChange((e.target as HTMLInputElement).checked)}>
       {children}
     </Checkbox>
   )
@@ -592,7 +600,7 @@ export function BoardItem({ ctx, x }: { ctx: Ctx; x: PanelSetting }) {
       id={`board-${x.name}`}
       label={x.label}
       scope="board"
-      about={x.kind === 'onoff' ? undefined : x.about}
+      about={x.about}
       modified={!x.isDefault}
       reset={def === null ? undefined : () => change(def)}
       resetTitle={`Reset to the default: ${x.default}`}
@@ -604,6 +612,15 @@ export function BoardItem({ ctx, x }: { ctx: Ctx; x: PanelSetting }) {
         )
       }
       said={said}
+      wide={x.kind === 'sets'}
+      below={
+        (note || asking) && (
+          <>
+            {note && <p className="set-note">{note}</p>}
+            {asking && <Confirm text={asking.text} yes={asking.yes} onYes={() => send(asking.value)} onNo={() => setAsking(null)} />}
+          </>
+        )
+      }
     >
       {x.kind === 'number' ? (
         <NumberField label={x.label} value={typeof value === 'string' ? value : ''} min={x.min} max={x.max} unit={unit} onSave={change} />
@@ -612,16 +629,10 @@ export function BoardItem({ ctx, x }: { ctx: Ctx; x: PanelSetting }) {
       ) : x.kind === 'sets' ? (
         <SetsEdit sets={setsOf(typeof value === 'string' ? value : '')} onSave={change} />
       ) : x.kind === 'onoff' ? (
-        <Check checked={value === 'on'} onChange={on => change(on ? 'on' : 'off')}>
-          {x.about}
-        </Check>
+        <Check label={x.label} checked={value === 'on'} onChange={on => change(on ? 'on' : 'off')} />
       ) : (
-        <>
-          <Select label={x.label} value={typeof value === 'string' ? value : ''} options={(x.choices ?? []).map(c => ({ value: c.value, label: c.label, description: c.note }))} onChange={change} />
-          {note && <span className="set-note">{note}</span>}
-        </>
+        <Select label={x.label} value={typeof value === 'string' ? value : ''} options={(x.choices ?? []).map(c => ({ value: c.value, label: c.label, description: c.note }))} onChange={change} />
       )}
-      {asking && <Confirm text={asking.text} yes={asking.yes} onYes={() => send(asking.value)} onNo={() => setAsking(null)} />}
     </Item>
   )
 }
@@ -683,12 +694,18 @@ const valueWords = (v: unknown): string =>
  * A setting of the extension's, drawn by `control`; with an extension from before these messages it shows `readOnly`
  * (what the board knows of it) or where to change it instead.
  */
-export function MachineItem<K extends EditorSettingKey>({ ctx, k, about = true, readOnly, extra, children }: { ctx: Ctx; k: K; about?: boolean; readOnly?: ReactNode; extra?: ReactNode; children: (m: Machine<K>) => ReactNode }) {
+export function MachineItem<K extends EditorSettingKey>({ ctx, k, about = true, wide = false, readOnly, extra, children }: { ctx: Ctx; k: K; about?: boolean; wide?: boolean; readOnly?: ReactNode; extra?: ReactNode; children: (m: Machine<K>) => ReactNode }) {
   const m = useMachine(ctx, k)
   const row = MACHINE[k]
   const can = canSet(ctx, k)
+  const below = (extra || m.confirm) && (
+    <>
+      {extra}
+      {m.confirm}
+    </>
+  )
   return (
-    <Item id={`machine-${k}`} label={row.label} scope="machine" about={about || !can ? row.about : undefined} modified={can && m.modified} reset={can ? m.reset : undefined} resetTitle={`Reset to the default: ${defaultWords(k)}`} said={m.said}>
+    <Item id={`machine-${k}`} label={row.label} scope="machine" about={about || !can ? row.about : undefined} modified={can && m.modified} reset={can ? m.reset : undefined} resetTitle={`Reset to the default: ${defaultWords(k)}`} said={m.said} wide={wide || !can} below={below}>
       {can ? (
         children(m)
       ) : ctx.editor?.bound ? (
@@ -710,8 +727,6 @@ export function MachineItem<K extends EditorSettingKey>({ ctx, k, about = true, 
           )}
         </p>
       )}
-      {extra}
-      {m.confirm}
     </Item>
   )
 }
