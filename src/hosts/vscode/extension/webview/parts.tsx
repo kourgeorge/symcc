@@ -173,6 +173,21 @@ const taskLinks = () => (tree: MdNode) => {
   walk(tree)
 }
 
+/**
+ * T-2072: a remark step for the board's notes: each line break in the text stays a line break (Markdown alone joins
+ * the lines of a paragraph into one), so a command's reply, such as /symcc-web's links, keeps one line per line.
+ */
+export const lineBreaks = () => (tree: MdNode) => {
+  const walk = (n: MdNode) => {
+    if (!n.children) return
+    n.children = n.children.flatMap(c => {
+      if (c.type !== 'text' || !c.value?.includes('\n')) return (walk(c), [c])
+      return c.value.split('\n').flatMap((part, i): MdNode[] => [...(i ? [{ type: 'break' }] : []), ...(part ? [{ type: 'text', value: part }] : [])])
+    })
+  }
+  walk(tree)
+}
+
 const textOf = (n: MdNode | undefined): string => (!n ? '' : n.type === 'text' ? (n.value ?? '') : (n.children ?? []).map(textOf).join(''))
 
 /** A file path (src/a.ts, ./x/y.md:12, README.md#L4) the owner can open, with its line; null for anything else. */
@@ -219,8 +234,8 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
   )
 }
 
-/** The lead's Markdown (GitHub's flavour: tables, task lists, struck text) as elements, never as HTML. */
-export const Markdown = memo(function Markdown({ text, onTask }: { text: string; onTask?: (id: string) => void }) {
+/** The lead's Markdown (GitHub's flavour: tables, task lists, struck text) as elements, never as HTML; `breaks` keeps each line break (the board's notes). */
+export const Markdown = memo(function Markdown({ text, onTask, breaks }: { text: string; onTask?: (id: string) => void; breaks?: boolean }) {
   const components: Components = {
     a: ({ href = '', children }) => {
       if (href.startsWith('#task:')) {
@@ -282,7 +297,7 @@ export const Markdown = memo(function Markdown({ text, onTask }: { text: string;
   }
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={[remarkGfm, taskLinks]} components={components}>
+      <ReactMarkdown remarkPlugins={breaks ? [remarkGfm, taskLinks, lineBreaks] : [remarkGfm, taskLinks]} components={components}>
         {text}
       </ReactMarkdown>
     </div>

@@ -4,7 +4,7 @@
 // The project itself and the owner's other checkouts of the repo close the list.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PanelLane, PanelStep, PanelTask, PanelView, PanelWorktree, WorktreeAction } from '../../protocol'
-import { ask, tell } from './bridge'
+import { ask, tell, webBoard } from './bridge'
 import { Icon, Linked, Stages, ago, duration, stageWord, useNow } from './parts'
 import { latestStep, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { Badge, Button, Collapsible, Textfield, valueOf } from './ui'
@@ -40,7 +40,8 @@ function rowOf(w: PanelWorktree, view: PanelView): Row {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-export function Worktrees({ view, steps, trees, onSay, onTask, onOpenSession }: { view: PanelView; steps: Record<string, PanelStep[]>; trees: WorktreeList | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
+/** `web` (T-2073): a web board, whose browser can't open a window, a terminal or a file manager on the board's machine: those buttons are left out. */
+export function Worktrees({ view, steps, trees, onSay, onTask, onOpenSession, web = webBoard }: { view: PanelView; steps: Record<string, PanelStep[]>; trees: WorktreeList | null; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void; web?: boolean }) {
   const now = useNow(1000)
   const [filter, setFilter] = useState('')
   const [asked, setAsked] = useState(0)
@@ -112,7 +113,7 @@ export function Worktrees({ view, steps, trees, onSay, onTask, onOpenSession }: 
             </Badge>
             <ul className="rows">
               {xs.map(r => (
-                <TreeRow key={r.w.path} row={r} stages={view.stages} step={r.lane?.agentId ? latestStep(steps[r.lane.agentId]) : undefined} now={now} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
+                <TreeRow key={r.w.path} row={r} stages={view.stages} step={r.lane?.agentId ? latestStep(steps[r.lane.agentId]) : undefined} now={now} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} web={web} />
               ))}
             </ul>
           </Collapsible>
@@ -122,7 +123,7 @@ export function Worktrees({ view, steps, trees, onSay, onTask, onOpenSession }: 
   )
 }
 
-function TreeRow({ row, stages, step, now, onSay, onTask, onOpenSession }: { row: Row; stages?: PanelView['stages']; step?: PanelStep; now: number; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
+function TreeRow({ row, stages, step, now, onSay, onTask, onOpenSession, web }: { row: Row; stages?: PanelView['stages']; step?: PanelStep; now: number; onSay: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void; web?: boolean }) {
   const { w, task, lane, group } = row
   const [open, setOpen] = useState(false)
   const [doing, setDoing] = useState<WorktreeAction | null>(null)
@@ -190,8 +191,8 @@ function TreeRow({ row, stages, step, now, onSay, onTask, onOpenSession }: { row
           </span>
         </button>
         <span className="tree-actions">
-          <IconAction icon="empty-window" label="Open in a new window" busy={doing === 'window'} disabled={!!w.missing} onClick={() => act('window')} />
-          <IconAction icon="terminal" label="Open a terminal here" busy={doing === 'terminal'} disabled={!!w.missing} onClick={() => act('terminal')} />
+          {!web && <IconAction icon="empty-window" label="Open in a new window" busy={doing === 'window'} disabled={!!w.missing} onClick={() => act('window')} />}
+          {!web && <IconAction icon="terminal" label="Open a terminal here" busy={doing === 'terminal'} disabled={!!w.missing} onClick={() => act('terminal')} />}
           <IconAction icon="git-compare" label={w.kind === 'task' ? 'Show its changes' : "Show what isn't committed"} busy={doing === 'changes'} disabled={!!w.missing || (!w.files.length && !w.untracked)} onClick={() => act('changes')} />
         </span>
       </div>
@@ -211,9 +212,11 @@ function TreeRow({ row, stages, step, now, onSay, onTask, onOpenSession }: { row
               <button type="button" className="icon-btn" title="Copy the path" aria-label="Copy the path" onClick={() => act('copy')}>
                 <Icon name="copy" />
               </button>
-              <button type="button" className="icon-btn" title="Show it in the file manager" aria-label="Show it in the file manager" disabled={!!w.missing} onClick={() => act('reveal')}>
-                <Icon name="folder-opened" />
-              </button>
+              {!web && (
+                <button type="button" className="icon-btn" title="Show it in the file manager" aria-label="Show it in the file manager" disabled={!!w.missing} onClick={() => act('reveal')}>
+                  <Icon name="folder-opened" />
+                </button>
+              )}
             </dd>
             <dt>Branch</dt>
             <dd>
@@ -306,12 +309,16 @@ function TreeRow({ row, stages, step, now, onSay, onTask, onOpenSession }: { row
             </div>
           )}
           <div className="actions">
-            <Button secondary icon="empty-window" disabled={!!w.missing} onClick={() => act('window')}>
-              Open in a new window
-            </Button>
-            <Button secondary icon="terminal" disabled={!!w.missing} onClick={() => act('terminal')}>
-              Terminal here
-            </Button>
+            {!web && (
+              <Button secondary icon="empty-window" disabled={!!w.missing} onClick={() => act('window')}>
+                Open in a new window
+              </Button>
+            )}
+            {!web && (
+              <Button secondary icon="terminal" disabled={!!w.missing} onClick={() => act('terminal')}>
+                Terminal here
+              </Button>
+            )}
             <Button secondary icon="git-compare" disabled={!!w.missing || (!w.files.length && !w.untracked)} onClick={() => act('changes')}>
               {w.kind === 'task' ? 'All its changes' : "What isn't committed"}
             </Button>
