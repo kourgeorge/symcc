@@ -171,7 +171,7 @@ async function main() {
   // T-1532: this session's id, a label on its containers: a stop removes only these; every container of the board goes only when this session takes over driving
   const sessionId = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   // T-1526: the image is checked once before the first container starts, and again when the setting changes
-  const checkImage = imageChecker(nodeProcessSystem)
+  const checkImage = imageChecker(nodeProcessSystem, undefined, { root: () => S.root || root, session: sessionId })
   const runner: AgentRunner = {
     ...plain,
     containerSession: sessionId,

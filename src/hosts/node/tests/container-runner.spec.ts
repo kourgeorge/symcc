@@ -355,6 +355,30 @@ test('T-1543: an image check that hangs is stopped at its time limit, not kept, 
   expect(await bad('img')).toBe("the container image img can't be checked: the check did not run (Error: image not known)")
 }, 60_000)
 
+test('T-2093: a failed check names the error line after pull progress, else the first line', async () => {
+  const podman = imageChecker(checkSys('echo "Trying to pull x..." >&2; echo "Error: denied" >&2; exit 125'))
+  expect(await podman('img')).toBe("the container image img can't be checked: the check did not run (Error: denied)")
+  const docker = imageChecker(checkSys(`echo "Unable to find image 'x:latest' locally" >&2; echo "docker: Error response from daemon: pull access denied." >&2; exit 125`))
+  expect(await docker('img')).toBe("the container image img can't be checked: the check did not run (docker: Error response from daemon: pull access denied.)")
+  const plain = imageChecker(checkSys('echo >&2; echo "no such thing" >&2; echo more >&2; exit 125'))
+  expect(await plain('img')).toBe("the container image img can't be checked: the check did not run (no such thing)")
+}, 60_000)
+
+test('T-2093: the check container is named and labelled, and removed by name when it runs out of time', async () => {
+  const calls: string[][] = []
+  const sys = checkSys('exec sleep 30')
+  const spy: Pick<ProcessSystem, 'run' | 'spawn' | 'sleep'> = {
+    run: (argv, cwd) => (calls.push([...argv]), sys.run(argv, cwd)),
+    spawn: (prog, args, o) => (calls.push([prog, ...args]), sys.spawn(prog, args, o)),
+    sleep: sys.sleep,
+  }
+  const check = imageChecker(spy, 300, { root: '/p', session: 's-1', unique: () => 'u1' })
+  expect(await check('img')).toBe("the container image img can't be checked: the check did not run (it took over 1 minute)")
+  const lines = calls.map(c => c.join(' '))
+  expect(lines).toContain('podman run --rm -i --name symcc-check-u1 --label symcc.root=/p --label symcc.session=s-1 img sh -s')
+  expect(lines).toContain('podman rm -f symcc-check-u1')
+}, 60_000)
+
 test('T-1711: the CLI gives the container runner the project\'s top folder when started with --root .', async () => {
   const f = await withFakePodman()
   try {

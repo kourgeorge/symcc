@@ -89,13 +89,22 @@ const OK_LEAD = /^[*_`"'#\s]*ok(?:[.!][*_`"']*(?:\s|$)|[*_`"'\s]*$)/i
 /** A line that opens a "Problems:" block or says "Problems: …" (any markdown marks in front). */
 const PROBLEMS_HEAD = /^[-*_`#\s]*Problems[*_`]*:/i
 
+/** A trimmed line that is a Problems block heading as the block readers take it: "Problems:", "## Problems", "**Problems**", a bare "Problems". */
+const PROBLEMS_BLOCK_HEAD = /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:?(\*\*|__|\*|_)?:?$/
+
+/**
+ * T-2092: a trimmed line that reads as a Problems heading, colon or not and with words after it: every PROBLEMS_BLOCK_HEAD
+ * form, "Problems (worse than main):", "### Problems found". A line that opens with "Problems" and has no sentence end.
+ */
+const PROBLEMS_HEADING_LIKE = /^(#{1,6}\s*)?[*_`]*Problems(?![A-Za-z0-9])[^.!?]*$/
+
 /**
  * Whether trimmed, non-empty answer lines `lines` give the verdict OK: the last line is OK on its own (what the prompt
- * asks for), or (T-2087) the first line opens with "OK." and the answer has no "Problems:" block, so an OK that leads
- * and is followed by its reasons or by "Follow-ups (not blocking)" still counts.
+ * asks for), or (T-2087) the first line opens with "OK." and the answer has no Problems heading (T-2092: any heading-like
+ * "Problems" line, colon or not), so an OK that leads and is followed by its reasons or by "Follow-ups (not blocking)" still counts.
  */
 const saysOk = (lines: readonly string[]): boolean =>
-  OK_LINE.test(lines.at(-1) ?? '') || (OK_LEAD.test(lines[0] ?? '') && !lines.some(l => PROBLEMS_HEAD.test(l)))
+  OK_LINE.test(lines.at(-1) ?? '') || (OK_LEAD.test(lines[0] ?? '') && !lines.some(l => PROBLEMS_HEAD.test(l) || PROBLEMS_HEADING_LIKE.test(l)))
 
 /** A checker's answer as its verdict: OK when it says OK as its verdict (see saysOk), else its whole text is the problems report; null for an empty answer. */
 export function checkerVerdict(answer: string): CheckerVerdict | null {
@@ -200,7 +209,7 @@ export function firstProblemOf(report: string): string {
   const first = checkerProblems(report)[0]
   if (first) return first
   const raw = String(report ?? '').split('\n').map(l => l.trim())
-  const h = raw.findLastIndex(l => /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:?(\*\*|__|\*|_)?:?$/.test(l))
+  const h = raw.findLastIndex(l => PROBLEMS_BLOCK_HEAD.test(l))
   if (h >= 0) {
     const item = raw.slice(h + 1).find(Boolean)
     if (item?.startsWith('- ') && item.slice(2).trim()) return oneLine(item.slice(2).trim(), 300)
@@ -244,7 +253,7 @@ export function checkerProblems(report: string, max = CHECKER_PROBLEMS_MAX): str
  */
 export function problemsBlockLines(report: string, max = CHECKER_PROBLEMS_MAX): string[] {
   const lines = String(report ?? '').split('\n').map(l => l.trim())
-  const h = lines.findLastIndex(l => /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:?(\*\*|__|\*|_)?:?$/.test(l))
+  const h = lines.findLastIndex(l => PROBLEMS_BLOCK_HEAD.test(l))
   if (h < 0) return []
   const out: string[] = []
   for (const l of lines.slice(h + 1)) {

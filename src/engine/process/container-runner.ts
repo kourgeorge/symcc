@@ -64,7 +64,7 @@ export function containerCommand(c: ContainerCommand): string[] {
 }
 
 /**
- * T-1526: the fixed script sent on stdin to `<prog> run --rm -i <image> sh -s`. One `bad <what>` line per failed check; nothing
+ * T-1526: the fixed script sent on stdin to `<prog> run --rm -i --name symcc-check-<unique> <labels> <image> sh -s`. One `bad <what>` line per failed check; nothing
  * is built into it. claude's help goes to a file first (piped Node output can be cut) and is read from there.
  */
 export const IMAGE_CHECK_SCRIPT = `f=/tmp/symcc-help-$$
@@ -104,11 +104,23 @@ export function imageProblem(image: string, out: string, err = ''): string | und
  */
 export const IMAGE_CHECK_MS = 120_000
 
-export function imageChecker(sys: Pick<ProcessSystem, 'run' | 'spawn' | 'sleep'>, limitMs = IMAGE_CHECK_MS): (image: string) => Promise<string | undefined> {
+/** T-2093: what names and labels the check's container: the board's root and session labels (as on the agents' containers; a function is read at each check) and a unique word for its name. */
+export type ImageCheckOptions = { root?: string | (() => string); session?: string | (() => string); unique?: () => string }
+
+/** The line of a container program's stderr that says what went wrong: the first naming an error (podman and docker print pull progress first), else the first. */
+export function errorLine(err: string): string {
+  const lines = err.split('\n').map(l => l.trim()).filter(Boolean)
+  return lines.find(l => /error/i.test(l)) ?? lines[0] ?? ''
+}
+
+export function imageChecker(sys: Pick<ProcessSystem, 'run' | 'spawn' | 'sleep'>, limitMs = IMAGE_CHECK_MS, o: ImageCheckOptions = {}): (image: string) => Promise<string | undefined> {
   let kept: { image: string; answer: Promise<string | undefined> } | undefined
+  let n = 0
+  const unique = o.unique ?? (() => `${Date.now().toString(36)}${++n}`)
   const run = (image: string): Promise<string | undefined> =>
     new Promise(resolve => {
       const prog = containerProgram(sys)
+      const name = `symcc-check-${unique()}`
       let out = ''
       let err = ''
       let why = ''
@@ -117,7 +129,7 @@ export function imageChecker(sys: Pick<ProcessSystem, 'run' | 'spawn' | 'sleep'>
       const end = () => {
         if (done) return
         done = true
-        const first = why || err.split('\n').map(l => l.trim()).find(Boolean) || ''
+        const first = why || errorLine(err)
         const answer = imageProblem(image, out, first.slice(0, 300))
         if (answer?.includes('did not run') && kept?.image === image) kept = undefined
         resolve(answer)
@@ -129,10 +141,17 @@ export function imageChecker(sys: Pick<ProcessSystem, 'run' | 'spawn' | 'sleep'>
         try {
           child?.kill('SIGKILL')
         } catch {}
+        // killing the program leaves its container running: remove it by name
+        try {
+          sys.run([prog, 'rm', '-f', name], undefined)
+        } catch {}
         end()
       })
       try {
-        child = sys.spawn(prog, ['run', '--rm', '-i', image, 'sh', '-s'], { stdin: true })
+        const root = typeof o.root === 'function' ? o.root() : o.root
+        const session = typeof o.session === 'function' ? o.session() : o.session
+        const labels = [...(root ? ['--label', `${CONTAINER_LABEL}=${root}`] : []), ...(session ? ['--label', `${SESSION_LABEL}=${session}`] : [])]
+        child = sys.spawn(prog, ['run', '--rm', '-i', '--name', name, ...labels, image, 'sh', '-s'], { stdin: true })
         child.stdout.on('data', c => void (out += c.toString()))
         child.stderr.on('data', c => void (err += c.toString()))
         child.on('close', end)
