@@ -16,6 +16,8 @@ The board's data shape stays 4; nothing is migrated.
 
 ### Fixed
 - A checker report whose first line starts with "OK" (and has no "Problems:" line) counts as OK, not as problems (T-2087).
+- A checker report that opens with "OK." but has any Problems heading now counts as problems, not as OK (T-2092).
+- The image check shows the real error line, not a generic one, and removes a container that ran out of time instead of leaving it running (T-2093).
 - Containers: four small container bugs, the session label on merge-test containers and stale guide lines are fixed; the image check runs before the commands are fetched, has a 2-minute limit and names the first stderr line. Further remote and container work is parked (T-1543).
 - Flaky Cursor and node-host end-to-end tests under machine load now share one generous wait limit (T-2086).
 

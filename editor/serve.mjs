@@ -56522,7 +56522,9 @@ var CHECKER_DIFF_CHARS = 4e4;
 var OK_LINE = /^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i;
 var OK_LEAD = /^[*_`"'#\s]*ok(?:[.!][*_`"']*(?:\s|$)|[*_`"'\s]*$)/i;
 var PROBLEMS_HEAD = /^[-*_`#\s]*Problems[*_`]*:/i;
-var saysOk = (lines) => OK_LINE.test(lines.at(-1) ?? "") || OK_LEAD.test(lines[0] ?? "") && !lines.some((l) => PROBLEMS_HEAD.test(l));
+var PROBLEMS_BLOCK_HEAD = /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:?(\*\*|__|\*|_)?:?$/;
+var PROBLEMS_HEADING_LIKE = /^(#{1,6}\s*)?[*_`]*Problems(?![A-Za-z0-9])[^.!?]*$/;
+var saysOk = (lines) => OK_LINE.test(lines.at(-1) ?? "") || OK_LEAD.test(lines[0] ?? "") && !lines.some((l) => PROBLEMS_HEAD.test(l) || PROBLEMS_HEADING_LIKE.test(l));
 function checkerVerdict(answer) {
   const text3 = splitLearned(String(answer ?? "")).body.trim();
   if (!text3) return null;
@@ -56571,7 +56573,7 @@ function firstProblemOf(report) {
   const first = checkerProblems(report)[0];
   if (first) return first;
   const raw = String(report ?? "").split("\n").map((l) => l.trim());
-  const h = raw.findLastIndex((l) => /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:?(\*\*|__|\*|_)?:?$/.test(l));
+  const h = raw.findLastIndex((l) => PROBLEMS_BLOCK_HEAD.test(l));
   if (h >= 0) {
     const item = raw.slice(h + 1).find(Boolean);
     if (item?.startsWith("- ") && item.slice(2).trim()) return oneLine(item.slice(2).trim(), 300);
@@ -56605,7 +56607,7 @@ function checkerProblems(report, max = CHECKER_PROBLEMS_MAX) {
 }
 function problemsBlockLines(report, max = CHECKER_PROBLEMS_MAX) {
   const lines = String(report ?? "").split("\n").map((l) => l.trim());
-  const h = lines.findLastIndex((l) => /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:?(\*\*|__|\*|_)?:?$/.test(l));
+  const h = lines.findLastIndex((l) => PROBLEMS_BLOCK_HEAD.test(l));
   if (h < 0) return [];
   const out = [];
   for (const l of lines.slice(h + 1)) {
@@ -62178,10 +62180,17 @@ function imageProblem(image, out, err = "") {
   return words.length ? `the container image ${image} can't be used: ${words.join("; ")}` : void 0;
 }
 var IMAGE_CHECK_MS = 12e4;
-function imageChecker(sys, limitMs = IMAGE_CHECK_MS) {
+function errorLine(err) {
+  const lines = err.split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines.find((l) => /error/i.test(l)) ?? lines[0] ?? "";
+}
+function imageChecker(sys, limitMs = IMAGE_CHECK_MS, o = {}) {
   let kept;
+  let n = 0;
+  const unique = o.unique ?? (() => `${Date.now().toString(36)}${++n}`);
   const run2 = (image) => new Promise((resolve7) => {
     const prog = containerProgram(sys);
+    const name = `symcc-check-${unique()}`;
     let out = "";
     let err = "";
     let why2 = "";
@@ -62190,7 +62199,7 @@ function imageChecker(sys, limitMs = IMAGE_CHECK_MS) {
     const end2 = () => {
       if (done) return;
       done = true;
-      const first = why2 || err.split("\n").map((l) => l.trim()).find(Boolean) || "";
+      const first = why2 || errorLine(err);
       const answer = imageProblem(image, out, first.slice(0, 300));
       if (answer?.includes("did not run") && kept?.image === image) kept = void 0;
       resolve7(answer);
@@ -62203,10 +62212,17 @@ function imageChecker(sys, limitMs = IMAGE_CHECK_MS) {
         child?.kill("SIGKILL");
       } catch {
       }
+      try {
+        sys.run([prog, "rm", "-f", name], void 0);
+      } catch {
+      }
       end2();
     });
     try {
-      child = sys.spawn(prog, ["run", "--rm", "-i", image, "sh", "-s"], { stdin: true });
+      const root = typeof o.root === "function" ? o.root() : o.root;
+      const session2 = typeof o.session === "function" ? o.session() : o.session;
+      const labels = [...root ? ["--label", `${CONTAINER_LABEL}=${root}`] : [], ...session2 ? ["--label", `${SESSION_LABEL}=${session2}`] : []];
+      child = sys.spawn(prog, ["run", "--rm", "-i", "--name", name, ...labels, image, "sh", "-s"], { stdin: true });
       child.stdout.on("data", (c) => void (out += c.toString()));
       child.stderr.on("data", (c) => void (err += c.toString()));
       child.on("close", end2);
@@ -71628,7 +71644,7 @@ function make() {
   const image = { v: "" };
   const names2 = /* @__PURE__ */ new Map();
   const base = () => containerRunner(hs.system, { image: image.v, root: S.root, session, projects: Object.values(S.projects) });
-  const checkImage = imageChecker(hs.system);
+  const checkImage = imageChecker(hs.system, void 0, { root: () => S.root, session: () => session });
   const runner = {
     name: "container",
     // T-1526: the image is checked once; the owner is told once per message
