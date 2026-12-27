@@ -247,6 +247,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     pageNav: PAGE_NAV,
     ...(branches.length ? { branches } : {}),
     today,
+    ...(v.lead_rules ? { leadRules: v.lead_rules } : {}),
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),
     ...(v.branch_note ? { note: v.branch_note } : {}),
     taskIds,

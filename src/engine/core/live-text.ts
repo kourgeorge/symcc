@@ -2,7 +2,7 @@
 // the Live tab's own helpers (core/live.ts), so the numbers always match the panel; this file only puts them in order:
 // NEEDS YOU (only while something waits), TASKS (one line per lane: its id, title, stations and time, with
 // "↺n" from a second try; the waiting trains hung under it), BRANCHES (when git's figures were read), TODAY (T-938: its first row "Now:" the mode line, then the figures, with the
-// yesterday and last 7 days lines) and ORGANIZATIONAL MEMORY (the count and the newest notes), then one hint line, then (when lanes show) the ✧ / ⌀ legend
+// yesterday and last 7 days lines), LEAD RULES (T-2053: the three parts and the latest changes) and ORGANIZATIONAL MEMORY (the count and the newest notes), then one hint line, then (when lanes show) the ✧ / ⌀ legend
 // as the last lines (T-933: never under the task rows).
 import { DEFAULT_NAME } from '../name'
 import { liveIdle, laneLines, liveColumns, liveHeaderSegs, liveNowSegs, liveLabelSegs, liveLayout, liveLegend, liveNeeds, liveTaskLanes, liveLanes, liveTrains, trainRows, type LiveView } from './live'
@@ -10,11 +10,12 @@ import { LIVE_INDENT, LIVE_SECTIONS, liveHeading, liveInner, segText, type LiveS
 import { liveTodayLines } from './live-today'
 import { liveOrgMem } from './live-orgmem'
 import { liveBranchBlocks } from './live-branches'
+import { leadRulesIn, liveLeadRules } from './live-lead-rules'
 import type { OrgMemNote } from './org-mem'
 import { localOffset } from './days'
 
-/** What /<name> status reads: the Live tab's view, with the open questions and the scouts (for the mode line's scout mark). */
-export type StatusView = LiveView & Parameters<typeof liveNeeds>[0] & Parameters<typeof liveHeaderSegs>[0] & { max_minutes?: number }
+/** What /<name> status reads: the Live tab's view, with the open questions and the scouts (for the mode line's scout mark); T-2053: `lead_rules` the Lead rules section (leadRulesLive). */
+export type StatusView = LiveView & Parameters<typeof liveNeeds>[0] & Parameters<typeof liveHeaderSegs>[0] & { max_minutes?: number; lead_rules?: unknown }
 
 /** The last line of /<name> status: where to go next. */
 export const statusHint = (name: string = DEFAULT_NAME) => `/${name} opens the board · /${name} tasks lists the tasks`
@@ -78,6 +79,14 @@ export function liveStatusText(view: StatusView, notes: readonly OrgMemNote[], n
   under(liveNowSegs(view, liveLanes(view, nowMs), nowMs, inner))
   out.push('')
   for (const t of liveTodayLines(view, nowMs, inner, offsetMin)) under(t)
+  // T-2053: LEAD RULES: the three parts with their rules, then the latest changes (absent until the view carries them)
+  const lr = leadRulesIn(view.lead_rules)
+  if (lr) {
+    const s = liveLeadRules(lr, w)
+    out.push('')
+    line(s.head)
+    for (const x of s.lines) under(x)
+  }
   // ORGANIZATIONAL MEMORY: the count (in the heading) and the newest notes
   const om = liveOrgMem(notes, w)
   out.push('')

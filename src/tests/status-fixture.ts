@@ -49,7 +49,7 @@ export const statusTodayLines = (b: Board, nowMs: number): string[] =>
 /** The section headings' words in a /<name>-status text, in order (each heading line starts with "─── ❯ " and one). */
 export const statusHeadings = (text: string): string[] =>
   text.split('\n').flatMap(l => {
-    const m = /^─── ❯ (NEEDS YOU|TASKS|BRANCHES|TODAY|ORGANIZATIONAL MEMORY)\b/.exec(l)
+    const m = /^─── ❯ (NEEDS YOU|TASKS|BRANCHES|TODAY|LEAD RULES|ORGANIZATIONAL MEMORY)\b/.exec(l)
     return m ? [m[1]!] : []
   })
 

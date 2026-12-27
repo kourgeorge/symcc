@@ -14,9 +14,10 @@
 // T-715: under each lane hang its waiting trains (core's liveTrains and trainRows), each one a row Button that opens its task.
 // T-727: under the lanes, the Branches section (core's liveBranches): main's latest commits and a row per open task's
 // branch (commits ahead, how far behind), each task row a row Button that opens its task.
-// T-747, T-789: each section (Tasks, Today, Branches, Organizational memory) starts with a bold UPPERCASE heading (core's
+// T-2053: above it, the Lead rules section (core's liveLeadRulesOf): the rules in .symcc/lead.md by part, then the latest changes.
+// T-747, T-789: each section (Tasks, Today, Branches, Lead rules, Organizational memory) starts with a bold UPPERCASE heading (core's
 // liveHeading; no bar, no rule), one empty line above it (none above the first) and one under it, its lines indented by LIVE_INDENT.
-import { liveIdle, liveLegend, laneLines, liveBold, liveNowSegs, liveKeys, liveLabelSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows, LIVE_INDENT, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, liveHeading, liveIndented, liveInner, liveTodayLines, nextRange, todayHeading, type TodayRange, liveOrgMem, liveBranchBlocks, footerRule, S, workers, orgMemView } from '../../../engine/engine'
+import { liveIdle, liveLegend, laneLines, liveBold, liveNowSegs, liveKeys, liveLabelSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows, LIVE_INDENT, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, liveHeading, liveIndented, liveInner, liveTodayLines, nextRange, todayHeading, type TodayRange, liveOrgMem, liveLeadRulesOf, liveBranchBlocks, footerRule, S, workers, orgMemView } from '../../../engine/engine'
 import type { OrgMemNote } from '../../../engine/engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
@@ -130,6 +131,8 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
   const nowSegs = liveNowSegs(v, liveLanes(v, nowMs), nowMs, inner)
   const needs = liveNeeds(v, nowMs, inner)
   const om = liveOrgMem(notes, width)
+  // T-2053: the Lead rules section (read-only), above Organizational memory
+  const rules = liveLeadRulesOf(v.lead_rules, width)
   const blocks = liveBranchBlocks(v, nowMs, width)
   // T-930: fill: the page is at least the pane's height, so the legend (live-key) sits at the bottom of the screen
   return (
@@ -216,6 +219,10 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
         <Button key="live-watch" label="w" hotkey="w" onPress={watch} />
         <Button key="live-range" label="r" hotkey="r" onPress={cycleRange} />
       </Box>
+      {rules ? <Text key="live-rules-blank"> </Text> : null}
+      {rules ? <Text key="live-rules-head">{draw(rules.head)}</Text> : null}
+      {rules ? <Text key="live-rules-under"> </Text> : null}
+      {rules ? rules.lines.map((line, i) => <Text key={`live-rules-${i}`}>{under(line)}</Text>) : null}
       <Text key="live-om-blank"> </Text>
       <Text key="live-om-head">{draw(om.head)}</Text>
       <Text key="live-om-under"> </Text>

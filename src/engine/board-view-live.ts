@@ -8,6 +8,7 @@ import { headerRule, navRow, PILL_COLOR } from './core/page-header'
 import { dataDir } from './name'
 import { ORG_MEM_EMPTY, ORG_MEM_SUBTITLE, orgMemPageCount, orgMemAbout, orgMemNoteHead, orgMemFile, orgMemOfTopic, orgMemPageTitle, orgMemTopicEmpty, type OrgMemNote } from './core/org-mem'
 import type { ViewFile } from './board-view-file'
+import { leadRulesIn, liveLeadRules } from './core/live-lead-rules'
 import { type PanelHit, type Line, type Body, bodyMaker, DELETE_NOTE_BUTTON } from './board-view'
 
 /** The Organizational memory page's id on the Live tab (T-687: all notes); T-718: "orgmem:tests" is topic tests' notes only. */
@@ -46,7 +47,7 @@ export const LIVE_BLINK_MS = 1000
  * T-715: under each lane hang its waiting trains (core's liveTrains and trainRows); the cursor goes over them too, and
  * Enter or a click on one opens its task, as on a lane.
  * T-727: under the lanes, the Branches section (core's liveBranches); the cursor goes over its task rows (liveBranchId).
- * T-747, T-789: each section (Tasks, Today, Branches, Organizational memory) starts with a bold UPPERCASE heading (core's
+ * T-747, T-789: each section (Tasks, Today, Branches, Lead rules (T-2053), Organizational memory) starts with a bold UPPERCASE heading (core's
  * liveHeading), one empty line above (none above the first) and one under it, its lines indented by LIVE_INDENT.
  */
 export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number, range: TodayRange = 'today'): Body {
@@ -121,6 +122,15 @@ export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number, 
   b.add([{ text: LIVE_INDENT, color: 'text' }, ...liveNowSegs(v, liveLanes(v, nowMs), nowMs, inner).map((x, i) => (i === 0 ? { text: x.text, color: LIVE_TONE.dim } : i === 1 ? { text: x.text, color: 'text', bold: true } : { text: x.text, color: LIVE_TONE[x.tone], hit: { tab: 'scouts' as const } }))])
   b.blank()
   for (const t of liveTodayLines(v, nowMs, inner, undefined, range)) b.add(under(t))
+  // T-2053: the Lead rules section (read-only: no cursor stops), above Organizational memory
+  const lr = leadRulesIn(v.lead_rules)
+  if (lr) {
+    const s = liveLeadRules(lr, w)
+    b.blank()
+    b.add(liveSegs(s.head))
+    b.blank()
+    for (const x of s.lines) b.add(under(x))
+  }
   // T-718: the Organizational memory section, just above the footer
   b.blank()
   b.add(liveSegs(om.head))

@@ -21,6 +21,7 @@ import { depFacts } from '../../../engine/core/dep-facts'
 import { BACK_ARROW, backText } from '../../../engine/core/page-header'
 import { taskBranchTitle, type TaskBranchFacts } from '../../../engine/core/task-branch'
 import { todayAt } from '../../../tests/day-clock'
+import { leadRulesLive } from '../../../engine/core/live-lead-rules'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -4326,6 +4327,32 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     // the text shares stay, each in the same color as its part of the bar
     const textColor = (t: string) => (spans.find(s => s.props.children === t)?.props.style as { color?: string } | undefined)?.color
     expect(['workers 63%', 'checkers 20%', 'scouts 17%'].map(textColor)).toEqual(colors)
+  })
+
+  test("T-2053: the Now pane's Lead rules section draws core's words: each part with its rules, the latest changes with date and reason; an empty lead.md its one line; none from an older view", async () => {
+    await loadChat()
+    const { LeadRulesView } = await import('../extension/webview/now-lead-rules')
+    const history = JSON.stringify({ at: '2026-12-05T12:00:00.000Z', action: 'add', part: 'Always ask', new: 'Releases <b>now</b>.', reason: 'you said so' }) + '\n'
+    const lead_rules = leadRulesLive('## Decide on your own\n- Retry once on a test timeout.\n\n## Always ask\n- Releases <b>now</b>.\n', history)
+    const v = panelView({ ...emptyBoard(), lead_rules } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() })
+    // the panel view carries core's section as it is (no words of its own)
+    expect(v.leadRules).toEqual(lead_rules)
+    const html = renderToHtml(LeadRulesView({ rules: v.leadRules }))
+    const at = (s: string) => html.indexOf(s)
+    expect(['data-lead-part="Decide on your own"', 'Retry once on a test timeout.', 'data-lead-part="Always ask"', 'Releases &lt;b&gt;now&lt;/b&gt;.', 'data-lead-part="How to work"', '(none yet)', 'Latest changes', '2026-12-05', 'added to Always ask: &quot;Releases &lt;b&gt;now&lt;/b&gt;.&quot;', ' — you said so'].map(s => at(s) >= 0)).toEqual(Array(10).fill(true))
+    expect(at('data-lead-part="Always ask"') > at('data-lead-part="Decide on your own"')).toBe(true)
+    expect(at('Latest changes') > at('data-lead-part="How to work"')).toBe(true)
+    expect(html).not.toContain('lead-rules-empty')
+    // an empty lead.md: its one line, no parts
+    const empty = renderToHtml(LeadRulesView({ rules: panelView({ ...emptyBoard(), lead_rules: leadRulesLive(null, null) } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() }).leadRules }))
+    expect(empty).toContain('No rules yet: the lead adds them when you say so.')
+    expect(empty).not.toContain('data-lead-part')
+    // an older view: no section
+    expect(panelView(emptyBoard() as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() }).leadRules).toBe(undefined)
+    expect(LeadRulesView({})).toBe(null)
+    // WorkViews draws it under Today
+    const src = await readFile(join(dirname(fileURLToPath(import.meta.url)), '..', 'extension', 'webview', 'now.tsx'), 'utf8')
+    expect(src.indexOf('<LeadRulesView rules={view.leadRules}') > src.indexOf('<TodayView ')).toBe(true)
   })
 })
 

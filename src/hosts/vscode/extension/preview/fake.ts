@@ -470,6 +470,22 @@ function busyView(): PanelView {
     idle: { kind: 'waiting', text: 'Nothing running · 2 waiting: T-46 waits for T-42, T-47 waits for T-46', next: [], more: 0 },
     upNext: { tasks: [], more: next.length },
     orgMem: orgMem(),
+    leadRules: {
+      title: 'Lead rules',
+      parts: [
+        { name: 'Decide on your own', rules: ['Retry a task once when its tests time out.', 'Merge a done task when every test set passes.'] },
+        { name: 'Always ask', rules: ['Anything that touches src/billing/.'] },
+        { name: 'How to work', rules: [] },
+      ],
+      none: '(none yet)',
+      empty: '',
+      changesLabel: 'Latest changes',
+      changes: [
+        { date: '2026-11-23', what: 'added to Always ask: "Anything that touches src/billing/."', reason: 'you said billing needs your eye' },
+        { date: '2026-11-22', what: 'added to Decide on your own: "Retry a task once when its tests time out."', reason: '' },
+      ],
+      reasonSep: ' — ',
+    },
     ...(state === 'follows' && !drives ? { follows: { parts: [{ text: 'this window follows (driver started Nov 26 09:12, active 2 min ago); ' }, { text: '/symcc-drive', command: true }, { text: ' to drive from here' }], button: 'Drive here', command: 'symcc-drive' } } : {}),
     dir: '.symcc',
     nowMs: Date.now(),

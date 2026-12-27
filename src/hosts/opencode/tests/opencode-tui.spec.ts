@@ -31,6 +31,7 @@ import { LIST_TONE } from '../../../engine/core/details'
 import { taskSections } from '../../../engine/core/task-sections'
 import { viewTask, viewStubFilled } from '../../../engine/core/board-parts'
 import { orgMemNotes, orgMemNoteKey } from '../../../engine/core/org-mem'
+import { leadRulesLive } from '../../../engine/core/live-lead-rules'
 import { PLUGIN_ROOT } from '../host'
 import { inGroups, pillText, taskListIds, scoutListNames } from '../../../engine/core/page-header'
 import { PANEL_TABS, headerLines } from '../../../engine/board-view'
@@ -2676,6 +2677,29 @@ test('T-619, T-687: the Settings tab has no org-mem row; the Live tab ends with 
   // the delete as a slash command
   expect(actionCommand({ kind: 'orgmem-delete', n: 3 })).toEqual({ name: 'symcc-settings', text: 'orgmem delete 3' })
   expect(actionCommand({ kind: 'orgmem-delete', n: 3, key: 'a1b2c3' })).toEqual({ name: 'symcc-settings', text: 'orgmem delete 3 a1b2c3' })
+})
+
+test("T-2053: the Live tab draws core's Lead rules section above Organizational memory: each part, its rules, the latest changes (date, reason); an empty lead.md its one line; nothing wider than the panel", () => {
+  const history = JSON.stringify({ at: '2026-11-18T12:00:00.000Z', action: 'add', part: 'Always ask', new: 'Releases.', reason: 'you said so' }) + '\n'
+  const long = 'Ask before anything that touches the billing code or the release scripts, '.repeat(4).trim()
+  const withRules = (lead_rules: unknown) => parseViewFile(viewFileText({ ...orgMemViewFile(), view: { ...orgMemViewFile().view, lead_rules } } as ViewFile))!
+  const f = withRules(leadRulesLive(`## Always ask\n- Releases.\n- ${long}\n`, history))
+  for (const w of [40, 64, 100]) {
+    const ll = panelLines(f, { tab: 'live', opened: '', cursor: 0 }, NOW, w).lines.map(lineText)
+    const head = ll.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))
+    expect(head > ll.findIndex(l => l.startsWith('─── ❯ TODAY'))).toBe(true)
+    expect(ll.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY')) > head).toBe(true)
+    expect(ll.slice(head + 2, head + 6)).toEqual([' Decide on your own', '   (none yet)', ' Always ask', '   • Releases.'])
+    const section = ll.slice(head, ll.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY')))
+    expect(section).toContain(' Latest changes')
+    expect(section.some(l => l.includes('2026-11-18') && l.includes('added to'))).toBe(true)
+    expect(section.join(' ').includes('you said so')).toBe(true)
+    for (const l of section) expect(textWidthOf(l) <= w).toBe(true)
+  }
+  const empty = panelLines(withRules(leadRulesLive(null, null)), { tab: 'live', opened: '', cursor: 0 }, NOW, 100).lines.map(lineText)
+  expect(empty[empty.findIndex(l => l.startsWith('─── ❯ LEAD RULES')) + 2]).toBe(' No rules yet: the lead adds them when you say so.')
+  // an older view file without it: no section
+  expect(panelLines(orgMemViewFile(), { tab: 'live', opened: '', cursor: 0 }, NOW, 100).lines.map(lineText).some(l => l.startsWith('─── ❯ LEAD RULES'))).toBe(false)
 })
 
 test('T-619, T-687: startTui: the Live tab\'s "[all]" button (T-866: not m) opens the page; x on a note asks, Yes sends /symcc-settings orgmem delete N, Cancel sends nothing; b returns to the Live tab', async () => {

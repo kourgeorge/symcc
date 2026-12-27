@@ -451,6 +451,22 @@ export type PanelOrgMem = {
 }
 
 /**
+ * T-2053: the Live tab's Lead rules section, read-only: each part (Decide on your own, Always ask, How to work) with its
+ * rules from .symcc/lead.md, or `empty` (one line) when the file has none; then the newest changes of
+ * .symcc/lead-rules-history.jsonl, newest first. Every word is core's (src/engine/core/live-lead-rules.ts leadRulesLive).
+ */
+export type PanelLeadRules = {
+  title: string
+  parts: { name: string; rules: string[] }[]
+  /** what a part with no rules shows */
+  none: string
+  empty: string
+  changesLabel: string
+  changes: { date: string; what: string; reason: string }[]
+  reasonSep: string
+}
+
+/**
  * Another window drives the board (only the driver starts work): the notice's words in parts, with the slash command
  * marked (src/engine/core/banner.ts driveNoticeParts), and the button that makes this window drive: its label and the
  * command it runs ("symcc-drive").
@@ -505,6 +521,8 @@ export type PanelView = {
   branches?: PanelBranches[]
   /** the Today section for each range (today, yesterday, 7 days, all), in that order */
   today?: PanelToday[]
+  /** T-2053: the Lead rules section (core's leadRulesLive, the same words every board shows); absent from an older view */
+  leadRules?: PanelLeadRules
   orgMem: PanelOrgMem
   /** a note about the board itself (git missing, a data file near its size limit) */
   note?: string
