@@ -99,6 +99,7 @@ test('the Copilot extension joins with every lead tool (symcc_<name>, its schema
   expect(w.joined.length).toBe(1)
   const defs = w.opts.tools!.definitions!
   expect(defs.map(t => t.name)).toEqual(TOOLS().map(t => `symcc_${t.name}`))
+  expect(defs.map(t => t.name)).toContain('symcc_rules')
   for (const t of TOOLS()) {
     const d = w.tool(`symcc_${t.name}`)
     expect(d.description).toBe(t.description)

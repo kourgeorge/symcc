@@ -1370,6 +1370,7 @@ test('every lead tool and ask_owner is added as a normal tool (codemode false) w
     // the same list and schemas as the Claude host registers (TOOLS, then ASK_TOOL_DEF), by OpenCode's names
     const want = [...TOOLS(), ASK_TOOL_DEF()]
     expect([...c.tools.keys()]).toEqual(want.map(t => `symcc_${t.name}`))
+    expect([...c.tools.keys()]).toContain('symcc_rules')
     for (const t of want) {
       const added = c.tools.get(`symcc_${t.name}`)!
       expect(added.options).toEqual({ codemode: false })
