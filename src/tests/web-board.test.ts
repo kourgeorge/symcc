@@ -446,11 +446,11 @@ test("T-1988: /symcc-web bind with an editor extension too old to bind says to u
   expect(w.starts).toEqual([])
 })
 
-test('T-1988: /symcc-web bind from a client with no editor and no chat to bind (OpenCode, Copilot CLI) says it works from VS Code/Cursor only for now', async () => {
+test('T-1988: /symcc-web bind from a client with no editor and no chat to bind (OpenCode, Copilot CLI) says it works from VS Code/Cursor and Claude Code only for now', async () => {
   const w = world()
   delete w.host.webBind
   const said = await web(w, 'bind')
-  expect(said).toContain('bind works from VS Code/Cursor only for now')
+  expect(said).toContain('bind works from VS Code/Cursor and Claude Code only for now')
   expect(w.starts).toEqual([])
   expect(w.files.has(INFO)).toBe(false)
 })

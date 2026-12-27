@@ -333,7 +333,7 @@ async function bindChat(host: Host): Promise<string> {
 function bind(host: Host): string | Promise<string> {
   const own = `/${S.N.name}-web starts a web board with its own lead instead.`
   if (!host.webBind && host.chatBind) return bindChat(host)
-  if (!host.webBind) return `/${S.N.name}-web bind works from VS Code/Cursor only for now. ${own}`
+  if (!host.webBind) return `/${S.N.name}-web bind works from VS Code/Cursor and Claude Code only for now. ${own}`
   // false also where serve runs under a web board's own server (serve-web.ts), whose serve has no editor to ask
   if (!host.webBind()) return `Update the symcc extension to bind: bind works only from VS Code/Cursor, with an extension that can serve the web board on its own chat. ${own}`
   return `VS Code serves this chat on the web for this machine and phones on the same Wi-Fi, and posts the links in this chat. It shows this same chat; it stops when this VS Code window closes, or with symcc: Stop web board.`

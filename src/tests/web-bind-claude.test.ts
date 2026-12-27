@@ -190,11 +190,11 @@ test("T-2067: the session's end stops the helper, not Claude Code", async () => 
   expect(w.said).toEqual([])
 })
 
-test('T-2067: a client with neither an editor nor a chat to bind (OpenCode, Copilot CLI) still says bind works from VS Code/Cursor only', async () => {
+test('T-2067: a client with neither an editor nor a chat to bind (OpenCode, Copilot CLI) still says bind works from VS Code/Cursor and Claude Code only', async () => {
   const w = world()
   delete w.host.chatBind
   delete w.host.webBind
-  expect(await web(w, 'bind')).toContain('bind works from VS Code/Cursor only for now')
+  expect(await web(w, 'bind')).toContain('bind works from VS Code/Cursor and Claude Code only for now')
   expect(w.starts).toEqual([])
 })
 
