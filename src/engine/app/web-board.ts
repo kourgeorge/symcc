@@ -14,6 +14,10 @@
 // src/hosts/web/web-bind.ts): its web.json says `bound` and names the window's extension host, which /<name>-web stop
 // never signals; the board stops when that window closes, or with "symcc: Stop web board" there. T-1988: `/<name>-web
 // bind` asks the editor to do the same (host.webBind); other clients say it works from VS Code/Cursor only.
+// T-2067: on a host whose chat a helper can read (host.chatBind: Claude Code) `/<name>-web bind` starts that helper
+// (src/hosts/vscode/claude-bind.ts, built to editor/claude-bind.mjs) to serve this session's chat as the web board
+// (app/chat-bind.ts passes the page's messages to the chat); its web.json says `bound`, `client: 'claude'`, the
+// helper's pid (which /<name>-web stop stops) and Claude Code's as owner (never signalled).
 // T-2027: `/<name>-web tunnel on|off` sets the web board's machine setting `tunnel` (serve-web --set-tunnel), with
 // which each start also runs a Cloudflare Quick Tunnel for a link from anywhere; `/<name>-web --tunnel` (or `keep
 // --tunnel`) passes --tunnel for this start. The trycloudflare link is marked where the links are shown.
@@ -21,9 +25,10 @@
 import { etimeArgv, holderFromPs, type Host } from '../host'
 import { S } from './state'
 import { path, removeFile, safeWrite } from './store'
+import { chatBindDir, chatBindHelper, startChatBind, stopChatBind } from './chat-bind'
 
 /** What a running web board keeps in web.json (serve-web.ts writes it: its WebInfo). T-1858: `owner` is the pid it stops after (none: it runs until stop). T-1986: `bound`, an editor window serves it (pid: the window's). */
-export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number; bound?: true }
+export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number; bound?: true; client?: 'claude' }
 
 /** How long serve-web --background may take (it waits up to 25 s for the server). */
 const START_MS = 40_000
@@ -37,6 +42,9 @@ export const webStateDir = () => path(`${S.N.dir}/web`)
 export const webBundle = (host: Host) => `${host.plugin.root}/editor/serve-web.mjs`
 /** the source, run with bun only when the bundle is missing */
 export const webScript = (host: Host) => `${host.plugin.root}/src/hosts/web/serve-web.ts`
+/** T-2067: the helper that serves a web board bound to this session's chat, built for Node; its source runs with bun when it is missing */
+export const bindBundle = (host: Host) => `${host.plugin.root}/editor/claude-bind.mjs`
+export const bindScript = (host: Host) => `${host.plugin.root}/src/hosts/vscode/claude-bind.ts`
 
 type Proc = { execPath?: string; env?: Record<string, string | undefined>; ppid?: number }
 
@@ -101,6 +109,7 @@ export function parseWebInfo(text: string): WebInfo | undefined {
     warning: typeof i.warning === 'string' ? i.warning : '',
     ...(Number.isInteger(i.owner) && i.owner! > 0 ? { owner: i.owner } : {}),
     ...(i.bound === true ? { bound: true as const } : {}),
+    ...(i.client === 'claude' ? { client: 'claude' as const } : {}),
   }
 }
 
@@ -199,6 +208,7 @@ async function keepRunning(host: Host, info: WebInfo): Promise<WebInfo> {
 async function start(host: Host, keep: boolean, tunnel = false): Promise<string> {
   const now = await running(host)
   if (now) {
+    if (now.bound && now.client === 'claude') return chatBoundText(now, `The web board is bound to a ${S.W.app} session's chat for this project (pid ${now.pid}). Open one of:`)
     if (now.bound) return boundText(now, tunnel)
     // T-2027: a running board keeps its links; --tunnel adds none to it (T-2069: the Tunnel line says so, second)
     const t = tunnelLine(now, tunnel, false)
@@ -240,15 +250,79 @@ async function stop(host: Host): Promise<string> {
     if (info) await removeFile(host, webInfoFile())
     return `No web board is running for this project.`
   }
-  if (info.bound) return `The web board is bound to VS Code (pid ${info.pid}, the window's own); ${BOUND_STOP}.`
+  // T-2067: a board bound to a Claude Code session's chat is its helper's (pid); Claude Code's own (owner) is never signalled
+  const chat = info.bound && info.client === 'claude'
+  if (info.bound && !chat) return `The web board is bound to VS Code (pid ${info.pid}, the window's own); ${BOUND_STOP}.`
+  if (chat && info.pid === info.owner) return `Could not stop the web board: its web.json names ${S.W.app} itself (pid ${info.pid}). Remove ${S.N.dir}/web.json.`
   const k = await host.run(['kill', String(info.pid)], { timeoutMs: 5_000 }).catch((e: unknown) => ({ exitCode: 1, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
   if (k.exitCode !== 0) return `Could not stop the web board (pid ${info.pid}): ${lastLine(k.stderr) || `exit ${k.exitCode}`}.`
+  if (chat && chatBindHelper() === info.pid) stopChatBind()
   for (let waited = 0; (await alive(host, info)) && waited < STOP_WAIT_MS; waited += 200) await host.clock.sleep(200)
   // T-2006: on SIGTERM the server waits for its engine and last save, which can take longer; web.json stays until it
   // is really gone, so the next /<name>-web finds it (no second board) and the next stop asks again. No SIGKILL.
   if (await alive(host, info)) return `Asked the web board (pid ${info.pid}) to stop; it is still running after ${STOP_WAIT_MS / 1000} s. Run /${S.N.name}-web stop again in a moment.`
   await removeFile(host, webInfoFile())
-  return `Stopped the web board (pid ${info.pid}).`
+  return chat ? `Stopped the web board bound to the chat (pid ${info.pid}); ${S.W.app} keeps running.` : `Stopped the web board (pid ${info.pid}).`
+}
+
+/** T-2067: the first line of a bind's answer when anyone with the Cloudflare link can reach the board: they can type into this session. */
+export const chatTunnelWarning = () =>
+  `Warning: the link from anywhere is on. Anyone who has that link can type into this ${S.W.app} session, with its permissions (the token in the link is still needed). Keep it to yourself; /${S.N.name}-web stop ends it.`
+/** T-2067: whether the board was started with a tunnel asked for (its link, or a note that none came) */
+const tunnelAsked = (info: WebInfo) => info.urls.some(isTunnelLink) || MISSING_NOTE.test(info.warning) || NO_ADDRESS_NOTE.test(info.warning)
+
+/** T-2067: a board bound to a session's chat, its links and how it ends, under `head`. */
+function chatBoundText(info: WebInfo, head: string, before: string[] = []): string {
+  const t = tunnelLine(info, false, false)
+  return [
+    ...(tunnelAsked(info) ? [chatTunnelWarning()] : []),
+    ...before,
+    head,
+    ...t.line,
+    urlsText(info, t.warning),
+    `It is the same chat as the terminal: a message sent there goes to this session as yours. Permission prompts stay in the terminal.`,
+    `It stops when this session ends; /${S.N.name}-web stop stops it (${S.W.app} keeps running).`,
+  ].join('\n')
+}
+
+/**
+ * T-2067: /<name>-web bind on a host with host.chatBind (Claude Code): starts the helper that serves this session's
+ * chat on the web board (a board /<name>-web started is stopped first), and starts taking the page's messages.
+ */
+async function bindChat(host: Host): Promise<string> {
+  const now = await running(host)
+  if (now?.bound && now.client === 'claude') {
+    if (chatBindHelper() === now.pid) return chatBoundText(now, `This session's chat is already bound to the web board (pid ${now.pid}). Open one of:`)
+    return `The web board is bound to another ${S.W.app} session's chat (pid ${now.owner ?? now.pid}). Stop it with /${S.N.name}-web stop, then bind again.`
+  }
+  if (now?.bound) return boundText(now, false)
+  const before: string[] = []
+  if (now) {
+    const said = await stop(host)
+    if (!said.startsWith('Stopped')) return said
+    before.push(`Stopped the web board /${S.N.name}-web started (pid ${now.pid}), to bind this chat instead.`)
+  }
+  const log = await host.chatBind!.log().catch(() => '')
+  if (!log) return `Could not bind: ${S.W.app} did not say where this session's chat is kept.`
+  const s = (await host.fs.exists(bindBundle(host))) ? { runtime: webRuntime(), script: bindBundle(host) } : { runtime: 'bun', script: bindScript(host) }
+  if (!(await host.fs.exists(s.script))) return `Could not bind: ${s.script} is missing.`
+  const owner = await ownerPid(host)
+  // asks and answers an earlier bind left are not this one's
+  const dir = chatBindDir()
+  for (const sub of ['in', 'out']) for (const e of await host.fs.list(`${dir}/${sub}`).catch(() => [])) await removeFile(host, `${dir}/${sub}/${e.name}`)
+  const r = await host
+    .run([s.runtime, s.script, '--background', '--root', S.root, '--info', webInfoFile(), '--log', webLogFile(), '--dir', dir, '--chat-log', log, ...(owner ? ['--owner-pid', String(owner)] : [])], { cwd: S.root, timeoutMs: START_MS })
+    .catch((e: unknown) => ({ exitCode: 127, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
+  if (r.exitCode !== 0) {
+    const missing = r.exitCode === 127 || /ENOENT|not found/i.test(r.stderr)
+    const why = missing ? `${s.runtime} was not found` : lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`
+    const hint = missing && s.runtime !== 'bun' ? ` If you have no Node, install Node (https://nodejs.org), then run /${S.N.name}-web bind again.` : ''
+    return `Could not bind this chat to the web board (${why}).${hint}`
+  }
+  const info = await readInfo(host)
+  if (!info?.bound || info.client !== 'claude') return `Could not bind: it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`
+  await startChatBind(host, info.pid)
+  return chatBoundText(info, `Bound this ${S.W.app} session's chat to the web board (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, before)
 }
 
 /**
@@ -256,8 +330,9 @@ async function stop(host: Host): Promise<string> {
  * Open this chat on the web" does; since T-2023 it asks nothing: it serves for this machine and phones on the same
  * Wi-Fi and posts the links in the chat. Other clients can't.
  */
-function bind(host: Host): string {
+function bind(host: Host): string | Promise<string> {
   const own = `/${S.N.name}-web starts a web board with its own lead instead.`
+  if (!host.webBind && host.chatBind) return bindChat(host)
   if (!host.webBind) return `/${S.N.name}-web bind works from VS Code/Cursor only for now. ${own}`
   // false also where serve runs under a web board's own server (serve-web.ts), whose serve has no editor to ask
   if (!host.webBind()) return `Update the symcc extension to bind: bind works only from VS Code/Cursor, with an extension that can serve the web board on its own chat. ${own}`
@@ -285,7 +360,7 @@ async function setTunnel(host: Host, on: boolean): Promise<string> {
 let busy: Promise<string> | undefined
 
 const usage = () =>
-  `Usage: /${S.N.name}-web [keep|stop|bind|--tunnel|tunnel on|off]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it; /${S.N.name}-web bind (VS Code, Cursor) shows this same chat on the web instead; /${S.N.name}-web tunnel on|off sets whether each start also makes a link from anywhere (a Cloudflare Quick Tunnel, no account); --tunnel makes one for this start.`
+  `Usage: /${S.N.name}-web [keep|stop|bind|--tunnel|tunnel on|off]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it; /${S.N.name}-web bind shows this same chat on the web instead, where the client can; /${S.N.name}-web tunnel on|off sets whether each start also makes a link from anywhere (a Cloudflare Quick Tunnel, no account); --tunnel makes one for this start.`
 
 /** /<name>-web [keep|stop|bind|--tunnel|tunnel on|off]: the answer (see the top of this file). One call at a time, so two quick calls start one board. */
 export async function webBoardCommand(host: Host, args: string): Promise<string> {
@@ -299,9 +374,9 @@ export async function webBoardCommand(host: Host, args: string): Promise<string>
   const rest = words.filter(w => w !== '--tunnel')
   const a = rest.join(' ')
   if (rest.length > 1 || (a !== '' && a !== 'stop' && a !== 'keep' && a !== 'bind') || (tunnel && a !== '' && a !== 'keep')) return usage()
-  if (a === 'bind') return bind(host)
+  if (a === 'bind' && !host.chatBind) return bind(host)
   while (busy) await busy.catch(() => undefined)
-  const p = a === 'stop' ? stop(host) : start(host, a === 'keep', tunnel)
+  const p = a === 'bind' ? Promise.resolve(bind(host)) : a === 'stop' ? stop(host) : start(host, a === 'keep', tunnel)
   busy = p
   try {
     return await p

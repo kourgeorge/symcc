@@ -19,7 +19,8 @@ import { ScoutsPart, SafetyPart, AlertsPart, AdvancedPart, MergeChecks, WEB_BOAR
 import { ModelsPart } from './settings-models'
 import { PROVIDER_TEMPLATES } from '../../providers'
 import { TYPE_WORDS } from './models'
-import { APPEARANCE_ABOUT, BOUND_SET, DEVICE_SOUND_ABOUT, DEVICE_SOUND_LABEL } from '../../../web/web-words'
+import { APPEARANCE_ABOUT, BOUND_SET, DEVICE_SOUND_ABOUT, DEVICE_SOUND_LABEL, boundSet } from '../../../web/web-words'
+import { boundClient } from './bridge'
 import './settings.css'
 
 /** The page's parts; the `section` prop names one, or one of the categories that hold them (CATEGORIES), to show. */
@@ -286,7 +287,7 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
           <Toc cats={cats} current={at} counts={!!terms.length} onPick={jump} />
           <div className={`set-list${scrolled ? ' scrolled' : ''}`} ref={list} onScroll={spy} onWheel={unpin} onPointerDown={unpin} onKeyDown={unpin}>
             <div className="set-in">
-              {editor?.bound ? (
+              {editor?.bound || boundClient() === 'claude' ? (
                 <p className="set-note-line">
                   <Icon name="link" />
                   <span>{boundSettingsLine()}</span>
@@ -297,7 +298,7 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
                   <span>{WEB_HOST_LINE}</span>
                 </p>
               )}
-              {!editor && (
+              {!editor && boundClient() !== 'claude' && (
                 <p className="set-note-line">
                   <Icon name="info" />
                   <span>This symcc extension can't change its own settings here: the agents, the models, safety and the connection show as they are. Update the extension to change them on this page.</span>
@@ -479,7 +480,10 @@ function PartBody({ ctx, part }: { ctx: Ctx; part: Part }) {
 export const WEB_HOST_LINE =
   'This board runs in the browser as a host of its own, like any other client of this project. Its agents, models, safety and connection are kept on this machine in ~/.symcc/web-settings.json; a change restarts its symcc, so the next lead turn runs with it. Which symcc it runs and editor notifications are set in VS Code or Cursor.'
 /** T-1987: what a web board bound to VS Code's chat says first on its Settings page. */
-export const boundSettingsLine = () => `This board is VS Code's own chat, so its settings are VS Code's: each is ${BOUND_SET}, and shows here read-only.`
+export const boundSettingsLine = () =>
+  boundClient() === 'claude'
+    ? `This board is a Claude Code session's own chat, so its settings are ${boundSet('claude')} (/symcc-settings there) and show here read-only. Permission prompts stay in the terminal.`
+    : `This board is VS Code's own chat, so its settings are VS Code's: each is ${BOUND_SET}, and shows here read-only.`
 
 /* ---------- how a change goes ---------- */
 

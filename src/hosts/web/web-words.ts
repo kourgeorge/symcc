@@ -1,14 +1,34 @@
-// T-1987: the words of a web board bound to VS Code's chat (web-bind.ts), in one place: web-front.ts puts them on the
-// page (page.html reads them there) and the webview draws them. No Node here: the webview imports this file.
+// T-1987: the words of a web board bound to VS Code's chat (web-bind.ts), or (T-2067) to a Claude Code session's, in
+// one place: web-front.ts puts them on the page (page.html reads them there) and the webview draws them. No Node here:
+// the webview imports this file.
+
+/**
+ * T-2067: whose chat a bound page is: VS Code's (the extension serves it, web-bind.ts) or a Claude Code session's (the
+ * helper src/hosts/vscode/claude-bind.ts serves it; web-front.ts puts data-bound-client="claude" on the page).
+ */
+export type BoundClient = 'vscode' | 'claude'
+const APP: Record<BoundClient, string> = { vscode: 'VS Code', claude: 'Claude Code' }
 
 /** The badge on a bound page: whose chat this is. */
-export const boundBadge = (folder: string): string => `Bound to VS Code · ${folder} — the same chat as VS Code`
+export const boundBadge = (folder: string, client: BoundClient = 'vscode'): string =>
+  client === 'claude' ? `Bound to Claude Code · ${folder} — the same chat as the terminal` : `Bound to VS Code · ${folder} — the same chat as VS Code`
 
-/** What a bound page says by each of VS Code's settings it shows read-only. */
-export const BOUND_SET = 'set in VS Code'
+/** T-2067: the badge's help line (its tooltip), or '' when there is none. */
+export const boundHelp = (client: BoundClient = 'vscode'): string => (client === 'claude' ? 'Permission prompts stay in the terminal: answer them there.' : '')
 
-/** What a bound page says once its event stream drops: VS Code, which served it, closed. */
-export const BOUND_CLOSED = 'VS Code closed — this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.'
+/** What a bound page says by each setting it shows read-only. */
+export const boundSet = (client: BoundClient = 'vscode'): string => `set in ${APP[client]}`
+export const BOUND_SET = boundSet('vscode')
+
+/** What a bound page says once its event stream drops: the client that served it closed. */
+export const boundClosed = (client: BoundClient = 'vscode'): string =>
+  client === 'claude'
+    ? 'Claude Code closed — this board was bound to its chat. Run /symcc-web bind in Claude Code again, or start an own web board with /symcc-web.'
+    : 'VS Code closed — this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.'
+export const BOUND_CLOSED = boundClosed('vscode')
+
+/** T-2067: what a page bound to Claude Code answers for the chat's own commands that steer an editor's lead (/model, /plan, ...). */
+export const notInClaude = (command: string): string => `${command} is not in Claude Code's web board: type it in the terminal.`
 
 /** T-2038: the web board's Appearance choices; page.html keeps the one picked in this browser's localStorage under APPEARANCE_KEY. */
 export type Appearance = 'system' | 'dark' | 'light'

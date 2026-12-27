@@ -355,6 +355,13 @@ export interface Host {
    * Without this member, bind can't work from this client.
    */
   webBind?: () => boolean
+  /**
+   * Only a host whose lead chat is kept in a log file a helper can read (Claude Code; T-2067): /<name>-web bind serves
+   * that chat on the web board (app/chat-bind.ts). `log`: the chat's log file ('' when it can't tell); `say`: puts the
+   * owner's message from the web board into the chat as theirs, marked as from the web board, and answers undefined
+   * when the chat took it, or why it didn't.
+   */
+  chatBind?: { log: () => Promise<string>; say: (text: string) => Promise<string | undefined> }
   /** runs a command (no shell) and answers its exit code and output */
   run:(argv: readonly string[], init?: { cwd?: string; env?: Record<string, string>; timeoutMs?: number }) => Promise<HostRunResult>
   /** fetches a URL through the host (Claude Code has no global fetch); without it the update check uses the global fetch */

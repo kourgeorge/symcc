@@ -10,6 +10,7 @@ import { type Host, type HostAgentStart, type HostProcess, type HostProcesses, t
 import { claudeNames, workerTypeFor } from './agent-types'
 import { hostAgent, isNotReady, scoutNotReady } from './agents'
 import { leadUsage, sessionName, type LogCache } from './lead-usage'
+import { sessionLogPath, webSaid } from '../web/lead-chat'
 
 /** T-1546: one log cache for the whole plugin (claudeHost builds a new host on every hook event). */
 const LOG_CACHE: LogCache = new Map()
@@ -297,6 +298,16 @@ export function claudeHost($: EngineInterface): ClaudeHost {
     session: { id: () => $.session.id(), name: async () => sessionName(host, await $.session.root(), await $.session.id()), repo: () => $.session.repo(), root: () => $.session.root(), usage: () => $.session.usage() },
     lead: { send: text => $.prompt.submit({ text }), usage: (root, range, nowMs) => leadUsage(host, root, range, nowMs, LOG_CACHE) },
     agents: claudeAgents($),
+    // T-2067: /symcc-web bind: the web board shows this session's log as its chat (web/lead-chat.ts) and a message from the
+    // page is submitted as the owner's own words, "From the web board: …"; Claude Code keeps a prompt submitted while a
+    // turn runs and starts it once the session is idle, so nothing is queued here; a hook's refusal (drop) is answered
+    chatBind: {
+      log: async () => sessionLogPath(host, await $.session.root(), await $.session.id()),
+      say: async text => {
+        const r = await $.prompt.submit({ text: webSaid(text), asUser: true })
+        return 'drop' in r && r.drop ? r.drop : undefined
+      },
+    },
     words: CLAUDE_WORDS,
     env: name => envGet($, name),
     fs: {

@@ -1,6 +1,7 @@
 // The webview's line to serve, through the extension: its messages in, and requests out that resolve with serve's
 // reply. The browser preview (../preview/) puts a stand-in for acquireVsCodeApi on window before this file runs.
 import type { FromWebview, ToWebview } from '../../protocol'
+import type { BoundClient } from '../../../web/web-words'
 import { createWebviewStateStore, type StateApi, type WebviewState } from './state'
 
 type Api = StateApi & { postMessage: (m: FromWebview) => void }
@@ -65,3 +66,5 @@ export const surface: 'panel' | 'side' = document.body.dataset.surface === 'side
 export const webBoard: boolean = document.body.dataset.host === 'web'
 /** T-1987: the project folder of the VS Code chat this web board is bound to (web-front.ts sets data-bound), or none. */
 export const boundTo = (): string | undefined => document.body.dataset.bound || undefined
+/** T-2067: whose chat a bound board is: a Claude Code session's (web-front.ts sets data-bound-client="claude"), else VS Code's. */
+export const boundClient = (): BoundClient => (document.body.dataset.boundClient === 'claude' ? 'claude' : 'vscode')
