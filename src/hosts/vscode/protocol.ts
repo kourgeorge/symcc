@@ -205,7 +205,15 @@ export type PanelTask = {
   sessions: PanelSession[]
   /** T-1907: its stages and the one it is at, from core (PanelTrack) */
   track?: PanelTrack
+  /**
+   * T-2037: only its list row is here (the fields the Tasks list draws and filters by; `sessions` and `actions` empty);
+   * the page asks for the whole task (`get-task`) while its page is open
+   */
+  slim?: true
 }
+
+/** T-2037: the parts of the view sent only while a page shows them (a `get-part` asks for one): absent else */
+export type ViewPart = 'settings' | 'orgMem' | 'scouts'
 
 /**
  * A line of a task's timeline in the board's words (src/engine/core/timeline.ts timelineEvent): its mark and tone, when ("10:42",
@@ -448,6 +456,8 @@ export type PanelOrgMem = {
   empty: string
   topics: { topic: string; count: number }[]
   notes: PanelOrgNote[]
+  /** T-2037: how many notes there are, when `notes` is left out (empty) of the view: the Memory page asks for them */
+  count?: number
 }
 
 /**
@@ -549,6 +559,11 @@ export type PanelView = {
   nowMs: number
   /** what the Settings page and the Guide show from serve */
   settings?: PanelSettings
+  /**
+   * T-2037: the parts left out of this view because no page shows them (settings; orgMem's notes; the scouts' prompt and
+   * runs): a page that shows one asks for it (`get-part`); absent from a whole view
+   */
+  out?: ViewPart[]
 }
 
 /** The lead chat's events, as the engine sends them (./lead.ts LeadEvent). */
@@ -656,6 +671,8 @@ export type ToWebview =
   /** the extension's own (T-2049): its web board, after ready and whenever it starts, stops, its links change or a tab connects or leaves; an older extension sends none */
   | { type: 'web-board'; board: WebBoardState }
   | { type: 'view'; view: PanelView }
+  /** T-2037: the answer to a `get-task`: the whole task (its row in the views after it is whole too while its page is open) */
+  | { type: 'task'; task: PanelTask }
   /** `clearedMs`: when /clear last emptied the chat; the chat leaves out board news from before it */
   | { type: 'chat'; items: ChatItem[]; busy: boolean; clearedMs?: number }
   | { type: 'network'; problem: NetworkProblem | null }
@@ -724,3 +741,10 @@ export type FromWebview =
   | { type: 'scout-set'; id: number; name: string; field: 'pause' | 'resume' | 'reset' | 'every' | 'cron' | 'agents' | 'model' | 'projects'; value?: string }
   /** request the model list for another agent SDK (`cursor` | `copilot`) so Settings pickers offer its models */
   | { type: 'models-for'; agents: string }
+  /**
+   * T-2037: a task page opens (or `open: false`, closes): serve answers its whole task (`task`) and keeps its row whole in
+   * the views while it is open; `tab` is the web front's name for the browser tab that asked (it sets it)
+   */
+  | { type: 'get-task'; task: string; open?: boolean; tab?: string }
+  /** T-2037: a page that shows a part of the view opens (or `open: false`, closes): serve sends it in the views while it is open */
+  | { type: 'get-part'; part: ViewPart; open?: boolean; tab?: string }
