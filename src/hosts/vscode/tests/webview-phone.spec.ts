@@ -317,10 +317,17 @@ function html(node: Renderable): string {
 type BranchesExports = { BranchesView: (p: { blocks?: readonly PanelBranches[]; onTask: (id: string) => void }) => Renderable }
 let branchesView: Promise<BranchesExports> | undefined
 function loadBranches(): Promise<BranchesExports> {
-  branchesView ??= (async () => {
+  branchesView ??= loadWebview<BranchesExports>('now-branches.tsx')
+  return branchesView
+}
+let mocked = false
+/** a webview module with React mocked to plain markup and the bridge and ui stubbed */
+async function loadWebview<T>(name: string): Promise<T> {
+  const from = join(webview, name)
+  if (!mocked) {
+    mocked = true
     const el = (type: unknown, props: Record<string, unknown> | null, key?: unknown): VNode => ({ type, props: { ...(props ?? {}), ...(key === undefined ? {} : { key }) } })
     const tag = (name: string) => (props: Record<string, unknown>) => el(name, props)
-    const from = join(webview, 'now-branches.tsx')
     const pkg = (name: string, factory: () => Record<string, unknown>) => {
       let at = name
       try {
@@ -338,9 +345,8 @@ function loadBranches(): Promise<BranchesExports> {
     pkg('remark-gfm', () => ({ default: () => undefined }))
     mock.module(join(webview, 'bridge.ts'), () => ({ ask: async () => undefined, tell: () => undefined, onMessage: () => () => undefined, getDraft: () => '', setDraft: () => undefined, getSelectedTask: () => null, setSelectedTask: () => undefined, getTimelineOpen: () => null, setTimelineOpen: () => undefined, getWebviewState: () => ({}), patchWebviewState: () => ({}), surface: 'panel', webBoard: false, boundTo: () => undefined }))
     mock.module(join(webview, 'ui.ts'), () => ({ Badge: tag('span'), Button: tag('button'), Collapsible: tag('section'), ProgressRing: tag('span'), TabHeader: tag('button'), TabPanel: tag('div'), Tabs: tag('div'), Textarea: tag('textarea'), Textfield: tag('input'), ToolbarButton: tag('button'), Checkbox: tag('input'), Option: tag('option'), SingleSelect: tag('select'), markCodicons: () => undefined, focusMe: () => undefined, valueOf: (e: { target: { value?: string } | null }) => e.target?.value ?? '' }))
-    return (await import(from)) as BranchesExports
-  })()
-  return branchesView
+  }
+  return (await import(from)) as T
 }
 /** BranchesView's markup with the phone query answering `phone` (no matchMedia at all: VS Code's tests, a bun probe) */
 async function drawBranches(blocks: readonly PanelBranches[] | undefined, phone: boolean): Promise<string> {
@@ -473,6 +479,57 @@ test.skipIf(!existsSync(CHROME))('T-2047: at 360px on a touch screen each Branch
   } finally {
     chrome.kill()
     await pause(300)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 60000)
+
+// T-2048: the Running view's lanes, drawn as the webview draws them, each running one with its current step
+type LanesExports = { LaneRow: (p: Record<string, unknown>) => Renderable }
+const LONG_STEP = 'cd src/hosts/vscode && bun test tests/webview-phone.spec.ts tests/chat.spec.ts --timeout 600000 2>&1 | tail -40'
+async function drawLanes(): Promise<{ markup: string; ids: string[] }> {
+  const { LaneRow } = await loadWebview<LanesExports>('now-lanes.tsx')
+  const nowMs = Date.now()
+  const iso = (ms: number) => new Date(nowMs - ms).toISOString()
+  const ids = ['T-2101', 'T-2102', 'T-2103']
+  const tasks = ids.map(id => ({ id, title: `A long running task title for ${id} that wraps on a phone`, status: 'doing', branch: `symcc/${id}`, created_at: iso(3_600_000), updated_at: iso(60_000), files: ['src/'], attempts: 1, runs: [{ started: iso(600_000) }], timeline: [] }))
+  const view = panelView({ ...emptyBoard(), tasks } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  const steps = [
+    { atMs: nowMs, kind: 'tool', tool: 'Bash', text: LONG_STEP, status: 'running' },
+    { atMs: nowMs, kind: 'thinking', text: 'which file holds the lane row' },
+    { atMs: nowMs, kind: 'text', text: 'x' },
+  ]
+  const markup = view.lanes.map((lane, i) => html(LaneRow({ lane, step: steps[i], task: view.tasks.find(t => t.id === lane.id), stages: view.stages, columns: view.laneColumns, onSay: () => undefined, onTask: () => undefined }))).join('')
+  return { markup: `<ul class="rows lanes">${markup}</ul>`, ids: view.lanes.map(l => l.id) }
+}
+
+test("T-2048: a running lane's current step is a line of its own, lane-step, which only the phone rule hides", async () => {
+  const { markup, ids } = await drawLanes()
+  expect(ids.length).toBe(3)
+  expect(markup.match(/class="row-sub lane-step"/g)?.length).toBe(3)
+  expect(markup).toContain(`Bash: ${esc(LONG_STEP)}`)
+  expect(/\.row-sub\.lane-step \{[^}]*display: none/.test(blocks(read('now.css'), PHONE))).toBe(true)
+  expect(offPhone(read('now.css'))).not.toContain('lane-step')
+})
+
+test.skipIf(!existsSync(CHROME))('T-2048: on a touch phone a running lane shows no current step line; at a desktop width or with a mouse it does', async () => {
+  const { markup } = await drawLanes()
+  const dir = mkdtempSync(join(tmpdir(), 'symcc-lanes-'))
+  const file = join(dir, 'lanes.html')
+  writeFileSync(file, `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${read('styles.css')}\n${read('now.css')}</style></head><body><div class="now"><aside class="now-views"><div class="views">${markup}</div></aside></div></body></html>`)
+  const page = await chromePage()
+  const SEEN = `JSON.stringify({ W: innerWidth, scrollW: document.documentElement.scrollWidth, steps: document.querySelectorAll('.lane-step').length, shown: [...document.querySelectorAll('.lane-step')].filter(e => e.getClientRects().length).length, rows: [...document.querySelectorAll('.lane .row')].filter(e => e.getClientRects().length).length, tracks: [...document.querySelectorAll('.lane .lane-track')].filter(e => e.getClientRects().length).length })`
+  const look = async (width: number, touch: boolean) => {
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: false })
+    await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 })
+    await page.cdp('Page.navigate', { url: `file://${file}` })
+    await pause(500)
+    return JSON.stringify(await page.run<object>(SEEN))
+  }
+  try {
+    for (const width of [320, 375, 480]) expect(`${width}px touch: ${await look(width, true)}`).toBe(`${width}px touch: ${JSON.stringify({ W: width, scrollW: width, steps: 3, shown: 0, rows: 3, tracks: 3 })}`)
+    for (const [width, touch] of [[375, false], [1280, false], [1280, true]] as const) expect(`${width}px ${touch ? 'touch' : 'mouse'}: ${await look(width, touch)}`).toBe(`${width}px ${touch ? 'touch' : 'mouse'}: ${JSON.stringify({ W: width, scrollW: width, steps: 3, shown: 3, rows: 3, tracks: 3 })}`)
+  } finally {
+    await page.close()
     rmSync(dir, { recursive: true, force: true })
   }
 }, 60000)
