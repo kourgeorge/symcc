@@ -180,7 +180,7 @@ async function main() {
     },
     command: a => {
       const img = image()
-      return img ? containerRunner(nodeProcessSystem, { image: img, root: S.root || root, session: sessionId, ...model }).command(a) : plain.command(a)
+      return img ? containerRunner(nodeProcessSystem, { image: img, root: S.root || root, session: sessionId, projects: Object.values(S.projects), ...model }).command(a) : plain.command(a)
     },
     // a container run has no session to continue (the container is gone)
     session: out => (image() ? undefined : plain.session?.(out)),

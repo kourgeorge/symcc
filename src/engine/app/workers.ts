@@ -13,7 +13,7 @@ import { loadRoles } from './roles'
 import { checkerName, cleanFolder } from './checker'
 import { loadKinds } from './kinds'
 import { checkerRuns, S, agentsBusy, onHere, workers, starting, queuedWorkers, type Worker, notReady, checkerNotReady, heard, finishing, approving, stopped, isOwnAgent, rememberOnBoard, adoptedCheckers, hasWorker, busyHere, checkedAnywhere, checkingTries, checkingKey } from './state'
-import { type Host, type HostAgent, type HostAgentStarted, ENDED_STATUSES, agentState, notReadyYet } from '../host'
+import { type Host, type HostAgent, type HostAgentStarted, ENDED_STATUSES, agentState, notReadyYet, setupProblem } from '../host'
 import { startAgent, startCancelled, claimNote } from './starts'
 import { load, change, now, aboutToWait, holdPublish } from './store'
 import { timed } from './slow-log'
@@ -291,6 +291,17 @@ async function workerStarted(host: Host, id: string, before: BoardTask, dir: str
           const cur = find(x, id)
           return cur?.status === 'doing' && cur.live?.phase === 'claimed' && cur.attempts === claimed && !handedBack(cur) ? putTask(x, unclaimed(cur, now())) : x
         }).catch(() => undefined)
+      return
+    }
+    // A setup problem (no login, no container program, an unusable image) is not the task's: it goes back to do as it
+    // was, with no try counted; the owner was told once where it was found. The next pump tries again.
+    if (setupProblem(err)) {
+      notReady.delete(id)
+      await change(host, x =>
+        find(x, id)?.status === 'doing' && find(x, id)?.live?.session === S.me
+          ? patchTask(x, id, { status: 'todo', attempts: before.attempts, branch: before.branch, note: before.note, runs: before.runs }, now())
+          : x,
+      )
       return
     }
     const misses = notReady.get(id) ?? 0

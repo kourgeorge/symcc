@@ -334,6 +334,27 @@ test('T-1526: the check runs once for several starts and again after the image c
   }
 }, 60_000)
 
+/** a system whose container program is podman and whose image check runs `script` in sh instead */
+function checkSys(script: string): Pick<ProcessSystem, 'run' | 'spawn' | 'sleep'> {
+  return {
+    run: (argv, cwd) => (argv[0] === 'podman' && argv[1] === 'info' ? { status: 0, stdout: '' } : nodeProcessSystem.run(argv, cwd)),
+    spawn: (_prog, _args, o) => nodeProcessSystem.spawn('sh', ['-c', script], o),
+    sleep: ms => nodeProcessSystem.sleep(ms),
+  }
+}
+
+test('T-1543: an image check that hangs is stopped at its time limit, not kept, and a failed one names its first error line', async () => {
+  const slow = imageChecker(checkSys('exec sleep 30'), 300)
+  const t0 = Date.now()
+  expect(await slow('img')).toBe("the container image img can't be checked: the check did not run (it took over 1 minute)")
+  expect(Date.now() - t0 < 10_000).toBe(true)
+  const t1 = Date.now()
+  await slow('img')
+  expect(Date.now() - t1 >= 250).toBe(true)
+  const bad = imageChecker(checkSys('echo >&2; echo "Error: image not known" >&2; echo more >&2; exit 125'))
+  expect(await bad('img')).toBe("the container image img can't be checked: the check did not run (Error: image not known)")
+}, 60_000)
+
 test('T-1711: the CLI gives the container runner the project\'s top folder when started with --root .', async () => {
   const f = await withFakePodman()
   try {

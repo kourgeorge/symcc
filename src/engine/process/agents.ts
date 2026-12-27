@@ -8,7 +8,7 @@ import type { Host, HostAgent, HostAgentStart } from '../host'
 import type { AgentRunEnd } from '../app/symcc'
 import { basePromptFor, withoutSymccTools } from '../core/prompts'
 import { scoutWithoutSymccTools } from '../core/scouts'
-import { SYMCC_WORDS } from '../host'
+import { SYMCC_WORDS, setupError } from '../host'
 import { DEFAULT_NAME } from '../name'
 import type { ProcessChild, ProcessSignal, ProcessSystem } from './system'
 import { recordEditor, taskInName, type ProcessEntry, type ProcessRecord } from './record'
@@ -106,7 +106,7 @@ export function processAgents(runner: AgentRunner, onEnd: (agentId: string, end:
   return {
     async spawn(a) {
       const problem = await runner.check?.()
-      if (problem) throw new Error(problem)
+      if (problem) throw setupError(problem)
       const { argv, stdin, env } = runner.command({ ...a, prompt: withBasePrompt(a) })
       const id = `${runner.name}-${++n}-${Date.now().toString(36)}`
       launch(id, a, argv, stdin, env)

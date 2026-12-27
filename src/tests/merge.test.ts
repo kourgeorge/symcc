@@ -48,7 +48,7 @@ import { ranOutOfTime } from'../engine/core/test-timeout'
 import { claimLead } from '../engine/app/lead'
 import { finishing as finishingSet } from '../engine/app/state'
 import { CLAUDE_WORDS } from '../hosts/claude/host'
-import { SYMCC_WORDS } from '../engine/host'
+import { SYMCC_WORDS, setupError } from '../engine/host'
 import { change, load, saveBoard, takeLock, dropLock } from '../engine/app/store'
 import { TOOLS, runTool, allowAskedFiles, refuseAskedFiles } from '../engine/app/tools'
 import { ownerSettings } from '../engine/app/settings-save'
@@ -9098,6 +9098,23 @@ test("T-491: a worker type not loaded yet puts the task back as it was twice (no
   expect(t.status).toBe('failed')
   expect(t.note!.startsWith("couldn't start: Agent type 'symcc:worker' not found")).toBe(true)
   expect(cantStartLines().length).toBe(1)
+  cleanUp()
+})
+
+test('T-1543: a setup problem (no login, no container program, a bad image) puts the task back as it was every time: no try counted, never failed', async () => {
+  const c = await cantStartWorld(() => Promise.reject(setupError('container is set, but no login is set')), { note: 'waiting for its turn', runs: [{ started: ISO, ended: ISO }] })
+  const runs = (await c.t1()).runs
+  for (const n of [1, 2, 3, 4]) {
+    await pump(c.w.$)
+    const t = await c.t1()
+    expect(c.spawned()).toBe(n)
+    expect(t.status).toBe('todo')
+    expect(t.attempts).toBe(0)
+    expect(t.branch ?? null).toBeNull()
+    expect(t.note).toBe('waiting for its turn')
+    expect(t.runs).toEqual(runs)
+    expect(cantStartLines()).toEqual([])
+  }
   cleanUp()
 })
 

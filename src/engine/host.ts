@@ -86,6 +86,17 @@ export function notReadyYet(err: unknown): boolean {
   return (err as { notReady?: unknown } | null)?.notReady === true
 }
 
+/**
+ * Whether an error from host.agents.spawn is a setup problem, not the task's: no login token, no container program, an
+ * image that can't be used. The task goes back to do as it was (no try counted) and the owner is told once.
+ */
+export function setupProblem(err: unknown): boolean {
+  return (err as { setup?: unknown } | null)?.setup === true
+}
+
+/** An error marked as a setup problem (see setupProblem). */
+export const setupError = (text: string): Error => Object.assign(new Error(text), { setup: true as const })
+
 /** A panel symcc can open (the board): its id and title; `focus` gives it the keyboard and lets Esc close it. */
 export type HostPaneOpen = { id: string; title?: string; focus?: true; closeOnEscape?: true }
 

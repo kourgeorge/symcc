@@ -77,7 +77,7 @@ your-project/
     │                     it moves to events-archive-<time>.jsonl
     ├── evidence.jsonl    where agents struggled: refusals, stops, questions, verdicts (see Task events)
     ├── stats.html        the page `/symcc-stats html` writes
-    ├── processes.json    the agent processes running now (Node host only)
+    ├── processes.json    the agent processes running now (the Node host's agents, and container agents on every host)
     ├── org-mem.md        organizational memory (org-mem): short notes for the agents, kept by the lead (see [Organizational memory](org-mem.md))
     ├── org-mem/          the longer details of some notes, one file per note (<id>.md)
     ├── org-mem-topics.json  the file patterns of org-mem topics that only some tasks get
