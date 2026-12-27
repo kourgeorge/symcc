@@ -691,6 +691,14 @@ The page gets its updates over an event stream. Where a link can't carry one (so
 add `&poll=1` to it: the page then asks for updates with long polls instead. It also switches by itself when
 the stream fails to open twice.
 
+When symcc notifies (a task merged, or something needs you), the page plays it too, as the
+[`notify` setting](board.md) says: `voice` speaks "symcc: T-3 done" in the browser, `sound N` plays a short
+chime (one for done, another for needs you, per set), `off` nothing; the computer driving the board still plays
+as before. A browser plays sound only after you touch the page, so the first tap or click turns it on. It plays
+only while the page is on screen, not while its tab is hidden or the phone is locked, and what it missed is not
+played later. **Sound on this device** (on/off, in the ⋯ menu on a phone and under Settings → Board and alerts;
+on by default, kept in that browser) mutes one browser, e.g. a board open on the computer that already plays.
+
 #### A host of its own
 
 The web board is a client of its own, like Claude Code, OpenCode or VS Code. It is not a window onto the

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EngineState, ExtensionLine, ExtensionToWebview } from '../../vscode/contract'
-import { BEAT_MS, FRONT_IDS, startWebFront, type WebEvent, type WebFront } from '../web-front'
+import { BEAT_MS, FRONT_IDS, noticeOf, startWebFront, type WebEvent, type WebFront } from '../web-front'
 import { APPEARANCE_KEY, APPEARANCES, BOUND_CLOSED, BOUND_SET, type AppearanceApi } from '../web-words'
 
 type WebResponse = {
@@ -29,7 +29,7 @@ afterAll(async () => {
 })
 
 /** A backend that keeps what it is sent and lets the test say what serve says. */
-async function fake(more: { page?: string; bound?: { folder: string }; editorInfo?: () => ExtensionToWebview; poll?: boolean; pollMs?: number } = {}) {
+async function fake(more: { page?: string; bound?: { folder: string }; editorInfo?: () => ExtensionToWebview; poll?: boolean; pollMs?: number; notified?: string } = {}) {
   const webview = await mkdtemp(join(tmpdir(), 'symcc-front-'))
   dirs.push(webview)
   await writeFile(join(webview, 'webview.js'), '')
@@ -53,6 +53,7 @@ async function fake(more: { page?: string; bound?: { folder: string }; editorInf
       ...(more.bound ? { bound: more.bound } : {}),
       ...(more.poll ? { poll: true } : {}),
       ...(more.pollMs ? { pollMs: more.pollMs } : {}),
+      ...(more.notified ? { notified: more.notified, noticeMs: 20 } : {}),
     },
   )
   fronts.push(front)
@@ -881,4 +882,53 @@ test('T-2032: a patch for another view than the page holds makes it post ready (
   run.stream.onmessage!({ data: JSON.stringify(patch3) })
   expect(run.posted).toEqual([{ type: 'ready' }, { type: 'ready' }])
   await tab.stop()
+})
+
+test('T-2045: a new notice in the engine notice file reaches the tabs listening then, with its line, needs you and set', async () => {
+  const notified = join(await mkdtemp(join(tmpdir(), 'symcc-notice-')), 'notified.json')
+  dirs.push(dirname(notified))
+  const note = (n: Record<string, unknown>) => writeFile(notified, JSON.stringify(n) + '\n')
+  // the notice already there when the board starts is old news: no tab gets it
+  await note({ at: Date.now(), line: 'symcc: T-1 done', needs_you: false, notify: 'voice', set: 1 })
+  const { front, base } = await fake({ notified })
+  const tab = await stream(base, front.token, 'a')
+  const { seq } = (await pollOnce(base, front.token, 'p').answer).body!
+  const polled = pollOnce(base, front.token, 'p', seq)
+  await pause(150)
+  expect(tab.events.some(e => e.data.type === 'web-notice')).toBe(false)
+
+  await note({ at: Date.now(), line: 'symcc: T-3 done', needs_you: false, notify: 'sound 4', set: 4 })
+  const got = await tab.waitFor(e => e.data.type === 'web-notice')
+  expect(got.data).toEqual({ type: 'web-notice', line: 'symcc: T-3 done', needsYou: false, notify: 'sound 4', set: 4 })
+  expect((await polled.answer).body!.messages.map(m => m.data)).toEqual([got.data])
+
+  // bad text, an older one and the same one again send nothing; the next good one still goes
+  await writeFile(notified, '{not json')
+  await pause(120)
+  await note({ at: Date.now() - 60_000, line: 'symcc: T-4 done', needs_you: false, notify: 'voice', set: 1 })
+  await pause(120)
+  await note({ at: Date.now(), line: 'symcc: T-5 failed its tests', needs_you: true, notify: 'voice', set: 2 })
+  const next = await tab.waitFor(e => e.data.type === 'web-notice' && e.data.line !== 'symcc: T-3 done')
+  expect(next.data).toEqual({ type: 'web-notice', line: 'symcc: T-5 failed its tests', needsYou: true, notify: 'voice', set: 2 })
+  await pause(120)
+  expect(tab.events.filter(e => e.data.type === 'web-notice').length).toBe(2)
+
+  // a tab that comes later does not get a notice sent before it came
+  const late = await stream(base, front.token, 'b')
+  await pause(150)
+  expect(late.events.some(e => e.data.type === 'web-notice')).toBe(false)
+  await tab.stop()
+  await late.stop()
+})
+
+test('T-2045: noticeOf takes only a whole notice', () => {
+  const good = { at: 5, line: 'symcc: T-3 done', needs_you: true, notify: 'sound 7', set: 7 }
+  expect(noticeOf(JSON.stringify(good))).toEqual({ at: 5, message: { type: 'web-notice', line: 'symcc: T-3 done', needsYou: true, notify: 'sound 7', set: 7 } })
+  expect(noticeOf(null)).toBe(undefined)
+  expect(noticeOf('')).toBe(undefined)
+  expect(noticeOf(JSON.stringify({ ...good, notify: 'off' }))).toBe(undefined)
+  expect(noticeOf(JSON.stringify({ ...good, notify: 'sound 9' }))).toBe(undefined)
+  expect(noticeOf(JSON.stringify({ ...good, needs_you: 'yes' }))).toBe(undefined)
+  expect(noticeOf(JSON.stringify({ ...good, line: 'x'.repeat(5000) }))!.message.line.length).toBe(300)
+  expect(noticeOf(JSON.stringify({ ...good, set: 99 }))!.message.set).toBe(1)
 })

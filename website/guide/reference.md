@@ -237,7 +237,12 @@ Git, merges and tests run in the task's project repo. Worker copies live under t
 symcc looks once per session for these programs (it only checks they exist, it plays
 nothing). A choice whose program is missing can't be turned on, and the answer says what to
 install. If the board was set on another computer and its choice can't play here, you are
-told once and nothing plays; the setting is kept. Only the session driving the board plays.
+told once and nothing plays; the setting is kept. Only the session driving the board plays
+on the computer itself. An open [web board](clients.md#7-the-web-board-in-your-phones-browser) plays the same notice in its browser too (also on a phone):
+`voice` with the browser's own speech, `sound N` with short tones it makes, one for done and one for needs you, per
+set. It starts after the first tap or click on the page and plays only while the page is on screen (not in a
+hidden tab or on a locked phone; nothing is kept for later), and **Sound on this device: off** in its ⋯ menu or
+Settings mutes that browser.
 
 | System | `sound` | `voice` |
 |---|---|---|

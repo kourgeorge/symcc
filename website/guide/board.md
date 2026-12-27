@@ -314,6 +314,14 @@ The board shows every task, what it is doing now and what it did. This page cove
   notify sound once ("symcc: <project>" out loud for `voice`) and the logo moves for a second; with `notify` `off` it only says "sound is off".
   (OpenCode, Claude Code in VS Code and the symcc VS Code / Cursor extension; Claude Code in a terminal has no mouse clicks on the logo.)
   `/symcc-settings sound` does the same.
+- The [web board](clients.md#7-the-web-board-in-your-phones-browser) plays it too, in the browser, also on a phone: with `voice` the browser says the same
+  line ("symcc: T-3 done", "my app: T-5 needs you"), with `sound N` it plays a short chime made in the browser
+  (one for done and another for needs you, different for each set; they don't sound like the macOS ones), and with `off`
+  nothing. The computer driving the board still plays as before. Browsers play sound only after you touch the page,
+  so the first tap or click on it turns sound on; a notice comes only while the page is on screen: not while its tab
+  is hidden or the phone is locked, and nothing missed is played later. **Sound on this device** (on/off, in the
+  phone's ⋯ menu and under Settings → Board and alerts; on by default) mutes just that browser, e.g. a web board
+  open on the computer that already plays.
 - Panel keys: `a` approve, `x` reject or drop, `d` changes, `p` pause, `u` resume,
   `r` retry, `m` switch approve merge / auto merge, `f` search the tasks, `n` needs review, `1`-`9` a try's worker report on the task
   page (Enter on a line of ▍Runs: that agent's report), `k` / `j` the previous / next task or scout on its page, `t` / `l` / `s` / `c` switch views, `b` back.

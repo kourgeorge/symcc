@@ -101,13 +101,17 @@ export function cronNext(c: CronSpec, fromMs: number): number | null {
   let day = new Date(start.getFullYear(), start.getMonth(), start.getDate())
   for (let i = 0; i < 3000; i++, day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)) {
     if (!dayMatches(c, day)) continue
+    let best: number | null = null
     for (const h of c.hour) {
       for (const m of c.minute) {
+        // a time the clocks skip (spring forward) comes out moved past the jump: like cron, run it then
         const t = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m, 0, 0)
-        if (t.getHours() !== h || t.getMinutes() !== m) continue
-        if (t.getTime() >= from) return t.getTime()
+        if (t.getDate() !== day.getDate()) continue
+        const ms = t.getTime()
+        if (ms >= from && (best === null || ms < best)) best = ms
       }
     }
+    if (best !== null) return best
   }
   return null
 }

@@ -13,10 +13,13 @@ import './sidebar.css'
 import './deps.css'
 import './session.css'
 import { createRoot } from 'react-dom/client'
+import { startWebNotices, type NoticeWindow } from '../../../web/web-notice'
 import { App } from './App'
-import { surface } from './bridge'
+import { surface, webBoard } from './bridge'
 import { Sidebar } from './sidebar'
 import { markCodicons } from './ui'
 
 markCodicons()
+// T-2045: the web board says or chimes symcc's notices here too; VS Code's panel leaves them to the extension
+if (webBoard) startWebNotices(window as unknown as NoticeWindow)
 createRoot(document.getElementById('root')!).render(surface === 'side' ? <Sidebar /> : <App />)

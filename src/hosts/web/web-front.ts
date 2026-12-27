@@ -16,6 +16,7 @@ import { extname, join, resolve, sep } from 'node:path'
 // @ts-ignore: the root and extension typechecks see node types differently (one has node:zlib, one not); typed below (T-2031)
 import * as nodeZlib from 'node:zlib'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
+import type { WebNotice } from './web-notice'
 import { BOUND_CLOSED, BOUND_SET } from './web-words'
 
 /** What serve says, as the front gets it from the backend. */
@@ -72,6 +73,13 @@ export type WebFrontOptions = {
   pollMs?: number
   /** T-2027: the wait added for each wrong token in the last minute from a client (default WRONG_WAIT_MS; tests) */
   wrongWaitMs?: number
+  /**
+   * T-2045: the engine's notice file (<root>/.symcc/notified.json, voice.ts NOTICE_FILE): each new notice in it goes to
+   * every tab listening now as {type:'web-notice'}, for the page to say or chime (webview/web-notice.ts); none: no notices
+   */
+  notified?: string
+  /** T-2045: how often the notice file is read (default NOTICE_MS; tests) */
+  noticeMs?: number
 }
 
 export type WebFront = {
@@ -220,6 +228,27 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
 /** T-2032: how many of the last views the front keeps, to patch a polling tab a view or two behind */
 const VIEWS_KEPT = 4
+
+/** T-2045: how often the engine's notice file is read for a new notice */
+export const NOTICE_MS = 1000
+/** T-2045: a notice older than this when it is first seen is not played (nothing is kept for later) */
+const NOTICE_STALE_MS = 30_000
+/** T-2045: a polling tab whose last answer went this recently is still listening (its next poll comes at once) */
+const NOTICE_POLL_GAP_MS = 5_000
+/** T-2045: the notice file's text as a tab's message and its time, or undefined when it is not one */
+export function noticeOf(text: string | null): { at: number; message: WebNotice } | undefined {
+  let n: unknown
+  try {
+    n = JSON.parse(text ?? '')
+  } catch {
+    return undefined
+  }
+  if (!isRecord(n) || typeof n.at !== 'number' || typeof n.line !== 'string' || typeof n.needs_you !== 'boolean') return undefined
+  const notify = n.notify
+  if (notify !== 'voice' && !(typeof notify === 'string' && /^sound [1-7]$/.test(notify))) return undefined
+  const set = typeof n.set === 'number' && n.set >= 1 && n.set <= 7 ? Math.floor(n.set) : 1
+  return { at: n.at, message: { type: 'web-notice', line: n.line.slice(0, 300), needsYou: n.needs_you, notify, set } }
+}
 
 /**
  * T-2032: what changed in the board's view, for a tab that holds view `base`: page.html applies it and gets view `vn`.
@@ -803,10 +832,36 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     }
   }, o.beatMs ?? BEAT_MS)
 
+  // T-2045: each new notice in the engine's file goes to the tabs listening now: a stream, or a poll held open. It is
+  // kept for none (no backlog, nothing for a tab that comes later), and the one already there at start is not played
+  let noticeAt: number | undefined
+  let reading = false
+  const readNotice = async () => (o.notified ? noticeOf(await readFile(o.notified, 'utf8').catch(() => null)) : undefined)
+  if (o.notified) noticeAt = (await readNotice())?.at ?? 0
+  const notices = o.notified
+    ? setInterval(async () => {
+        if (reading) return
+        reading = true
+        try {
+          const n = await readNotice()
+          if (!n || n.at === noticeAt) return
+          const fresh = noticeAt === undefined || n.at > noticeAt
+          noticeAt = n.at
+          if (!fresh || Date.now() - n.at > NOTICE_STALE_MS) return
+          // a polling tab between two polls (its last answer just went) gets it in its next one
+          const now = Date.now()
+          for (const c of clients.values()) if (c.res || c.poll?.waiting || now - (c.poll?.seenMs ?? 0) < NOTICE_POLL_GAP_MS) write(c, n.message)
+        } finally {
+          reading = false
+        }
+      }, o.noticeMs ?? NOTICE_MS)
+    : undefined
+
   let closed: Promise<void> | undefined
   const close = () =>
     (closed ??= (async () => {
       clearInterval(beat)
+      if (notices) clearInterval(notices)
       for (const c of clients.values()) end(c)
       clients.clear()
       await new Promise<void>(done => {

@@ -476,3 +476,93 @@ test.skipIf(!existsSync(CHROME))('T-2047: at 360px on a touch screen each Branch
     rmSync(dir, { recursive: true, force: true })
   }
 }, 60000)
+
+/** headless Chrome on one page, driven over its DevTools socket; `run` gives back what a JSON.stringify expression made */
+async function chromePage() {
+  const profile = mkdtempSync(join(tmpdir(), 'symcc-phone-'))
+  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--allow-file-access-from-files', 'about:blank'], { stdio: 'ignore' })
+  const close = async () => {
+    chrome.kill()
+    await pause(300)
+    rmSync(profile, { recursive: true, force: true })
+  }
+  let port = ''
+  for (let i = 0; i < 200 && !port; i++) {
+    await pause(100)
+    const file = join(profile, 'DevToolsActivePort')
+    if (existsSync(file)) port = readFileSync(file, 'utf8').split('\n')[0] ?? ''
+  }
+  if (!port) throw (await close(), new Error('chrome gave no port'))
+  const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[]
+  const ws = new WebSocket(targets.find(t => t.type === 'page')?.webSocketDebuggerUrl ?? '')
+  await new Promise(done => (ws.onopen = done))
+  let id = 0
+  const waiting = new Map<number, (m: { result?: { result?: { value?: string } } }) => void>()
+  ws.onmessage = e => {
+    const m = JSON.parse(String(e.data))
+    waiting.get(m.id)?.(m)
+    waiting.delete(m.id)
+  }
+  const cdp = (method: string, params: object = {}) =>
+    new Promise<{ result?: { result?: { value?: string } } }>(done => {
+      waiting.set(++id, done)
+      ws.send(JSON.stringify({ id, method, params }))
+    })
+  const run = async <T,>(expression: string) => JSON.parse((await cdp('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value ?? '{}') as T
+  return { cdp, run, close: async () => (ws.close(), await close()) }
+}
+
+// where the chat stands: how far from its bottom, and whether the newest owner and lead messages are wholly in view, above the message box
+const CHAT_AT = `(() => {
+  const s = document.querySelector('.stream'), box = s.getBoundingClientRect(), composer = document.querySelector('.composer').getBoundingClientRect()
+  const seen = el => { if (!el) return false; const r = el.getBoundingClientRect(); return r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= composer.top + 1 }
+  const owners = [...document.querySelectorAll('.msg.owner')], leads = [...document.querySelectorAll('.msg.lead')]
+  return JSON.stringify({ over: s.scrollHeight - s.clientHeight, top: Math.round(s.scrollTop), gap: Math.round(s.scrollHeight - s.scrollTop - s.clientHeight), owner: owners.at(-1)?.textContent.includes('Scroll me down') && seen(owners.at(-1)), lead: seen(leads.at(-1)), leads: leads.length })
+})()`
+
+test.skipIf(!canDraw)('T-2044: sending a message scrolls the chat to its bottom, at desktop size and on a touch phone; a reply alone never pulls the reader down', async () => {
+  const page = await chromePage()
+  try {
+    type At = { over: number; top: number; gap: number; owner: boolean; lead: boolean; leads: number }
+    const at = () => page.run<At>(CHAT_AT)
+    const sizes = [
+      { name: 'desktop', width: 1280, height: 600, touch: false },
+      { name: 'phone', width: 375, height: 740, touch: true },
+    ]
+    for (const size of sizes) {
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false })
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: size.touch, maxTouchPoints: size.touch ? 5 : 1 })
+      await page.cdp('Page.navigate', { url: `file://${preview}?page=now` })
+      await pause(2000)
+      const first = await at()
+      expect(`${size.name}: overflows ${first.over > 200}`).toBe(`${size.name}: overflows true`)
+      // the owner scrolls up to read, then writes and sends
+      await page.run(`(document.querySelector('.stream').scrollTop = 0, '{}')`)
+      await pause(300)
+      expect(`${size.name}: up at ${(await at()).top}`).toBe(`${size.name}: up at 0`)
+      await page.run(`(document.querySelector('.composer-input').focus(), '{}')`)
+      await page.cdp('Input.insertText', { text: 'Scroll me down' })
+      await pause(200)
+      await page.run(`(document.querySelector('[data-action="send"]').click(), '{}')`)
+      await pause(1200)
+      const sent = await at()
+      expect(`${size.name}: sent ${sent.gap <= 1} ${sent.owner}`).toBe(`${size.name}: sent true true`)
+      // the lead's answer streams in and lands below, still in view
+      await pause(3000)
+      const answered = await at()
+      expect(`${size.name}: answered ${answered.leads > first.leads} ${answered.gap <= 1} ${answered.lead}`).toBe(`${size.name}: answered true true true`)
+      // reading older messages while the lead answers: its reply does not pull the view down
+      await page.run(`(document.querySelector('.composer-input').focus(), '{}')`)
+      await page.cdp('Input.insertText', { text: 'Scroll me down again' })
+      await pause(200)
+      await page.run(`(document.querySelector('[data-action="send"]').click(), '{}')`)
+      await pause(1200)
+      await page.run(`(document.querySelector('.stream').scrollTop = 0, '{}')`)
+      await pause(3000)
+      const reading = await at()
+      expect(`${size.name}: reading at ${reading.top}, ${reading.leads > answered.leads}`).toBe(`${size.name}: reading at 0, true`)
+    }
+  } finally {
+    await page.close()
+  }
+}, 120000)
