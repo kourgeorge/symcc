@@ -70,8 +70,9 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     await s.command('symcc-init')
     await mkdir(`${repo}/.symcc/roles`, { recursive: true })
     await writeFile(`${repo}/.symcc/roles/general.md`, '---\ndescription: plain work\nskills: house-style\n---\n')
-    // T-2015: the owner's confirmed preferences, only for the lead
-    await writeFile(`${repo}/.symcc/owner.md`, '## Replies\n- VSC-PROFILE: short answers.\n')
+    // T-2051: the lead's rules, only for the lead; owner.md is never read
+    await writeFile(`${repo}/.symcc/lead.md`, '## Decide on your own\n- VSC-RULE: give +30 min.\n')
+    await writeFile(`${repo}/.symcc/owner.md`, '## Replies\n- VSC-OLD-PROFILE: long answers.\n')
     expect(await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })).toContain('sh check.sh')
     expect(await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })).toContain('added T-1')
     await until(async () => (await board(repo)).tasks[0]?.status === 'done', 60_000, 'T-1 to be done')
@@ -92,13 +93,15 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
     await until(() => lead.some(e => e.type === 'message' && e.from === 'symcc' && e.text.includes('T-1')) && !!sdk.agents.find(a => 'add' in a.tools)?.turns.length, 20_000, 'the lead to be told')
     const leadAgent = sdk.agents.find(a => 'add' in a.tools)!
     expect(leadAgent.turns[0]!.text).toContain('you are the lead')
-    expect(leadAgent.turns[0]!.text).toContain("### The owner's preferences (from .symcc/owner.md; the owner confirmed each; take them into account when you plan, recommend, write tasks and talk to the owner)\n\n## Replies\n- VSC-PROFILE: short answers.")
+    expect(leadAgent.turns[0]!.text).toContain('### Your rules (from .symcc/lead.md;')
+    expect(leadAgent.turns[0]!.text).toContain('"How to work": habits for talking, planning and writing)\n\n## Decide on your own\n- VSC-RULE: give +30 min.')
+    expect(leadAgent.turns[0]!.text).not.toContain('VSC-OLD-PROFILE')
     // the worker (and any other agent) never gets it
     const others = sdk.agents.filter(a => a !== leadAgent)
     expect(others).toContain(w)
     for (const a of others) for (const t of a.turns) {
-      expect(t.text).not.toContain('VSC-PROFILE')
-      expect(t.text).not.toContain("The owner's preferences (from")
+      expect(t.text).not.toContain('VSC-RULE')
+      expect(t.text).not.toContain('### Your rules (from')
     }
     expect(leadAgent.options.cwd).toBe(repo)
   } finally {

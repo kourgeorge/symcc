@@ -4,8 +4,8 @@
 // VS Code stacks views in a side bar: what needs the owner (each decided in place when opened), what runs, what's next.
 // Settings and the Guide open in place of the tab's page, with no tab shown as selected.
 // On a phone (T-2043) the tabs move to a bottom bar (Chat, Now, Tasks, Scouts, More) under a one-row header.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem, SymccUpdate } from '../../protocol'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem, SymccUpdate, WebBoardState } from '../../protocol'
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
 import { ask, boundTo, getDraft, getSelectedTask, getTimelineOpen, getWebviewState, onMessage, patchWebviewState, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
@@ -44,8 +44,9 @@ export type Lead = { settings: LeadSettings; models: ModelInfo[]; modelsByAgent?
  * and the owner's own model providers with which have a key; null from an extension from before. `web`: the page runs in
  * the web board, whose server sends this with the extension's defaults and drops every change (T-1840). `bound`: the
  * web board is VS Code's own chat (T-1987), whose project folder this is: VS Code's settings, shown read-only.
+ * `webBoard` (T-2049): the web board the extension serves itself, as its own message last said (none from an older one).
  */
-export type EditorInfo = Omit<Extract<ExtensionToWebview, { type: 'editor' }>, 'type'> & { web?: true; bound?: string }
+export type EditorInfo = Omit<Extract<ExtensionToWebview, { type: 'editor' }>, 'type'> & { web?: true; bound?: string; webBoard?: WebBoardState }
 
 type SessionDataMsg = { id: number; agent: string; steps: PanelStep[]; source: 'file' | 'memory' | 'empty' }
 type SymccHooks = {
@@ -67,6 +68,7 @@ export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHo
   const [trees, setTrees] = useState<WorktreeList | null>(null)
   const [editor, setEditor] = useState<EditorInfo | null>(null)
   const [update, setUpdate] = useState<SymccUpdate | null>(null)
+  const [webBound, setWebBound] = useState<WebBoardState | null>(null)
   const h = useRef<SymccHooks>({})
   h.current = typeof hooks === 'function' ? { onGo: hooks } : (hooks ?? {})
 
@@ -87,12 +89,15 @@ export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHo
       else if (m.type === 'worktrees') setTrees({ list: m.list, atMs: m.atMs, ...(m.error ? { error: m.error } : {}) })
       else if (m.type === 'go') h.current.onGo?.(m.page, m.task)
       else if (m.type === 'symcc-update') setUpdate(m.update)
+      else if (m.type === 'web-board') setWebBound(m.board)
       else if (m.type === 'editor') setEditor({ version: m.version, settings: m.settings, folders: m.folders, ...(m.symcc ? { symcc: m.symcc } : {}), ...(m.models ? { models: m.models } : {}), ...(webBoard ? { web: true as const } : {}), ...(boundTo() ? { bound: boundTo() } : {}) })
     })
     tell({ type: 'ready' })
     return off
   }, [])
-  return { view, chat, clearedMs, busy, engine, network, steps, lead, trees, editor, update }
+  // The web board's own page never gets one (only VS Code's webviews do), and shows none if it did.
+  const withWeb = useMemo(() => (editor && webBound && !webBoard ? { ...editor, webBoard: webBound } : editor), [editor, webBound])
+  return { view, chat, clearedMs, busy, engine, network, steps, lead, trees, editor: withWeb, update }
 }
 
 /** A short line that says how an action went, gone after a few seconds (an error stays longer). */

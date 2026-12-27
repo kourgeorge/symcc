@@ -65,6 +65,8 @@ export type WebFrontOptions = {
    */
   bound?: { folder: string }
   log?: (line: string) => void
+  /** T-2049: told the number of tabs connected whenever it changes (a tab connects or leaves) */
+  onTabs?: (n: number) => void
   /** how often a tab's stream gets a heartbeat (default BEAT_MS; tests) */
   beatMs?: number
   /** T-2026: the page long-polls /poll instead of opening /events (data-poll on its body): for a link with no SSE */
@@ -376,6 +378,12 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   /** T-2031: the responses whose request takes gzip */
   const gzipped = new WeakSet<ServerResponse>()
   const clients = new Map<string, Client>()
+  let tabsTold = 0
+  const tabsChanged = () => {
+    if (clients.size === tabsTold) return
+    tabsTold = clients.size
+    o.onTabs?.(tabsTold)
+  }
 
   // T-2026: the backlog a poll catches up from: the newest view and chat, and the last BACKLOG other messages; a poll
   // whose `after` is below `floor` has missed some, and gets the view and chat anew
@@ -729,9 +737,14 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       const old = clients.get(clientId)
       if (old) end(old)
       clients.set(clientId, client)
-      res.on('close', () => {
+      tabsChanged()
+      // a tab that leaves: Node closes res; bun 1.3 closes only req
+      const left = () => {
         if (clients.get(clientId) === client) clients.delete(clientId)
-      })
+        tabsChanged()
+      }
+      res.on('close', left)
+      req.on('close', left)
       return
     }
     if (req.method === 'GET' && url.pathname === '/poll') {
@@ -745,6 +758,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
         if (client) end(client)
         client = { id: clientId, poll: { pending: [], seenMs: Date.now() } }
         clients.set(clientId, client)
+        tabsChanged()
       }
       const p = client.poll!
       if (p.waiting) answer(client, { gap: false, messages: [] })
@@ -830,6 +844,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       if (c.res) write(c, {}, 'beat')
       else if (!c.poll!.waiting && now - c.poll!.seenMs > POLL_GONE_MS) clients.delete(c.id)
     }
+    tabsChanged()
   }, o.beatMs ?? BEAT_MS)
 
   // T-2045: each new notice in the engine's file goes to the tabs listening now: a stream, or a poll held open. It is

@@ -741,6 +741,12 @@ chat too when you typed the command there. There is no second symcc:
 - **One board per project:** a board `/symcc-web` started is stopped first, and you are told. `/symcc-web` on a
   bound board shows its links and says it is bound to VS Code. `/symcc-web stop` never stops it: it tells you
   to run **symcc: Stop web board** in VS Code.
+- **In Settings:** the **Web board** part, at the top of Settings' **Connection and advanced** section, shows the
+  same. When the board is off it shows **Start**, which does the same as the command. When it is on, it shows since
+  when, how many browser tabs are connected now, and each link (this computer, Wi-Fi or phone, and anywhere when the
+  tunnel is on) with **Copy** and **Open**. Under the links are **Stop** and the network warning. The part updates by
+  itself when the board starts or stops and when a tab connects or leaves. Search Settings for "web board" or "phone
+  link" to find it. On the web board itself, the part only says that this page is the web board.
 
 The page comes from the symcc copy in use (`src/hosts/web/page.html`). If that copy has none, update it first.
 

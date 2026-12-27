@@ -4,6 +4,7 @@
 // panel and to the bound board, as extension.ts does. A browser tab is a real SSE stream and POSTs.
 import { afterAll, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { get as httpGet } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { openBoard, type BoardSession } from '../board'
@@ -313,3 +314,43 @@ test("T-2005: /report-page on the bound board serves a report's formatted page f
     await rm(outside, { force: true })
   }
 })
+
+test('T-2049: the bound board tells each time a tab connects or leaves (for the Settings part), and since when it is on', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'symcc-bind-tabs-'))
+  const webview = await mkdtemp(join(tmpdir(), 'symcc-bind-tabs-view-'))
+  dirs.push(root, webview)
+  await writeFile(join(webview, 'webview.js'), '')
+  /** the tab count at each time the board told */
+  const seen: number[] = []
+  let bind: WebBind | undefined
+  const before = Date.now()
+  bind = await startWebBind({
+    root,
+    page: '<html>{{NONCE}}</html>',
+    webview,
+    local: true,
+    engine: { state: () => ({ state: 'ready' }), send: () => undefined },
+    changed: () => void seen.push(bind?.tabs() ?? -1),
+  })
+  binds.push(bind)
+  expect(bind.since >= before && bind.since <= Date.now()).toBe(true)
+  const base = `http://127.0.0.1:${bind.port}`
+  expect(seen).toEqual([])
+  const told = (n: number, what: string) => until(() => seen.length >= n, 10_000, what).then(() => expect(seen.slice(0, n)).toEqual([1, 2, 1, 0].slice(0, n)))
+  /** a browser tab's event stream that really closes its connection when it leaves, as closing a tab does */
+  const open = (client: string) => {
+    const req = httpGet(`${base}/events?token=${bind!.token}&client=${client}`, res => res.resume())
+    req.on('error', () => undefined)
+    return { stop: () => void req.destroy() }
+  }
+  const tab = open('a')
+  await told(1, 'told of the first tab')
+  const other = open('b')
+  await told(2, 'told of the second tab')
+  tab.stop()
+  await told(3, 'told the first tab left')
+  other.stop()
+  await told(4, 'told the last tab left')
+  expect(seen).toEqual([1, 2, 1, 0])
+  expect(bind.tabs()).toBe(0)
+}, 60_000)

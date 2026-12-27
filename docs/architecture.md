@@ -22,7 +22,7 @@ The source is in [`src/`](../src/): the engine in [`src/engine/`](../src/engine/
 
 **Where to add a new feature:** pure logic goes in `src/engine/core/`; what symcc does goes in `src/engine/app/`; Claude Code wiring goes in `src/hosts/claude/`; panel pages go in `src/hosts/claude/ui/`. `src/engine/app/` and `src/engine/core/` must not import `claude-code` or `node:` modules, or name Claude Code's tools: `sh src/tests/host-free.sh` (run by `sh scripts/typecheck.sh`) checks this.
 
-**The owner's profile (T-2015):** `leadGuideText` (`src/engine/app/symcc.ts`), which every client uses for the lead's guide (Claude Code, Copilot, OpenCode, VS Code/Cursor, the MCP `guide` tool), ends with the board folder's `.symcc/owner.md` under one heading, read fresh each time through the host's fs and cut at 4,000 characters with a note (`src/engine/core/owner-profile.ts`); worker, checker and scout prompts never get it.
+**The lead's rules (T-2051, replacing T-2015's `owner.md`):** `leadGuideText` (`src/engine/app/symcc.ts`), which every client uses for the lead's guide (Claude Code, Copilot, OpenCode, VS Code/Cursor, the MCP `guide` tool), ends with the board folder's `.symcc/lead.md` (three parts: Decide on your own, Always ask, How to work) under one heading that says what each part means, read fresh each time through the host's fs and cut at 4,000 characters with a note (`src/engine/core/lead-rules.ts`); `.symcc/owner.md` is no longer read, and worker, checker and scout prompts never get the rules.
 
 **Two rules the loader needs:**
 

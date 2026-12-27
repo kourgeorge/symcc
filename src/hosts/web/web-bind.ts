@@ -48,6 +48,8 @@ export type WebBindOptions = {
   cloudflared?: string
   /** T-2027: how long the bind waits for the tunnel's address (default 20 s; tests) */
   tunnelWaitMs?: number
+  /** T-2049: told when the board changes while it runs: a tab connects or leaves, or the link from anywhere changes */
+  changed?: () => void
 }
 
 export type WebBind = {
@@ -55,6 +57,8 @@ export type WebBind = {
   urls: () => string[]
   port: number
   token: string
+  /** T-2049: when it started (ms) */
+  since: number
   /** the warning under the links when other devices can reach the board ('' with local), and the tunnel's lines */
   warning: string
   /** T-2027: the Cloudflare tunnel, when one was started */
@@ -185,6 +189,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
       ...(o.token !== undefined ? { token: o.token } : {}),
       // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
       notified: join(root, '.symcc', 'notified.json'),
+      ...(o.changed ? { onTabs: () => o.changed?.() } : {}),
       log,
     },
   )
@@ -216,6 +221,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
             log(`cloudflared started again: the link from anywhere is now ${link}`)
             o.engine.send({ op: 'note', text: 'The web board\'s link from anywhere changed (cloudflared started again):', links: [link] })
             void writeInfo().catch(() => undefined)
+            o.changed?.()
           },
         })
         const h = await tunnel.ready
@@ -246,6 +252,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
     urls: front.urls,
     port: front.port,
     token: front.token,
+    since: Date.now(),
     warning,
     ...(tunnel ? { tunnel } : {}),
     tabs: front.tabs,

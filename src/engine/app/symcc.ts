@@ -27,7 +27,7 @@ import { checkerFinished } from './checker'
 import { fileToolHits, scheduleScouts, scoutFinished, scoutTurnEnded } from './scouts'
 import { S, halt, toolName, heard, stopped, workers, scoutRuns, checkerRuns, isOwnAgent } from './state'
 import { load, isOn, now, path, startingText } from './store'
-import { ownerProfileFile, ownerProfileSection } from '../core/owner-profile'
+import { leadRulesFile, leadRulesSection } from '../core/lead-rules'
 import { findRoot } from './project-root'
 import { ownerTurnStarted, releaseHeldLeadLines, takeBoardUpdate } from './tell'
 // T-968: the host attaches this to the owner's prompt (see meanwhileForPrompt)
@@ -70,18 +70,18 @@ export async function leadGuideText(host: Host): Promise<string | undefined> {
   // T-922: a window that doesn't drive gets no board updates and starts no work; the lead says so plainly
   const notDriving = S.driving ? '' : `\n\n${notDrivingText(S.N.name)}`
   const dam = S.chat ? `\n\n${chatPostLine(S.chat)}` : ''
-  return `${leadGuide(host.features)}${await docsLine(host)}${await ownerProfileText(host)}${notDriving}${dam}`
+  return `${leadGuide(host.features)}${await docsLine(host)}${await leadRulesText(host)}${notDriving}${dam}`
 }
 
 /**
- * T-2015: the owner's profile for the lead's guide: the board folder's .<name>/owner.md under its heading (core/owner-profile.ts),
+ * T-2051: the lead's rules for its guide: the board folder's .<name>/lead.md under its heading (core/lead-rules.ts),
  * read fresh on every call, so an edit counts from the next message; '' when the file is missing, empty or can't be read.
  * Only the lead gets it; workers, checkers and scouts never do.
  */
-export async function ownerProfileText(host: Host): Promise<string> {
+export async function leadRulesText(host: Host): Promise<string> {
   if (!S.root) return ''
-  const text = await Promise.resolve().then(() => host.fs.read(path(ownerProfileFile(S.N.dir)))).catch(() => null)
-  const section = ownerProfileSection(text, S.N.dir)
+  const text = await Promise.resolve().then(() => host.fs.read(path(leadRulesFile(S.N.dir)))).catch(() => null)
+  const section = leadRulesSection(text, S.N.dir)
   return section ? `\n\n${section}` : ''
 }
 
