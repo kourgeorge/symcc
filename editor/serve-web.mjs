@@ -161,8 +161,11 @@ import { extname, join, resolve, sep } from "node:path";
 import * as nodeZlib from "node:zlib";
 
 // ../web/web-words.ts
-var BOUND_SET = "set in VS Code";
-var BOUND_CLOSED = "VS Code closed \u2014 this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.";
+var APP = { vscode: "VS Code", claude: "Claude Code" };
+var boundSet = (client = "vscode") => `set in ${APP[client]}`;
+var BOUND_SET = boundSet("vscode");
+var boundClosed = (client = "vscode") => client === "claude" ? "Claude Code closed \u2014 this board was bound to its chat. Run /symcc-web bind in Claude Code again, or start an own web board with /symcc-web." : "VS Code closed \u2014 this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.";
+var BOUND_CLOSED = boundClosed("vscode");
 
 // ../web/web-front.ts
 function reportPageIn(root) {
@@ -247,6 +250,22 @@ var WRONG_WAIT_MS = 200;
 var WRONG_CLIENTS = 1e4;
 var LOOPBACK = /* @__PURE__ */ new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 var VIEWS_KEPT = 4;
+var NOTICE_MS = 1e3;
+var NOTICE_STALE_MS = 3e4;
+var NOTICE_POLL_GAP_MS = 5e3;
+function noticeOf(text) {
+  let n;
+  try {
+    n = JSON.parse(text ?? "");
+  } catch {
+    return void 0;
+  }
+  if (!isRecord(n) || typeof n.at !== "number" || typeof n.line !== "string" || typeof n.needs_you !== "boolean") return void 0;
+  const notify = n.notify;
+  if (notify !== "voice" && !(typeof notify === "string" && /^sound [1-7]$/.test(notify))) return void 0;
+  const set = typeof n.set === "number" && n.set >= 1 && n.set <= 7 ? Math.floor(n.set) : 1;
+  return { at: n.at, message: { type: "web-notice", line: n.line.slice(0, 300), needsYou: n.needs_you, notify, set } };
+}
 var isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function idList(v) {
   if (!Array.isArray(v)) return false;
@@ -320,6 +339,12 @@ async function startWebFront(backend, o) {
 `));
   const gzipped = /* @__PURE__ */ new WeakSet();
   const clients = /* @__PURE__ */ new Map();
+  let tabsTold = 0;
+  const tabsChanged = () => {
+    if (clients.size === tabsTold) return;
+    tabsTold = clients.size;
+    o.onTabs?.(tabsTold);
+  };
   let seq = 0;
   let floor = 0;
   let lastView;
@@ -438,6 +463,7 @@ async function startWebFront(backend, o) {
     }
   };
   const asked = /* @__PURE__ */ new Map();
+  let lastStatus;
   let nextId = FRONT_IDS;
   const toTab = (m) => {
     const to = asked.get(m.id);
@@ -468,6 +494,14 @@ async function startWebFront(backend, o) {
       if (backend.openFile) backend.openFile(a);
       else toAll({ do: "notify", level: "warning", text: `Could not open ${a.path} here (no editor).` }, "host");
     } else if (a.do === "notify" && !a.board) toAll(a, "host");
+    else if (a.do === "toast") toAll(a, "host");
+    else if (a.do === "status") {
+      lastStatus = a;
+      toAll(a, "host");
+    } else if (a.do === "setting") {
+      if (o.bound) log(`setting ${a.key}: a board bound to the editor's chat changes none of its settings; ignored`);
+      else void backend.setting?.(a.key, a.value);
+    }
   });
   const fromPage = (clientId, client, m) => {
     if (m.type === "ready") {
@@ -476,11 +510,12 @@ async function startWebFront(backend, o) {
         write(client, { type: "engine", engine: backend.state() });
         if (backend.editorInfo) write(client, o.bound ? proxyBlank(backend.editorInfo()) : backend.editorInfo());
         viewAgain(client);
+        if (lastStatus) write(client, lastStatus, "host");
       }
     } else if (m.type === "restart") return void backend.restart?.();
     else if (o.bound && BOUND_ONLY.has(m.type)) {
       log(`${m.type}: a board bound to the editor's chat changes none of its settings; ignored`);
-      if (client && typeof m.id === "number") write(client, { type: "reply", id: m.id, ok: false, text: `This board is bound to VS Code's chat: that is ${BOUND_SET}.` });
+      if (client && typeof m.id === "number") write(client, { type: "reply", id: m.id, ok: false, text: `This board is bound to ${o.bound.client === "claude" ? "Claude Code's" : "VS Code's"} chat: that is ${boundSet(o.bound.client)}.` });
       return;
     } else if (m.type === "editor-setting") return void backend.setting?.(m.key, m.value);
     else if (m.type === "open-board") {
@@ -595,7 +630,7 @@ async function startWebFront(backend, o) {
       }
       const nonce = randomBytes(16).toString("base64");
       let html = o.page.replaceAll("{{NONCE}}", nonce).replaceAll("{{TOKEN}}", token);
-      if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-bound="${attr(o.bound.folder)}" data-closed="${attr(BOUND_CLOSED)}">`);
+      if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-bound="${attr(o.bound.folder)}"${o.bound.client === "claude" ? ' data-bound-client="claude"' : ""} data-closed="${attr(boundClosed(o.bound.client))}">`);
       if (o.poll || tunneled) html = html.replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-poll="1">`);
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
       return send(res, 200, html, "text/html; charset=utf-8", {
@@ -641,9 +676,13 @@ async function startWebFront(backend, o) {
       const old = clients.get(clientId);
       if (old) end(old);
       clients.set(clientId, client);
-      res.on("close", () => {
+      tabsChanged();
+      const left = () => {
         if (clients.get(clientId) === client) clients.delete(clientId);
-      });
+        tabsChanged();
+      };
+      res.on("close", left);
+      req.on("close", left);
       return;
     }
     if (req.method === "GET" && url2.pathname === "/poll") {
@@ -655,6 +694,7 @@ async function startWebFront(backend, o) {
         if (client) end(client);
         client = { id: clientId, poll: { pending: [], seenMs: Date.now() } };
         clients.set(clientId, client);
+        tabsChanged();
       }
       const p = client.poll;
       if (p.waiting) answer(client, { gap: false, messages: [] });
@@ -736,10 +776,31 @@ async function startWebFront(backend, o) {
       if (c.res) write(c, {}, "beat");
       else if (!c.poll.waiting && now - c.poll.seenMs > POLL_GONE_MS) clients.delete(c.id);
     }
+    tabsChanged();
   }, o.beatMs ?? BEAT_MS);
+  let noticeAt;
+  let reading = false;
+  const readNotice = async () => o.notified ? noticeOf(await readFile(o.notified, "utf8").catch(() => null)) : void 0;
+  if (o.notified) noticeAt = (await readNotice())?.at ?? 0;
+  const notices = o.notified ? setInterval(async () => {
+    if (reading) return;
+    reading = true;
+    try {
+      const n = await readNotice();
+      if (!n || n.at === noticeAt) return;
+      const fresh = noticeAt === void 0 || n.at > noticeAt;
+      noticeAt = n.at;
+      if (!fresh || Date.now() - n.at > NOTICE_STALE_MS) return;
+      const now = Date.now();
+      for (const c of clients.values()) if (c.res || c.poll?.waiting || now - (c.poll?.seenMs ?? 0) < NOTICE_POLL_GAP_MS) write(c, n.message);
+    } finally {
+      reading = false;
+    }
+  }, o.noticeMs ?? NOTICE_MS) : void 0;
   let closed;
   const close = () => closed ??= (async () => {
     clearInterval(beat);
+    if (notices) clearInterval(notices);
     for (const c of clients.values()) end(c);
     clients.clear();
     await new Promise((done) => {
@@ -761,7 +822,7 @@ async function startWebFront(backend, o) {
 
 // ../web/web-tunnel.ts
 import { spawn as spawn2 } from "node:child_process";
-import { mkdir, readFile as readFile2, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile as readFile2, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 var TUNNEL_WAIT_MS = 2e4;
 var TUNNEL_MARK = "(anywhere, via Cloudflare)";
@@ -800,9 +861,15 @@ async function setTunnelSetting(file, on) {
   if (was !== on) {
     await mkdir(dirname(file), { recursive: true });
     const tmp = `${file}.${Date.now()}.tmp`;
-    await writeFile(tmp, `${JSON.stringify(j, null, 2)}
+    try {
+      await writeFile(tmp, `${JSON.stringify(j, null, 2)}
 `);
-    await rename(tmp, file);
+      await rename(tmp, file);
+    } catch (e) {
+      await rm(tmp, { recursive: true, force: true }).catch(() => {
+      });
+      throw e;
+    }
   }
   if (!on) return was ? "The link from anywhere is off: the next web board starts without cloudflared." : "The link from anywhere is already off.";
   if (was) return "The link from anywhere is already on.";
@@ -986,6 +1053,22 @@ function shownSettings(defaults, set, args) {
 }
 
 // ../web/serve-web.ts
+function browserCommand(platform, url) {
+  if (platform === "darwin") return ["open", [url]];
+  if (platform === "win32") return ["cmd", ["/c", "start", "", url]];
+  return ["xdg-open", [url]];
+}
+function openInBrowser(url, log) {
+  const [cmd, args] = browserCommand(process.platform, url);
+  const failed = (why) => log(`couldn't open a browser (${cmd}: ${why}); open the link yourself`);
+  try {
+    const child = spawn3(cmd, args, { detached: true, stdio: "ignore" });
+    child.on("error", (err) => failed(err.message));
+    child.unref();
+  } catch (e) {
+    failed(e?.message ?? String(e));
+  }
+}
 var defaultSettingsFile = () => join2(homedir(), ".symcc", "web-settings.json");
 async function readWebSettings(file) {
   return parseWebSettings(await readFile3(file, "utf8").catch(() => ""));
@@ -1096,16 +1179,7 @@ async function startWebServer(o) {
     if (text === null) emit({ kind: "editor", action: { do: "notify", level: "warning", text: `Could not open ${a.path} here (${why}).` } });
     else emit({ kind: "editor", action: { do: "show-text", name: a.path, language: "markdown", content: text } });
   };
-  const openFile = (a) => {
-    if (o.code === false) return void showInstead(a, "no editor");
-    const args = a.folder ? [a.path] : ["-g", a.line ? `${a.path}:${a.line}` : a.path];
-    try {
-      const child = spawn3("code", args, { cwd: root, stdio: "ignore" });
-      child.on("error", () => void showInstead(a, "no `code` command on the PATH"));
-    } catch {
-      void showInstead(a, "could not run `code`");
-    }
-  };
+  const openFile = (a) => void showInstead(a, "a web board has no editor");
   const listeners = /* @__PURE__ */ new Set();
   const emit = (e) => {
     for (const l of listeners) l(e);
@@ -1145,6 +1219,8 @@ async function startWebServer(o) {
       ...o.local !== void 0 ? { local: o.local } : {},
       ...o.network ? { network: o.network } : {},
       ...o.token !== void 0 ? { token: o.token } : {},
+      // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
+      notified: join2(root, ".symcc", "notified.json"),
       log
     }
   );
@@ -1174,6 +1250,7 @@ async function startWebServer(o) {
     else notes.push(TUNNEL_NOTE, ...o.tunnel ? [TUNNEL_WARNING] : []);
   }
   const warning = () => [...front.address !== "127.0.0.1" ? [LAN_WARNING] : [], ...notes].join(" ");
+  if (o.open) (o.opener ?? openInBrowser)(front.url, log);
   let closed;
   const close = () => closed ??= (async () => {
     await tunnel?.stop();
@@ -1190,7 +1267,7 @@ function startupError(e, o) {
   if (err.code === "EADDRINUSE") return `symcc web: port ${typeof err.port === "number" ? err.port : o.port ?? 0} is in use; pick another --port, or 0 for any free port`;
   return `symcc web: ${typeof err.message === "string" ? err.message : String(e)}`;
 }
-var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--tunnel] [--set-tunnel on|off] [--background] [serve options]";
+var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--tunnel] [--open] [--set-tunnel on|off] [--background] [serve options]";
 function parseArgs(argv, cwd = process.cwd()) {
   const o = { root: "", args: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -1212,6 +1289,7 @@ function parseArgs(argv, cwd = process.cwd()) {
     else if (a === "--owner-pid") o.ownerPid = Number(value());
     else if (a === "--owner-check-ms") o.ownerCheckMs = Number(value());
     else if (a === "--tunnel") o.tunnel = true;
+    else if (a === "--open") o.open = true;
     else if (a === "--set-tunnel") {
       const v = value();
       if (v !== "on" && v !== "off") return "symcc web: --set-tunnel takes on or off";
@@ -1336,7 +1414,17 @@ if (isMain()) {
     process.exit(o.startsWith("usage") ? 0 : 2);
   }
   if (o.setTunnel) {
-    process.stdout.write(`${await setTunnelSetting(resolve2(o.settings ?? defaultSettingsFile()), o.setTunnel === "on")}
+    const file = resolve2(o.settings ?? defaultSettingsFile());
+    let said = "";
+    try {
+      said = await setTunnelSetting(file, o.setTunnel === "on");
+    } catch (e) {
+      const why = e?.code ?? e?.message ?? String(e);
+      process.stderr.write(`symcc web: could not write ${file}: ${String(why)}
+`);
+      process.exit(1);
+    }
+    process.stdout.write(`${said}
 `);
     process.exit(0);
   }
@@ -1391,9 +1479,11 @@ export {
   LAN_WARNING,
   OWNER_CHECK_MS,
   USAGE,
+  browserCommand,
   defaultSettingsFile,
   linkLine,
   machineNetwork,
+  openInBrowser,
   parseArgs,
   parseWebInfo,
   pidAlive,

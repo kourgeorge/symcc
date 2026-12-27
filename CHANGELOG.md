@@ -4,11 +4,43 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+## 0.7.30 (2026-12-27)
+
+The board's data shape stays 4; nothing is migrated.
+
 ### Added
+- Lead rules: `.symcc/lead.md` holds the lead's rules in three parts (Decide on your own, Always ask, How to work), read at the end of every lead's guide and cut at 4,000 characters. The lead has a `rules` tool (list, add, remove, replace, history) on every host, and each change adds a line to `.symcc/lead-rules-history.jsonl`. The Live tab on every board (web, VS Code/Cursor, OpenCode, Claude Code and `/symcc status`) has a read-only "Lead rules" section with the rules and their latest 5 changes (T-2051, T-2052, T-2053).
+- Web board: the notify voice and chimes play in the browser: in voice mode it speaks the line when a task merges or needs you, in sound mode it plays a chime (done and needs you sound different) (T-2045).
+- Web board on a phone: a one-row header (`𝄞 symcc · project · branch`, the mode chip and a ⋯ menu) and a bottom tab bar (Chat, Now, Tasks, Scouts, More), with Now as its own page (T-2043).
+- Web board: a file's diff opens as text in the page, from a file on the worktree page and from a file (or "All files") in a done task's Changes (T-2076).
+- VS Code/Cursor Settings: a Web board part near the top of "Connection and advanced" starts and stops the bound web board, says when it started and how many tabs are connected, and lists every link with Copy and Open (T-2049).
+- VS Code/Cursor: when the panel is at least 800px wide it has two columns: the lead's chat always on the left, and the header with the tabs Now · Tasks · Worktrees · Scouts · Memory on the right (T-2058).
 - Web board: a `symcc web [folder] [--local] [--tunnel] [--no-open]` command (`bin/symcc`; link it into your PATH, e.g. `ln -s <symcc>/bin/symcc ~/.local/bin/symcc`). It starts the web board for the folder (the current one by default) with no other client and opens the `127.0.0.1` link in your browser; it says so when `node` is not on the PATH. `serve-web` has a matching `--open` flag, which opens only the link for this computer, never the Wi-Fi or tunnel one (T-2078).
 - Claude Code: `/symcc-web bind` now works there too: the web board's chat is this terminal session's own chat, and a message sent on the page reaches the session as "From the web board: …". Permission prompts, the chat's own commands (/model, /plan, /agent, /stop, /clear, /summarize) and settings stay in the terminal, and replies show one message at a time, not word by word. `/symcc-web stop` stops only the board; with the tunnel on, the answer warns that anyone with the link can type into this session (T-2066, T-2067, T-2068).
+- Blog: two new posts, "A lead that learns how you work" and "The stack behind symcc" (model, harness, engine, host, view), both listed in the guide's docs page (T-2041, T-2054, T-2055).
+
+### Changed
+- `.symcc/lead.md` replaces `.symcc/owner.md`; `owner.md` is no longer read (T-2051).
+- A new lead rule counts as a repeat only when it has the same words as one already there (letter case, spacing and punctuation don't count); longer or narrower rules, such as exceptions, are added (T-2070).
+- VS Code/Cursor and web Settings use the other clients' categories in their order (Work, Checks before merging, Workers, Board and alerts, then Projects and scouts and This editor), one line per setting with its control on the right; the Workers heading shows its line (T-2050, T-2071).
+- VS Code/Cursor: the lead's avatar is the codicon robot instead of the 𝄞 mark (T-2057).
+- VS Code/Cursor: after "Reload Window" the lead resumes its saved Copilot or Claude session, so it remembers the chat shown in the panel (T-2065).
+- Web board: text (sessions, file views, diffs) shows in a read-only panel inside the page and notices as one short line at the bottom, never as pop-up tabs or alerts; Copy works on phones, and the tab title shows "(N) symcc" (T-2077).
+- Web board: buttons a browser can't use (some Worktrees buttons, "Open the log") are hidden, and opening a file shows it in the page instead of running `code` on the board's machine (T-2073).
+- Phone Now page: slimmer Branches rows so the graph fits a narrow screen, and no current-command line under each running task (T-2047, T-2048).
+- Chat: sending a message scrolls to the bottom on every host, and it follows the reply from there (T-2044).
+- The idle hint's backlog items are the newest ones (highest task number first after priority), not the oldest (T-2082).
+- README brought up to date: the web and phone board, the shared chat, voice and chimes, lead rules and the Settings page (T-2056).
 
 ### Fixed
+- Scout cron: a time in the hour the clocks skip (spring forward) runs right after the jump on the same day, instead of being dropped (T-2011).
+- VS Code/Cursor: a change to board.json from another window (such as a closed question) is redrawn within about 2 seconds, without Reload Window (T-2064).
+- Web board: the chat's agent picker and the proxy's "Use and restart" now apply their setting (T-2074).
+- VS Code/Cursor and web chat: board notes keep their line breaks, so each `/symcc-web` link shows on its own line (T-2072).
+- Lead's live "working" lines: long tool text stays inside the chat column, cut with "…" and the full text in a tooltip (T-2079).
+- `/symcc-web`: when a tunnel was asked for and none came, the answer says so in one "Tunnel: none." line, with why and what to do (T-2069).
+- Claude Code bind: a passing read error (such as EACCES) on web.json no longer ends the bind; only a missing file does (T-2080).
+- Tests: four timing-sensitive web/VS Code tests pass under heavy machine load (T-2040).
 - Web board bound to Claude Code: the chat no longer shows the Plan/Agent chip, the model picker or the "Lead session" button, which looked like they worked but did nothing (the lead is steered in the terminal); a session request from the page is now logged instead of dropped silently (T-2081).
 - Web board: when `/symcc-web tunnel on|off` can't write the settings file (read-only folder, permissions, full disk), it now says why, e.g. "could not write ~/.symcc/web-settings.json: EACCES", instead of the runtime's version line; `serve-web --set-tunnel` prints that one line, exits 1 with no stack trace and leaves no .tmp file (T-2042).
 

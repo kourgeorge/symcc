@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.7.30
+
+- Carries symcc 0.7.30 (see symcc's CHANGELOG).
+- **Two columns**: at 800px or wider the panel shows the lead's chat on the left and the header with the tabs
+  Now · Tasks · Worktrees · Scouts · Memory on the right (T-2058).
+- **Lead rules**: `.symcc/lead.md` (three parts) replaces `owner.md`; the lead edits it with a `rules` tool, and the
+  Live tab shows the rules and their latest changes (T-2051, T-2052, T-2053, T-2070).
+- **Settings**: the other clients' categories in their order, one line per setting (T-2050, T-2071), and a Web board
+  part that starts and stops the bound web board and lists its links with Copy and Open (T-2049).
+- **Lead**: resumes its saved Copilot or Claude session after Reload Window (T-2065); its avatar is the codicon robot
+  (T-2057); long tool text in its live turn stays inside the chat column (T-2079).
+- **Board changes from another window** (such as a closed question) are redrawn within about 2 seconds (T-2064).
+- **Chat**: sending a message scrolls to the bottom (T-2044); board notes keep their line breaks, so each
+  `/symcc-web` link is on its own line (T-2072).
+- **Web board**: voice and chimes in the browser (T-2045); a phone layout with a bottom tab bar (T-2043) and slimmer
+  Now rows (T-2047, T-2048); text, diffs and notices inside the page (T-2076, T-2077); buttons a browser can't use are
+  hidden (T-2073); the agent picker and proxy box apply (T-2074); and, bound to Claude Code, no Plan/Agent chip, model
+  picker or "Lead session" button (T-2081).
+- **Idle hint**: shows the newest backlog items (T-2082).
+
 ## 0.7.29
 
 - Carries symcc 0.7.29 (see symcc's CHANGELOG).
