@@ -9101,8 +9101,8 @@ test("T-491: a worker type not loaded yet puts the task back as it was twice (no
   cleanUp()
 })
 
-test('T-1543: a setup problem (no login, no container program, a bad image) puts the task back as it was every time: no try counted, never failed', async () => {
-  const c = await cantStartWorld(() => Promise.reject(setupError('container is set, but no login is set')), { note: 'waiting for its turn', runs: [{ started: ISO, ended: ISO }] })
+test('T-1543: a setup problem (no login, no container program, a bad image) puts the task back to do every time: no try counted, never failed, its note and one toast say why', async () => {
+  const c = await cantStartWorld(() => Promise.reject(setupError("the container image img can't be used: claude is missing")), { note: 'waiting for its turn', runs: [{ started: ISO, ended: ISO }] })
   const runs = (await c.t1()).runs
   for (const n of [1, 2, 3, 4]) {
     await pump(c.w.$)
@@ -9111,10 +9111,20 @@ test('T-1543: a setup problem (no login, no container program, a bad image) puts
     expect(t.status).toBe('todo')
     expect(t.attempts).toBe(0)
     expect(t.branch ?? null).toBeNull()
-    expect(t.note).toBe('waiting for its turn')
+    expect(t.note).toBe("can't start yet: the container image img can't be used: claude is missing")
     expect(t.runs).toEqual(runs)
     expect(cantStartLines()).toEqual([])
+    expect(c.w.toasts.filter(x => x.includes('claude is missing')).length).toBe(1)
   }
+  cleanUp()
+})
+
+test('T-1543: a setup problem already told where it was found (container-agents) is not toasted again by the worker start', async () => {
+  const c = await cantStartWorld(() => Promise.reject(setupError('container is set, but no login is set', true)))
+  await pump(c.w.$)
+  await pump(c.w.$)
+  expect((await c.t1()).status).toBe('todo')
+  expect(c.w.toasts.filter(x => x.includes('no login is set'))).toEqual([])
   cleanUp()
 })
 
@@ -9704,6 +9714,22 @@ test('T-1520: with the container setting a merge test command runs in a containe
   const [b1, t1] = boardWith('auto', ['npm test'])
   expect((await checkAndMerge(w2.$, t1, WT, b1)).ok).toBe(true)
   expect(ranTests(w2)).toEqual(['/bin/sh -c npm test'])
+})
+
+test("T-1543: a merge test's container carries the session label the host's agent containers carry (Node CLI: its run's id; else session.id()), so the session's cleanup removes it", async () => {
+  const label = async (agentsSession?: string) => {
+    const seen: (readonly string[])[] = []
+    const w = world({ answer: args => (args.includes('--git-common-dir') ? ok(`${ROOT}/.git\n`) : undefined) })
+    w.$.session = { ...w.$.session, id: async () => 'host-session' }
+    if (agentsSession) w.$.agents = { ...w.$.agents, containerSession: agentsSession }
+    const run = w.$.run.bind(w.$)
+    ;(w.$ as { run: unknown }).run = (argv: readonly string[], o?: { timeoutMs?: number }) => (argv[1] === 'run' ? (seen.push(argv), Promise.resolve({ exitCode: 0, stdout: '', stderr: '' })) : run(argv as string[], o as never))
+    const [b0, t] = boardWith('auto', ['npm test'])
+    await checkAndMerge(w.$, t, WT, { ...b0, container: 'my-image' })
+    return seen[0]!.flatMap((x, i) => (seen[0]![i - 1] === '--label' && x.startsWith('symcc.session=') ? [x] : []))
+  }
+  expect(await label()).toEqual(['symcc.session=host-session'])
+  expect(await label('123-cli-run')).toEqual(['symcc.session=123-cli-run'])
 })
 
 // ---------------- T-1878: a git error in the middle of check-and-merge fails the try cleanly ----------------

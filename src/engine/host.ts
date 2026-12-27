@@ -94,8 +94,11 @@ export function setupProblem(err: unknown): boolean {
   return (err as { setup?: unknown } | null)?.setup === true
 }
 
-/** An error marked as a setup problem (see setupProblem). */
-export const setupError = (text: string): Error => Object.assign(new Error(text), { setup: true as const })
+/** An error marked as a setup problem (see setupProblem); `told`: the owner was already told (else the worker start tells them, once). */
+export const setupError = (text: string, told?: true): Error => Object.assign(new Error(text), { setup: true as const, ...(told ? { told } : {}) })
+
+/** Whether a setup problem's owner was already told where it was found (see setupError). */
+export const setupTold = (err: unknown): boolean => (err as { told?: unknown } | null)?.told === true
 
 /** A panel symcc can open (the board): its id and title; `focus` gives it the keyboard and lets Esc close it. */
 export type HostPaneOpen = { id: string; title?: string; focus?: true; closeOnEscape?: true }
@@ -332,6 +335,12 @@ export interface Host {
      * ended ones, and answers the stopped agents' ids. symcc's orphan pass (stopOrphans) calls it.
      */
     stopLeftovers?: () => Promise<string[]>
+    /**
+     * T-1543: only a host whose own agent processes may run in containers (the Node host): the session label
+     * (`symcc.session`) its containers carry, when that is not session.id(); a merge test's container carries it too,
+     * so this session's cleanup removes it.
+     */
+    containerSession?: string
   }
   /** the names that differ from host to host (see HostWords) */
   words: HostWords

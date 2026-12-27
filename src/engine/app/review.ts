@@ -505,7 +505,8 @@ async function testContainer($: Host, prog: string, image: string, id: string, d
   if (gitDir.startsWith('/') && !gitDir.startsWith(`${dir}/`)) mounts.push({ path: gitDir, mode: 'ro' })
   const name = `symcc-test-${id}-${Date.now().toString(36)}`
   // T-1543: labelled with this session, like an agent's container, so the session's end removes one a quit left running
-  const session = await $.session.id().catch(() => '')
+  // (the Node CLI labels its containers with its own run's id, not session.id())
+  const session = $.agents.containerSession || (await $.session.id().catch(() => ''))
   return { name, argv: containerCommand({ prog, image, name, root: S.root, ...(session ? { session } : {}), mounts, cwd: dir, env: [], run: ['/bin/sh', '-c', cmd] }) }
 }
 

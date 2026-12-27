@@ -87,7 +87,7 @@ async function check(inst: Instance, host: Host): Promise<void> {
       told = text
       host.ui.toast(text)
     }
-    throw setupError(text)
+    throw setupError(text, true)
   }
   const login = (await host.env('CLAUDE_CODE_OAUTH_TOKEN').catch(() => undefined)) || (await host.env('ANTHROPIC_API_KEY').catch(() => undefined))
   if (!login) return problem(NO_LOGIN_TEXT)
@@ -121,7 +121,7 @@ export function adoptContainerAgents(host: Host): void {
       await check(inst, host)
       // the image check runs before the commands below are fetched: a slow one (an image pull) would outlast their answers
       const problem = await inst.runner.check?.()
-      if (problem) throw setupError(problem)
+      if (problem) throw setupError(problem, true)
       // a scout has no folder of its own: it sees the project, read-only. The prompt was written with this host's tool
       // names, which a container agent doesn't have: its ask line says to write the question in the report instead.
       const input = { ...a, cwd: a.cwd ?? S.root, prompt: withoutSymccTools(a.prompt, toolName) }

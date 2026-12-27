@@ -379,3 +379,9 @@ test('T-1711: the CLI gives the container runner the project\'s top folder when 
     await f.done()
   }
 }, 120_000)
+
+test("T-1543: processAgents passes on its runner's container session label (a merge test's container carries it); a runner with none gives none", () => {
+  const runner = containerRunner(fakeSys({ podman: true }).sys, { image: 'img', root: '/p', session: 'cli-run-1' })
+  expect(processAgents({ ...runner, containerSession: 'cli-run-1' }, () => {}, { system: nodeProcessSystem }).containerSession).toBe('cli-run-1')
+  expect('containerSession' in processAgents(runner, () => {}, { system: nodeProcessSystem })).toBe(false)
+})

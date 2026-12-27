@@ -174,6 +174,7 @@ async function main() {
   const checkImage = imageChecker(nodeProcessSystem)
   const runner: AgentRunner = {
     ...plain,
+    containerSession: sessionId,
     check: async () => {
       const img = image()
       return img ? checkImage(img) : undefined

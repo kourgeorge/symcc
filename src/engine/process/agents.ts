@@ -53,6 +53,8 @@ export interface AgentRunner {
   cleanup?(all?: boolean): void
   /** T-1526: before a start: a message when nothing may start (containerRunner: the image can't be used), else undefined */
   check?(): Promise<string | undefined>
+  /** T-1543: the session label its containers carry (see Host['agents'].containerSession) */
+  containerSession?: string
 }
 
 /** The agents processAgents keeps: Host['agents'], plus what a host waits on. */
@@ -104,6 +106,7 @@ export function processAgents(runner: AgentRunner, onEnd: (agentId: string, end:
     signal(r, 'SIGTERM')
   }
   return {
+    ...(runner.containerSession ? { containerSession: runner.containerSession } : {}),
     async spawn(a) {
       const problem = await runner.check?.()
       if (problem) throw setupError(problem)
