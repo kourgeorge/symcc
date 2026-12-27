@@ -6872,10 +6872,10 @@ describe("T-1953: a done task's Changes open in the editor's own diff", () => {
     hint: 'Click a file to see its diff · All files',
   }
 
-  test('each file is a button that asks for its diff-ref, All files asks for all of them; the web board only lists them', async () => {
+  test('each file is a button that asks for its diff-ref, All files asks for all of them; the web board too (T-2076)', async () => {
     await loadChat()
     const { MergedChanges } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/board-page.tsx'))) as typeof import('../extension/webview/board-page')
-    const tree = MergedChanges({ task, changes, web: false }) as unknown as Renderable
+    const tree = MergedChanges({ task, changes }) as unknown as Renderable
     const html = renderToHtml(tree)
     expect(html).toContain('<span class="dseg-success">+2</span>')
     expect(html).toContain('<span class="dseg-error">-1</span>')
@@ -6889,16 +6889,12 @@ describe("T-1953: a done task's Changes open in the editor's own diff", () => {
       { type: 'diff-ref', task: 'T-7', file: 'del.txt' },
       { type: 'diff-ref', task: 'T-7' },
     ])
-    const web = renderToHtml(MergedChanges({ task, changes, web: true }) as unknown as Renderable)
-    expect(web).toContain('+2')
-    expect(web).not.toContain('<button')
-    expect(web).not.toContain('All files')
   })
 
   test('a task whose commits are gone shows only the dim note', async () => {
     await loadChat()
     const { MergedChanges } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/board-page.tsx'))) as typeof import('../extension/webview/board-page')
-    const html = renderToHtml(MergedChanges({ task, changes: { title: 'Changes', rows: [], hint: '', note: 'its commits are no longer in this repo', gone: true }, web: false }) as unknown as Renderable)
+    const html = renderToHtml(MergedChanges({ task, changes: { title: 'Changes', rows: [], hint: '', note: 'its commits are no longer in this repo', gone: true } }) as unknown as Renderable)
     expect(html).toBe('<p class="dim merged-gone">its commits are no longer in this repo</p>')
   })
 })

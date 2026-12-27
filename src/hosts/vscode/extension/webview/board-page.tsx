@@ -502,9 +502,9 @@ function MergedRead({ task }: { task: string }) {
 /**
  * T-1953: a done task's Changes, core's section: a button per file (its name, +added in green, -removed in red) that
  * opens the file's side-by-side diff in the editor, and All files for the editor's multi-file diff; one dim line when
- * git no longer has the task's commits. The web board (no editor) lists the files only.
+ * git no longer has the task's commits. On the web board (no editor) the board answers each with the diff as text (T-2076).
  */
-export function MergedChanges({ task, changes, web = webBoard }: { task: PanelTask; changes: NonNullable<PanelTask['changes']>; web?: boolean }) {
+export function MergedChanges({ task, changes }: { task: PanelTask; changes: NonNullable<PanelTask['changes']> }) {
   const [problem, setProblem] = useState('')
   const open = (file?: string) => {
     setProblem('')
@@ -521,19 +521,13 @@ export function MergedChanges({ task, changes, web = webBoard }: { task: PanelTa
     <div className="merged-changes">
       {changes.note && <p className="dim">{changes.note}</p>}
       <div className="merged-files">
-        {changes.rows.map(r =>
-          web ? (
-            <div key={r.file} className="merged-file">
-              {segs(r)}
-            </div>
-          ) : (
-            <button key={r.file} type="button" className="merged-file" data-file={r.file} title={`Show ${r.file}'s diff`} onClick={() => open(r.file)}>
-              {segs(r)}
-            </button>
-          ),
-        )}
+        {changes.rows.map(r => (
+          <button key={r.file} type="button" className="merged-file" data-file={r.file} title={`Show ${r.file}'s diff`} onClick={() => open(r.file)}>
+            {segs(r)}
+          </button>
+        ))}
       </div>
-      {!web && !!changes.rows.length && (
+      {!!changes.rows.length && (
         <p className="merged-hint">
           <Button secondary onClick={() => open()}>
             All files
