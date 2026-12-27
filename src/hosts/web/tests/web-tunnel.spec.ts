@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ExtensionLine } from '../../vscode/contract'
-import { parseArgs, startLines, startWebServer, type WebOptions, type WebServer } from '../serve-web'
+import { browserCommand, parseArgs, startLines, startWebServer, type WebOptions, type WebServer } from '../serve-web'
 import { startWebBind } from '../web-bind'
 import { startWebFront, WRONG_PER_MINUTE, type WebFront } from '../web-front'
 import { installLine, missingLine, readTunnelSetting, setTunnelSetting, TUNNEL_MARK, TUNNEL_WARNING, tunnelHost } from '../web-tunnel'
@@ -297,3 +297,21 @@ test('T-2042: --set-tunnel on with a settings file that cannot be written says w
     spawnSync('chmod', ['755', locked], { encoding: 'utf8' })
   }
 }, 60_000)
+
+test('T-2078: --open opens only the link for this computer (127.0.0.1), never the Wi-Fi or tunnel one; with no --open nothing is opened', async () => {
+  expect(parseArgs(['--root', '/p', '--open'])).toEqual({ root: '/p', open: true, args: [] })
+  const opened: string[] = []
+  const { web } = await start({ tunnel: true }, { open: true, opener: url => void opened.push(url) })
+  expect(web.urls()).toEqual([`http://127.0.0.1:${web.port}/?token=${web.token}`, `http://192.168.1.5:${web.port}/?token=${web.token}`, `https://${HOST}/?token=${web.token}`])
+  expect(opened).toEqual([`http://127.0.0.1:${web.port}/?token=${web.token}`])
+  const none: string[] = []
+  await start({ tunnel: true }, { opener: url => void none.push(url) })
+  expect(none).toEqual([])
+}, 60_000)
+
+test('T-2078: the browser is opened with open on a Mac, start on Windows and xdg-open elsewhere', () => {
+  const url = 'http://127.0.0.1:5/?token=t'
+  expect(browserCommand('darwin', url)).toEqual(['open', [url]])
+  expect(browserCommand('win32', url)).toEqual(['cmd', ['/c', 'start', '', url]])
+  expect(browserCommand('linux', url)).toEqual(['xdg-open', [url]])
+})

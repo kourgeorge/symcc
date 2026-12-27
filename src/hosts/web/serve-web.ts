@@ -24,6 +24,8 @@
 //       T-2027: with the machine setting `tunnel` on (--set-tunnel on|off sets it; --tunnel: on for this start) it also
 //       starts cloudflared (./web-tunnel.ts) for a https://….trycloudflare.com link from anywhere, put last, waiting at
 //       most 20 s for it; with no cloudflared it starts anyway and says how to install it. --local keeps it off.
+//       T-2078: --open opens the 127.0.0.1 link (never a LAN or tunnel one) in the default browser once it is up;
+//       bin/symcc (`symcc web [folder]`) passes it unless --no-open.
 
 import { spawn } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
@@ -78,6 +80,30 @@ export type WebOptions = {
   tunnelWaitMs?: number
   /** T-2027: the links changed after the start (cloudflared started again with a new address) */
   onLinks?: () => void
+  /** T-2078: open the 127.0.0.1 link in the default browser once the board is up (--open) */
+  open?: boolean
+  /** T-2078: what opens a link (default: openInBrowser; tests: a fake) */
+  opener?: (url: string, log: (line: string) => void) => void
+}
+
+/** T-2078: the command that opens a link in the default browser on this platform: open, start or xdg-open. */
+export function browserCommand(platform: string, url: string): [string, string[]] {
+  if (platform === 'darwin') return ['open', [url]]
+  if (platform === 'win32') return ['cmd', ['/c', 'start', '', url]]
+  return ['xdg-open', [url]]
+}
+
+/** T-2078: opens `url` in the default browser, on its own (never waited for); a failure is one log line. */
+export function openInBrowser(url: string, log: (line: string) => void): void {
+  const [cmd, args] = browserCommand(process.platform, url)
+  const failed = (why: string) => log(`couldn't open a browser (${cmd}: ${why}); open the link yourself`)
+  try {
+    const child = spawn(cmd, args, { detached: true, stdio: 'ignore' })
+    child.on('error', err => failed(err.message))
+    child.unref()
+  } catch (e) {
+    failed((e as Error)?.message ?? String(e))
+  }
 }
 
 /** T-1843: where the web board keeps its machine settings when --settings names no file. */
@@ -312,6 +338,8 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     else notes.push(TUNNEL_NOTE, ...(o.tunnel ? [TUNNEL_WARNING] : []))
   }
   const warning = () => [...(front.address !== '127.0.0.1' ? [LAN_WARNING] : []), ...notes].join(' ')
+  // T-2078: the link for this computer only: a LAN or tunnel link would leave the token on another address
+  if (o.open) (o.opener ?? openInBrowser)(front.url, log)
 
   let closed: Promise<void> | undefined
   const close = () =>
@@ -333,7 +361,7 @@ export function startupError(e: unknown, o: WebOptions): string {
   return `symcc web: ${typeof err.message === 'string' ? err.message : String(e)}`
 }
 
-export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--tunnel] [--set-tunnel on|off] [--background] [serve options]'
+export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--tunnel] [--open] [--set-tunnel on|off] [--background] [serve options]'
 
 /** The command line as WebOptions, or the line to print instead; --root defaults to `cwd` (the current folder). */
 export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptions | string {
@@ -357,6 +385,7 @@ export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptio
     else if (a === '--owner-pid') o.ownerPid = Number(value())
     else if (a === '--owner-check-ms') o.ownerCheckMs = Number(value())
     else if (a === '--tunnel') o.tunnel = true
+    else if (a === '--open') o.open = true
     else if (a === '--set-tunnel') {
       const v = value()
       if (v !== 'on' && v !== 'off') return 'symcc web: --set-tunnel takes on or off'
