@@ -97,7 +97,19 @@ test('T-2066: lines read in parts make the same items as read at once; the histo
 /** A log file on a fake host: stat gives its size in bytes; the runner does `tail -c +N | head -c M` on it. */
 function logHost(start: string | null) {
   const at = { text: start as string | null, reads: 0, fail: false }
-  const bytes = () => (at.text === null ? [] : [...at.text].flatMap(ch => Array(utf8Bytes(ch)).fill(ch) as string[]))
+  // each byte as [its character, its place in the character, the character's length]
+  let made: { text: string | null; list: [string, number, number][] } = { text: null, list: [] }
+  const bytes = () => {
+    if (made.text !== at.text) {
+      const list: [string, number, number][] = []
+      for (const ch of at.text ?? '') {
+        const n = utf8Bytes(ch)
+        for (let k = 0; k < n; k++) list.push([ch, k, n])
+      }
+      made = { text: at.text, list }
+    }
+    return made.list
+  }
   const $ = {
     fs: { stat: async () => (at.text === null ? Promise.reject(new Error('ENOENT')) : { kind: 'file', size: utf8Bytes(at.text), mtimeMs: 0, isLink: false }) },
     run: async (a: string[]) => {
@@ -107,13 +119,18 @@ function logHost(start: string | null) {
       expect(a[5]).toBe('/h/.claude/projects/-my-repo/s1.jsonl')
       const from = Number(a[4]) - 1
       if (at.text !== null && utf8Bytes(at.text) === at.text.length) return { exitCode: 0, stdout: at.text.slice(from, from + Number(a[6])), stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
-      // a byte cut inside a character keeps no part of it (as a decoder that drops a cut end would)
+      // a character cut by the read decodes the way TextDecoder does: one U+FFFD per byte cut off its start, one for
+      // an end cut short
       const part = bytes().slice(from, from + Number(a[6]))
       let out = ''
-      for (let i = 0; i < part.length; ) {
-        const ch = part[i]!
-        const n = utf8Bytes(ch)
-        if (i + n <= part.length && part.slice(i, i + n).every(c => c === ch)) out += ch
+      let i = 0
+      while (i < part.length && part[i]![1] > 0) {
+        out += '�'
+        i++
+      }
+      while (i < part.length) {
+        const [ch, , n] = part[i]!
+        out += i + n <= part.length ? ch : '�'
         i += n
       }
       return { exitCode: 0, stdout: out, stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
@@ -190,6 +207,47 @@ test('T-2066: a big log: the start reads only its end, cuts its first line and k
   expect(await f.poll()).toBe(true)
   expect(f.items()[9]!.text).toBe('after the big one')
   expect(f.items().some(i => i.text.startsWith('yyy'))).toBe(false)
+})
+
+test('T-2066: a big log whose start falls inside a character still reads the next new line', async () => {
+  const filler = owner('😀'.repeat(500))
+  const body: string[] = []
+  while (body.length * utf8Bytes(filler) < PART_BYTES + 10_000) body.push(filler)
+  body.push(owner('end'))
+  const text = body.join('\n') + '\n'
+  // the padding (a broken last line, skipped) that puts the read start on the first byte of an emoji
+  const size = utf8Bytes(text)
+  let pad = 0
+  for (let at = 0, i = 0; i < text.length; ) {
+    const ch = String.fromCodePoint(text.codePointAt(i)!)
+    if (ch === '😀' && at >= size + 1 - PART_BYTES) {
+      pad = at - (size + 1 - PART_BYTES)
+      break
+    }
+    at += utf8Bytes(ch)
+    i += ch.length
+  }
+  for (const shift of [0, 1, 2, 3]) {
+    // the read start moves one byte per shift, through the emoji
+    const w = logHost(text + 'a'.repeat(pad + shift) + '\n')
+    const f = followLog(w.$ as never, PATH, 5)
+    expect(await f.poll()).toBe(true)
+    expect(f.items()[4]!.text).toBe('end')
+    w.at.text += owner('NEW ONE') + '\n'
+    expect(await f.poll()).toBe(true)
+    expect(f.items().map(i => i.text).slice(3)).toEqual(['end', 'NEW ONE'])
+  }
+})
+
+test('T-2066: ! bash lines show as the command, their output is left out; a background task notice is a note', () => {
+  const user = (content: string) => JSON.stringify({ ...base(), type: 'user', message: { role: 'user', content } })
+  const log = [
+    user('<bash-input>git status</bash-input>'),
+    user('<bash-stdout>On branch x</bash-stdout><bash-stderr></bash-stderr>'),
+    user('<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n<summary>Agent "T-1" completed</summary>\n<result>long body</result>\n</task-notification>'),
+    user('<task-notification>\n<task-id>a2</task-id>\n</task-notification>'),
+  ].join('\n')
+  expect(brief(logChat(log).items)).toEqual(['owner: ! git status', 'note: Agent "T-1" completed', 'note: A background task finished'])
 })
 
 test('T-2066: the session log path is under CLAUDE_CONFIG_DIR or ~/.claude; none without a home or id', async () => {

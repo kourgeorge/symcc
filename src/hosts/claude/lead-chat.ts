@@ -97,7 +97,13 @@ function addLine(f: Fold, line: string, n: number): void {
     if (t === null || !t.trim()) return
     f.open = undefined
     if (/^\[Request interrupted by user/.test(t.trim())) return void f.items.push({ key, who: 'note', text: 'Interrupted', atMs })
-    if (t.includes('<local-command-stdout>') || t.includes('<local-command-stderr>')) return
+    if (/<(local-command|bash)-(stdout|stderr)>/.test(t)) return
+    const bash = /<bash-input>([\s\S]*?)<\/bash-input>/.exec(t)?.[1]
+    if (bash !== undefined) return void f.items.push({ key, who: 'owner', text: `! ${bash.trim()}`, atMs })
+    if (t.trimStart().startsWith('<task-notification>')) {
+      const what = /<summary>([\s\S]*?)<\/summary>/.exec(t)?.[1]?.trim() || 'A background task finished'
+      return void f.items.push({ key, who: 'note', text: oneLine(what, NOTE_MAX), atMs })
+    }
     const sent = PLUGIN_SENT.exec(t)
     if (sent) {
       const first = t.slice(sent[0].length).split('\n').find(l => l.trim()) ?? `${sent[1]} plugin`
@@ -231,14 +237,17 @@ export function followLog($: Pick<Host, 'fs' | 'run'>, path: string, cap = CHAT_
         return changed
       }
       const last = text.lastIndexOf('\n') + 1
+      // counted from the log's end when the start is inside it: a start inside a character decodes to replacement
+      // marks whose length is not the cut bytes'
+      const upTo = (i: number) => (from > 0 ? size - utf8Bytes(text.slice(i)) : utf8Bytes(text.slice(0, i)))
       if (last <= cut) {
-        offset = from + utf8Bytes(text.slice(0, cut))
+        offset = upTo(cut)
         return changed
       }
       const r = logChat(text.slice(cut, last), [], undefined, cap)
       items = r.items
       open = r.open
-      offset = from + utf8Bytes(text.slice(0, last))
+      offset = upTo(last)
       return changed || items.length > 0
     }
     while (offset < size) {
@@ -249,7 +258,7 @@ export function followLog($: Pick<Host, 'fs' | 'run'>, path: string, cap = CHAT_
       if (last === 0) {
         // no line end yet: wait for it, unless one line fills a whole part
         if (count < PART_BYTES) return changed
-        offset += utf8Bytes(text)
+        offset += count
         skipping = true
         continue
       }
