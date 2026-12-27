@@ -3979,6 +3979,7 @@ ${lines.join("\n")}${where}
 }
 var ORG_MEM_TITLE = "Organizational memory (org-mem)";
 var ORG_MEM_EMPTY = "No notes yet.";
+var ORG_MEM_ALL = "all";
 var orgMemAbout = (file) => `Notes for the agents: symcc puts ${file} (at most ${ORG_MEM_MAX_LINES} lines) into every new worker's, checker's and scout's prompt. Agents may suggest notes right after they hand back a task (one short follow-up question); the lead decides what goes in. You may edit the file by hand too. A note may have longer details: open it to read them (the lead changes them).`;
 var NOTE_FRONT = /^\s*(?:[-*•]\s+)?(\d{4}-\d{2}-\d{2})\s*(:?)\s*/;
 var TOPIC_FRONT = /^\[([^\]\n]{1,40})\](?:\s+|$)/;
@@ -4002,6 +4003,8 @@ function orgMemNoteKey(text) {
   return h.toString(16).padStart(8, "0").slice(0, 6);
 }
 var orgMemNoteHead = (x) => `#${x.n} \xB7 ${x.date || "written by hand"}`;
+var ORG_MEM_NEWEST = 3;
+var orgMemNewest = (notes, n = ORG_MEM_NEWEST) => notes.slice(0, n);
 function orgMemTopicCounts(notes) {
   const all = orgMemTopics(notes);
   return [...all.filter((x) => x.topic !== TOPIC_UNSORTED), ...all.filter((x) => x.topic === TOPIC_UNSORTED)];
@@ -4070,11 +4073,14 @@ function notProseText(role, bad, undone = false) {
 }
 var CHECKER_DIFF_CHARS = 4e4;
 var OK_LINE = /^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i;
+var OK_LEAD = /^[*_`"'#\s]*ok(?:[.!][*_`"']*(?:\s|$)|[*_`"'\s]*$)/i;
+var PROBLEMS_HEAD = /^[-*_`#\s]*Problems[*_`]*:/i;
+var saysOk = (lines) => OK_LINE.test(lines.at(-1) ?? "") || OK_LEAD.test(lines[0] ?? "") && !lines.some((l) => PROBLEMS_HEAD.test(l));
 function checkerVerdict(answer) {
   const text = splitLearned(String(answer ?? "")).body.trim();
   if (!text) return null;
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (OK_LINE.test(lines.at(-1) ?? "")) return { ok: true };
+  if (saysOk(lines)) return { ok: true };
   const items = checkerProblems(text, Infinity);
   if (items.length && items.every((i) => /^[-*_`\s]*worse than main:\s*none[.*_`\s]*$/i.test(i.trim()))) return { ok: true };
   return { ok: false, report: text };
@@ -4085,7 +4091,7 @@ function handBackEnd(answer) {
   if (!text) return void 0;
   if (/^[\s*_`"'.]*stopped[\s*_`"'.!]*$/i.test(text)) return "stopped";
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (OK_LINE.test(lines.at(-1) ?? "")) return void 0;
+  if (saysOk(lines)) return void 0;
   return lines.some((l) => UNFINISHED_LINE.test(l)) ? "unfinished" : void 0;
 }
 var checkerOutput = (report) => {
@@ -5658,6 +5664,100 @@ var ms = (iso) => {
   return Number.isFinite(n) ? n : void 0;
 };
 
+// ../../engine/core/lead-rules.ts
+var LEAD_RULES_PARTS = ["Decide on your own", "Always ask", "How to work"];
+var leadRulesFile = (dir) => `${dir}/lead.md`;
+var leadRulesHistoryFile = (dir) => `${dir}/lead-rules-history.jsonl`;
+function leadRulesPartOf(s) {
+  const w = String(s ?? "").replace(/^#+\s*/, "").replace(/[:\s]+$/, "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!w) return null;
+  const short2 = { decide: "Decide on your own", ask: "Always ask", how: "How to work" };
+  return LEAD_RULES_PARTS.find((p) => p.toLowerCase() === w) ?? short2[w] ?? null;
+}
+var linesOf = (text) => {
+  const t = String(text ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  return t ? t.split("\n") : [];
+};
+var HEADING2 = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
+var BULLET3 = /^\s*(?:[-*•+]|\d+[.)])\s+(.*\S)\s*$/;
+function leadRulesOf(text) {
+  const lines = linesOf(text);
+  const out = [];
+  let part = null;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const h = HEADING2.exec(l);
+    if (h) {
+      part = leadRulesPartOf(h[1]);
+      continue;
+    }
+    if (!part || !l.trim()) continue;
+    const last = out.at(-1);
+    if (last && last.end === i && /^\s+\S/.test(l) && !BULLET3.test(l)) {
+      last.text = `${last.text} ${l.trim()}`;
+      last.end = i + 1;
+      continue;
+    }
+    const b = BULLET3.exec(l);
+    out.push({ n: out.length + 1, part, text: (b ? b[1] : l).trim(), start: i, end: i + 1 });
+  }
+  return out;
+}
+function leadRulesChanges(text) {
+  const out = [];
+  for (const l of linesOf(text)) {
+    if (!l.trim()) continue;
+    try {
+      const c = JSON.parse(l);
+      if (c && typeof c === "object" && typeof c.at === "string" && typeof c.action === "string") out.push(c);
+    } catch {
+    }
+  }
+  return out;
+}
+
+// ../../engine/core/live-lead-rules.ts
+var LEAD_RULES_CHANGES_SHOWN = 5;
+var LEAD_RULES_LIVE_EMPTY = "No rules yet: the lead adds them when you say so.";
+var oneLine2 = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+function leadRulesChangeText(c) {
+  const q = (s) => `"${oneLine2(s)}"`;
+  if (c.action === "add") return `added to ${c.part}: ${q(c.new)}`;
+  if (c.action === "remove") return `removed from ${c.part}: ${q(c.old)}`;
+  const to = oneLine2(c.new) && oneLine2(c.new) !== oneLine2(c.old) ? ` \u2192 ${q(c.new)}` : "";
+  if (c.from && c.from !== c.part) return `moved from ${c.from} to ${c.part}: ${q(c.old)}${to}`;
+  return `changed in ${c.part}: ${q(c.old)}${to}`;
+}
+function leadRulesLive(rulesText, historyText, offsetMin = 0) {
+  const rules = leadRulesOf(rulesText);
+  const parts = rules.length ? LEAD_RULES_PARTS.map((name) => ({ name, rules: rules.filter((r) => r.part === name).map((r) => oneLine2(r.text)) })) : [];
+  const changes = leadRulesChanges(historyText).slice(-LEAD_RULES_CHANGES_SHOWN).reverse().map((c) => ({ date: dayOf(Date.parse(c.at), offsetMin), what: leadRulesChangeText(c), reason: oneLine2(c.reason) }));
+  return { title: LIVE_SECTIONS.leadRules, parts, none: "(none yet)", empty: rules.length ? "" : LEAD_RULES_LIVE_EMPTY, changesLabel: "Latest changes", changes, reasonSep: " \u2014 " };
+}
+
+// ../../engine/core/memory-page.ts
+var MEMORY_PAGE_TITLE = "Memory";
+var MEMORY_PARTS = [
+  { key: "lead-rules", title: LIVE_SECTIONS.leadRules, about: "How the lead works with you" },
+  { key: "org-mem", title: LIVE_SECTIONS.orgMem, about: "What every agent knows" }
+];
+var leadRulesCount = (rules) => (rules?.parts ?? []).reduce((n, p) => n + p.rules.length, 0);
+var memoryCounts = (rules, notes) => `${plural(rules, "rule")} \xB7 ${plural(notes, "note")}`;
+var memorySummary = (rules, notes) => `${MEMORY_PAGE_TITLE}: ${memoryCounts(rules, notes)}`;
+function memoryPage(rules, notes) {
+  const lead = rules ?? leadRulesLive(null, null);
+  const [l, o] = MEMORY_PARTS;
+  const count2 = leadRulesCount(lead);
+  return {
+    title: MEMORY_PAGE_TITLE,
+    parts: [
+      { key: l.key, title: l.title, about: l.about, count: count2, rules: lead },
+      { key: o.key, title: o.title, about: o.about, count: notes.length, newest: orgMemNewest(notes), topics: orgMemTopicCounts(notes), all: ORG_MEM_ALL, empty: ORG_MEM_EMPTY }
+    ],
+    summary: memorySummary(count2, notes.length)
+  };
+}
+
 // ../../engine/core/stages.ts
 var LANE_STAGES = [
   { id: "work", label: "work", short: ["wrk", "w"], agent: true },
@@ -6744,6 +6844,11 @@ function agentState(a) {
 function notReadyYet(err) {
   return err?.notReady === true;
 }
+function setupProblem(err) {
+  return err?.setup === true;
+}
+var setupError = (text, told2) => Object.assign(new Error(text), { setup: true, ...told2 ? { told: told2 } : {} });
+var setupTold = (err) => err?.told === true;
 var SYMCC_WORDS = {
   tool: (_name, tool) => tool,
   fileTools: "file you read or change",
@@ -7036,58 +7141,6 @@ var scratchUse = /* @__PURE__ */ new Map();
 var approving = /* @__PURE__ */ new Set();
 var hasWorker = (id) => [...workers.values()].some((w) => w.task === id);
 var busyHere = (id) => starting.has(id) || finishing.has(id) || approving.has(id) || hasWorker(id);
-
-// ../../engine/core/lead-rules.ts
-var LEAD_RULES_PARTS = ["Decide on your own", "Always ask", "How to work"];
-var leadRulesFile = (dir) => `${dir}/lead.md`;
-var leadRulesHistoryFile = (dir) => `${dir}/lead-rules-history.jsonl`;
-function leadRulesPartOf(s) {
-  const w = String(s ?? "").replace(/^#+\s*/, "").replace(/[:\s]+$/, "").trim().toLowerCase().replace(/\s+/g, " ");
-  if (!w) return null;
-  const short2 = { decide: "Decide on your own", ask: "Always ask", how: "How to work" };
-  return LEAD_RULES_PARTS.find((p) => p.toLowerCase() === w) ?? short2[w] ?? null;
-}
-var linesOf = (text) => {
-  const t = String(text ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  return t ? t.split("\n") : [];
-};
-var HEADING2 = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
-var BULLET3 = /^\s*(?:[-*•+]|\d+[.)])\s+(.*\S)\s*$/;
-function leadRulesOf(text) {
-  const lines = linesOf(text);
-  const out = [];
-  let part = null;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    const h = HEADING2.exec(l);
-    if (h) {
-      part = leadRulesPartOf(h[1]);
-      continue;
-    }
-    if (!part || !l.trim()) continue;
-    const last = out.at(-1);
-    if (last && last.end === i && /^\s+\S/.test(l) && !BULLET3.test(l)) {
-      last.text = `${last.text} ${l.trim()}`;
-      last.end = i + 1;
-      continue;
-    }
-    const b = BULLET3.exec(l);
-    out.push({ n: out.length + 1, part, text: (b ? b[1] : l).trim(), start: i, end: i + 1 });
-  }
-  return out;
-}
-function leadRulesChanges(text) {
-  const out = [];
-  for (const l of linesOf(text)) {
-    if (!l.trim()) continue;
-    try {
-      const c = JSON.parse(l);
-      if (c && typeof c === "object" && typeof c.at === "string" && typeof c.action === "string") out.push(c);
-    } catch {
-    }
-  }
-  return out;
-}
 
 // ../../engine/core/dam.ts
 var DAM_POST_LINE = "Slack (DAM): plain replies never reach Slack. Post your short reply (same shape as above) to this Slack thread with DAM's reply tool; use DAM's post tool if there is no thread.";
@@ -7940,9 +7993,9 @@ git --version >/dev/null 2>&1 || echo "bad git"
 [ -n "$HOME" ] && [ -d "$HOME" ] && [ -w "$HOME" ] || echo "bad home"
 echo done
 `;
-function imageProblem(image, out) {
+function imageProblem(image, out, err = "") {
   const lines = out.split("\n").map((l) => l.trim());
-  if (!lines.includes("done")) return `the container image ${image} can't be checked: the check did not run`;
+  if (!lines.includes("done")) return `the container image ${image} can't be checked: the check did not run${err ? ` (${err})` : ""}`;
   const words = lines.flatMap((l) => {
     if (l === "bad claude") return ["claude is missing"];
     if (l.startsWith("bad option ")) return [`claude --help lacks ${l.slice("bad option ".length)}`];
@@ -7953,26 +8006,46 @@ function imageProblem(image, out) {
   });
   return words.length ? `the container image ${image} can't be used: ${words.join("; ")}` : void 0;
 }
-function imageChecker(sys) {
+var IMAGE_CHECK_MS = 12e4;
+function imageChecker(sys, limitMs = IMAGE_CHECK_MS) {
   let kept;
   const run2 = (image) => new Promise((resolve5) => {
     const prog = containerProgram(sys);
     let out = "";
+    let err = "";
+    let why = "";
     let done = false;
+    let child;
     const end2 = () => {
       if (done) return;
       done = true;
-      const answer = imageProblem(image, out);
+      const first = why || err.split("\n").map((l) => l.trim()).find(Boolean) || "";
+      const answer = imageProblem(image, out, first.slice(0, 300));
       if (answer?.includes("did not run") && kept?.image === image) kept = void 0;
       resolve5(answer);
     };
+    void sys.sleep(limitMs).then(() => {
+      if (done) return;
+      const minutes = Math.max(1, Math.round(limitMs / 6e4));
+      why = `it took over ${minutes} minute${minutes > 1 ? "s" : ""}`;
+      try {
+        child?.kill("SIGKILL");
+      } catch {
+      }
+      end2();
+    });
     try {
-      const child = sys.spawn(prog, ["run", "--rm", "-i", image, "sh", "-s"], { stdin: true });
+      child = sys.spawn(prog, ["run", "--rm", "-i", image, "sh", "-s"], { stdin: true });
       child.stdout.on("data", (c) => void (out += c.toString()));
+      child.stderr.on("data", (c) => void (err += c.toString()));
       child.on("close", end2);
-      child.on("error", end2);
+      child.on("error", (e) => {
+        why ||= e.message;
+        end2();
+      });
       child.stdin?.end(IMAGE_CHECK_SCRIPT);
-    } catch {
+    } catch (e) {
+      why ||= e instanceof Error ? e.message : String(e);
       end2();
     }
   });
@@ -8651,7 +8724,8 @@ async function testContainer($, prog, image, id, dir, cmd) {
   const mounts = [{ path: dir, mode: "rw" }];
   if (gitDir.startsWith("/") && !gitDir.startsWith(`${dir}/`)) mounts.push({ path: gitDir, mode: "ro" });
   const name = `symcc-test-${id}-${Date.now().toString(36)}`;
-  return { name, argv: containerCommand({ prog, image, name, root: S.root, mounts, cwd: dir, env: [], run: ["/bin/sh", "-c", cmd] }) };
+  const session2 = $.agents.containerSession || await $.session.id().catch(() => "");
+  return { name, argv: containerCommand({ prog, image, name, root: S.root, ...session2 ? { session: session2 } : {}, mounts, cwd: dir, env: [], run: ["/bin/sh", "-c", cmd] }) };
 }
 async function upToDateTestMove($, t, dir, repo, b, mode, made, stopped2, retest, target, head, changed, refresh, noVerdict) {
   const early = stopped2();
@@ -10155,10 +10229,10 @@ var changeValues = (t, b, dir) => ({
 
 // ../../engine/app/debrief.ts
 var debriefs = /* @__PURE__ */ new Map();
-var learnedAsk = (host) => host.agents.followUp ? "" : LEARNED_ASK;
+var learnedAsk = (host) => host.agents.followUp && !S.container ? "" : LEARNED_ASK;
 function startDebrief(host, agentId, task, attempts, report = "") {
   const followUp = host.agents.followUp;
-  if (!followUp || !agentId || debriefs.has(agentId)) return;
+  if (!followUp || S.container || !agentId || debriefs.has(agentId)) return;
   const d = { task, attempts, timer: null, report: report.trim() };
   debriefs.set(agentId, d);
   try {
@@ -10419,6 +10493,19 @@ async function workerStarted(host, id, before, dir, branch, spawn4, claimed) {
         }).catch(() => void 0);
       return;
     }
+    if (setupProblem(err)) {
+      notReady.delete(id);
+      const why = err instanceof Error ? err.message : String(err);
+      if (!setupTold(err) && !setupToldHere.has(why)) {
+        setupToldHere.add(why);
+        host.ui.toast(why);
+      }
+      await change(
+        host,
+        (x) => find(x, id)?.status === "doing" && find(x, id)?.live?.session === S.me ? patchTask(x, id, { status: "todo", attempts: before.attempts, branch: before.branch, note: `can't start yet: ${why}`, runs: before.runs }, now()) : x
+      );
+      return;
+    }
     const misses = notReady.get(id) ?? 0;
     if (!notReadyYet(err) || onNotReady(misses) === "fail") {
       notReady.delete(id);
@@ -10432,6 +10519,7 @@ async function workerStarted(host, id, before, dir, branch, spawn4, claimed) {
     return;
   }
   notReady.delete(id);
+  setupToldHere.clear();
   workers.set(agentId, { task: id, worktree: dir, branch, since: Date.now() });
   await change(host, (x) => {
     const cur3 = find(x, id);
@@ -10673,6 +10761,7 @@ async function mergeAgain(host, t0) {
   await finishUnderLimit(host, id, tryNo2, finishLimitMs(mergeTestCount(b, t), testMinutesOf(b)), (gaveUp, over, limit) => checkerStepAgain(host, t, b, dir, false, gaveUp, over, limit));
 }
 var onPurpose = /* @__PURE__ */ new Map();
+var setupToldHere = /* @__PURE__ */ new Set();
 var queuedNeverStarted = (t) => t.status === "doing" && t.live?.phase === "claimed" && !handedBack(t) && !starting.has(t.id) && !queuedWorkers.has(t.id);
 function unclaimed(t, at2) {
   const { live: _l, runs: _r, ...rest } = t;
@@ -13312,25 +13401,6 @@ function taskBranchesView(host, b, nowMs = Date.now()) {
   return { facts, done: [done] };
 }
 
-// ../../engine/core/live-lead-rules.ts
-var LEAD_RULES_CHANGES_SHOWN = 5;
-var LEAD_RULES_LIVE_EMPTY = "No rules yet: the lead adds them when you say so.";
-var oneLine2 = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
-function leadRulesChangeText(c) {
-  const q = (s) => `"${oneLine2(s)}"`;
-  if (c.action === "add") return `added to ${c.part}: ${q(c.new)}`;
-  if (c.action === "remove") return `removed from ${c.part}: ${q(c.old)}`;
-  const to = oneLine2(c.new) && oneLine2(c.new) !== oneLine2(c.old) ? ` \u2192 ${q(c.new)}` : "";
-  if (c.from && c.from !== c.part) return `moved from ${c.from} to ${c.part}: ${q(c.old)}${to}`;
-  return `changed in ${c.part}: ${q(c.old)}${to}`;
-}
-function leadRulesLive(rulesText, historyText, offsetMin = 0) {
-  const rules = leadRulesOf(rulesText);
-  const parts = rules.length ? LEAD_RULES_PARTS.map((name) => ({ name, rules: rules.filter((r) => r.part === name).map((r) => oneLine2(r.text)) })) : [];
-  const changes = leadRulesChanges(historyText).slice(-LEAD_RULES_CHANGES_SHOWN).reverse().map((c) => ({ date: dayOf(Date.parse(c.at), offsetMin), what: leadRulesChangeText(c), reason: oneLine2(c.reason) }));
-  return { title: LIVE_SECTIONS.leadRules, parts, none: "(none yet)", empty: rules.length ? "" : LEAD_RULES_LIVE_EMPTY, changesLabel: "Latest changes", changes, reasonSep: " \u2014 " };
-}
-
 // ../../engine/app/lead-rules.ts
 async function readFile2(host, rel) {
   const file = path(rel);
@@ -13474,9 +13544,10 @@ function processAgents(runner, onEnd, o) {
     signal2(r, "SIGTERM");
   };
   return {
+    ...runner.containerSession ? { containerSession: runner.containerSession } : {},
     async spawn(a) {
       const problem = await runner.check?.();
-      if (problem) throw new Error(problem);
+      if (problem) throw setupError(problem);
       const { argv, stdin, env } = runner.command({ ...a, prompt: withBasePrompt(a) });
       const id = `${runner.name}-${++n}-${Date.now().toString(36)}`;
       launch(id, a, argv, stdin, env);
@@ -13714,7 +13785,7 @@ function make() {
   const hs = hostProcessSystem(() => cur, folder);
   const image = { v: "" };
   const names = /* @__PURE__ */ new Map();
-  const base = () => containerRunner(hs.system, { image: image.v, root: S.root, session });
+  const base = () => containerRunner(hs.system, { image: image.v, root: S.root, session, projects: Object.values(S.projects) });
   const checkImage = imageChecker(hs.system);
   const runner = {
     name: "container",
@@ -13753,7 +13824,7 @@ async function check(inst, host) {
       told = text;
       host.ui.toast(text);
     }
-    throw new Error(text);
+    throw setupError(text, true);
   };
   const login = await host.env("CLAUDE_CODE_OAUTH_TOKEN").catch(() => void 0) || await host.env("ANTHROPIC_API_KEY").catch(() => void 0);
   if (!login) return problem(NO_LOGIN_TEXT);
@@ -13783,7 +13854,9 @@ function adoptContainerAgents(host) {
       const inst = await ensure();
       inst.image.v = image;
       await check(inst, host);
-      const input = { ...a, cwd: a.cwd ?? S.root };
+      const problem = await inst.runner.check?.();
+      if (problem) throw setupError(problem, true);
+      const input = { ...a, cwd: a.cwd ?? S.root, prompt: withoutSymccTools(a.prompt, toolName) };
       await inst.settle(() => inst.runner.command(input));
       return inst.agents.spawn(input);
     },
@@ -15590,6 +15663,7 @@ async function startWebFront(backend, o) {
       if (typeof m.id === "number") backend.send({ op: "confirmed", id: m.id, ok: m.ok === true });
       return;
     } else if (EDITOR_ONLY.has(m.type)) return log(`${m.type}: only an editor can do that; ignored`);
+    if (m.type === "get-task" || m.type === "get-part") return backend.send({ op: "webview", surface: "panel", message: { ...m, tab: clientId }, web: true });
     if (typeof m.id === "number") {
       const id = nextId++;
       asked.set(id, { client: clientId, id: m.id });
@@ -16172,6 +16246,83 @@ async function startWebBind(o) {
       return true;
     },
     close
+  };
+}
+
+// view-share.ts
+var ROW_FIELDS = ["id", "title", "status", "kind", "word", "rowState", "role", "reportResult", "after", "blocks", "afterInfo", "depFacts", "needsYou", "attempts"];
+var VIEW_PARTS = ["settings", "orgMem", "scouts"];
+var TASKS_PER_ASKER = 8;
+var ASKERS = 16;
+function rowOf(t) {
+  const row = { sessions: [], actions: [], slim: true };
+  for (const k of ROW_FIELDS) if (t[k] !== void 0) row[k] = t[k];
+  return row;
+}
+function slimView2(full, whole, shown) {
+  const keep = /* @__PURE__ */ new Set([...whole, ...(full.lanes ?? []).map((l) => l.id), ...(full.needs ?? []).map((n) => n.id), ...(full.next ?? []).map((t) => t.id)]);
+  const out = VIEW_PARTS.filter((p) => !shown.has(p));
+  const { settings, ...rest } = full;
+  return {
+    ...rest,
+    ...full.tasks ? { tasks: full.tasks.map((t) => keep.has(t.id) ? t : rowOf(t)) } : {},
+    ...shown.has("settings") && settings ? { settings } : {},
+    ...full.orgMem && !shown.has("orgMem") ? { orgMem: { ...full.orgMem, notes: [], count: full.orgMem.notes?.length ?? 0 } } : {},
+    ...full.scouts && !shown.has("scouts") ? { scouts: full.scouts.map(({ prompt: _p, runs: _r, ...s }) => s) } : {},
+    ...out.length ? { out } : {}
+  };
+}
+function viewShare() {
+  const askers = /* @__PURE__ */ new Map();
+  let full;
+  let whole = /* @__PURE__ */ new Set();
+  let shown = /* @__PURE__ */ new Set();
+  const tally = () => {
+    const w = /* @__PURE__ */ new Set();
+    const s = /* @__PURE__ */ new Set();
+    for (const a of askers.values()) {
+      for (const t of a.tasks) w.add(t);
+      for (const p of a.parts) s.add(p);
+    }
+    const changed = w.size !== whole.size || [...w].some((t) => !whole.has(t)) || s.size !== shown.size || [...s].some((p) => !shown.has(p));
+    whole = w;
+    shown = s;
+    return changed;
+  };
+  const slim = () => slimView2(full, whole, shown);
+  return {
+    /** the newest view (whole, as serve made it) */
+    full: () => full,
+    /** view `v` is the newest: what the pages get of it */
+    view(v) {
+      full = v;
+      return slim();
+    },
+    /** the view the pages get now, or undefined before the first */
+    now: () => full ? slim() : void 0,
+    /**
+     * an asker's page opens or closes: the whole task for the one that asked (a task that is there), and the view again
+     * when what the views carry changed
+     */
+    ask(m, from) {
+      const key = `${from}
+${m.tab ?? ""}`;
+      const a = askers.get(key) ?? { tasks: [], parts: /* @__PURE__ */ new Set() };
+      askers.delete(key);
+      askers.set(key, a);
+      while (askers.size > ASKERS) askers.delete(askers.keys().next().value);
+      const open = m.open !== false;
+      if (m.type === "get-task") {
+        a.tasks = a.tasks.filter((t) => t !== m.task);
+        if (open) a.tasks = [...a.tasks, m.task].slice(-TASKS_PER_ASKER);
+      } else if (VIEW_PARTS.includes(m.part)) {
+        if (open) a.parts.add(m.part);
+        else a.parts.delete(m.part);
+      }
+      const changed = tally();
+      const task = m.type === "get-task" && open ? full?.tasks?.find((t) => t.id === m.task) : void 0;
+      return { ...task ? { answer: { type: "task", task } } : {}, ...changed && full ? { view: slim() } : {} };
+    }
   };
 }
 
@@ -16801,7 +16952,7 @@ function panelView(v, o) {
     pageNav: PAGE_NAV,
     ...branches.length ? { branches } : {},
     today,
-    ...v.lead_rules ? { leadRules: v.lead_rules } : {},
+    ...memoryOf(v.lead_rules, o.orgMem?.notes ?? []),
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),
     ...v.branch_note ? { note: v.branch_note } : {},
     taskIds,
@@ -16809,6 +16960,10 @@ function panelView(v, o) {
     dir: o.dir,
     nowMs
   };
+}
+function memoryOf(rules, notes) {
+  const page = memoryPage(rules, notes);
+  return { leadRules: page.parts[0].rules, memory: { title: page.title, parts: page.parts.map(({ key, title, about, count: count2 }) => ({ key, title, about, count: count2 })), summary: page.summary } };
 }
 
 // settings.ts
@@ -16956,6 +17111,7 @@ async function startClaudeBind(o) {
   const every = o.pollMs ?? BIND_POLL_MS;
   let name = "symcc";
   let view;
+  const share = viewShare();
   let known = /* @__PURE__ */ new Set();
   let viewMtime = -1;
   let state = { state: "starting", text: "Waiting for the board from Claude Code\u2026" };
@@ -16971,7 +17127,8 @@ async function startClaudeBind(o) {
     postChat();
     post({ type: "lead", settings: { mode: "agent" } });
     post({ type: "slash", items: slash() });
-    if (view) post({ type: "view", view });
+    const shown = share.now();
+    if (shown) post({ type: "view", view: shown });
   };
   const readView2 = async () => {
     const file = join5(dir, "view.json");
@@ -17007,7 +17164,7 @@ async function startClaudeBind(o) {
     const ids = new Set(taskIds ?? []);
     const changed = ids.size !== known.size || [...ids].some((id) => !known.has(id));
     known = ids;
-    post({ type: "view", view });
+    post({ type: "view", view: share.view(view) });
     if (changed) postChat();
     if (state.state !== "ready") {
       state = { state: "ready" };
@@ -17095,6 +17252,12 @@ async function startClaudeBind(o) {
     if (m.type === "ready") return sendAll();
     if (m.type === "lead-set" || m.type === "lead-stop") return log(`${m.type}: Claude Code's lead is steered in the terminal; ignored`);
     if (m.type === "session") return log(`session: Claude Code's sessions are read in the terminal; ignored (${m.agent})`);
+    if (m.type === "get-task" || m.type === "get-part") {
+      const r = share.ask(m, "panel");
+      if (r.answer) post(r.answer);
+      if (r.view) post({ type: "view", view: r.view });
+      return;
+    }
     if (!("id" in m) || typeof m.id !== "number") return;
     const id = m.id;
     void answerOf(m).then(

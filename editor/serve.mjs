@@ -55038,7 +55038,7 @@ function leadSettingsText(b, can) {
         const stored = s.name === "mode" ? { default: "auto", range: "paused / review / auto", words: settingWords(s.name, true) + ' (the owner reads review as "approve merge" and auto as "auto merge")' } : s;
         return [`${s.name}: ${part.value} (default ${stored.default}, can be ${stored.range}) ${"words" in stored ? stored.words : settingWords(s.name, true)}${extra}`, ...part.lines];
       }),
-      ...g.items.some(isSettingPage) ? ["roles and task types: use the roles and kinds tools (the owner sees roles and task types as pages in the Settings view)", "org-mem (organizational memory): change it with the orgmem tool (the owner sees its notes on the Organizational memory page, opened from the Organizational memory section (newest notes and topics) at the bottom of the board's Live tab, and may delete them there)"] : []
+      ...g.items.some(isSettingPage) ? ["roles and task types: use the roles and kinds tools (the owner sees roles and task types as pages in the Settings view)", "org-mem (organizational memory): change it with the orgmem tool (the owner sees its notes on the Organizational memory page, opened from the Memory page (m, or the Memory line at the bottom of the board's Live tab: lead rules, then newest notes and topics), and may delete them there)"] : []
     ]),
     ...Object.entries(b.projects ?? {}).filter(([, v]) => v?.test_sets?.length || v?.path).map(([name, v]) => v.test_sets?.length ? `project ${name}${v.path ? ` \u2192 ${v.path}` : ""}: ${v.test_sets.map((s) => `test set ${testSetLine(s)}`).join(" \xB7 ")}` : `project ${projectNoTestText(name, v.path)}`)
   ].join("\n");
@@ -56457,7 +56457,6 @@ function orgMemTopicCounts(notes) {
   return [...all.filter((x) => x.topic !== TOPIC_UNSORTED), ...all.filter((x) => x.topic === TOPIC_UNSORTED)];
 }
 var ORG_MEM_SUBTITLE = "Notes shared with workers, checkers and scouts";
-var orgMemShortDay = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : "\u2014";
 var orgMemDeleteAsk = (x, file) => `Delete note ${orgMemNoteHead(x)} from ${file}?`;
 
 // ../../engine/core/checker.ts
@@ -56521,11 +56520,14 @@ function notProseText(role, bad, undone = false) {
 }
 var CHECKER_DIFF_CHARS = 4e4;
 var OK_LINE = /^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i;
+var OK_LEAD = /^[*_`"'#\s]*ok(?:[.!][*_`"']*(?:\s|$)|[*_`"'\s]*$)/i;
+var PROBLEMS_HEAD = /^[-*_`#\s]*Problems[*_`]*:/i;
+var saysOk = (lines) => OK_LINE.test(lines.at(-1) ?? "") || OK_LEAD.test(lines[0] ?? "") && !lines.some((l) => PROBLEMS_HEAD.test(l));
 function checkerVerdict(answer) {
   const text3 = splitLearned(String(answer ?? "")).body.trim();
   if (!text3) return null;
   const lines = text3.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (OK_LINE.test(lines.at(-1) ?? "")) return { ok: true };
+  if (saysOk(lines)) return { ok: true };
   const items = checkerProblems(text3, Infinity);
   if (items.length && items.every((i) => /^[-*_`\s]*worse than main:\s*none[.*_`\s]*$/i.test(i.trim()))) return { ok: true };
   return { ok: false, report: text3 };
@@ -56536,7 +56538,7 @@ function handBackEnd(answer) {
   if (!text3) return void 0;
   if (/^[\s*_`"'.]*stopped[\s*_`"'.!]*$/i.test(text3)) return "stopped";
   const lines = text3.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (OK_LINE.test(lines.at(-1) ?? "")) return void 0;
+  if (saysOk(lines)) return void 0;
   return lines.some((l) => UNFINISHED_LINE.test(l)) ? "unfinished" : void 0;
 }
 var checkerOutput = (report) => {
@@ -58693,10 +58695,6 @@ var liveRuleDash = (used, width, gapCols = 1) => {
   const room = Math.floor(width) - used - gapCols;
   return Math.floor(width) < 4 || room < 1 ? "" : "\u2500".repeat(room);
 };
-var liveRuleText = (used, width) => {
-  const dashes = liveRuleDash(used, width, 1);
-  return dashes ? ` ${dashes}` : "";
-};
 var LIVE_HEAD_LEAD = "\u2500\u2500\u2500 \u276F ";
 var LIVE_HEAD_LEAD_NARROW = "\u2500 \u276F ";
 var liveHeadLead = (nameW, width) => {
@@ -58721,6 +58719,243 @@ var ms = (iso) => {
   const n = iso ? Date.parse(iso) : NaN;
   return Number.isFinite(n) ? n : void 0;
 };
+
+// ../../engine/core/lead-rules.ts
+var LEAD_RULES_MAX_CHARS = 4e3;
+var LEAD_RULES_PARTS = ["Decide on your own", "Always ask", "How to work"];
+var leadRulesFile = (dir) => `${dir}/lead.md`;
+var leadRulesHeading = (dir) => `### Your rules (from ${leadRulesFile(dir)}; the owner confirmed each. "Decide on your own": do it without asking, as if the owner had already answered, and tell the owner in one line which rule you used. "Always ask": never decide it alone, even in auto mode or where this guide says you may decide. "How to work": habits for talking, planning and writing)`;
+var leadRulesCutNote = (dir) => `(cut: the rest is in ${leadRulesFile(dir)})`;
+function leadRulesSection(text3, dir) {
+  const body = String(text3 ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
+  if (!body) return "";
+  let shown = body;
+  if (body.length > LEAD_RULES_MAX_CHARS) {
+    let cut2 = body.slice(0, LEAD_RULES_MAX_CHARS);
+    const line = cut2.lastIndexOf("\n");
+    if (line > LEAD_RULES_MAX_CHARS / 2) cut2 = cut2.slice(0, line);
+    else if (/[\uD800-\uDBFF]$/.test(cut2)) cut2 = cut2.slice(0, -1);
+    shown = `${cut2.replace(/\s+$/, "")}
+${leadRulesCutNote(dir)}`;
+  }
+  return `${leadRulesHeading(dir)}
+
+${shown}`;
+}
+var leadRulesHistoryFile = (dir) => `${dir}/lead-rules-history.jsonl`;
+function leadRulesPartOf(s) {
+  const w = String(s ?? "").replace(/^#+\s*/, "").replace(/[:\s]+$/, "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!w) return null;
+  const short3 = { decide: "Decide on your own", ask: "Always ask", how: "How to work" };
+  return LEAD_RULES_PARTS.find((p) => p.toLowerCase() === w) ?? short3[w] ?? null;
+}
+var linesOf = (text3) => {
+  const t = String(text3 ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  return t ? t.split("\n") : [];
+};
+var HEADING2 = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
+var BULLET3 = /^\s*(?:[-*•+]|\d+[.)])\s+(.*\S)\s*$/;
+function leadRulesOf(text3) {
+  const lines = linesOf(text3);
+  const out = [];
+  let part = null;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const h = HEADING2.exec(l);
+    if (h) {
+      part = leadRulesPartOf(h[1]);
+      continue;
+    }
+    if (!part || !l.trim()) continue;
+    const last = out.at(-1);
+    if (last && last.end === i && /^\s+\S/.test(l) && !BULLET3.test(l)) {
+      last.text = `${last.text} ${l.trim()}`;
+      last.end = i + 1;
+      continue;
+    }
+    const b = BULLET3.exec(l);
+    out.push({ n: out.length + 1, part, text: (b ? b[1] : l).trim(), start: i, end: i + 1 });
+  }
+  return out;
+}
+function leadRuleFind(rules, which) {
+  const w = String(which ?? "").trim();
+  if (!w) return { why: "which is empty: give the rule's number (see action list) or its text" };
+  if (/^#?\d+$/.test(w)) {
+    const r = rules.find((x) => x.n === Number(w.replace("#", "")));
+    return r ? { rule: r } : { why: `there is no rule ${w} (${rules.length ? `the rules are 1-${rules.length}` : "there are no rules yet"})` };
+  }
+  const plain3 = (s) => s.toLowerCase().replace(/^[-*•\s]+/, "").replace(/\s+/g, " ").trim();
+  const same3 = rules.filter((x) => plain3(x.text) === plain3(w));
+  if (same3.length === 1) return { rule: same3[0] };
+  const near = same3.length ? same3 : rules.filter((x) => plain3(x.text).includes(plain3(w)) || sameLesson(x.text, w));
+  if (near.length === 1) return { rule: near[0] };
+  if (near.length > 1) return { why: `"${w}" matches rules ${near.map((x) => x.n).join(", ")}: give the number` };
+  return { why: `no rule matches "${w}" (see action list for the numbers)` };
+}
+function cleanRule(s) {
+  const t = String(s ?? "").replace(/\s+/g, " ").replace(/^\s*(?:[-*•+]|\d+[.)])\s+/, "").trim();
+  if (!t) return { why: "the rule is empty" };
+  if (HEADING2.test(t)) return { why: "a rule can't be a heading" };
+  if (looksSecret(t)) return { why: "the rule looks like a secret" };
+  return { text: t };
+}
+var ruleWords = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() || s.trim().toLowerCase();
+var repeatOf = (rules, text3, but) => rules.find((x) => x !== but && ruleWords(x.text) === ruleWords(text3));
+function insertRule(lines, part, line) {
+  const out = [...lines];
+  const heads = out.map((l, i) => ({ i, h: HEADING2.exec(l) })).filter((x) => x.h).map((x) => ({ i: x.i, part: leadRulesPartOf(x.h[1]) }));
+  const at3 = heads.find((x) => x.part === part);
+  if (at3) {
+    const next = heads.find((x) => x.i > at3.i)?.i ?? out.length;
+    let end2 = next;
+    while (end2 > at3.i + 1 && !out[end2 - 1].trim()) end2--;
+    out.splice(end2, 0, line);
+    return out;
+  }
+  const later = LEAD_RULES_PARTS.slice(LEAD_RULES_PARTS.indexOf(part) + 1);
+  const before = heads.find((x) => x.part && later.includes(x.part));
+  const block = [`## ${part}`, line, ""];
+  if (before) {
+    out.splice(before.i, 0, ...block);
+    return out;
+  }
+  while (out.length && !out.at(-1).trim()) out.pop();
+  return [...out, ...out.length ? [""] : [], ...block];
+}
+var textOf = (lines) => `${lines.join("\n").replace(/\s+$/, "")}
+`;
+function leadRuleAdd(text3, part, rule) {
+  const p = leadRulesPartOf(part);
+  if (!p) return { why: `part must be one of ${LEAD_RULES_PARTS.map((x) => `"${x}"`).join(", ")}` };
+  const c = cleanRule(rule);
+  if (!c.text) return { why: c.why };
+  const rules = leadRulesOf(text3);
+  const twin = repeatOf(rules, c.text);
+  if (twin) return { why: `it repeats rule ${twin.n} [${twin.part}]: "${twin.text}" (use replace to change that rule)` };
+  return { text: textOf(insertRule(linesOf(text3), p, `- ${c.text}`)), added: c.text, part: p };
+}
+function leadRuleRemove(text3, which) {
+  const f = leadRuleFind(leadRulesOf(text3), which);
+  if (!f.rule) return { why: f.why };
+  const lines = linesOf(text3);
+  lines.splice(f.rule.start, f.rule.end - f.rule.start);
+  return { text: textOf(lines), removed: f.rule };
+}
+function leadRuleReplace(text3, which, by, part) {
+  const rules = leadRulesOf(text3);
+  const f = leadRuleFind(rules, which);
+  if (!f.rule) return { why: f.why };
+  const old = f.rule;
+  const p = part === void 0 || part === null || part === "" ? old.part : leadRulesPartOf(part);
+  if (!p) return { why: `part must be one of ${LEAD_RULES_PARTS.map((x) => `"${x}"`).join(", ")}` };
+  const c = by === void 0 || by === null || by === "" ? { text: old.text } : cleanRule(by);
+  if (!c.text) return { why: c.why };
+  if (c.text === old.text && p === old.part) return { why: `rule ${old.n} already says that, under "${p}"` };
+  const twin = repeatOf(rules, c.text, old);
+  if (twin) return { why: `the new text repeats rule ${twin.n} [${twin.part}]: "${twin.text}"` };
+  const lines = linesOf(text3);
+  if (p === old.part) {
+    const mark = /^\s*(?:[-*•+]|\d+[.)])\s+/.exec(lines[old.start])?.[0] ?? "- ";
+    lines.splice(old.start, old.end - old.start, `${mark}${c.text}`);
+    return { text: textOf(lines), old, now: c.text, part: p };
+  }
+  lines.splice(old.start, old.end - old.start);
+  return { text: textOf(insertRule(lines, p, `- ${c.text}`)), old, now: c.text, part: p };
+}
+function leadRulesList(text3, file) {
+  const rules = leadRulesOf(text3);
+  if (!rules.length) return `${file} has no rules yet. Add one with action add (text and part: ${LEAD_RULES_PARTS.join(" / ")}).`;
+  const out = [`${rules.length} rule${rules.length === 1 ? "" : "s"} in ${file}:`];
+  for (const p of LEAD_RULES_PARTS) {
+    const mine = rules.filter((r) => r.part === p);
+    out.push("", `${p}:`, ...mine.length ? mine.map((r) => `  ${r.n}. ${r.text}`) : ["  (none)"]);
+  }
+  const size = String(text3 ?? "").trim().length;
+  if (size > LEAD_RULES_MAX_CHARS) out.push("", `The file is ${size} characters: your guide shows only the first ${LEAD_RULES_MAX_CHARS}. Remove or shorten rules.`);
+  return out.join("\n");
+}
+function leadRulesChanges(text3) {
+  const out = [];
+  for (const l of linesOf(text3)) {
+    if (!l.trim()) continue;
+    try {
+      const c = JSON.parse(l);
+      if (c && typeof c === "object" && typeof c.at === "string" && typeof c.action === "string") out.push(c);
+    } catch {
+    }
+  }
+  return out;
+}
+function leadRulesHistoryText(text3, file, limit = 20) {
+  const all = leadRulesChanges(text3);
+  if (!all.length) return `No rule changes yet (${file} is empty or missing).`;
+  const shown = all.slice(-Math.max(1, limit)).reverse();
+  const q = (s) => `"${s ?? ""}"`;
+  const lines = shown.map((c) => {
+    const when2 = c.at.slice(0, 16).replace("T", " ");
+    const where = c.from && c.from !== c.part ? `[${c.from} \u2192 ${c.part}]` : `[${c.part}]`;
+    const what = c.action === "add" ? q(c.new) : c.action === "remove" ? q(c.old) : `${q(c.old)} \u2192 ${q(c.new)}`;
+    return `${when2} UTC ${c.action} ${where} ${what}${c.reason ? ` (reason: ${c.reason})` : ""}`;
+  });
+  return [`The latest ${shown.length} of ${all.length} rule change${all.length === 1 ? "" : "s"}, newest first (${file}):`, ...lines].join("\n");
+}
+
+// ../../engine/core/live-lead-rules.ts
+var LEAD_RULES_CHANGES_SHOWN = 5;
+var LEAD_RULES_LIVE_EMPTY = "No rules yet: the lead adds them when you say so.";
+var oneLine2 = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+function leadRulesChangeText(c) {
+  const q = (s) => `"${oneLine2(s)}"`;
+  if (c.action === "add") return `added to ${c.part}: ${q(c.new)}`;
+  if (c.action === "remove") return `removed from ${c.part}: ${q(c.old)}`;
+  const to = oneLine2(c.new) && oneLine2(c.new) !== oneLine2(c.old) ? ` \u2192 ${q(c.new)}` : "";
+  if (c.from && c.from !== c.part) return `moved from ${c.from} to ${c.part}: ${q(c.old)}${to}`;
+  return `changed in ${c.part}: ${q(c.old)}${to}`;
+}
+function leadRulesLive(rulesText, historyText, offsetMin = 0) {
+  const rules = leadRulesOf(rulesText);
+  const parts = rules.length ? LEAD_RULES_PARTS.map((name) => ({ name, rules: rules.filter((r) => r.part === name).map((r) => oneLine2(r.text)) })) : [];
+  const changes = leadRulesChanges(historyText).slice(-LEAD_RULES_CHANGES_SHOWN).reverse().map((c) => ({ date: dayOf(Date.parse(c.at), offsetMin), what: leadRulesChangeText(c), reason: oneLine2(c.reason) }));
+  return { title: LIVE_SECTIONS.leadRules, parts, none: "(none yet)", empty: rules.length ? "" : LEAD_RULES_LIVE_EMPTY, changesLabel: "Latest changes", changes, reasonSep: " \u2014 " };
+}
+function leadRulesIn(x) {
+  const o = x;
+  if (!o || typeof o !== "object" || !Array.isArray(o.parts) || !Array.isArray(o.changes)) return null;
+  const s = (v) => typeof v === "string" ? v : "";
+  return {
+    title: s(o.title) || LIVE_SECTIONS.leadRules,
+    parts: o.parts.filter((p) => p && typeof p === "object").map((p) => ({ name: s(p.name), rules: Array.isArray(p.rules) ? p.rules.map(s) : [] })),
+    none: s(o.none),
+    empty: s(o.empty),
+    changesLabel: s(o.changesLabel),
+    changes: o.changes.filter((c) => c && typeof c === "object").map((c) => ({ date: s(c.date), what: s(c.what), reason: s(c.reason) })),
+    reasonSep: s(o.reasonSep)
+  };
+}
+
+// ../../engine/core/memory-page.ts
+var MEMORY_PAGE_TITLE = "Memory";
+var MEMORY_PARTS = [
+  { key: "lead-rules", title: LIVE_SECTIONS.leadRules, about: "How the lead works with you" },
+  { key: "org-mem", title: LIVE_SECTIONS.orgMem, about: "What every agent knows" }
+];
+var leadRulesCount = (rules) => (rules?.parts ?? []).reduce((n, p) => n + p.rules.length, 0);
+var memoryCounts = (rules, notes) => `${plural(rules, "rule")} \xB7 ${plural(notes, "note")}`;
+var memorySummary = (rules, notes) => `${MEMORY_PAGE_TITLE}: ${memoryCounts(rules, notes)}`;
+function memoryPage(rules, notes) {
+  const lead = rules ?? leadRulesLive(null, null);
+  const [l, o] = MEMORY_PARTS;
+  const count4 = leadRulesCount(lead);
+  return {
+    title: MEMORY_PAGE_TITLE,
+    parts: [
+      { key: l.key, title: l.title, about: l.about, count: count4, rules: lead },
+      { key: o.key, title: o.title, about: o.about, count: notes.length, newest: orgMemNewest(notes), topics: orgMemTopicCounts(notes), all: ORG_MEM_ALL, empty: ORG_MEM_EMPTY }
+    ],
+    summary: memorySummary(count4, notes.length)
+  };
+}
 
 // ../../engine/core/stages.ts
 var LANE_STAGES = [
@@ -60170,92 +60405,6 @@ function teamDataLines(d, name = DEFAULT_NAME, full = false) {
   return out;
 }
 
-// ../../engine/core/live-orgmem.ts
-var ORG_MEM_GRID_MAX = 4;
-var GRID_LEAD = "  ";
-var GRID_GAP = "    ";
-var NEWEST_TOPIC_MAX = 16;
-var ORG_MEM_COUNT_GAP = "   ";
-function liveOrgMemHeadParts(n, width) {
-  const w = Math.max(1, Math.floor(width));
-  const count4 = `${n} / ${ORG_MEM_MAX_LINES}`;
-  for (const title of [LIVE_SECTIONS.orgMem.toUpperCase(), "ORG-MEM"]) {
-    const used = textWidth(`${LIVE_HEAD_LEAD}${title}${ORG_MEM_COUNT_GAP}${count4}`);
-    if (used > w) continue;
-    return { lead: LIVE_HEAD_LEAD, title, gap: ORG_MEM_COUNT_GAP, count: count4 };
-  }
-  const p = liveHeadParts("Org-mem", w, 1);
-  return { lead: p.lead, title: p.name, gap: "", count: "" };
-}
-var liveOrgMemHeadUsed = (p) => p.lead.length + textWidth(p.title) + (p.count ? textWidth(p.gap) + textWidth(p.count) : 0);
-function orgMemHead(n, width) {
-  const p = liveOrgMemHeadParts(n, width);
-  const rule = liveRuleText(liveOrgMemHeadUsed(p), width);
-  return segs({ text: p.lead, tone: "heading" }, { text: p.title, tone: "heading" }, { text: p.gap, tone: "text" }, { text: p.count, tone: "dim" }, { text: rule, tone: "heading" });
-}
-function newestLines(notes, width) {
-  const lead = "  ";
-  const dayW = 5;
-  const longest = Math.max(0, ...notes.map((x) => textWidth(x.topic)));
-  const fixed2 = textWidth(lead) + dayW + 2 + 2;
-  const topicW = Math.max(3, Math.min(longest, NEWEST_TOPIC_MAX, Math.floor((width - fixed2) / 3)));
-  const textW = Math.max(1, width - fixed2 - topicW);
-  return notes.map((note2) => ({
-    note: note2,
-    segs: segs(
-      { text: lead, tone: "text" },
-      { text: padWidth(orgMemShortDay(note2.date), dayW), tone: "dim" },
-      { text: `  ${padWidth(fitText(note2.topic, topicW), topicW)}`, tone: note2.topic === TOPIC_UNSORTED ? "dim" : "topic" },
-      { text: `  ${fitText(note2.text, textW)}`, tone: "text" }
-    )
-  }));
-}
-function topicGrid(topics, width) {
-  if (!topics.length) return [];
-  const layout = (cols2) => {
-    const nameW2 = [];
-    const countW2 = [];
-    topics.forEach((x, i) => {
-      const c = i % cols2;
-      nameW2[c] = Math.max(nameW2[c] ?? 0, textWidth(x.topic));
-      countW2[c] = Math.max(countW2[c] ?? 0, String(x.count).length);
-    });
-    const total2 = textWidth(GRID_LEAD) + nameW2.reduce((s, w, c) => s + w + 2 + countW2[c], 0) + textWidth(GRID_GAP) * (nameW2.length - 1);
-    return { nameW: nameW2, countW: countW2, total: total2 };
-  };
-  let cols = Math.min(ORG_MEM_GRID_MAX, topics.length);
-  while (cols > 1 && layout(cols).total > width) cols--;
-  const { nameW, countW, total } = layout(cols);
-  if (total > width) nameW[0] = Math.max(1, nameW[0] - (total - width));
-  const rows = [];
-  topics.forEach((x, i) => {
-    const c = i % cols;
-    if (!c) rows.push([]);
-    rows[rows.length - 1].push({
-      topic: x.topic,
-      count: x.count,
-      segs: [
-        { text: `${c ? GRID_GAP : GRID_LEAD}${padWidth(fitText(x.topic, nameW[c]), nameW[c])}`, tone: x.topic === TOPIC_UNSORTED ? "dim" : "topic" },
-        { text: `  ${String(x.count).padStart(countW[c])}`, tone: "dim" }
-      ]
-    });
-  });
-  return rows;
-}
-function liveOrgMem(notes, width) {
-  const full = Math.max(1, Math.floor(width));
-  const w = liveInner(full);
-  return {
-    head: orgMemHead(notes.length, full),
-    newestLabel: "newest",
-    all: { label: ORG_MEM_ALL, text: `[${ORG_MEM_ALL}]` },
-    newest: newestLines(orgMemNewest(notes), w),
-    empty: notes.length ? "" : `  ${ORG_MEM_EMPTY}`,
-    topicsLabel: "topics",
-    grid: topicGrid(orgMemTopicCounts(notes), w)
-  };
-}
-
 // ../../engine/core/live-branches.ts
 var BRANCH_STATUSES = ["doing", "review", "waiting", "failed", "paused"];
 var BRANCH_COMMITS = 7;
@@ -60525,6 +60674,11 @@ function agentState(a) {
 function notReadyYet(err) {
   return err?.notReady === true;
 }
+function setupProblem(err) {
+  return err?.setup === true;
+}
+var setupError = (text3, told2) => Object.assign(new Error(text3), { setup: true, ...told2 ? { told: told2 } : {} });
+var setupTold = (err) => err?.told === true;
 var SYMCC_WORDS = {
   tool: (_name, tool) => tool,
   fileTools: "file you read or change",
@@ -60923,187 +61077,6 @@ var approving = /* @__PURE__ */ new Set();
 var hasWorker = (id) => [...workers.values()].some((w) => w.task === id);
 var busyHere = (id) => starting.has(id) || finishing.has(id) || approving.has(id) || hasWorker(id);
 var tmpWarned = /* @__PURE__ */ new Set();
-
-// ../../engine/core/lead-rules.ts
-var LEAD_RULES_MAX_CHARS = 4e3;
-var LEAD_RULES_PARTS = ["Decide on your own", "Always ask", "How to work"];
-var leadRulesFile = (dir) => `${dir}/lead.md`;
-var leadRulesHeading = (dir) => `### Your rules (from ${leadRulesFile(dir)}; the owner confirmed each. "Decide on your own": do it without asking, as if the owner had already answered, and tell the owner in one line which rule you used. "Always ask": never decide it alone, even in auto mode or where this guide says you may decide. "How to work": habits for talking, planning and writing)`;
-var leadRulesCutNote = (dir) => `(cut: the rest is in ${leadRulesFile(dir)})`;
-function leadRulesSection(text3, dir) {
-  const body = String(text3 ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").trim();
-  if (!body) return "";
-  let shown = body;
-  if (body.length > LEAD_RULES_MAX_CHARS) {
-    let cut2 = body.slice(0, LEAD_RULES_MAX_CHARS);
-    const line = cut2.lastIndexOf("\n");
-    if (line > LEAD_RULES_MAX_CHARS / 2) cut2 = cut2.slice(0, line);
-    else if (/[\uD800-\uDBFF]$/.test(cut2)) cut2 = cut2.slice(0, -1);
-    shown = `${cut2.replace(/\s+$/, "")}
-${leadRulesCutNote(dir)}`;
-  }
-  return `${leadRulesHeading(dir)}
-
-${shown}`;
-}
-var leadRulesHistoryFile = (dir) => `${dir}/lead-rules-history.jsonl`;
-function leadRulesPartOf(s) {
-  const w = String(s ?? "").replace(/^#+\s*/, "").replace(/[:\s]+$/, "").trim().toLowerCase().replace(/\s+/g, " ");
-  if (!w) return null;
-  const short3 = { decide: "Decide on your own", ask: "Always ask", how: "How to work" };
-  return LEAD_RULES_PARTS.find((p) => p.toLowerCase() === w) ?? short3[w] ?? null;
-}
-var linesOf = (text3) => {
-  const t = String(text3 ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  return t ? t.split("\n") : [];
-};
-var HEADING2 = /^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/;
-var BULLET3 = /^\s*(?:[-*•+]|\d+[.)])\s+(.*\S)\s*$/;
-function leadRulesOf(text3) {
-  const lines = linesOf(text3);
-  const out = [];
-  let part = null;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    const h = HEADING2.exec(l);
-    if (h) {
-      part = leadRulesPartOf(h[1]);
-      continue;
-    }
-    if (!part || !l.trim()) continue;
-    const last = out.at(-1);
-    if (last && last.end === i && /^\s+\S/.test(l) && !BULLET3.test(l)) {
-      last.text = `${last.text} ${l.trim()}`;
-      last.end = i + 1;
-      continue;
-    }
-    const b = BULLET3.exec(l);
-    out.push({ n: out.length + 1, part, text: (b ? b[1] : l).trim(), start: i, end: i + 1 });
-  }
-  return out;
-}
-function leadRuleFind(rules, which) {
-  const w = String(which ?? "").trim();
-  if (!w) return { why: "which is empty: give the rule's number (see action list) or its text" };
-  if (/^#?\d+$/.test(w)) {
-    const r = rules.find((x) => x.n === Number(w.replace("#", "")));
-    return r ? { rule: r } : { why: `there is no rule ${w} (${rules.length ? `the rules are 1-${rules.length}` : "there are no rules yet"})` };
-  }
-  const plain3 = (s) => s.toLowerCase().replace(/^[-*•\s]+/, "").replace(/\s+/g, " ").trim();
-  const same3 = rules.filter((x) => plain3(x.text) === plain3(w));
-  if (same3.length === 1) return { rule: same3[0] };
-  const near = same3.length ? same3 : rules.filter((x) => plain3(x.text).includes(plain3(w)) || sameLesson(x.text, w));
-  if (near.length === 1) return { rule: near[0] };
-  if (near.length > 1) return { why: `"${w}" matches rules ${near.map((x) => x.n).join(", ")}: give the number` };
-  return { why: `no rule matches "${w}" (see action list for the numbers)` };
-}
-function cleanRule(s) {
-  const t = String(s ?? "").replace(/\s+/g, " ").replace(/^\s*(?:[-*•+]|\d+[.)])\s+/, "").trim();
-  if (!t) return { why: "the rule is empty" };
-  if (HEADING2.test(t)) return { why: "a rule can't be a heading" };
-  if (looksSecret(t)) return { why: "the rule looks like a secret" };
-  return { text: t };
-}
-var ruleWords = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() || s.trim().toLowerCase();
-var repeatOf = (rules, text3, but) => rules.find((x) => x !== but && ruleWords(x.text) === ruleWords(text3));
-function insertRule(lines, part, line) {
-  const out = [...lines];
-  const heads = out.map((l, i) => ({ i, h: HEADING2.exec(l) })).filter((x) => x.h).map((x) => ({ i: x.i, part: leadRulesPartOf(x.h[1]) }));
-  const at3 = heads.find((x) => x.part === part);
-  if (at3) {
-    const next = heads.find((x) => x.i > at3.i)?.i ?? out.length;
-    let end2 = next;
-    while (end2 > at3.i + 1 && !out[end2 - 1].trim()) end2--;
-    out.splice(end2, 0, line);
-    return out;
-  }
-  const later = LEAD_RULES_PARTS.slice(LEAD_RULES_PARTS.indexOf(part) + 1);
-  const before = heads.find((x) => x.part && later.includes(x.part));
-  const block = [`## ${part}`, line, ""];
-  if (before) {
-    out.splice(before.i, 0, ...block);
-    return out;
-  }
-  while (out.length && !out.at(-1).trim()) out.pop();
-  return [...out, ...out.length ? [""] : [], ...block];
-}
-var textOf = (lines) => `${lines.join("\n").replace(/\s+$/, "")}
-`;
-function leadRuleAdd(text3, part, rule) {
-  const p = leadRulesPartOf(part);
-  if (!p) return { why: `part must be one of ${LEAD_RULES_PARTS.map((x) => `"${x}"`).join(", ")}` };
-  const c = cleanRule(rule);
-  if (!c.text) return { why: c.why };
-  const rules = leadRulesOf(text3);
-  const twin = repeatOf(rules, c.text);
-  if (twin) return { why: `it repeats rule ${twin.n} [${twin.part}]: "${twin.text}" (use replace to change that rule)` };
-  return { text: textOf(insertRule(linesOf(text3), p, `- ${c.text}`)), added: c.text, part: p };
-}
-function leadRuleRemove(text3, which) {
-  const f = leadRuleFind(leadRulesOf(text3), which);
-  if (!f.rule) return { why: f.why };
-  const lines = linesOf(text3);
-  lines.splice(f.rule.start, f.rule.end - f.rule.start);
-  return { text: textOf(lines), removed: f.rule };
-}
-function leadRuleReplace(text3, which, by, part) {
-  const rules = leadRulesOf(text3);
-  const f = leadRuleFind(rules, which);
-  if (!f.rule) return { why: f.why };
-  const old = f.rule;
-  const p = part === void 0 || part === null || part === "" ? old.part : leadRulesPartOf(part);
-  if (!p) return { why: `part must be one of ${LEAD_RULES_PARTS.map((x) => `"${x}"`).join(", ")}` };
-  const c = by === void 0 || by === null || by === "" ? { text: old.text } : cleanRule(by);
-  if (!c.text) return { why: c.why };
-  if (c.text === old.text && p === old.part) return { why: `rule ${old.n} already says that, under "${p}"` };
-  const twin = repeatOf(rules, c.text, old);
-  if (twin) return { why: `the new text repeats rule ${twin.n} [${twin.part}]: "${twin.text}"` };
-  const lines = linesOf(text3);
-  if (p === old.part) {
-    const mark = /^\s*(?:[-*•+]|\d+[.)])\s+/.exec(lines[old.start])?.[0] ?? "- ";
-    lines.splice(old.start, old.end - old.start, `${mark}${c.text}`);
-    return { text: textOf(lines), old, now: c.text, part: p };
-  }
-  lines.splice(old.start, old.end - old.start);
-  return { text: textOf(insertRule(lines, p, `- ${c.text}`)), old, now: c.text, part: p };
-}
-function leadRulesList(text3, file) {
-  const rules = leadRulesOf(text3);
-  if (!rules.length) return `${file} has no rules yet. Add one with action add (text and part: ${LEAD_RULES_PARTS.join(" / ")}).`;
-  const out = [`${rules.length} rule${rules.length === 1 ? "" : "s"} in ${file}:`];
-  for (const p of LEAD_RULES_PARTS) {
-    const mine = rules.filter((r) => r.part === p);
-    out.push("", `${p}:`, ...mine.length ? mine.map((r) => `  ${r.n}. ${r.text}`) : ["  (none)"]);
-  }
-  const size = String(text3 ?? "").trim().length;
-  if (size > LEAD_RULES_MAX_CHARS) out.push("", `The file is ${size} characters: your guide shows only the first ${LEAD_RULES_MAX_CHARS}. Remove or shorten rules.`);
-  return out.join("\n");
-}
-function leadRulesChanges(text3) {
-  const out = [];
-  for (const l of linesOf(text3)) {
-    if (!l.trim()) continue;
-    try {
-      const c = JSON.parse(l);
-      if (c && typeof c === "object" && typeof c.at === "string" && typeof c.action === "string") out.push(c);
-    } catch {
-    }
-  }
-  return out;
-}
-function leadRulesHistoryText(text3, file, limit = 20) {
-  const all = leadRulesChanges(text3);
-  if (!all.length) return `No rule changes yet (${file} is empty or missing).`;
-  const shown = all.slice(-Math.max(1, limit)).reverse();
-  const q = (s) => `"${s ?? ""}"`;
-  const lines = shown.map((c) => {
-    const when2 = c.at.slice(0, 16).replace("T", " ");
-    const where = c.from && c.from !== c.part ? `[${c.from} \u2192 ${c.part}]` : `[${c.part}]`;
-    const what = c.action === "add" ? q(c.new) : c.action === "remove" ? q(c.old) : `${q(c.old)} \u2192 ${q(c.new)}`;
-    return `${when2} UTC ${c.action} ${where} ${what}${c.reason ? ` (reason: ${c.reason})` : ""}`;
-  });
-  return [`The latest ${shown.length} of ${all.length} rule change${all.length === 1 ? "" : "s"}, newest first (${file}):`, ...lines].join("\n");
-}
 
 // ../../engine/core/dam.ts
 var DAM_ENV = "PLATFORM_HARNESS";
@@ -62191,9 +62164,9 @@ git --version >/dev/null 2>&1 || echo "bad git"
 [ -n "$HOME" ] && [ -d "$HOME" ] && [ -w "$HOME" ] || echo "bad home"
 echo done
 `;
-function imageProblem(image, out) {
+function imageProblem(image, out, err = "") {
   const lines = out.split("\n").map((l) => l.trim());
-  if (!lines.includes("done")) return `the container image ${image} can't be checked: the check did not run`;
+  if (!lines.includes("done")) return `the container image ${image} can't be checked: the check did not run${err ? ` (${err})` : ""}`;
   const words = lines.flatMap((l) => {
     if (l === "bad claude") return ["claude is missing"];
     if (l.startsWith("bad option ")) return [`claude --help lacks ${l.slice("bad option ".length)}`];
@@ -62204,26 +62177,46 @@ function imageProblem(image, out) {
   });
   return words.length ? `the container image ${image} can't be used: ${words.join("; ")}` : void 0;
 }
-function imageChecker(sys) {
+var IMAGE_CHECK_MS = 12e4;
+function imageChecker(sys, limitMs = IMAGE_CHECK_MS) {
   let kept;
   const run2 = (image) => new Promise((resolve7) => {
     const prog = containerProgram(sys);
     let out = "";
+    let err = "";
+    let why2 = "";
     let done = false;
+    let child;
     const end2 = () => {
       if (done) return;
       done = true;
-      const answer = imageProblem(image, out);
+      const first = why2 || err.split("\n").map((l) => l.trim()).find(Boolean) || "";
+      const answer = imageProblem(image, out, first.slice(0, 300));
       if (answer?.includes("did not run") && kept?.image === image) kept = void 0;
       resolve7(answer);
     };
+    void sys.sleep(limitMs).then(() => {
+      if (done) return;
+      const minutes = Math.max(1, Math.round(limitMs / 6e4));
+      why2 = `it took over ${minutes} minute${minutes > 1 ? "s" : ""}`;
+      try {
+        child?.kill("SIGKILL");
+      } catch {
+      }
+      end2();
+    });
     try {
-      const child = sys.spawn(prog, ["run", "--rm", "-i", image, "sh", "-s"], { stdin: true });
+      child = sys.spawn(prog, ["run", "--rm", "-i", image, "sh", "-s"], { stdin: true });
       child.stdout.on("data", (c) => void (out += c.toString()));
+      child.stderr.on("data", (c) => void (err += c.toString()));
       child.on("close", end2);
-      child.on("error", end2);
+      child.on("error", (e) => {
+        why2 ||= e.message;
+        end2();
+      });
       child.stdin?.end(IMAGE_CHECK_SCRIPT);
-    } catch {
+    } catch (e) {
+      why2 ||= e instanceof Error ? e.message : String(e);
       end2();
     }
   });
@@ -62959,7 +62952,8 @@ async function testContainer($, prog, image, id, dir, cmd) {
   const mounts = [{ path: dir, mode: "rw" }];
   if (gitDir.startsWith("/") && !gitDir.startsWith(`${dir}/`)) mounts.push({ path: gitDir, mode: "ro" });
   const name = `symcc-test-${id}-${Date.now().toString(36)}`;
-  return { name, argv: containerCommand({ prog, image, name, root: S.root, mounts, cwd: dir, env: [], run: ["/bin/sh", "-c", cmd] }) };
+  const session2 = $.agents.containerSession || await $.session.id().catch(() => "");
+  return { name, argv: containerCommand({ prog, image, name, root: S.root, ...session2 ? { session: session2 } : {}, mounts, cwd: dir, env: [], run: ["/bin/sh", "-c", cmd] }) };
 }
 async function upToDateTestMove($, t, dir, repo, b, mode, made, stopped2, retest, target, head, changed, refresh, noVerdict) {
   const early = stopped2();
@@ -63798,10 +63792,11 @@ async function moveOldOrgMem(host) {
   } catch {
   }
 }
-var orgMemView = { open: false, confirm: null };
+var orgMemView = { open: false, confirm: null, memory: false };
 function resetOrgMemView() {
   orgMemView.open = false;
   orgMemView.confirm = null;
+  orgMemView.memory = false;
 }
 async function orgMemNow(host) {
   const notes = S.root ? orgMemNotes(await readGuide(host)) : [];
@@ -64897,10 +64892,10 @@ var changeValues = (t, b, dir) => ({
 
 // ../../engine/app/debrief.ts
 var debriefs = /* @__PURE__ */ new Map();
-var learnedAsk = (host) => host.agents.followUp ? "" : LEARNED_ASK;
+var learnedAsk = (host) => host.agents.followUp && !S.container ? "" : LEARNED_ASK;
 function startDebrief(host, agentId, task, attempts, report = "") {
   const followUp = host.agents.followUp;
-  if (!followUp || !agentId || debriefs.has(agentId)) return;
+  if (!followUp || S.container || !agentId || debriefs.has(agentId)) return;
   const d = { task, attempts, timer: null, report: report.trim() };
   debriefs.set(agentId, d);
   try {
@@ -65325,6 +65320,19 @@ async function workerStarted(host, id, before, dir, branch, spawn3, claimed) {
         }).catch(() => void 0);
       return;
     }
+    if (setupProblem(err)) {
+      notReady.delete(id);
+      const why2 = err instanceof Error ? err.message : String(err);
+      if (!setupTold(err) && !setupToldHere.has(why2)) {
+        setupToldHere.add(why2);
+        host.ui.toast(why2);
+      }
+      await change(
+        host,
+        (x) => find(x, id)?.status === "doing" && find(x, id)?.live?.session === S.me ? patchTask(x, id, { status: "todo", attempts: before.attempts, branch: before.branch, note: `can't start yet: ${why2}`, runs: before.runs }, now()) : x
+      );
+      return;
+    }
     const misses = notReady.get(id) ?? 0;
     if (!notReadyYet(err) || onNotReady(misses) === "fail") {
       notReady.delete(id);
@@ -65338,6 +65346,7 @@ async function workerStarted(host, id, before, dir, branch, spawn3, claimed) {
     return;
   }
   notReady.delete(id);
+  setupToldHere.clear();
   workers.set(agentId, { task: id, worktree: dir, branch, since: Date.now() });
   await change(host, (x) => {
     const cur3 = find(x, id);
@@ -65623,6 +65632,7 @@ async function mergeAgain(host, t0) {
   await finishUnderLimit(host, id, tryNo2, finishLimitMs(mergeTestCount(b, t), testMinutesOf(b)), (gaveUp, over, limit) => checkerStepAgain(host, t, b, dir, false, gaveUp, over, limit));
 }
 var onPurpose = /* @__PURE__ */ new Map();
+var setupToldHere = /* @__PURE__ */ new Set();
 var queuedNeverStarted = (t) => t.status === "doing" && t.live?.phase === "claimed" && !handedBack(t) && !starting.has(t.id) && !queuedWorkers.has(t.id);
 function unclaimed(t, at3) {
   const { live: _l, runs: _r, ...rest } = t;
@@ -69524,111 +69534,6 @@ function taskBranchesView(host, b, nowMs = Date.now()) {
   return { facts, done: [done] };
 }
 
-// ../../engine/core/live-lead-rules.ts
-var LEAD_RULES_CHANGES_SHOWN = 5;
-var LEAD_RULES_LIVE_EMPTY = "No rules yet: the lead adds them when you say so.";
-var oneLine2 = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
-function leadRulesChangeText(c) {
-  const q = (s) => `"${oneLine2(s)}"`;
-  if (c.action === "add") return `added to ${c.part}: ${q(c.new)}`;
-  if (c.action === "remove") return `removed from ${c.part}: ${q(c.old)}`;
-  const to = oneLine2(c.new) && oneLine2(c.new) !== oneLine2(c.old) ? ` \u2192 ${q(c.new)}` : "";
-  if (c.from && c.from !== c.part) return `moved from ${c.from} to ${c.part}: ${q(c.old)}${to}`;
-  return `changed in ${c.part}: ${q(c.old)}${to}`;
-}
-function leadRulesLive(rulesText, historyText, offsetMin = 0) {
-  const rules = leadRulesOf(rulesText);
-  const parts = rules.length ? LEAD_RULES_PARTS.map((name) => ({ name, rules: rules.filter((r) => r.part === name).map((r) => oneLine2(r.text)) })) : [];
-  const changes = leadRulesChanges(historyText).slice(-LEAD_RULES_CHANGES_SHOWN).reverse().map((c) => ({ date: dayOf(Date.parse(c.at), offsetMin), what: leadRulesChangeText(c), reason: oneLine2(c.reason) }));
-  return { title: LIVE_SECTIONS.leadRules, parts, none: "(none yet)", empty: rules.length ? "" : LEAD_RULES_LIVE_EMPTY, changesLabel: "Latest changes", changes, reasonSep: " \u2014 " };
-}
-function leadRulesIn(x) {
-  const o = x;
-  if (!o || typeof o !== "object" || !Array.isArray(o.parts) || !Array.isArray(o.changes)) return null;
-  const s = (v) => typeof v === "string" ? v : "";
-  return {
-    title: s(o.title) || LIVE_SECTIONS.leadRules,
-    parts: o.parts.filter((p) => p && typeof p === "object").map((p) => ({ name: s(p.name), rules: Array.isArray(p.rules) ? p.rules.map(s) : [] })),
-    none: s(o.none),
-    empty: s(o.empty),
-    changesLabel: s(o.changesLabel),
-    changes: o.changes.filter((c) => c && typeof c === "object").map((c) => ({ date: s(c.date), what: s(c.what), reason: s(c.reason) })),
-    reasonSep: s(o.reasonSep)
-  };
-}
-var charsOf = (s) => Array.from(s);
-function wrapPieces(pieces, first, hang, width) {
-  const w = Math.max(1, Math.floor(width));
-  const lines = [];
-  let line = [];
-  let used = 0;
-  let bare = true;
-  let space = false;
-  const put = (text3, tone) => {
-    const last = line[line.length - 1];
-    if (last && last.tone === tone) last.text += text3;
-    else line.push({ text: text3, tone });
-    used += textWidth(text3);
-  };
-  const start2 = (lead) => {
-    line = [];
-    used = 0;
-    bare = true;
-    space = false;
-    if (lead && textWidth(lead) < w) put(lead, "dim");
-  };
-  const end2 = () => lines.push(line);
-  start2(first);
-  for (const p of pieces) {
-    for (const tok of p.text.match(/\s+|\S+/g) ?? []) {
-      if (/^\s/.test(tok)) {
-        space = !bare;
-        continue;
-      }
-      const need = (space ? 1 : 0) + textWidth(tok);
-      if (!bare && used + need > w) {
-        end2();
-        start2(hang);
-      }
-      if (space && !bare) put(" ", p.tone);
-      space = false;
-      if (used + textWidth(tok) <= w) put(tok, p.tone);
-      else
-        for (const ch of charsOf(tok)) {
-          if (used + textWidth(ch) > w && !bare) {
-            end2();
-            start2(hang);
-          }
-          put(ch, p.tone);
-          bare = false;
-        }
-      bare = false;
-    }
-  }
-  end2();
-  return lines;
-}
-function liveLeadRules(x, width) {
-  const w = liveInner(width);
-  const lines = [];
-  const add = (pieces, first, hang) => lines.push(...wrapPieces(pieces, first, hang, w));
-  if (x.empty) add([{ text: x.empty, tone: "dim" }], "", "");
-  for (const p of x.parts) {
-    add([{ text: p.name, tone: "topic" }], "", "");
-    if (!p.rules.length) add([{ text: x.none, tone: "dim" }], "  ", "  ");
-    for (const r of p.rules) add([{ text: r, tone: "text" }], "  \u2022 ", "    ");
-  }
-  if (x.changes.length) {
-    add([{ text: x.changesLabel, tone: "dim" }], "", "");
-    for (const c of x.changes) {
-      const date = c.date ? `${c.date} ` : "";
-      const hang = date && textWidth(date) + 2 + 16 <= w ? " ".repeat(textWidth(date) + 2) : "    ";
-      add([...date ? [{ text: date, tone: "dim" }] : [], { text: c.what, tone: "text" }, ...c.reason ? [{ text: `${x.reasonSep}${c.reason}`, tone: "dim" }] : []], "  ", hang);
-    }
-  }
-  return { head: liveHeading(x.title, width), lines };
-}
-
 // ../../engine/app/lead-rules.ts
 async function readFile2(host, rel) {
   const file = path(rel);
@@ -70024,6 +69929,8 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
                        anywhere (a Cloudflare Quick Tunnel, no account; needs cloudflared); --tunnel: for this start
   /${S.N.help} [TOPIC]           this manual
 ${features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 c settings \xB7 m switch approve merge / auto merge.
+On the Live tab: \u2191\u2193 move \xB7 Enter open task \xB7 w watch worker \xB7 r range \xB7 m the Memory page (lead rules, then
+  organizational memory; also Enter on its Memory line); there Enter on [all], a note or a topic opens the notes, x deletes one \xB7 b back.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify and
   tests_with_changes open a pick list (notify shows only what this machine can play), numbers and test_sets an edit box
   \xB7 Cancel (x) or Enter on an empty box leaves it \xB7 b back to the tasks.
@@ -70261,7 +70168,7 @@ ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts:
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
-- Organizational memory (org-mem, ${S.N.dir}/org-mem.md) is short notes every new worker, checker and scout reads in its prompt. Agents only suggest notes; you decide what goes in, with ${toolName("orgmem")} (action list, add, replace, remove, topic). Every note has one topic you give when adding: ${TOPIC_RULES} A note true only for one repo gets a topic that starts with that project's name (lower case, "." and "_" as "-"), e.g. "api \xB7 tests": only agents working on that project (and scouts looking at it) get it; other notes go to everyone, and an agent with no project (a board-repo task, an investigation, an errand, a scout with no projects) gets every note. When adding a project the answer warns that existing org-mem topics start with its name (they now go only to its agents): rename those topics with orgmem topic, or remove the project and add it under another name. The owner sees the notes on the Organizational memory page (a section at the bottom of the board's Live tab, not in Settings: newest notes and topics; Enter opens a topic, the [all] button next to "newest" opens all notes) and may delete them there. When a board update lists "Suggested for org-mem" for a task, decide briefly, on your own (don't ask the owner about each): add only what is useful to agents on other tasks in this project, true beyond that task, short (one plain sentence, at most about 100 characters, without a task id) and not already there (not even in other words); org-mem goes into every prompt, so prefer replacing an old note with a better one over adding, and replace it with the better one when a note there says nearly the same; most suggestions are skipped. A suggestion starting "checklist <role>:" is an edit to that role's checklist, not an org-mem note: skip most; for one worth keeping, ask the owner with ${popup()}, one checklist question at a time, naming the role, the line before and after, which task suggested it and why, with the options Apply / Skip; on Apply, roles edit with the new checklist and a reason. Project facts go to org-mem, how a role works on any task goes to its checklist; never add an org-mem note that contradicts a role's checklist. Mention in one line what you added (or nothing). At ${ORG_MEM_MAX_LINES} lines add is refused: remove or replace an old note first. Add and replace refuse a note over 100 characters (a suggestion marked "over 100" must be shortened first): the note is a short headline, and anything longer goes in its details (add's and replace's details, any length, kept in ${S.N.dir}/org-mem/<id>.md; a suggestion's indented lines are its details). The prompt shows a headline with its details' path, and the agent opens them when they matter, so keep headlines telling. A topic may have file patterns (orgmem topic with when, e.g. topic "ui \xB7 surfaces", when ["src/hosts/vscode/"]): its notes then reach only agents whose task's files match one; set them for a topic whose notes only matter to some files (scouts and tasks with no files still get every note). Renaming a topic with from moves its patterns to the new name; merging into a topic with its own keeps the target's and drops the old ones (the answer says so).
+- Organizational memory (org-mem, ${S.N.dir}/org-mem.md) is short notes every new worker, checker and scout reads in its prompt. Agents only suggest notes; you decide what goes in, with ${toolName("orgmem")} (action list, add, replace, remove, topic). Every note has one topic you give when adding: ${TOPIC_RULES} A note true only for one repo gets a topic that starts with that project's name (lower case, "." and "_" as "-"), e.g. "api \xB7 tests": only agents working on that project (and scouts looking at it) get it; other notes go to everyone, and an agent with no project (a board-repo task, an investigation, an errand, a scout with no projects) gets every note. When adding a project the answer warns that existing org-mem topics start with its name (they now go only to its agents): rename those topics with orgmem topic, or remove the project and add it under another name. The owner sees the notes on the Organizational memory page (opened from the board's Memory page, m or the Memory line at the bottom of the Live tab, not in Settings: lead rules, then newest notes and topics; Enter opens a topic, the [all] button next to "newest" opens all notes) and may delete them there. When a board update lists "Suggested for org-mem" for a task, decide briefly, on your own (don't ask the owner about each): add only what is useful to agents on other tasks in this project, true beyond that task, short (one plain sentence, at most about 100 characters, without a task id) and not already there (not even in other words); org-mem goes into every prompt, so prefer replacing an old note with a better one over adding, and replace it with the better one when a note there says nearly the same; most suggestions are skipped. A suggestion starting "checklist <role>:" is an edit to that role's checklist, not an org-mem note: skip most; for one worth keeping, ask the owner with ${popup()}, one checklist question at a time, naming the role, the line before and after, which task suggested it and why, with the options Apply / Skip; on Apply, roles edit with the new checklist and a reason. Project facts go to org-mem, how a role works on any task goes to its checklist; never add an org-mem note that contradicts a role's checklist. Mention in one line what you added (or nothing). At ${ORG_MEM_MAX_LINES} lines add is refused: remove or replace an old note first. Add and replace refuse a note over 100 characters (a suggestion marked "over 100" must be shortened first): the note is a short headline, and anything longer goes in its details (add's and replace's details, any length, kept in ${S.N.dir}/org-mem/<id>.md; a suggestion's indented lines are its details). The prompt shows a headline with its details' path, and the agent opens them when they matter, so keep headlines telling. A topic may have file patterns (orgmem topic with when, e.g. topic "ui \xB7 surfaces", when ["src/hosts/vscode/"]): its notes then reach only agents whose task's files match one; set them for a topic whose notes only matter to some files (scouts and tasks with no files still get every note). Renaming a topic with from moves its patterns to the new name; merging into a topic with its own keeps the target's and drops the old ones (the answer says so).
 - Your rules are in ${S.N.dir}/lead.md (short lines under three headings: "Decide on your own", "Always ask", "How to work"; the owner confirmed each); only you get them, at the end of this guide, never workers, checkers or scouts. A "Decide on your own" rule replaces asking: it counts as the owner having already clearly answered, so where a board update or this guide says to ask the owner (more time, a worker's file request, a checker's send-back, and the like) and a rule there matches, act on it and tell the owner in one line which rule you used. An "Always ask" rule overrides deciding: ask the owner about it every time, even in auto mode and where this guide says you may decide yourself. "How to work" rules are habits for talking, planning and writing. Each rule in a "Lead rules" section of an org-reflection report is a proposal: ask the owner Apply / Skip, one rule at a time, and add only the applied ones with ${toolName("rules")} (action add under the part it names, or replace for the rule it replaces; reason "org-reflection: " and its evidence, e.g. "org-reflection: +30 min in 21 of 21"). When the owner states or confirms a rule in the chat, add, replace or remove it there too (reason e.g. "from Q-468" or "the owner said so"). Change your rules only on the owner's word or an applied org-reflection proposal, and only with ${toolName("rules")}, never by editing ${S.N.dir}/lead.md by hand: it keeps every change in ${S.N.dir}/lead-rules-history.jsonl (action history shows the latest, newest first).
 - Manage task types with ${S.N.name} kinds, never by writing ${S.N.dir}/kinds/ files by hand: action list (the default) shows each task type and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional body); edit changes what you give (a built-in task type is copied to ${S.N.dir}/kinds/ first); reset brings a built-in back; remove deletes an added task type (ask the owner first); off / on turns a task type off or on (change and investigation can't be turned off). An off task type is never picked for a new task, and ${S.N.name} add refuses it. Only change task types when the owner asks.
 - Don't do the tasks' work yourself in the main conversation; let the workers do it. Talk about tasks by ID (T-3). Use ${S.N.name} board to see the board: with nothing it lists the open tasks and the backlog, and done / dropped only as counts; status (todo, doing, review, waiting, failed, paused, done, dropped, backlog, or open) and search (words, matched like the panel's search, plus filter words last:N, top:N, since:2d, status:, type: (the task type), role:, waits-on:T-n, blocks:T-n, stuck) narrow it, e.g. status: ["done"], search: "notify", or search: "last:5 status:done" for the 5 latest done tasks (not the whole list); with task it shows that task in full with its latest worker report (no need to read ${S.N.dir}/reports by hand); view "report" with task (and try for an older try) writes that report as a formatted page and answers its full path, to hand the owner when they want to read a long answer (the owner's /${S.N.name}-task T-5 report does the same and opens it). Never read symcc's live files (${S.N.dir}/board.json, lead.json, slow.log, events.jsonl, processes.json) with Read or a shell command: the host then shows every later change to them in the chat; use the board, stats and doctor tools instead. Reports (${S.N.dir}/reports/) don't change and may be read.
@@ -70808,10 +70715,11 @@ async function bindChat(host) {
   await startChatBind(host, info.pid);
   return chatBoundText(info, `Bound this ${S.W.app} session's chat to the web board (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, before);
 }
+var BIND_CLIENTS = `VS Code/Cursor and ${"Claude Code"}`;
 function bind(host) {
   const own = `/${S.N.name}-web starts a web board with its own lead instead.`;
   if (!host.webBind && host.chatBind) return bindChat(host);
-  if (!host.webBind) return `/${S.N.name}-web bind works from VS Code/Cursor only for now. ${own}`;
+  if (!host.webBind) return `/${S.N.name}-web bind works from ${BIND_CLIENTS} only for now. ${own}`;
   if (!host.webBind()) return `Update the symcc extension to bind: bind works only from VS Code/Cursor, with an extension that can serve the web board on its own chat. ${own}`;
   return `VS Code serves this chat on the web for this machine and phones on the same Wi-Fi, and posts the links in this chat. It shows this same chat; it stops when this VS Code window closes, or with symcc: Stop web board.`;
 }
@@ -71166,9 +71074,10 @@ function processAgents(runner, onEnd, o) {
     signal2(r, "SIGTERM");
   };
   return {
+    ...runner.containerSession ? { containerSession: runner.containerSession } : {},
     async spawn(a) {
       const problem = await runner.check?.();
-      if (problem) throw new Error(problem);
+      if (problem) throw setupError(problem);
       const { argv, stdin, env } = runner.command({ ...a, prompt: withBasePrompt(a) });
       const id = `${runner.name}-${++n}-${Date.now().toString(36)}`;
       launch(id, a, argv, stdin, env);
@@ -71718,7 +71627,7 @@ function make() {
   const hs = hostProcessSystem(() => cur, folder);
   const image = { v: "" };
   const names2 = /* @__PURE__ */ new Map();
-  const base = () => containerRunner(hs.system, { image: image.v, root: S.root, session });
+  const base = () => containerRunner(hs.system, { image: image.v, root: S.root, session, projects: Object.values(S.projects) });
   const checkImage = imageChecker(hs.system);
   const runner = {
     name: "container",
@@ -71757,7 +71666,7 @@ async function check2(inst, host) {
       told = text3;
       host.ui.toast(text3);
     }
-    throw new Error(text3);
+    throw setupError(text3, true);
   };
   const login = await host.env("CLAUDE_CODE_OAUTH_TOKEN").catch(() => void 0) || await host.env("ANTHROPIC_API_KEY").catch(() => void 0);
   if (!login) return problem(NO_LOGIN_TEXT);
@@ -71787,7 +71696,9 @@ function adoptContainerAgents(host) {
       const inst = await ensure();
       inst.image.v = image;
       await check2(inst, host);
-      const input = { ...a, cwd: a.cwd ?? S.root };
+      const problem = await inst.runner.check?.();
+      if (problem) throw setupError(problem, true);
+      const input = { ...a, cwd: a.cwd ?? S.root, prompt: withoutSymccTools(a.prompt, toolName) };
       await inst.settle(() => inst.runner.command(input));
       return inst.agents.spawn(input);
     },
@@ -74382,18 +74293,8 @@ function liveStatusText(view, notes, nowMs, name = DEFAULT_NAME, width = 80, off
   under(liveNowSegs(view, liveLanes(view, nowMs), nowMs, inner));
   out.push("");
   for (const t of liveTodayLines(view, nowMs, inner, offsetMin)) under(t);
-  const lr = leadRulesIn(view.lead_rules);
-  if (lr) {
-    const s = liveLeadRules(lr, w);
-    out.push("");
-    line(s.head);
-    for (const x of s.lines) under(x);
-  }
-  const om = liveOrgMem(notes, w);
-  out.push("");
-  line(om.head);
-  if (om.empty) out.push(LIVE_INDENT + om.empty);
-  for (const x of om.newest) under(x.segs);
+  heading2(MEMORY_PAGE_TITLE);
+  under([{ text: memoryCounts(leadRulesCount(leadRulesIn(view.lead_rules)), notes.length), tone: "text" }]);
   out.push("", statusHint(name));
   for (const x of liveLegend(inner)) out.push(LIVE_INDENT + x);
   return out.join("\n");
@@ -76666,7 +76567,7 @@ function panelView(v, o) {
     pageNav: PAGE_NAV,
     ...branches.length ? { branches } : {},
     today,
-    ...v.lead_rules ? { leadRules: v.lead_rules } : {},
+    ...memoryOf(v.lead_rules, o.orgMem?.notes ?? []),
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),
     ...v.branch_note ? { note: v.branch_note } : {},
     taskIds,
@@ -76674,6 +76575,10 @@ function panelView(v, o) {
     dir: o.dir,
     nowMs
   };
+}
+function memoryOf(rules, notes) {
+  const page = memoryPage(rules, notes);
+  return { leadRules: page.parts[0].rules, memory: { title: page.title, parts: page.parts.map(({ key, title, about, count: count4 }) => ({ key, title, about, count: count4 })), summary: page.summary } };
 }
 
 // settings.ts
@@ -78886,6 +78791,85 @@ function claudeSdk(o = {}) {
 import { mkdir as mkdir5, readFile as readFile6, readdir as readdir3, realpath as realpath5, stat as stat4, writeFile as writeFile3 } from "node:fs/promises";
 import { homedir as homedir9 } from "node:os";
 import { basename as basename5, isAbsolute as isAbsolute4, join as join11, resolve as resolve5, sep as sep4 } from "node:path";
+
+// view-share.ts
+var ROW_FIELDS = ["id", "title", "status", "kind", "word", "rowState", "role", "reportResult", "after", "blocks", "afterInfo", "depFacts", "needsYou", "attempts"];
+var VIEW_PARTS = ["settings", "orgMem", "scouts"];
+var TASKS_PER_ASKER = 8;
+var ASKERS = 16;
+function rowOf(t) {
+  const row2 = { sessions: [], actions: [], slim: true };
+  for (const k of ROW_FIELDS) if (t[k] !== void 0) row2[k] = t[k];
+  return row2;
+}
+function slimView2(full, whole, shown) {
+  const keep = /* @__PURE__ */ new Set([...whole, ...(full.lanes ?? []).map((l) => l.id), ...(full.needs ?? []).map((n) => n.id), ...(full.next ?? []).map((t) => t.id)]);
+  const out = VIEW_PARTS.filter((p) => !shown.has(p));
+  const { settings, ...rest } = full;
+  return {
+    ...rest,
+    ...full.tasks ? { tasks: full.tasks.map((t) => keep.has(t.id) ? t : rowOf(t)) } : {},
+    ...shown.has("settings") && settings ? { settings } : {},
+    ...full.orgMem && !shown.has("orgMem") ? { orgMem: { ...full.orgMem, notes: [], count: full.orgMem.notes?.length ?? 0 } } : {},
+    ...full.scouts && !shown.has("scouts") ? { scouts: full.scouts.map(({ prompt: _p, runs: _r, ...s }) => s) } : {},
+    ...out.length ? { out } : {}
+  };
+}
+function viewShare() {
+  const askers = /* @__PURE__ */ new Map();
+  let full;
+  let whole = /* @__PURE__ */ new Set();
+  let shown = /* @__PURE__ */ new Set();
+  const tally = () => {
+    const w = /* @__PURE__ */ new Set();
+    const s = /* @__PURE__ */ new Set();
+    for (const a of askers.values()) {
+      for (const t of a.tasks) w.add(t);
+      for (const p of a.parts) s.add(p);
+    }
+    const changed = w.size !== whole.size || [...w].some((t) => !whole.has(t)) || s.size !== shown.size || [...s].some((p) => !shown.has(p));
+    whole = w;
+    shown = s;
+    return changed;
+  };
+  const slim = () => slimView2(full, whole, shown);
+  return {
+    /** the newest view (whole, as serve made it) */
+    full: () => full,
+    /** view `v` is the newest: what the pages get of it */
+    view(v) {
+      full = v;
+      return slim();
+    },
+    /** the view the pages get now, or undefined before the first */
+    now: () => full ? slim() : void 0,
+    /**
+     * an asker's page opens or closes: the whole task for the one that asked (a task that is there), and the view again
+     * when what the views carry changed
+     */
+    ask(m, from) {
+      const key = `${from}
+${m.tab ?? ""}`;
+      const a = askers.get(key) ?? { tasks: [], parts: /* @__PURE__ */ new Set() };
+      askers.delete(key);
+      askers.set(key, a);
+      while (askers.size > ASKERS) askers.delete(askers.keys().next().value);
+      const open = m.open !== false;
+      if (m.type === "get-task") {
+        a.tasks = a.tasks.filter((t) => t !== m.task);
+        if (open) a.tasks = [...a.tasks, m.task].slice(-TASKS_PER_ASKER);
+      } else if (VIEW_PARTS.includes(m.part)) {
+        if (open) a.parts.add(m.part);
+        else a.parts.delete(m.part);
+      }
+      const changed = tally();
+      const task = m.type === "get-task" && open ? full?.tasks?.find((t) => t.id === m.task) : void 0;
+      return { ...task ? { answer: { type: "task", task } } : {}, ...changed && full ? { view: slim() } : {} };
+    }
+  };
+}
+
+// board.ts
 var NETWORK_ERROR = /network request failed|fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|getaddrinfo|socket hang up|proxy/i;
 var CHAT_KEPT = 300;
 var CLEARED_FILE = "chat-cleared.json";
@@ -78944,6 +78928,7 @@ function openBoard(o) {
   let network = null;
   let steps = {};
   let view;
+  const share = viewShare();
   let known = /* @__PURE__ */ new Set();
   let status = "";
   const seenNeeds = /* @__PURE__ */ new Set();
@@ -79026,7 +79011,8 @@ function openBoard(o) {
     if (models.length) post({ type: "models", models }, surface);
     for (const [id, list2] of modelsByAgent) post({ type: "agent-models", agents: id, models: list2 }, surface);
     if (slash.length) post({ type: "slash", items: slash }, surface);
-    if (view) post({ type: "view", view }, surface);
+    const shown = share.now();
+    if (shown) post({ type: "view", view: shown }, surface);
   };
   const notifyNew = (v) => {
     const fresh = v.needs.filter((x) => !seenNeeds.has(x.id));
@@ -79049,7 +79035,7 @@ function openBoard(o) {
     const st = statusOf(v);
     const key = JSON.stringify(st);
     if (key !== status) status = key, o.editor(st);
-    post({ type: "view", view: v });
+    post({ type: "view", view: share.view(v) });
   };
   const sendWorktrees = async () => {
     const atMs = Date.now();
@@ -79295,6 +79281,12 @@ function openBoard(o) {
       if (m.type === "session") return void openSession(m.agent, m.title).catch((err) => o.log?.(`couldn't read the session: ${err.message}`));
       if (m.type === "open-file") return void openFile(m.path, m.line).catch((err) => o.editor({ do: "notify", level: "warning", text: err.message }));
       if (m.type === "worktrees") return void sendWorktrees();
+      if (m.type === "get-task" || m.type === "get-part") {
+        const r = share.ask(m, surface);
+        if (r.answer) post(r.answer, surface);
+        if (r.view) post({ type: "view", view: r.view });
+        return;
+      }
       if (m.type === "editor-setting" || m.type === "open-settings") return;
       if (m.type === "pick-folder") return post({ type: "reply", id: m.id, ok: false, text: NO_FOLDER_PICKER }, surface);
       if (!("id" in m)) return;

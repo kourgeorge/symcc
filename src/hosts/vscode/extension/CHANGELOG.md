@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0
+
+- Carries symcc 0.8.0 (see symcc's CHANGELOG).
+- **Memory page**: lead rules and organizational memory on one page, Lead rules first; the Now tab has one
+  "Memory: N rules · M notes" line that opens it (T-2084).
+- **Smaller board updates**: the Tasks list goes out as slim rows with the full task sent when its page opens, and
+  settings, notes and scout runs go out only while their tab is open (T-2037).
+- **Web board on a phone**: every page uses the full screen width (T-2090).
+
 ## 0.7.30
 
 - Carries symcc 0.7.30 (see symcc's CHANGELOG).

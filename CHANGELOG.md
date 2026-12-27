@@ -2,11 +2,22 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
-## Unreleased
+## 0.8.0 (2026-12-28)
+
+The board's data shape stays 4; nothing is migrated.
 
 ### Changed
 - VS Code/Cursor and the web board: lead rules and organizational memory are on one Memory page, in two parts: "Lead rules" (how the lead works with you: Decide on your own, Always ask, How to work and the latest 5 changes) first, then "Organizational memory" (the notes, topics and delete as before). The Now tab no longer has a Lead rules section; it has one line, e.g. "Memory: 12 rules · 58 notes", that opens the Memory page. On a phone the page is under More. The page's parts, their order and the line come from the engine (`memoryPage`), so the Claude Code and OpenCode panels can use them next (T-2084).
 - Claude Code and OpenCode panels: the same Memory page, Lead rules first, then Organizational memory (topics, `[all]` and delete as before). m on the Live tab opens it, and so does Enter on the Live tab's new last line, e.g. "Memory: 12 rules · 58 notes  m opens"; the Live tab no longer has the Lead rules and Organizational memory sections. b on the notes page returns to the Memory page, b there to Live. `/symcc status` has one MEMORY line with the counts instead of both sections (T-2085).
+- VS Code/Cursor and the web board: the Tasks list is sent as slim rows and a task's full data is sent when its page opens (and kept fresh while it is open); settings, notes and the scouts' prompt and runs are sent only while their tab is open, so board updates are much smaller (T-2037).
+- Web board on a phone (a touch screen 480px wide or less): every page uses the full screen width, with about 8px of padding at each edge and nothing scrolling sideways (T-2090).
+- `/symcc-web bind` in OpenCode and Copilot CLI now says it works from VS Code/Cursor and Claude Code; the README and the guide's reference say Claude Code can bind too (T-2089).
+- The hook records a worker's open Bash call through an engine helper (internal, T-1865).
+
+### Fixed
+- A checker report whose first line starts with "OK" (and has no "Problems:" line) counts as OK, not as problems (T-2087).
+- Containers: four small container bugs, the session label on merge-test containers and stale guide lines are fixed; the image check runs before the commands are fetched, has a 2-minute limit and names the first stderr line. Further remote and container work is parked (T-1543).
+- Flaky Cursor and node-host end-to-end tests under machine load now share one generous wait limit (T-2086).
 
 ## 0.7.30 (2026-12-27)
 
