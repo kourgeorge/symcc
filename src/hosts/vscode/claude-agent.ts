@@ -29,7 +29,9 @@ type ClaudeHook = (input: ClaudeHookInput, toolUseId: string | undefined, o: { s
 export type ClaudeOptions = {
   cwd: string
   model?: string
-  sessionId: string
+  /** a new conversation's id, or `resume`: a saved one's to go on with */
+  sessionId?: string
+  resume?: string
   tools: readonly string[] | { type: 'preset'; preset: 'claude_code' }
   allowedTools: readonly string[]
   disallowedTools: readonly string[]
@@ -58,6 +60,8 @@ export type ClaudeModule = {
   query(a: { prompt: AsyncIterable<ClaudeUserMessage>; options: ClaudeOptions }): ClaudeQuery
   createSdkMcpServer(o: { name: string; version?: string; tools: unknown[] }): unknown
   tool(name: string, description: string, shape: Record<string, unknown>, handler: (args: Record<string, unknown>) => Promise<{ content: { type: 'text'; text: string }[] }>): unknown
+  /** a saved conversation of folder `dir` (undefined: none by that id) */
+  getSessionInfo?(sessionId: string, o?: { dir?: string }): Promise<unknown>
 }
 
 /** The part of zod symcc uses: a JSON schema as a zod object, whose shape the SDK's tool() takes. */
@@ -369,7 +373,9 @@ export function claudeSdk(o: ClaudeSdkOptions = {}): Sdk {
         sdk.tool(name, t.description, fromJSONSchema(t.inputSchema).shape ?? {}, async args => ({ content: [{ type: 'text' as const, text: await t.execute(args ?? {}) }] })),
       )
       const { tools: builtIn, disallowedTools } = claudeTools(a)
-      const id = randomUUID()
+      // a saved conversation goes on only when it is on disk: the CLI would only fail on the first turn
+      if (a.resume && !(await sdk.getSessionInfo?.(a.resume, { dir: a.cwd }))) throw new Error(`no saved Claude conversation ${a.resume} for ${a.cwd}`)
+      const id = a.resume ?? randomUUID()
       const abort = new AbortController()
       const input = inbox()
       const q = sdk.query({
@@ -377,7 +383,7 @@ export function claudeSdk(o: ClaudeSdkOptions = {}): Sdk {
         options: {
           cwd: a.cwd,
           ...(a.model && a.model !== 'default' ? { model: a.model } : {}),
-          sessionId: id,
+          ...(a.resume ? { resume: a.resume } : { sessionId: id }),
           tools: builtIn,
           // symcc's tools run without asking, as on the other SDKs
           allowedTools: Object.keys(a.tools).map(n => `mcp__symcc__${n}`),
@@ -396,7 +402,8 @@ export function claudeSdk(o: ClaudeSdkOptions = {}): Sdk {
           ...(a.guard ? { hooks: { PreToolUse: [{ hooks: [hookOf(a.guard)] }] } } : {}),
         },
       })
-      return claudeAgent(q, input, id, a.model, abort)
+      const agent = claudeAgent(q, input, id, a.model, abort)
+      return a.resume ? { ...agent, resumed: true } : agent
     },
   }
 }

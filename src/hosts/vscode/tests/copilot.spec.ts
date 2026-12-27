@@ -34,10 +34,13 @@ function fakeCopilot(
     models?: Parameters<typeof copilotModels>[0]
     setModel?: (model: string) => void
     compact?: null | ((emit: Emit, s: FakeSession) => Promise<{ success: boolean; summaryContent?: string; error?: unknown }>)
+    /** sessions on disk from before (a session made here is on disk too): resumeSession takes only these */
+    onDisk?: string[]
   } = {},
 ) {
   const sessions: FakeSession[] = []
   const deleted: string[] = []
+  const resumed: string[] = []
   let starts = 0
   let stops = 0
   let auths = 0
@@ -47,6 +50,11 @@ function fakeCopilot(
     getAuthStatus: async () => (auths++, o.signedIn?.() === false ? { isAuthenticated: false, statusMessage: 'no token' } : { isAuthenticated: true }),
     listModels: async () => [...(o.models ?? [])],
     deleteSession: async id => void deleted.push(id),
+    async resumeSession(id, config) {
+      if (![...(o.onDisk ?? []), ...sessions.map(s => s.sessionId)].includes(id)) throw new Error(`Session not found: ${id}`)
+      resumed.push(id)
+      return this.createSession({ ...config, resumedId: id } as CopilotSessionConfig)
+    },
     async createSession(config) {
       const handlers = new Set<(e: CopilotEvent) => void>()
       const emit: Emit = (type, data = {}, agentId) => {
@@ -54,7 +62,7 @@ function fakeCopilot(
       }
       let aborted!: () => void
       const s: FakeSession = {
-        sessionId: `copilot-${sessions.length + 1}`,
+        sessionId: (config as { resumedId?: string }).resumedId ?? `copilot-${sessions.length + 1}`,
         config,
         sent: [],
         models: [],
@@ -92,7 +100,7 @@ function fakeCopilot(
     } as unknown as CopilotModule['CopilotClient'],
     RuntimeConnection: { forSpawnedStdio: () => ({ kind: 'stdio' }) },
   }
-  return { sessions, deleted, load: async () => module, starts: () => starts, stops: () => stops, auths: () => auths }
+  return { sessions, deleted, resumed, load: async () => module, starts: () => starts, stops: () => stops, auths: () => auths }
 }
 
 /** A turn that answers `answer`, streamed in two pieces. */
@@ -799,3 +807,72 @@ test('a mid-turn session.error after earlier assistant output still ends as an e
   expect(noCompactAgent.summarize).toBe(undefined)
 })
 
+
+/** The lead's saved agent id as serve keeps it (Board.leadSession), with each save in order. */
+const savedLead = (id?: string) => {
+  const sets: (string | undefined)[] = []
+  return { sets, now: () => id, saved: { get: async () => id, set: (next: string | undefined) => void sets.push((id = next)) } }
+}
+
+test('T-2065: after a reload the lead goes on with its saved Copilot session: a second start resumes the id the first saved, with no guide again', async () => {
+  const fake = fakeCopilot(answers('ok'))
+  const store = savedLead()
+  const chat = () => leadChat({ sdk: copilotSdk({ load: fake.load }), cwd: '/tmp/p', model: 'auto', tools: () => ({}), guide: async () => 'GUIDE', onEvent: () => undefined, saved: store.saved })
+  const first = chat()
+  await first.send('hello', 'owner')
+  await first.idle()
+  await first.close()
+  expect(store.sets).toEqual(['copilot-1'])
+  expect(fake.resumed).toEqual([])
+  const second = chat()
+  await second.send('what did I say?', 'owner')
+  await second.idle()
+  expect(fake.resumed).toEqual(['copilot-1'])
+  expect(fake.sessions.length).toBe(2)
+  expect(fake.sessions[1]!.sessionId).toBe('copilot-1')
+  expect(fake.sessions[1]!.sent[0]!.prompt).toBe('what did I say?')
+  expect(store.sets).toEqual(['copilot-1'])
+  await second.close()
+})
+
+test('T-2065: a saved session that is gone starts a new one with the guide, and saves its id instead', async () => {
+  const fake = fakeCopilot(answers('ok'), { onDisk: [] })
+  const store = savedLead('gone-7')
+  const events: LeadEvent[] = []
+  const lead = leadChat({ sdk: copilotSdk({ load: fake.load }), cwd: '/tmp/p', model: 'auto', tools: () => ({}), guide: async () => 'GUIDE', onEvent: e => void events.push(e), saved: store.saved })
+  await lead.send('hello', 'owner')
+  await lead.idle()
+  expect(fake.resumed).toEqual([])
+  expect(fake.sessions.map(s => s.sessionId)).toEqual(['copilot-1'])
+  expect(fake.sessions[0]!.sent[0]!.prompt).toBe('GUIDE\n\n---\n\nhello')
+  expect(store.now()).toBe('copilot-1')
+  expect(events.filter(e => e.type === 'error')).toEqual([])
+  await lead.close()
+})
+
+test('T-2065: a new conversation replaces the saved id: a clear forgets it at once, a model the session cannot take saves the new session', async () => {
+  let config: ModelsConfig = { providers: [], keys: {} }
+  const fake = fakeCopilot(answers('ok'), { onDisk: ['old-1'] })
+  const store = savedLead('old-1')
+  const events: LeadEvent[] = []
+  const lead = leadChat({ sdk: copilotSdk({ load: fake.load, models: () => config }), cwd: '/tmp/p', model: 'auto', tools: () => ({}), guide: async () => 'GUIDE', onEvent: e => void events.push(e), saved: store.saved })
+  await lead.send('hello', 'owner')
+  await lead.idle()
+  expect(fake.resumed).toEqual(['old-1'])
+  // the resumed conversation is one the owner would lose: switching off it says so
+  config = OWN
+  lead.configure({ model: { id: 'lab/qwen3' } })
+  await lead.send('now on mine', 'owner')
+  await lead.idle()
+  expect(events.filter(e => e.type === 'new-conversation').length).toBe(1)
+  expect(store.sets).toEqual([undefined, 'copilot-2'])
+  expect(fake.sessions[1]!.sent[0]!.prompt).toBe('GUIDE\n\n---\n\nnow on mine')
+  await lead.clear()
+  expect(store.now()).toBe(undefined)
+  await lead.send('fresh', 'owner')
+  await lead.idle()
+  expect(store.now()).toBe('copilot-3')
+  // only the chat's first agent resumes
+  expect(fake.resumed).toEqual(['old-1'])
+  await lead.close()
+})

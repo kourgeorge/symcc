@@ -72,6 +72,8 @@ export type CopilotClient = {
   getAuthStatus: () => Promise<{ isAuthenticated: boolean; statusMessage?: string }>
   listModels: () => Promise<CopilotModel[]>
   createSession: (o: CopilotSessionConfig) => Promise<CopilotSession>
+  /** a saved session (~/.copilot/session-state/<id>) again, with the same options as a new one; throws when it's gone */
+  resumeSession?: (sessionId: string, o: CopilotSessionConfig) => Promise<CopilotSession>
   deleteSession?: (sessionId: string) => Promise<void>
 }
 
@@ -473,7 +475,7 @@ export function copilotSdk(o: CopilotSdkOptions = {}): CopilotSdk {
       const turn = { readOnly: false }
       const project = a.settings?.includes('project') === true
       used = true
-      const session = await c.createSession({
+      const options: CopilotSessionConfig = {
         clientName: 'symcc',
         model,
         workingDirectory: a.cwd,
@@ -502,8 +504,12 @@ export function copilotSdk(o: CopilotSdkOptions = {}): CopilotSdk {
         hooks: { enableRepositoryHooks: project, ...(a.guard ? { handlers: { onPreToolUse: guarded(a.guard) } } : {}) },
         ...(on.length ? { inference: copilotInference(on, keys) } : {}),
         ...(capi ? {} : { github: { capi: { enabled: false } } }),
-      })
-      return copilotAgent(session, model, turn, o.models ? mine : undefined)
+      }
+      // a saved conversation goes on where the runtime can resume it (a failed resume throws: the caller makes a new one)
+      const resumed = !!a.resume && !!c.resumeSession
+      const session = resumed ? await c.resumeSession!(a.resume!, options) : await c.createSession(options)
+      const agent = copilotAgent(session, model, turn, o.models ? mine : undefined)
+      return resumed ? { ...agent, resumed: true } : agent
     },
     // the account's models first, then the owner's own
     async models() {
