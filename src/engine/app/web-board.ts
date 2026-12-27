@@ -130,8 +130,10 @@ async function running(host: Host): Promise<WebInfo | undefined> {
 const stopHint = () => `Stop it with /${S.N.name}-web stop.`
 /** T-1986: a board an editor window serves is stopped there, never by a signal to the window's pid */
 const BOUND_STOP = 'stop it from VS Code: symcc: Stop web board'
-const boundText = (info: WebInfo) =>
-  [`The web board is bound to VS Code for this project (pid ${info.pid}): it shows that window's chat. Open one of:`, urlsText(info), `It stops when that VS Code window closes; ${BOUND_STOP}.`].join('\n')
+const boundText = (info: WebInfo, tunnel: boolean) => {
+  const t = tunnelLine(info, tunnel, true)
+  return [`The web board is bound to VS Code for this project (pid ${info.pid}): it shows that window's chat. Open one of:`, ...t.line, urlsText(info, t.warning), `It stops when that VS Code window closes; ${BOUND_STOP}.`].join('\n')
+}
 /** T-1858: how long it runs, in one line */
 const lifeLine = (info: WebInfo) =>
   info.owner ? `It stops when the session that started it ends; /${S.N.name}-web keep keeps it running.` : `It keeps running until /${S.N.name}-web stop.`
@@ -155,7 +157,31 @@ export async function ownerPid(host: Host, client: string | undefined = S.W.upda
 }
 /** T-2027: the Cloudflare Quick Tunnel's link, marked where the links are printed (serve-web.ts's linkLine) */
 const isTunnelLink = (u: string) => /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\//.test(u)
-const urlsText = (info: WebInfo) => [...info.urls.map(u => (isTunnelLink(u) ? `  ${u} (anywhere, via Cloudflare)` : `  ${u}`)), ...(info.warning ? [info.warning] : [])].join('\n')
+const urlsText = (info: WebInfo, warning = info.warning) => [...info.urls.map(u => (isTunnelLink(u) ? `  ${u} (anywhere, via Cloudflare)` : `  ${u}`)), ...(warning ? [warning] : [])].join('\n')
+
+/** T-2069: the notes serve-web.ts and web-bind.ts put in the warning when a tunnel was wanted but none came (web-tunnel.ts's missingLine) */
+const MISSING_NOTE = /\s*No link from anywhere: cloudflared is not installed \(([^)]*)\); the board runs on this machine and Wi-Fi only\./
+const NO_ADDRESS_NOTE = /\s*No link from anywhere yet: cloudflared gave no address in time(?:; see the log)?\./
+/**
+ * T-2069: when a tunnel was asked for (--tunnel, or the setting, which is what puts a tunnel note in the warning) and
+ * the board has no trycloudflare link, the one "Tunnel: none" line said right under the first sentence, with why and
+ * what to do; the warning loses the note that line already says.
+ */
+function tunnelLine(info: WebInfo, asked: boolean, bound: boolean): { line: string[]; warning: string } {
+  const none = { line: [], warning: info.warning }
+  if (info.urls.some(isTunnelLink)) return none
+  const missing = MISSING_NOTE.exec(info.warning)
+  const late = NO_ADDRESS_NOTE.exec(info.warning)
+  if (!asked && !missing && !late) return none
+  const stopStep = bound ? 'symcc: Stop web board in VS Code' : `/${S.N.name}-web stop`
+  const again = `/${S.N.name}-web --tunnel`
+  if (missing) {
+    const install = missing[1]!.startsWith('see ') ? `install it (${missing[1]})` : `run ${missing[1]}`
+    return { line: [`Tunnel: none. cloudflared is not installed: ${install}, then ${stopStep} and ${again} again.`], warning: info.warning.replace(MISSING_NOTE, '').trim() }
+  }
+  if (late) return { line: [`Tunnel: none yet. cloudflared gave no address in time; see ${bound ? 'the log' : `${S.N.dir}/web.log`}.`], warning: info.warning.replace(NO_ADDRESS_NOTE, '').trim() }
+  return { line: [`Tunnel: none. This board started without one; ${stopStep}, then ${again} starts it with one.`], warning: info.warning }
+}
 
 function byHand(s: { runtime: string; script: string }, why: string): string {
   return [`Could not start the web board from here (${why}). Run this in a terminal (it keeps running there; Ctrl-C stops it):`, `  ${webCommandLine(s)}`].join('\n')
@@ -173,15 +199,16 @@ async function keepRunning(host: Host, info: WebInfo): Promise<WebInfo> {
 async function start(host: Host, keep: boolean, tunnel = false): Promise<string> {
   const now = await running(host)
   if (now) {
-    if (now.bound) return boundText(now)
-    // T-2027: a running board keeps its links; --tunnel adds none to it
-    const noTunnel = tunnel && !now.urls.some(isTunnelLink) ? [`It runs without a link from anywhere; /${S.N.name}-web stop, then /${S.N.name}-web --tunnel, starts it with one.`] : []
+    if (now.bound) return boundText(now, tunnel)
+    // T-2027: a running board keeps its links; --tunnel adds none to it (T-2069: the Tunnel line says so, second)
+    const t = tunnelLine(now, tunnel, false)
+    const head = [`The web board is already running for this project (pid ${now.pid}):`, ...t.line, urlsText(now, t.warning)]
     if (keep && now.owner) {
       const kept = await keepRunning(host, now).catch(() => undefined)
       const line = kept ? `Switched it to keep running after the session that started it ends; it runs until /${S.N.name}-web stop.` : `Could not switch it to keep running (${S.N.dir}/web.json could not be written).`
-      return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), ...noTunnel, line, stopHint()].join('\n')
+      return [...head, line, stopHint()].join('\n')
     }
-    return [`The web board is already running for this project (pid ${now.pid}):`, urlsText(now), ...noTunnel, lifeLine(now), stopHint()].join('\n')
+    return [...head, lifeLine(now), stopHint()].join('\n')
   }
   const s = await webStart(host)
   if (!(await host.fs.exists(s.script))) return byHand(s, `${s.script} is missing`)
@@ -203,7 +230,8 @@ async function start(host: Host, keep: boolean, tunnel = false): Promise<string>
   const info = await readInfo(host)
   if (!info) return byHand(s, `it wrote no ${S.N.dir}/web.json; see ${S.N.dir}/web.log`)
   const life = keep || owner ? lifeLine(info) : `It keeps running until /${S.N.name}-web stop (this client can't tell which program runs this session).`
-  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, urlsText(info), life, stopHint()].join('\n')
+  const t = tunnelLine(info, tunnel, false)
+  return [`Started the web board for this project (pid ${info.pid}; its log is ${S.N.dir}/web.log). Open one of:`, ...t.line, urlsText(info, t.warning), life, stopHint()].join('\n')
 }
 
 async function stop(host: Host): Promise<string> {
