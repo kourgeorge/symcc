@@ -30,6 +30,38 @@ test('cron: the next time, in local time, skips the weekend', () => {
   expect(cronNext(cron('*/30 * * * *'), at(2, 9, 1))).toBe(at(2, 9, 30))
 })
 
+test('cron: a time the clocks skip runs right after the jump; a time they repeat runs once', () => {
+  // the spring-forward and fall-back days of 2027 in the machine's zone, if it has them
+  const hourAt = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTimezoneOffset()
+  const days: Date[] = []
+  for (let d = new Date(2027, 0, 1); d.getFullYear() === 2027; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) days.push(d)
+  const change = (forward: boolean) => days.find((d, i) => i > 0 && (forward ? hourAt(d) < hourAt(days[i - 1]!) : hourAt(d) > hourAt(days[i - 1]!)))
+  const spring = change(true)
+  const fall = change(false)
+  if (spring) {
+    // the hour that is skipped: the one built with new Date(y, m, d, h) that comes out as another hour
+    const gapHour = [...Array(24).keys()].find(h => new Date(spring.getFullYear(), spring.getMonth(), spring.getDate(), h, 30).getHours() !== h)
+    if (gapHour !== undefined) {
+      const before = new Date(spring.getFullYear(), spring.getMonth(), spring.getDate() - 1, 12).getTime()
+      const next = cronNext(cron(`30 ${gapHour} * * *`), before)!
+      const got = new Date(next)
+      expect(got.getDate()).toBe(spring.getDate())
+      expect(got.getHours() > gapHour).toBe(true)
+      expect(got.getHours() <= gapHour + 1).toBe(true)
+      // the next run after it is the next day's, not a second one that day
+      expect(new Date(cronNext(cron(`30 ${gapHour} * * *`), next + 1)!).getDate()).toBe(spring.getDate() + 1)
+    }
+  }
+  if (fall) {
+    const before = new Date(fall.getFullYear(), fall.getMonth(), fall.getDate() - 1, 12).getTime()
+    for (const h of [0, 1, 2]) {
+      const first = cronNext(cron(`30 ${h} * * *`), before)!
+      expect(new Date(first).getDate()).toBe(fall.getDate())
+      expect(new Date(cronNext(cron(`30 ${h} * * *`), first + 1)!).getDate()).toBe(new Date(fall.getFullYear(), fall.getMonth(), fall.getDate() + 1).getDate())
+    }
+  }
+})
+
 test('cron: words for it', () => {
   expect(cronWords(cron('0 9 * * 1-5'))).toBe('weekdays at 9:00')
   expect(cronWords(cron('30 6 * * *'))).toBe('every day at 6:30')
