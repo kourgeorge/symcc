@@ -289,6 +289,8 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
       ...(o.local !== undefined ? { local: o.local } : {}),
       ...(o.network ? { network: o.network } : {}),
       ...(o.token !== undefined ? { token: o.token } : {}),
+      // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
+      notified: join(root, '.symcc', 'notified.json'),
       log,
     },
   )

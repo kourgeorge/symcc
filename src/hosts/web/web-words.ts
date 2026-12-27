@@ -22,3 +22,9 @@ export const APPEARANCE_ABOUT = 'Light or dark, for this board in this browser. 
 
 /** What page.html puts on window for the webview: the Appearance in use, and a change to it (painted at once). */
 export type AppearanceApi = { get: () => Appearance; set: (next: Appearance) => Appearance }
+
+/** T-2045: the web board's own switch for the notify voice or chimes in this browser (web-notice.ts), kept in its localStorage; on unless 'off' */
+export const DEVICE_SOUND_KEY = 'symcc-web-sound'
+export const DEVICE_SOUND_LABEL = 'Sound on this device'
+export const DEVICE_SOUND_ABOUT =
+  "Says or chimes the board's alert (Alert above) in this browser too, once you tapped the page, while it is on screen. Off mutes this browser only, e.g. a board open on the computer that already plays it."

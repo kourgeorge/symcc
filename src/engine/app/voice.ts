@@ -3,6 +3,7 @@ import type { SymccTask } from '../../types'
 import { type Board, type Notify, type NotifySystem, type Playable, type SoundSet, SOUND_SETS, notifyOf, notifyKind, notifySet, canPlay, unplayableNote, spokenLine, soundSetFor, projectFolder, NEEDS_YOU_MARK } from '../board'
 import { S, onHere, sayQueue } from './state'
 import type { Host } from '../host'
+import { path, safeWrite } from './store'
 
 /** One command to run: the text is always its own argument (or, on Windows, an environment value), never part of a shell string. */
 export type Play = { argv: string[]; env?: Record<string, string> }
@@ -235,12 +236,37 @@ export async function playsFor(host: Host, wanted: Notify | null, items: string[
   return p[notifyKind(n) as 'sound' | 'voice'].map(make => make(line, needsYou, set))
 }
 
+/** T-2045: the file in the data folder the web board (src/hosts/web/web-front.ts) watches for each notice. */
+export const NOTICE_FILE = 'notified.json'
+/** T-2045: one notice as the web board plays it in the browser: the spoken line, whether it needs you, and the sound set. */
+export type BoardNotice = { at: number; line: string; needs_you: boolean; notify: Exclude<Notify, 'off'>; set: SoundSet }
+
+/** T-2045: the notice for `items` under the choice `n` (null when off or nothing to say): the same line and set this machine plays. */
+export function boardNotice(n: Notify, items: string[], root: string, at: number): BoardNotice | null {
+  const text = spokenLine(items)
+  if (!text || n === 'off') return null
+  const needsYou = items.some(x => String(x ?? '').startsWith(NEEDS_YOU_MARK))
+  return { at, line: withProject(text, root), needs_you: needsYou, notify: n, set: notifySet(n) ?? soundSetFor(root) }
+}
+
+/** T-2045: tells the web board (any phone or browser on it) about a notice; SYMCC_MUTE is for this machine's speakers, not this. Never throws. */
+async function tellWebBoard(host: Host, wanted: Notify | null, items: string[]) {
+  try {
+    const n = notifyOf({ notify: wanted ?? undefined }, await playable(host))
+    const notice = boardNotice(n, items, S.root, Date.now())
+    if (notice) await safeWrite(host, path(`${S.N.dir}/${NOTICE_FILE}`), JSON.stringify(notice) + '\n', 'the web board notice')
+  } catch {
+    // stay silent
+  }
+}
+
 export async function sayNext(host: Host) {
   if (S.saying) return
   const items = sayQueue.splice(0)
   if (!items.length) return
   S.saying = true
   try {
+    await tellWebBoard(host, S.notifyWanted, items)
     for (const c of await playsFor(host, S.notifyWanted, items)) {
       const r = await host.run(c.argv, { timeoutMs: 30_000, ...(c.env ? { env: c.env } : {}) }).catch(() => null)
       if (r && r.exitCode === 0) break

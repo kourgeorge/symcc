@@ -25,7 +25,7 @@ import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TR
 import { S, leadQueue, urgentLines, askedWorkers, workers, sayQueue, meanwhile, scoutRuns, haltedAnywhere } from '../engine/app/state'
 import { askCall, checkEdit, inOwnFolder } from '../engine/app/ask'
 import { tellLead, noteForLead, meanwhileText, takeBoardUpdate, START_LINE_END } from '../engine/app/tell'
-import { saidNeedsYou, playable, playsFor, sayNext, sayDone, WIN_TEXT_VAR } from '../engine/app/voice'
+import { saidNeedsYou, playable, playsFor, sayNext, sayDone, sayNeedsYou, boardNotice, NOTICE_FILE, WIN_TEXT_VAR } from '../engine/app/voice'
 import { check } from '../engine/app/watch'
 import { workflowOf, goneBranchQuestion, goneBranchOptions } from '../engine/board'
 import { testsLine, testsOf, withRunTests, testParts } from '../engine/core/run-tests'
@@ -4425,6 +4425,44 @@ test('only the driving session plays, lines are joined, and the first command th
   S.driving = false
   const played = m.ran.filter(r => ['spd-say', 'espeak'].includes(r.argv[0]!))
   expect(played.map(r => r.argv)).toEqual([['spd-say', '-w', 'repo: T-3 and T-4 done']])
+})
+
+test('T-2045: the driving session tells the web board each notice (line, needs you, set) in notified.json; off and followers write none', async () => {
+  const m = machine('Linux', ['paplay'], [`${FD}/complete.oga`])
+  const file = `${S.root}/${S.N.dir}/${NOTICE_FILE}`
+  const notice = async () => JSON.parse(await m.$.fs.read(file).catch(() => 'null'))
+  const b = { ...emptyBoard(), notify: 'sound 4' as const }
+  S.driving = true
+  try {
+    sayDone(m.$, { ...b, notify: 'off' }, 'T-3')
+    S.sayTimer = null
+    await sayNext(m.$)
+    expect(await notice()).toBe(null)
+    sayDone(m.$, b, 'T-3')
+    S.sayTimer = null
+    await sayNext(m.$)
+    expect(await notice()).toMatchObject({ line: 'repo: T-3 done', needs_you: false, notify: 'sound 4', set: 4 })
+    sayNeedsYou(m.$, b, { id: 'T-5', attempts: 1 }, 'which file?')
+    S.sayTimer = null
+    await sayNext(m.$)
+    const told = await notice()
+    expect(told).toMatchObject({ line: 'repo: T-5 needs you', needs_you: true, set: 4 })
+    expect(typeof told.at).toBe('number')
+    // voice is told to the web board even where this machine has no speech program (the phone speaks it)
+    sayDone(m.$, { ...b, notify: 'voice' }, 'T-6')
+    S.sayTimer = null
+    await sayNext(m.$)
+    expect(await notice()).toMatchObject({ line: 'repo: T-6 done', notify: 'voice' })
+    S.driving = false
+    sayDone(m.$, b, 'T-7')
+    expect(sayQueue).toEqual([])
+  } finally {
+    S.driving = false
+    saidNeedsYou.clear()
+  }
+  expect(boardNotice('off', ['T-3'], '/x/repo', 1)).toBe(null)
+  expect(boardNotice('voice', [], '/x/repo', 1)).toBe(null)
+  expect(boardNotice('sound 2', ['?Q-1'], '/x/my-app', 1)).toEqual({ at: 1, line: 'my app: Q-1 needs you', needs_you: true, notify: 'sound 2', set: 2 })
 })
 
 test("a saved notify this machine can't play is told once, plays nothing, and the setting is kept", async () => {

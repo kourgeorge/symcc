@@ -8,7 +8,8 @@ import { Icon } from './parts'
 import { Button, Textarea, valueOf } from './ui'
 import { MACHINE, SOURCES, SAFETY, same, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, updateWords, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editable, editorSettings } from './settings-controls'
 import { Warning } from './settings-projects'
-import { APPEARANCE_ABOUT, APPEARANCES, type Appearance, type AppearanceApi } from '../../../web/web-words'
+import { APPEARANCE_ABOUT, APPEARANCES, DEVICE_SOUND_ABOUT, DEVICE_SOUND_LABEL, type Appearance, type AppearanceApi } from '../../../web/web-words'
+import { browserStore, deviceSoundOn, setDeviceSound } from '../../../web/web-notice'
 
 export function ScoutsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup | undefined }) {
   return (
@@ -310,7 +311,23 @@ export function AlertsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup 
       {xs.map(x => [ctx.show(`board-${x.name}`) && <BoardItem key={x.name} ctx={ctx} x={x} />, x.name === 'notify' && ctx.show('machine-notify') && notify])}
       {!xs.some(x => x.name === 'notify') && ctx.show('machine-notify') && notify}
       {ctx.editor?.web && ctx.show('web-appearance') && <AppearanceItem />}
+      {ctx.editor?.web && ctx.show('web-sound') && <DeviceSoundItem />}
     </>
+  )
+}
+
+const ON_OFF = [
+  { value: 'on', label: 'On', description: "Says or chimes the board's alert in this browser" },
+  { value: 'off', label: 'Off', description: 'Silent in this browser' },
+]
+
+/** T-2045: the web board's "Sound on this device": whether this browser says or chimes the alert too (web-notice.ts). */
+export function DeviceSoundItem() {
+  const [on, setOn] = useState(() => deviceSoundOn(browserStore()))
+  return (
+    <Item id="web-sound" label={DEVICE_SOUND_LABEL} about={DEVICE_SOUND_ABOUT}>
+      <Select label={DEVICE_SOUND_LABEL} value={on ? 'on' : 'off'} options={ON_OFF} onChange={v => setOn(setDeviceSound(browserStore(), v === 'on'))} />
+    </Item>
   )
 }
 

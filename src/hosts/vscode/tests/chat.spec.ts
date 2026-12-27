@@ -2815,7 +2815,8 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     expect(html).toContain(BOUND_SET)
     expect(html).toContain('<code>opus</code>')
     // no control changes a setting here, the web board's own ones included (T-2038: the browser's own Appearance aside, which is no setting of VS Code's)
-    const shown = html.replace(/<div class="set-item" id="settings-web-appearance">[\s\S]*?<\/select>/, '')
+    // (T-2045: nor this browser's own "Sound on this device")
+    const shown = html.replace(/<div class="set-item" id="settings-web-(appearance|sound)">[\s\S]*?<\/select>/g, '')
     expect(shown).not.toBe(html)
     for (const control of ['aria-label="Lead agents"', 'aria-label="Node path"', 'aria-label="Proxy"', '<vscode-checkbox', '<input', '<select', 'Choose…']) expect(shown).not.toContain(control)
     for (const secret of ['secret', 'corp-proxy.internal']) expect(html).not.toContain(secret)
@@ -2849,6 +2850,36 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       }
     } finally {
       g.symccAppearance = was
+    }
+  })
+
+  test('T-2045: the web board has "Sound on this device" (on/off, kept in this browser, on by default) in Settings and the ⋯ menu; VS Code has none', async () => {
+    await loadChat()
+    const { AlertsPart } = await import('../extension/webview/settings-scouts-safety')
+    const { DeviceSoundMenu } = await import('../extension/webview/App')
+    const { DEVICE_SOUND_KEY, DEVICE_SOUND_LABEL } = await import('../../web/web-words')
+    const g = globalThis as { localStorage?: unknown }
+    const was = g.localStorage
+    const store: Record<string, string> = {}
+    g.localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => void (store[k] = v) }
+    try {
+      const html = renderToHtml(AlertsPart({ ctx: ctxWith(web), group: undefined }))
+      expect(DEVICE_SOUND_LABEL).toBe('Sound on this device')
+      expect(html).toContain('id="settings-web-sound"')
+      expect(html).toContain('aria-label="Sound on this device"')
+      expect(html).toMatch(/id="settings-web-sound"[\s\S]*value="on"/)
+      expect(renderToHtml(AlertsPart({ ctx: ctxWith({ ...web, bound: 'proj' }), group: undefined }))).toContain('id="settings-web-sound"')
+      expect(renderToHtml(DeviceSoundMenu())).toContain('Sound on this device: on')
+      store[DEVICE_SOUND_KEY] = 'off'
+      expect(renderToHtml(DeviceSoundMenu())).toContain('Sound on this device: off')
+      expect(renderToHtml(AlertsPart({ ctx: ctxWith(web), group: undefined }))).toMatch(/id="settings-web-sound"[\s\S]*value="off"/)
+      for (const editor of [{ ...web, web: undefined }, oldExtension, null]) {
+        const vscode = renderToHtml(AlertsPart({ ctx: ctxWith(editor as never), group: undefined }))
+        expect(vscode).not.toContain('settings-web-sound')
+        expect(vscode).not.toContain('Sound on this device')
+      }
+    } finally {
+      g.localStorage = was
     }
   })
 

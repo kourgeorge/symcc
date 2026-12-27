@@ -9,7 +9,8 @@ import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, Model
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
 import { ask, boundTo, getDraft, getSelectedTask, getTimelineOpen, getWebviewState, onMessage, patchWebviewState, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
-import { BOUND_CLOSED, BOUND_SET, boundBadge } from '../../../web/web-words'
+import { BOUND_CLOSED, BOUND_SET, DEVICE_SOUND_LABEL, boundBadge } from '../../../web/web-words'
+import { browserStore, deviceSoundOn, setDeviceSound } from '../../../web/web-notice'
 import { useDismiss } from './use-dismiss'
 import { GuidePage } from './guide'
 import { LOGO_PLAY_MS, logoClicks } from './logo'
@@ -615,11 +616,27 @@ function PhoneHead({
                 </li>
               ))}
             </ul>
+            {webBoard && <DeviceSoundMenu />}
             <UpdateButton update={update} editor={editor} running={view.counts.running} asking={updateAsking} onAsking={onUpdateAsking} />
           </div>
         )}
       </span>
     </div>
+  )
+}
+
+/** T-2045: the phone ⋯ menu's "Sound on this device: on/off", kept in this browser (web-notice.ts); Settings has it too. */
+export function DeviceSoundMenu() {
+  const [on, setOn] = useState(() => deviceSoundOn(browserStore()))
+  return (
+    <ul className="menu-list">
+      <li>
+        <button type="button" className="menu-item" role="menuitemcheckbox" aria-checked={on} onClick={() => setOn(setDeviceSound(browserStore(), !on))}>
+          <Icon name={on ? 'unmute' : 'mute'} />
+          <span>{`${DEVICE_SOUND_LABEL}: ${on ? 'on' : 'off'}`}</span>
+        </button>
+      </li>
+    </ul>
   )
 }
 
