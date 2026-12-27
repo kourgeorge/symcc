@@ -7,14 +7,14 @@ import { prepareWorktree, worktreeDir } from './worktree'
 import { type CheckResult, checkAndMerge, recordCommits } from './review'
 import { ownerEdits } from './changes'
 import type { TurnLimit } from './merge-line'
-import { S, approving } from './state'
+import { S, approving, finishing } from './state'
 import { type Host } from '../host'
 import { load, change, now } from './store'
 import { tellLead } from './tell'
 import { pump } from './workers'
 import { sendToDriver, anotherDrives } from './driver-requests'
 import { OVER, endCheck, everyMs, markChecking, offAsked, ranOverText, ranOverTry, stopAsked, withLimit } from './limits'
-import { endInvestigation, holdForFiles, landIfMerged, outcomes, settle, waitIfBranchGone } from './finish'
+import { endInvestigation, holdForFiles, landIfMerged, outcomes, settle, waitIfBranchGone, RETEST_NOTE } from './finish'
 
 /** How task `id`'s last Approve, Done, Keep as a note or Merge now ended (see outcomes); undefined when none ran. */
 export const mergeOutcome = (id: string) => outcomes.get(id)
@@ -56,7 +56,7 @@ export async function mergeWaiting(host: Host, id: string): Promise<string> {
  * Merges task `t`'s finished work: `kind` 'approve' (the owner approved it, in "review") or 'merge'
  * (it was "waiting" only for the owner's files). The same checked merge as for a finished worker.
  */
-export async function mergeFinished(host: Host, b: Board, t: SymccTask, kind: 'approve' | 'merge', force = false): Promise<string> {
+export async function mergeFinished(host: Host, b: Board, t: SymccTask, kind: 'approve' | 'merge', force = false, shared = false): Promise<string> {
   // T-1720, T-1915: a session that doesn't drive never merges while another one does: the driver does, from the request
   // (a merge here would die with this window); with nothing driving, a window merges itself
   if (await anotherDrives(host)) return sendToDriver(host, { action: kind, id: t.id })
@@ -72,7 +72,7 @@ export async function mergeFinished(host: Host, b: Board, t: SymccTask, kind: 'a
   // The step shown on the board (BoardTask.live?.checking) is refreshed like a finishing mark, and removed when the merge ends or is given up.
   const beat = everyMs(host, FINISH_BEAT_MS, () => void markChecking(host, t.id, t.status, t.attempts).catch(() => undefined))
   try {
-    const how = await withLimit(host, limitMs, (gaveUp, over, limit) => mergeWork(host, t, b, kind, gaveUp, over, limit, force))
+    const how = await withLimit(host, limitMs, (gaveUp, over, limit) => mergeWork(host, t, b, kind, gaveUp, over, limit, force, shared))
     if (how !== OVER) return how
     beat?.cancel()
     await markChecking(host, t.id, t.status, t.attempts, false).catch(() => undefined)
@@ -122,12 +122,38 @@ async function mergeRanOver(host: Host, id: string, status: SymccTask['status'],
 /** How a status is said in a timeline line: "in review", "waiting". */
 const STATUS_WORD_OF = (s: SymccTask['status']) => (s === 'review' ? 'in review' : s)
 
+/** T-1871: whether task `cur` still waits for its merge tests to run again with no new worker (see settle). */
+const waitsForRetest = (cur: BoardTask | undefined) => cur?.status === 'review' && (cur.note ?? '').startsWith(RETEST_NOTE)
+/** T-1871: how many 200 ms waits retestLater waits at most for the finish or merge that holds the task (15 min) */
+const RETEST_WAITS = 4500
+
+/**
+ * T-1871: task `id` failed its merge tests on a test other tasks failed too (see settle): once its finish or merge has let
+ * go of it, its merge tests run again with no new worker (mergeFinished, as a move to tests). When they could not
+ * run (git not ready, another session drives, still busy after 15 min), it goes back to "todo" for a new worker as before.
+ */
+export async function retestLater(host: Host, id: string): Promise<void> {
+  try {
+    for (let n = 0; (finishing.has(id) || approving.has(id)) && n < RETEST_WAITS; n++) await host.clock.sleep(200)
+    const b = await load(host)
+    const cur = find(b, id)
+    if (!waitsForRetest(cur)) return
+    if (!finishing.has(id) && !approving.has(id) && !(await anotherDrives(host))) await mergeFinished(host, b, cur!, 'merge', true, true)
+  } catch { /* falls back to a new worker below */ }
+  const back = await change(host, x => {
+    const c = find(x, id)
+    if (!waitsForRetest(c)) return [x, false] as [Board, boolean]
+    return [patchTask(x, id, { status: 'todo', note: `tests failed; a new try will fix them (its merge tests could not run again on their own)`, live: { merge_wait: undefined } }, now()), true] as [Board, boolean]
+  }).catch(() => false)
+  if (back) void pump(host)
+}
+
 /** The body of mergeFinished, once the task is marked as being merged. `gaveUp`, `release`, `limit`: as for finishWork. */
-async function mergeWork(host: Host, t: SymccTask, b: Board, kind: 'approve' | 'merge', gaveUp: () => boolean, release: Promise<unknown>, limit?: TurnLimit, force = false): Promise<string> {
+async function mergeWork(host: Host, t: SymccTask, b: Board, kind: 'approve' | 'merge', gaveUp: () => boolean, release: Promise<unknown>, limit?: TurnLimit, force = false, shared = false): Promise<string> {
   const status = t.status
   const stays = kind === 'approve' ? 'stays in review' : 'keeps waiting'
-  const who: 'you' | 'lead' | 'symcc' = force ? 'lead' : kind === 'approve' ? 'you' : 'symcc'
-  const by = force ? 'moved to tests by the lead' : kind === 'approve' ? 'approved by the owner' : 'merged once your files were out of the way'
+  const who: 'you' | 'lead' | 'symcc' = shared ? 'symcc' : force ? 'lead' : kind === 'approve' ? 'you' : 'symcc'
+  const by = shared ? 'merge tests run again (its first failing test failed other tasks too)' : force ? 'moved to tests by the lead' : kind === 'approve' ? 'approved by the owner' : 'merged once your files were out of the way'
   try {
     const dir = worktreeDir(t.id)
     if (!(await host.fs.exists(`${dir}/.git`))) await prepareWorktree(host, t, intoOf(t))

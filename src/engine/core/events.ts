@@ -215,7 +215,8 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       let why = ''
       if (afterPrep) {
         fromW = last?.to ?? 'worker'
-        why = fromW === 'worker' ? 'handed back; prep passed' : fromW === 'review' ? 'you approved' : ''
+        // T-1871: a try whose failed tests left it in review runs its merge tests again on its own, not by an approve
+        why = fromW === 'worker' ? 'handed back; prep passed' : fromW === 'review' ? (last?.kind === 'failed' ? 'merge tests run again' : 'you approved') : ''
       }
       const c = carrier(moving)
       // the worker's own question or request: prep never ran, so the task leaves the worker

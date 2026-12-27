@@ -87,6 +87,26 @@ export function failBlocks(output: string): string[] {
   return blocks
 }
 
+/**
+ * T-1871: the test file of the first failing test in test output: the last file line ("src/a.test.ts:") above its
+ * "(fail)" line, without the colon. undefined when no test failed or no file line comes before it.
+ */
+export function firstFailFile(output: string | undefined): string | undefined {
+  let file: string | undefined
+  for (const raw of String(output ?? '').split('\n')) {
+    const l = raw.replace(/\s+$/, '')
+    if (FILE_LINE.test(l)) file = l.slice(0, -1)
+    else if (/^\s*\(fail\)\s/.test(l)) return file
+  }
+  return undefined
+}
+
+/** Whether `file` (a test file as the runner printed it, maybe relative to a subfolder) is one of `changed` (paths from the repo root). */
+export const changedFile = (changed: readonly string[], file: string): boolean => {
+  const f = file.replace(/^\.\//, '')
+  return changed.some(c => c === f || c.endsWith(`/${f}`) || f.endsWith(`/${c}`))
+}
+
 /** Past the room for errors, at most this many failing tests keep their short "(fail)" line (with its test file line); the rest are only counted. */
 export const FAIL_LINES_SHOWN = 30
 

@@ -4595,6 +4595,41 @@ test('T-1771, T-1859: a test that also failed in 1 or 2 other tasks asks the lea
   meanwhile.splice(0); leadQueue.splice(0)
 })
 
+test('T-1871: a failing test other tasks failed too, in a file the branch did not change, runs the merge tests again with no new worker', async () => {
+  const failing = (file: string | undefined) => ({ exitCode: 1, stdout: `${file ? `${file}:\n` : ''}(fail) board > saves [1.23ms]\n 1 fail`, stderr: '' })
+  const otherFailed = (w: ReturnType<typeof world>) => change(w.$, b => { const [b2, t2] = addTask(b, { origin: { why: 'a test' }, title: 'Other', files: ['lib/'] }, ISO); return patchTask(b2, t2.id, { status: 'failed', runs: [{ started: ISO, ended: new Date().toISOString(), ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test', failed_tests: ['board > saves'] }] }, ISO) })
+  const settled = async (w: ReturnType<typeof world>) => { for (let i = 0; i < 400 && find(await load(w.$), 'T-1')!.status === 'review'; i++) await pause(5) }
+  // shared, its file not changed (the branch changed src/a.ts, src/a.test.ts): the tests run again, pass this time, and it merges
+  meanwhile.splice(0); leadQueue.splice(0)
+  const tests: Record<string, Res> = { 'npm test': failing('src/lib.test.ts') }
+  let ran = 0
+  const again = await tryEnds(async w => {
+    await otherFailed(w)
+    w.onRun(async cmd => { if (cmd === '/bin/sh -c npm test' && ++ran === 1) tests['npm test'] = { exitCode: 0, stdout: 'ok', stderr: '' } })
+    await answers('made the change')(w)
+    expect(find(await load(w.$), 'T-1')!.status).toBe('review')
+    await settled(w)
+  }, { tests })
+  expect(ran).toBe(2)
+  expect(again.t.status).toBe('done')
+  expect(again.t.test_tries).toBe(1)
+  expect(again.t.runs!.length).toBe(1)
+  expect(again.end).toEqual(['finished', 'tests failed'])
+  const lead = leadQueue.join('\n')
+  expect(lead).toContain('failed its tests (test: board > saves); its branch didn\'t change that test\'s file, so its merge tests run again with no new worker (1 of 2). it also failed T-2 since ')
+  expect(lead).toContain('Add one fix task now; the other tasks can wait on it.')
+  expect(again.t.timeline!.some(e => /merge tests run again/.test(JSON.stringify(e)))).toBe(true)
+  expect(again.t.timeline!.some(e => /you approved/.test(e.text))).toBe(false)
+  // the branch changed that test's file (also when the runner printed it from a subfolder), or no file line: a new worker as before
+  for (const [changed, file] of [[['src/a.ts', 'src/lib.test.ts'], 'src/lib.test.ts'], [['src/pkg/lib.test.ts'], 'pkg/lib.test.ts'], [['src/a.ts'], undefined]] as [string[], string | undefined][]) {
+    meanwhile.splice(0); leadQueue.splice(0)
+    const own = await tryEnds(async w => (await otherFailed(w), answers('made the change')(w)), { g: { changed }, tests: { 'npm test': failing(file) } })
+    expect(own.t.note).toBe('tests failed; a new try will fix them (1 of 2)')
+    expect(leadQueue.join('\n')).toContain('retrying on its own (1 of 2). it also failed T-2 since ')
+  }
+  meanwhile.splice(0); leadQueue.splice(0)
+})
+
 test('T-1773: tasks that only share a failing command (no test name, e.g. jest output) are no shared break, on a retry or out of tries', async () => {
   const others = (n: number) => async (w: ReturnType<typeof world>) => {
     for (let i = 0; i < n; i++) await change(w.$, b => { const [b2, t2] = addTask(b, { origin: { why: 'a test' }, title: `Other ${i}`, files: ['lib/'] }, ISO); return patchTask(b2, t2.id, { status: 'failed', runs: [{ started: ISO, ended: new Date().toISOString(), ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test' }] }, ISO) })
