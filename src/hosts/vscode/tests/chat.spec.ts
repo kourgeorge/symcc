@@ -928,7 +928,7 @@ describe('Now work pane resizing', () => {
   })
 })
 
-describe('T-2018: on a phone the chat fills the page and Now opens as a drawer from a bar above it', () => {
+describe('T-2043: on a phone Chat and Now are two pages: Now shows the chat only or the Now views only', () => {
   const need = (id: string): PanelNeed => ({ id, kind: 'review', title: `Review ${id}` }) as PanelNeed
   const phoneView = (needs: PanelNeed[], running: number, next: number): PanelView => ({
     on: true, project: 'project', branch: 'branch', mode: 'review', modes: [], maxParallel: 1,
@@ -939,8 +939,6 @@ describe('T-2018: on a phone the chat fills the page and Now opens as a drawer f
     orgMem: { file: '', max: 0, title: '', subtitle: '', about: '', empty: '', topics: [], notes: [] },
     dir: '', nowMs: 0,
   })
-  type NowMod = { NowBar: (p: { view: PanelView; open: boolean; onOpen: () => void }) => Renderable; nowSummary: (v: PanelView) => { needs: string; rest: string } }
-  const text = (html: string) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
   const isNode = (n: unknown): n is VNode => typeof n === 'object' && n !== null && !Array.isArray(n)
   const kids = (n: VNode) => ([] as Renderable[]).concat(n.props.children as Renderable).flat(3).filter(isNode)
   const byClass = (n: VNode, cls: string) => kids(n).find(k => String(k.props.className ?? '').split(' ').includes(cls))
@@ -955,140 +953,56 @@ describe('T-2018: on a phone the chat fills the page and Now opens as a drawer f
     }
   }
 
-  test('the bar sums up Now in one line, the needs-you count in its colour and as a badge', async () => {
-    await loadViews()
-    const now = (await import('../extension/webview/now')) as unknown as NowMod
-    expect(now.nowSummary(phoneView([need('T-1')], 2, 3))).toEqual({ needs: '1 needs you', rest: '2 running · 3 up next' })
-    expect(now.nowSummary(phoneView([], 0, 0))).toEqual({ needs: '', rest: 'nothing running' })
-    expect(now.nowSummary(phoneView([need('T-1'), need('T-2')], 0, 0))).toEqual({ needs: '2 needs you', rest: '' })
-    let opened = 0
-    const bar = now.NowBar({ view: phoneView([need('T-1')], 2, 0), open: false, onOpen: () => void opened++ }) as VNode
-    const html = renderToHtml(bar)
-    expect(text(html)).toBe('Now · 1 needs you · 2 running1')
-    expect(html).toContain('class="now-bar has-needs"')
-    expect(html).toContain('<span class="now-bar-needs">1 needs you</span>')
-    expect(html).toContain('<span class="now-bar-badge" aria-hidden="true">1</span>')
-    expect(html).toContain('aria-expanded="false"')
-    ;(bar.props.onClick as () => void)()
-    expect(opened).toBe(1)
-    const calm = renderToHtml(now.NowBar({ view: phoneView([], 1, 0), open: true, onOpen: () => undefined }))
-    expect(text(calm)).toBe('Now · 1 running')
-    expect(calm).toContain('class="now-bar"')
-    expect(calm).not.toContain('now-bar-badge')
-    expect(calm).toContain('aria-expanded="true"')
-  })
-
-  test('the bar opens the drawer; its close button, a tap outside, Esc or opening a task close it', async () => {
+  test('only chat: no Now views and no divider; only now: the views at full height and no chat; neither: both side by side', async () => {
     const { pages } = await loadViews()
     const tasks: string[] = []
-    const props: Parameters<typeof pages.Now>[0] = {
+    const props = (only?: 'chat' | 'now'): Parameters<typeof pages.Now>[0] => ({
       view: phoneView([need('T-1')], 1, 0), chat: [], busy: false, steps: {},
       lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
       ready: true, focus: null, draft: '', onDraftChange: () => undefined,
       onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
       onSay: () => undefined, onTask: id => void tasks.push(id),
-    }
-    let onKey: ((e: { key: string }) => void) | undefined
-    const hadDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
-    Object.defineProperty(globalThis, 'document', { configurable: true, value: { addEventListener: (_: string, fn: typeof onKey) => void (onKey = fn), removeEventListener: () => void (onKey = undefined) } })
-    hookSlots = []
-    const render = () => {
-      hookIndex = 0
-      runEffects = true
-      try {
-        return pages.Now(props) as VNode
-      } finally {
-        runEffects = false
-      }
-    }
-    try {
-      await withMedia(true, () => {
-        let tree = render()
-        const aside = () => byClass(tree, 'now-views')!
-        const bar = () => kids(byClass(tree, 'now-chat')!).find(v => (v.type as { name?: string }).name === 'NowBar')
-        expect(aside().props.className).toBe('now-views')
-        expect(aside().props.id).toBe('now-drawer')
-        expect(byClass(tree, 'now-scrim')).toBeUndefined()
-        expect(bar()?.props.open).toBe(false)
-        // the drawer's views open as on a wide page: it has the screen's full height
-        expect(findVNode(aside(), v => (v.type as { name?: string }).name === 'WorkViews')?.props.stacked).toBe(false)
-        const reopen = () => {
-          ;(bar()!.props.onOpen as () => void)()
-          tree = render()
-          expect(aside().props.className).toBe('now-views is-open')
-          expect(bar()?.props.open).toBe(true)
-        }
-        reopen()
-        expect(byClass(tree, 'now-scrim')).toBeDefined()
-        const close = findVNode(aside(), v => v.type === 'button' && v.props['aria-label'] === 'Close Now')!
-        ;(close.props.onClick as () => void)()
-        tree = render()
-        expect(aside().props.className).toBe('now-views')
-        reopen()
-        ;(byClass(tree, 'now-scrim')!.props.onClick as () => void)()
-        tree = render()
-        expect(aside().props.className).toBe('now-views')
-        reopen()
-        onKey?.({ key: 'Enter' })
-        tree = render()
-        expect(aside().props.className).toBe('now-views is-open')
-        onKey?.({ key: 'Escape' })
-        tree = render()
-        expect(aside().props.className).toBe('now-views')
-        reopen()
-        ;(findVNode(aside(), v => (v.type as { name?: string }).name === 'WorkViews')!.props.onTask as (id: string) => void)('T-1')
-        tree = render()
-        expect(tasks).toEqual(['T-1'])
-        expect(aside().props.className).toBe('now-views')
-      })
-      hookSlots = []
-      await withMedia(false, () => {
-        const tree = render()
-        expect(kids(byClass(tree, 'now-chat')!).some(v => (v.type as { name?: string }).name === 'NowBar')).toBe(false)
-        expect(byClass(tree, 'now-scrim')).toBeUndefined()
-        const aside = byClass(tree, 'now-views')!
-        expect(aside.props.id).toBeUndefined()
-        expect(kids(aside).length).toBe(2)
-        ;(findVNode(aside, v => (v.type as { name?: string }).name === 'WorkViews')!.props.onTask as (id: string) => void)('T-2')
-        expect(tasks).toEqual(['T-1', 'T-2'])
-      })
-    } finally {
-      hookSlots = null
-      if (hadDocument) Object.defineProperty(globalThis, 'document', hadDocument)
-      else Reflect.deleteProperty(globalThis, 'document')
-    }
-  })
-
-  test("T-2022: Back to Chat on a phone leaves the drawer shut; a need's own focus still opens it", async () => {
-    const { pages } = await loadViews()
-    let focus: { id: string; back?: boolean } | null = null
+      ...(only ? { only } : {}),
+    })
     const hadDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
     Object.defineProperty(globalThis, 'document', { configurable: true, value: { addEventListener: () => undefined, removeEventListener: () => undefined } })
-    const render = () => {
+    const render = (only?: 'chat' | 'now') => {
+      hookSlots = []
       hookIndex = 0
       runEffects = true
       try {
-        return pages.Now({
-          view: phoneView([need('T-1')], 1, 0), chat: [], busy: false, steps: {},
-          lead: { settings: { mode: 'agent' }, models: [], slash: [], agents: { list: [], current: '' } },
-          ready: true, focus, draft: '', onDraftChange: () => undefined,
-          onSelectTask: () => undefined, timelineOpen: null, onTimelineOpenChange: () => undefined,
-          onSay: () => undefined, onTask: () => undefined,
-        } as Parameters<typeof pages.Now>[0]) as VNode
+        return pages.Now(props(only)) as VNode
       } finally {
         runEffects = false
       }
     }
+    const workViews = (n: VNode) => findVNode(n, v => (v.type as { name?: string }).name === 'WorkViews')
     try {
       await withMedia(true, () => {
-        hookSlots = []
-        focus = { id: 'T-1', back: true }
-        render()
-        expect(byClass(render(), 'now-views')!.props.className).toBe('now-views')
-        hookSlots = []
-        focus = { id: 'T-1' }
-        render()
-        expect(byClass(render(), 'now-views')!.props.className).toBe('now-views is-open')
+        const chat = render('chat')
+        expect(byClass(chat, 'now-chat')).toBeDefined()
+        expect(byClass(chat, 'now-views')).toBeUndefined()
+        expect(byClass(chat, 'now-divider')).toBeUndefined()
+        const now = render('now')
+        expect(byClass(now, 'now-chat')).toBeUndefined()
+        expect(byClass(now, 'now-divider')).toBeUndefined()
+        const aside = byClass(now, 'now-views')!
+        expect(aside.props.className).toBe('now-views')
+        expect(aside.props['aria-label']).toBe('Now')
+        expect(aside.props.id).toBeUndefined()
+        // the page has the screen's full height: the views open as on a wide page, with the legend under them
+        expect(workViews(aside)?.props.stacked).toBe(false)
+        expect(kids(aside).length).toBe(2)
+        ;(workViews(aside)!.props.onTask as (id: string) => void)('T-1')
+        expect(tasks).toEqual(['T-1'])
+      })
+      await withMedia(false, () => {
+        const tree = render()
+        expect(byClass(tree, 'now-chat')).toBeDefined()
+        expect(byClass(tree, 'now-divider')).toBeDefined()
+        const aside = byClass(tree, 'now-views')!
+        expect(kids(aside).length).toBe(2)
+        expect(workViews(aside)?.props.stacked).toBe(false)
       })
     } finally {
       hookSlots = null
@@ -5003,10 +4917,10 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     }) as unknown as PanelView
 
   /** Renders App the way React would: App's own hooks keep their slots and run their effects; the pages under it start fresh. */
-  async function app(first: PanelView = view()) {
+  async function app(first: PanelView = view(), phone = false) {
     const g = globalThis as Record<string, unknown>
     const had = g.matchMedia
-    g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+    g.matchMedia = () => ({ matches: phone, addEventListener() {}, removeEventListener() {} })
     await loadChat()
     const { App } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/App.tsx'))) as typeof import('../extension/webview/App')
     hookSlots = []
@@ -5048,6 +4962,37 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
   })
 
   const tabHeaders = (html: string) => [...html.matchAll(/<button slot="header" panel aria-selected="(true|false)">([^<]*)<\/button>/g)].map(m => `${m[2]}:${m[1]}`)
+
+  test('T-2043: on a phone the bottom bar reads Chat, Now, Tasks, Scouts, More; Chat opens first, Now has the needs badge, and a need opened from outside shows on Now', async () => {
+    const counts = { needs: 2, running: 1, next: 1, doneToday: 0, backlog: 0 }
+    const { render, done } = await app({ ...view(), counts } as PanelView, true)
+    try {
+      const bar = () => findVNode(render(), v => v.type === 'nav' && v.props.className === 'tabbar')!
+      const tab = (t: string) => findVNode(bar(), v => v.type === 'button' && v.props['data-tab'] === t)!
+      const current = () => [...renderToHtml(bar()).matchAll(/data-tab="(\w+)" aria-current="page"/g)].map(m => m[1])
+      const only = () => findVNode(render(), v => typeof v.type === 'function' && 'onNowWidthChange' in v.props)?.props.only
+      const html = renderToHtml(bar())
+      expect([...html.matchAll(/class="tabbar-word">([^<]*)</g)].map(m => m[1])).toEqual(['Chat', 'Now', 'Tasks', 'Scouts', 'More'])
+      expect(html).toContain('<span class="tabbar-badge" title="2 need you">2</span>')
+      expect(tabHeaders(renderToHtml(render()))).toEqual([])
+      expect(current()).toEqual(['chat'])
+      expect(only()).toBe('chat')
+      ;(tab('now').props.onClick as () => void)()
+      expect(current()).toEqual(['now'])
+      expect(only()).toBe('now')
+      ;(tab('chat').props.onClick as () => void)()
+      expect(only()).toBe('chat')
+      ;(tab('board').props.onClick as () => void)()
+      expect(current()).toEqual(['board'])
+      expect(only()).toBeUndefined()
+      // a need opened from a toast or the sidebar: the Now page, not the chat
+      toWebview!({ type: 'go', page: 'now', task: 'T-2' })
+      expect(current()).toEqual(['now'])
+      expect(only()).toBe('now')
+    } finally {
+      done()
+    }
+  })
 
   test('T-1804: the header shows the symcc version after the logo, and no version when none is known', async () => {
     const { render, done } = await app()
@@ -5280,8 +5225,11 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
   test('the tab that lists the tasks reads "Tasks", on the panel and the sidebar', async () => {
     await loadChat()
     const src = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/sidebar.tsx'), 'utf8')
-    expect(src).toMatch(/page: 'board', icon: '[^']+', word: 'Tasks'/)
-    expect(src).not.toContain("word: 'Board'")
+    // T-2043: the sidebar's Go to reads the panel's own tab words
+    expect(src).toContain('[...TAB_PAGES, ...ASIDE]')
+    const app_ = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/App.tsx'), 'utf8')
+    expect(app_).toMatch(/page: 'board', icon: '[^']+', word: 'Tasks'/)
+    expect(src + app_).not.toContain("word: 'Board'")
     const { render, done } = await app()
     try {
       const tabs = tabHeaders(renderToHtml(render()))

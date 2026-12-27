@@ -675,111 +675,18 @@ vscode-collapsible.view > [slot='decorations'] {
   .row-confirm {
     margin-left: 12px;
   }
-  .now-views {
-    --row: 40px;
-    max-height: 40vh;
-  }
-  /* T-2018: the chat fills the page; Now is a drawer from the right, opened from the one-line bar above the chat */
+  /* T-2043: Chat and Now are two tabs of the phone's bottom bar (App.tsx): the one shown fills the page */
   .now {
-    position: relative;
     grid-template-rows: minmax(0, 1fr);
   }
   .now > .now-views {
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: 30;
-    width: min(88%, 400px);
+    --row: 40px;
+    order: 0;
     max-height: none;
-    overflow: hidden;
     border-bottom: 0;
-    border-left: 1px solid var(--vscode-sideBar-border, var(--line));
-    box-shadow: -4px 0 12px var(--vscode-widget-shadow, var(--vscode-scrollbar-shadow, #000000));
-    display: none;
-  }
-  .now > .now-views.is-open {
-    display: flex;
-    animation: now-drawer-in 0.2s ease;
+    box-shadow: none;
   }
   .now > .now-views > .views {
     overscroll-behavior: contain;
-  }
-  .now-scrim {
-    position: absolute;
-    inset: 0;
-    z-index: 29;
-    background: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 45%, transparent);
-  }
-  .now-drawer-head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    min-height: var(--row);
-    padding: 0 4px 0 16px;
-    background: var(--side);
-    border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--line));
-    font-weight: 600;
-  }
-  .now-bar {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    min-height: 40px;
-    padding: 0 12px;
-    border: 0;
-    border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--line));
-    background: var(--side);
-    color: var(--vscode-foreground);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .now-bar.has-needs {
-    box-shadow: inset 3px 0 0 var(--warn);
-  }
-  .now-bar-text {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--vscode-descriptionForeground, var(--dim));
-  }
-  .now-bar-name {
-    color: var(--vscode-foreground);
-    font-weight: 600;
-  }
-  .now-bar-needs {
-    color: var(--warn);
-    font-weight: 600;
-  }
-  .now-bar-badge {
-    min-width: 18px;
-    padding: 0 5px;
-    border-radius: 9px;
-    background: var(--warn);
-    color: var(--vscode-editor-background, #1e1e1e);
-    font-size: 11px;
-    line-height: 18px;
-    text-align: center;
-  }
-  .now-bar:focus-visible {
-    outline: 1px solid var(--focus);
-    outline-offset: -1px;
-  }
-  @keyframes now-drawer-in {
-    from {
-      transform: translateX(100%);
-    }
-  }
-}
-@media (max-width: 480px) and (pointer: coarse) and (prefers-reduced-motion: reduce) {
-  .now > .now-views.is-open {
-    animation: none;
   }
 }

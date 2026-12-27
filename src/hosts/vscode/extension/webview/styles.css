@@ -561,9 +561,9 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
     display: none;
   }
 }
-/* a phone (the web board, T-1828): the header gets its own row above the tabs, so the tabs keep the whole width;
-   rows, buttons and tabs grow to a finger's size. Every page's CSS keeps its phone rules under this same query
-   (narrow and touch), so VS Code's mouse-driven panel and sidebar stay as they are at any width */
+/* a phone (the web board, T-1828; T-2043): a one-row header, the page, and a bottom tab bar (App.tsx's phone layout);
+   rows and buttons grow to a finger's size. Every page's CSS keeps its phone rules under this same query (narrow and
+   touch), so VS Code's mouse-driven panel and sidebar stay as they are at any width */
 @media (max-width: 480px) and (pointer: coarse) {
   :root {
     --row: 40px;
@@ -572,45 +572,140 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
     width: 40px;
     height: 40px;
   }
-  vscode-tabs.pages {
-    position: relative;
-    padding-top: 44px;
-  }
-  .tab-addons {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 44px;
-    padding-right: 8px;
-  }
-  .head {
-    flex: 1;
-    gap: 8px;
-  }
-  .head-name {
-    margin-left: 0;
-  }
-  .head .mode {
-    margin-left: auto;
-  }
-  .head-actions {
-    margin-left: 0;
-  }
-  .head-logo,
-  .head .dropdown,
-  .head-update,
-  .head-actions > button {
-    min-width: 40px;
-    min-height: 40px;
-    justify-content: center;
-  }
-  vscode-tab-header[panel] {
-    padding: 4px 0;
-  }
   vscode-button,
   vscode-single-select {
     min-height: 40px;
+  }
+  .phone {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .phone-head {
+    flex: none;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0 2px 0 8px;
+  }
+  .phone-head .head-logo {
+    min-width: 32px;
+    min-height: 40px;
+  }
+  /* "symcc v0.7.x · project · branch": the branch shortens first, then the project; symcc and its version never do */
+  .phone-head-name {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .phone-head-name > * {
+    flex: none;
+  }
+  .phone-head-name > .phone-head-project {
+    flex: 0 1 auto;
+    min-width: 2ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .phone-head-name > .phone-head-branch {
+    flex: 0 1000 auto;
+    min-width: 4ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* the mode as a small chip: its icon and name, no arrow */
+  .phone-head .dropdown {
+    min-height: 32px;
+    border-radius: 16px;
+    padding: 0 8px;
+  }
+  .phone-head .dropdown > .codicon:last-child {
+    display: none;
+  }
+  .phone-head-more {
+    position: relative;
+    flex: none;
+  }
+  .phone-head .menu-item,
+  .tabbar-more .menu-item {
+    min-height: 44px;
+    align-items: center;
+  }
+  .phone-head .head-update-wrap {
+    display: flex;
+    padding: 4px;
+    border-top: 1px solid var(--line);
+  }
+  .phone-head .head-update {
+    min-height: 40px;
+  }
+  .tabbar {
+    position: relative;
+    flex: none;
+    display: flex;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid var(--line);
+    background: var(--side);
+  }
+  .tabbar-tab {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 0;
+    border: 0;
+    background: none;
+    color: var(--dim);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .tabbar-tab .codicon {
+    font-size: 20px;
+  }
+  .tabbar-tab[aria-current="page"] {
+    color: var(--vscode-panelTitle-activeForeground, var(--fg));
+    box-shadow: inset 0 2px 0 var(--vscode-panelTitle-activeBorder, var(--focus));
+  }
+  .tabbar-tab:focus-visible {
+    outline: 1px solid var(--focus);
+    outline-offset: -1px;
+  }
+  .tabbar-word {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tabbar-badge {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 6px);
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    font-size: 10px;
+    line-height: 16px;
+    font-weight: 600;
+    color: var(--vscode-editor-background, #1e1e1e);
+    background: var(--warn);
+  }
+  .menu.up.tabbar-more {
+    left: auto;
+    right: 8px;
   }
 }
 
