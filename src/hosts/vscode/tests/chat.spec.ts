@@ -2989,6 +2989,100 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     expect(html).not.toContain('VS Code or Cursor')
     for (const control of ['<select', '<input', 'Show log', 'Open in VS Code Settings', 'Choose…']) expect(html).toContain(control)
   })
+
+  describe("T-2050: the other clients' categories, one line per setting", () => {
+    const setting = (name: string, label: string, kind: string, value: string, choices?: { value: string; label: string }[]) => ({ name, label, kind, value, shown: value, about: `What ${label} does.`, default: value, range: '', ...(choices ? { choices } : {}) })
+    // the board's groups as the engine sends them (SETTING_GROUPS), Workers holding no setting of its own
+    const groups = [
+      { title: 'Work', hint: 'How work runs.', settings: [setting('mode', 'Mode', 'select', 'ask', [{ value: 'ask', label: 'Ask' }, { value: 'auto', label: 'Auto' }]), setting('max_parallel', 'Workers at once', 'number', '3')] },
+      { title: 'Checks before merging', hint: 'What a change passes.', settings: [setting('checker', 'Checker', 'onoff', 'true')] },
+      { title: 'Workers', hint: 'Who does the work.', settings: [] },
+      { title: 'Board and alerts', hint: 'What the board shows.', settings: [setting('notify', 'Notify', 'select', 'all', [{ value: 'all', label: 'All' }, { value: 'none', label: 'None' }]), setting('archive_days', 'Archive after', 'number', '7')] },
+    ]
+    const tree = async (section?: string) => {
+      await loadChat()
+      const { SettingsPage } = await import('../extension/webview/settings')
+      const ctx = ctxWith({ version: '1.0.0', settings: editorSettings, folders: ['/repo'], symcc: { version: '1.0.0', from: 'Claude Code', root: '/symcc' } }) as unknown as { view: PanelView; editor: never; lead: never }
+      const view = { ...ctx.view, settings: { ...ctx.view.settings!, groups } } as PanelView
+      return SettingsPage({ view, editor: ctx.editor, lead: ctx.lead, onSay: () => undefined, onPage: () => undefined, ...(section ? { section } : {}) }) as Renderable
+    }
+    const page = async (section?: string) => renderToHtml(await tree(section))
+    const toc = (html: string) => [...html.matchAll(/<button type="button" class="set-toc-row([^"]*)" data-toc="([^"]+)"[^>]*><span>([^<]+)<\/span>/g)].map(m => `${m[1]!.includes('set-toc-sub') ? '  ' : ''}${m[2]}=${m[3]}`)
+
+    test("the contents list is the other clients' categories in their order, then this page's own, each with its parts under it", async () => {
+      expect(toc(await page())).toEqual([
+        'work=Work',
+        'checks=Checks before merging',
+        'workers=Workers',
+        '  roles=Roles',
+        '  kinds=Task types',
+        'alerts=Board and alerts',
+        'projects-scouts=Projects and scouts',
+        '  projects=Projects',
+        '  scouts=Scouts',
+        'editor=This editor',
+        '  agents=Agents',
+        '  models=Models',
+        '  safety=Safety',
+        '  advanced=Connection and advanced',
+      ])
+    })
+
+    test("a select row's control sits on its label's line, on the right; a list editor stays under its label", async () => {
+      const html = await page()
+      const row = html.match(/<div class="set-item[^"]*" id="settings-board-mode">([\s\S]*?)<\/div><\/div><\/div>/)?.[1] ?? ''
+      // one line: the label (and its help) on the left, then the control, in the same row element
+      expect(row).toMatch(/^<div class="set-line"><div class="set-say">[\s\S]*Mode[\s\S]*What Mode does\.[\s\S]*<\/div><div class="set-ctl">[\s\S]*aria-label="Mode"/)
+      for (const id of ['settings-board-checker', 'settings-board-notify', 'settings-machine-agents', 'settings-machine-safety-toolList']) expect(html).toMatch(new RegExp(`id="${id}"><div class="set-line"><div class="set-say">`))
+      expect(html).toMatch(/id="settings-merge-checks"><div class="set-line wide">/)
+      const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/settings.css'), 'utf8')
+      expect(css).toMatch(/\.set-line\s*\{[^}]*display: flex;/)
+      expect(css).toMatch(/\.set-say\s*\{[^}]*flex: 1 1 0;/)
+    })
+
+    test('inline, a text field keeps its 420px and a select its own width: neither shrinks to its content', async () => {
+      const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/settings.css'), 'utf8')
+      // the control box takes its content's full width, never less; a text field's box asks for 420px of the line
+      expect(css).toMatch(/\.set-line > \.set-ctl\s*\{[^}]*flex: 0 0 auto;/)
+      expect(css).toMatch(/\.set-line > \.set-ctl:has\(> vscode-textfield\.set-text\)\s*\{[^}]*flex: 0 1 420px;/)
+      // a select's width is a length, not min(100%, …), which a content-sized box resolves to the select's smallest
+      const widths: string[] = []
+      findVNode(await tree(), v => {
+        if (v.props.className === 'set-select') widths.push(String((v.props.style as { width?: string } | undefined)?.width))
+        return false
+      })
+      expect(widths.length > 0).toBe(true)
+      for (const w of widths) expect(w).toMatch(/^\d+px$/)
+    })
+
+    test("with no board settings, the merge checks still show, under Safety", async () => {
+      await loadChat()
+      const { SettingsPage } = await import('../extension/webview/settings')
+      const ctx = ctxWith({ version: '1.0.0', settings: editorSettings, folders: ['/repo'], symcc: { version: '1.0.0', from: 'Claude Code', root: '/symcc' } }) as unknown as { view: PanelView; editor: never; lead: never }
+      const html = renderToHtml(SettingsPage({ view: { ...ctx.view, settings: undefined } as PanelView, editor: ctx.editor, lead: ctx.lead, onSay: () => undefined, onPage: () => undefined }) as Renderable)
+      expect(html.indexOf('id="settings-merge-checks"') > html.indexOf('data-sec="safety"')).toBe(true)
+      expect(html.indexOf('data-sec="safety"') > 0).toBe(true)
+    })
+
+    test('the old section ids still land: safety and advanced are inside This editor, alerts is its own, the merge checks are under Checks before merging', async () => {
+      const html = await page('safety')
+      const inside = (outer: string, inner: string) => {
+        const at = html.indexOf(`data-sec="${outer}"`)
+        const end = html.indexOf('<section class="set-cat"', at + 1)
+        const i = html.indexOf(`data-sec="${inner}"`)
+        return at >= 0 && i > at && (end < 0 || i < end)
+      }
+      for (const id of ['agents', 'models', 'safety', 'advanced']) expect(inside('editor', id)).toBe(true)
+      for (const id of ['roles', 'kinds']) expect(inside('workers', id)).toBe(true)
+      for (const id of ['work', 'checks', 'alerts', 'projects', 'scouts']) expect(html).toContain(`data-sec="${id}"`)
+      expect(html.indexOf('id="settings-merge-checks"') > html.indexOf('data-sec="checks"')).toBe(true)
+      expect(html.indexOf('id="settings-merge-checks"') < html.indexOf('data-sec="workers"')).toBe(true)
+      // opened at an old id, the contents list marks that part, and its category as the one it is in
+      expect(html).toMatch(/<button type="button" class="set-toc-row set-toc-sub[^"]*" data-toc="safety" aria-current="true"/)
+      expect(html).toMatch(/<button type="button" class="set-toc-row set-toc-cat in[^"]*" data-toc="editor"/)
+      expect(await page('alerts')).toMatch(/<button type="button" class="set-toc-row set-toc-cat[^"]*" data-toc="alerts" aria-current="true"/)
+    })
+  })
 })
 
 describe('T-6: Settings UI controls for workerAgents and per-role/scout SDK & model', () => {

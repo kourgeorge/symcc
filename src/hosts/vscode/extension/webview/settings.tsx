@@ -1,8 +1,11 @@
 // The Settings page: every setting of the board, its roles, task types, projects and scouts, and the extension's own,
 // in one place, drawn like VS Code's Settings editor: a search box over a table of contents and the sections, each
-// setting a block with its label, where it is kept, what it does and its control, and VS Code's bar beside it while it
-// is not at its default. The board's settings go to serve, which keeps them in the board's file; the extension's own
-// (symcc.*) go to the extension, which restarts serve when serve runs with them.
+// setting a row with its label, where it is kept and what it does on the left and its control on the right, and VS
+// Code's bar beside it while it is not at its default. T-2050: the sections are in the other clients' categories, in
+// their order (SETTING_GROUPS: Work, Checks before merging, Workers, Board and alerts), then the parts only this page
+// has (Projects and scouts, This editor); a category of more parts holds them as sub-parts. The board's settings go to
+// serve, which keeps them in the board's file; the extension's own (symcc.*) go to the extension, which restarts serve
+// when serve runs with them.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { EditorSettingKey } from '../../contract'
 import type { BoardPage, PanelSettingGroup, PanelView } from '../../protocol'
@@ -12,15 +15,15 @@ import { Textfield, valueOf } from './ui'
 import { MACHINE, SOURCES, SAFETY, RESTART_WAIT_MS, plural, words, samePath, baseName, domId, Ctx, Dir, Entry, Part, useEngine, Select, BoardItem, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editorSettings } from './settings-controls'
 import { DefsPart } from './settings-defs'
 import { ProjectsPart } from './settings-projects'
-import { ScoutsPart, SafetyPart, AlertsPart, AdvancedPart, WEB_BOARD_ABOUT } from './settings-scouts-safety'
+import { ScoutsPart, SafetyPart, AlertsPart, AdvancedPart, MergeChecks, WEB_BOARD_ABOUT } from './settings-scouts-safety'
 import { ModelsPart } from './settings-models'
 import { PROVIDER_TEMPLATES } from '../../providers'
 import { TYPE_WORDS } from './models'
 import { APPEARANCE_ABOUT, BOUND_SET, DEVICE_SOUND_ABOUT, DEVICE_SOUND_LABEL } from '../../../web/web-words'
 import './settings.css'
 
-/** The page's sections in order; the `section` prop names one to show. */
-export type SettingsSection = 'agents' | 'models' | 'work' | 'checks' | 'roles' | 'kinds' | 'projects' | 'scouts' | 'safety' | 'alerts' | 'advanced'
+/** The page's parts; the `section` prop names one, or one of the categories that hold them (CATEGORIES), to show. */
+export type SettingsSection = 'agents' | 'models' | 'work' | 'checks' | 'roles' | 'kinds' | 'projects' | 'scouts' | 'safety' | 'alerts' | 'advanced' | 'workers' | 'projects-scouts' | 'editor'
 
 const TITLES: Record<SettingsSection, string> = {
   agents: 'Agents',
@@ -34,10 +37,47 @@ const TITLES: Record<SettingsSection, string> = {
   safety: 'Safety',
   alerts: 'Board and alerts',
   advanced: 'Connection and advanced',
+  workers: 'Workers',
+  'projects-scouts': 'Projects and scouts',
+  editor: 'This editor',
 }
+
+/**
+ * T-2050: the page's categories in order, each with its parts: first the other clients' (SETTING_GROUPS), then the
+ * ones only this page has. A board group none of the page's parts takes goes after Board and alerts, a category of its own.
+ */
+export const CATEGORIES: readonly { id: SettingsSection; parts: readonly string[] }[] = [
+  { id: 'work', parts: ['work'] },
+  { id: 'checks', parts: ['checks'] },
+  { id: 'workers', parts: ['roles', 'kinds'] },
+  { id: 'alerts', parts: ['alerts'] },
+  { id: 'projects-scouts', parts: ['projects', 'scouts'] },
+  { id: 'editor', parts: ['agents', 'models', 'safety', 'advanced'] },
+]
+
+export type Category = { id: string; title: string; parts: Part[] }
+
+/** The categories `parts` (partsOf, maybe cut by a search) fall in, in order; one with none of them left is not there. */
+export function categoriesOf(parts: Part[]): Category[] {
+  const by = new Map(parts.map(p => [p.id, p]))
+  const named = new Set(CATEGORIES.flatMap(c => c.parts))
+  const out: Category[] = []
+  for (const c of CATEGORIES) {
+    const ps = c.parts.map(id => by.get(id)).filter((p): p is Part => !!p)
+    if (ps.length) out.push({ id: c.id, title: c.parts.length === 1 ? ps[0]!.title : TITLES[c.id], parts: ps })
+    if (c.id === 'alerts') out.push(...parts.filter(p => !named.has(p.id)).map(p => ({ id: p.id, title: p.title, parts: [p] })))
+  }
+  return out
+}
+
+/** A category drawn as one section: a single part with the category's own id. */
+const flat = (c: Category) => c.parts.length === 1 && c.parts[0]!.id === c.id
 
 /** The section each of the board's setting groups goes in, found by a setting it holds; a group none of these names gets a section of its own. */
 const GROUP_AT: Record<string, SettingsSection> = { mode: 'work', max_parallel: 'work', max_minutes: 'work', test_sets: 'checks', tests_with_changes: 'checks', checker: 'checks', notify: 'alerts', archive_days: 'alerts', open_on_start: 'alerts' }
+
+/** The merge-checks summary: in Checks before merging, or under Safety while the board sends no settings. */
+const MERGE_CHECKS: Entry = { key: 'merge-checks', words: 'before anything merges merge checks tests checker code without tests your approval approve merge review safety' }
 
 /** The sections the page has, each with what the search looks through: one entry per setting, role, task type, project or scout. */
 export function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[] {
@@ -70,15 +110,20 @@ export function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead):
         { key: 'cursor-key', words: words('cursor api key account', own.cursorKey ? 'set' : 'not set') },
       ]
     : [{ key: 'provider-old', words: 'models providers api key update the extension', extra: true }]
+  const safety: Part = { id: 'safety', title: TITLES.safety, entries: [...SAFETY.map(x => machine(x.key, x.who, x.key === 'safety.sandbox' ? words(MACHINE['safety.sandboxWritable'].label, MACHINE['safety.sandboxWritable'].about, value(editor?.settings['safety.sandboxWritable'])) : '')), ...(s ? [] : [MERGE_CHECKS])] }
   const parts: Part[] = [
-    { id: 'agents', title: TITLES.agents, entries: [machine('agents', ...lead.agents.list.map(a => a.name)), machine('leadModel', modelName(editor?.settings.leadModel) ?? ''), machine('workerAgents', ...lead.agents.list.map(a => a.name)), machine('workerModel', modelName(editor?.settings.workerModel) ?? '')] },
-    ...(editor ? [{ id: 'models', title: TITLES.models, entries: providers }] : []),
     ...(s
       ? ([
           { id: 'work', title: placed.get('work')?.title ?? TITLES.work, group: placed.get('work'), entries: board(placed.get('work')) },
-          { id: 'checks', title: placed.get('checks')?.title ?? TITLES.checks, group: placed.get('checks'), entries: board(placed.get('checks')) },
+          { id: 'checks', title: placed.get('checks')?.title ?? TITLES.checks, group: placed.get('checks'), entries: [...board(placed.get('checks')), { key: 'merge-checks', words: MERGE_CHECKS.words }] },
           { id: 'roles', title: TITLES.roles, entries: [...roles, { key: 'role-new', words: 'new role add a role', extra: true }] },
           { id: 'kinds', title: TITLES.kinds, entries: [...kinds, { key: 'kind-new', words: 'new task type add a task type kind', extra: true }] },
+        ] satisfies Part[])
+      : []),
+    { id: 'alerts', title: placed.get('alerts')?.title ?? TITLES.alerts, group: placed.get('alerts'), entries: [...board(placed.get('alerts')), machine('notify'), ...(editor?.web ? [{ key: 'web-appearance', words: words('appearance theme dark light system mode colour color', APPEARANCE_ABOUT) }, { key: 'web-sound', words: words(DEVICE_SOUND_LABEL, 'mute voice chime phone browser', DEVICE_SOUND_ABOUT) }] : [])] },
+    ...extra.map(p => ({ ...p, entries: board(p.group) })),
+    ...(s
+      ? ([
           {
             id: 'projects',
             title: TITLES.projects,
@@ -92,16 +137,9 @@ export function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead):
         ] satisfies Part[])
       : []),
     { id: 'scouts', title: TITLES.scouts, group: placed.get('scouts'), entries: [...board(placed.get('scouts')), ...scouts, ...(scouts.length ? [] : [{ key: 'scout-none', words: 'no scouts yet', extra: true as const }])] },
-    {
-      id: 'safety',
-      title: TITLES.safety,
-      entries: [
-        ...SAFETY.map(x => machine(x.key, x.who, x.key === 'safety.sandbox' ? words(MACHINE['safety.sandboxWritable'].label, MACHINE['safety.sandboxWritable'].about, value(editor?.settings['safety.sandboxWritable'])) : '')),
-        ...(s ? [{ key: 'merge-checks', words: 'before anything merges merge checks tests checker code without tests your approval approve merge review' }] : []),
-      ],
-    },
-    { id: 'alerts', title: placed.get('alerts')?.title ?? TITLES.alerts, group: placed.get('alerts'), entries: [...board(placed.get('alerts')), machine('notify'), ...(editor?.web ? [{ key: 'web-appearance', words: words('appearance theme dark light system mode colour color', APPEARANCE_ABOUT) }, { key: 'web-sound', words: words(DEVICE_SOUND_LABEL, 'mute voice chime phone browser', DEVICE_SOUND_ABOUT) }] : [])] },
-    ...extra.map(p => ({ ...p, entries: board(p.group) })),
+    { id: 'agents', title: TITLES.agents, entries: [machine('agents', ...lead.agents.list.map(a => a.name)), machine('leadModel', modelName(editor?.settings.leadModel) ?? ''), machine('workerAgents', ...lead.agents.list.map(a => a.name)), machine('workerModel', modelName(editor?.settings.workerModel) ?? '')] },
+    ...(editor ? [{ id: 'models', title: TITLES.models, entries: providers }] : []),
+    safety,
     {
       id: 'advanced',
       title: TITLES.advanced,
@@ -125,7 +163,7 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
   const engine = useEngine()
   const [restartFrom, setRestartFrom] = useState<number | null>(null)
   const [query, setQuery] = useState('')
-  const [current, setCurrent] = useState<string>(section ?? 'agents')
+  const [current, setCurrent] = useState<string>(section ?? '')
   const [scrolled, setScrolled] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   const pinned = useRef<string | null>(null)
@@ -145,7 +183,8 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
   const found = new Set(parts.flatMap(p => p.entries.map(e => e.key)))
   const count = parts.reduce((n, p) => n + p.entries.filter(e => !e.extra).length, 0)
   const show = (key: string) => !terms.length || found.has(key)
-  const at = parts.some(p => p.id === current) ? current : (parts[0]?.id ?? '')
+  const cats = categoriesOf(parts)
+  const at = cats.some(c => c.id === current || c.parts.some(p => p.id === current)) ? current : (cats[0]?.id ?? '')
 
   /** Picks the section the top of the list is in for the table of contents; one just picked there stays while the list can't scroll to it. */
   const spy = useCallback(() => {
@@ -244,7 +283,7 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
           </Textfield>
         </div>
         <div className="set-body">
-          <Toc parts={parts} current={at} counts={!!terms.length} onPick={jump} />
+          <Toc cats={cats} current={at} counts={!!terms.length} onPick={jump} />
           <div className={`set-list${scrolled ? ' scrolled' : ''}`} ref={list} onScroll={spy} onWheel={unpin} onPointerDown={unpin} onKeyDown={unpin}>
             <div className="set-in">
               {editor?.bound ? (
@@ -270,15 +309,21 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
                   <span>symcc hasn't sent the board's settings. An older symcc doesn't: update it to change the board's settings, roles, task types and projects here.</span>
                 </p>
               )}
-              {parts.map(p => (
-                <section key={p.id} className="set-sec" data-sec={p.id} id={domId(p.id)} aria-labelledby={domId(`${p.id}-title`)}>
-                  <h2 className="set-sec-title" id={domId(`${p.id}-title`)}>
-                    {p.title}
-                  </h2>
-                  <Hint ctx={ctx} part={p} />
-                  <PartBody ctx={ctx} part={p} />
-                </section>
-              ))}
+              {cats.map(c =>
+                flat(c) ? (
+                  <PartSection key={c.id} ctx={ctx} part={c.parts[0]!} />
+                ) : (
+                  <section key={c.id} className="set-cat" data-sec={c.id} id={domId(c.id)} aria-labelledby={domId(`${c.id}-title`)}>
+                    <h2 className="set-sec-title" id={domId(`${c.id}-title`)}>
+                      {c.title}
+                    </h2>
+                    <CatHint ctx={ctx} id={c.id} />
+                    {c.parts.map(p => (
+                      <PartSection key={p.id} ctx={ctx} part={p} sub />
+                    ))}
+                  </section>
+                ),
+              )}
               {!!terms.length && !parts.length && (
                 <div className="set-none">
                   <p>No setting matches “{query.trim()}”.</p>
@@ -295,25 +340,53 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
   )
 }
 
-/** The table of contents: a row per section, the one in view selected like a list's selection; arrow keys move through it. */
-function Toc({ parts, current, counts, onPick }: { parts: Part[]; current: string; counts: boolean; onPick: (id: string) => void }) {
+/** A part of the page: its title (a category's sub-part, `sub`, a smaller one), the line under it and its settings. */
+function PartSection({ ctx, part, sub = false }: { ctx: Ctx; part: Part; sub?: boolean }) {
+  const Title = sub ? 'h3' : 'h2'
+  return (
+    <section className={`set-sec${sub ? ' set-part' : ''}`} data-sec={part.id} id={domId(part.id)} aria-labelledby={domId(`${part.id}-title`)}>
+      <Title className={`set-sec-title${sub ? ' set-part-title' : ''}`} id={domId(`${part.id}-title`)}>
+        {part.title}
+      </Title>
+      <Hint ctx={ctx} part={part} />
+      <PartBody ctx={ctx} part={part} />
+    </section>
+  )
+}
+
+/** The line under a category of more parts: the board's own words for its group when it has them. */
+function CatHint({ ctx, id }: { ctx: Ctx; id: string }) {
+  const text = id === 'workers' ? ctx.view.settings?.groups.find(g => g.title === TITLES.workers)?.hint : id === 'editor' ? "Kept on this machine, not in the project: whose agents run and on which models, what limits them, and how symcc runs here." : ''
+  return text ? <p className="set-hint">{text}</p> : null
+}
+
+/**
+ * The table of contents: a row per category and, under one of more parts, a row per part; the one in view selected
+ * like a list's selection (its category's row marked too); arrow keys move through it.
+ */
+function Toc({ cats, current, counts, onPick }: { cats: Category[]; current: string; counts: boolean; onPick: (id: string) => void }) {
   const box = useRef<HTMLUListElement>(null)
+  const count = (ps: Part[]) => ps.reduce((n, p) => n + p.entries.filter(e => !e.extra).length, 0)
+  const rows = cats.flatMap(c => [
+    { id: c.id, title: c.title, n: count(c.parts), sub: false, in: !flat(c) && c.parts.some(p => p.id === current) },
+    ...(flat(c) ? [] : c.parts.map(p => ({ id: p.id, title: p.title, n: count([p]), sub: true, in: false }))),
+  ])
   const move = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
-    const to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? parts.length - 1 : -1
-    const p = parts[to]
-    if (!p) return
+    const to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : -1
+    const r = rows[to]
+    if (!r) return
     e.preventDefault()
-    onPick(p.id)
+    onPick(r.id)
     box.current?.querySelectorAll<HTMLButtonElement>('button')[to]?.focus()
   }
   return (
     <nav className="set-toc" aria-label="Sections">
       <ul ref={box}>
-        {parts.map((p, i) => (
-          <li key={p.id}>
-            <button type="button" className="set-toc-row" data-toc={p.id} aria-current={p.id === current || undefined} tabIndex={p.id === current ? 0 : -1} onClick={() => onPick(p.id)} onKeyDown={e => move(e, i)}>
-              <span>{p.title}</span>
-              {counts && <span className="set-toc-count">{p.entries.filter(e => !e.extra).length || ''}</span>}
+        {rows.map((r, i) => (
+          <li key={r.id}>
+            <button type="button" className={`set-toc-row${r.sub ? ' set-toc-sub' : ' set-toc-cat'}${r.in ? ' in' : ''}`} data-toc={r.id} aria-current={r.id === current || undefined} tabIndex={r.id === current ? 0 : -1} onClick={() => onPick(r.id)} onKeyDown={e => move(e, i)}>
+              <span>{r.title}</span>
+              {counts && <span className="set-toc-count">{r.n || ''}</span>}
             </button>
           </li>
         ))}
@@ -349,7 +422,7 @@ function Hint({ ctx, part }: { ctx: Ctx; part: Part }) {
       </>
     ) : part.id === 'safety' ? (
       <>
-        What limits the agents, in the order it acts; the checks before a merge come last. Changing a switch restarts symcc.{' '}
+        What limits the agents, in the order it acts; the checks a change passes before it merges are under {TITLES.checks}. Changing a switch restarts symcc.{' '}
         <button type="button" className="link" onClick={() => ctx.onPage('guide')}>
           How these work
         </button>
@@ -377,7 +450,19 @@ function PartBody({ ctx, part }: { ctx: Ctx; part: Part }) {
     case 'scouts':
       return <ScoutsPart ctx={ctx} group={part.group} />
     case 'safety':
-      return <SafetyPart ctx={ctx} />
+      return (
+        <>
+          <SafetyPart ctx={ctx} />
+          {!ctx.view.settings && ctx.show('merge-checks') && <MergeChecks ctx={ctx} />}
+        </>
+      )
+    case 'checks':
+      return (
+        <>
+          {part.group?.settings.map(x => ctx.show(`board-${x.name}`) && <BoardItem key={x.name} ctx={ctx} x={x} />)}
+          {ctx.show('merge-checks') && <MergeChecks ctx={ctx} />}
+        </>
+      )
     case 'alerts':
       return <AlertsPart ctx={ctx} group={part.group} />
     case 'advanced':
