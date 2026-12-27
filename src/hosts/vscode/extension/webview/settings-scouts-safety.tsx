@@ -6,7 +6,7 @@ import type { PanelScout, PanelSettingGroup, PanelView } from '../../protocol'
 import { ask, tell } from './bridge'
 import { Icon } from './parts'
 import { Button, Textarea, valueOf } from './ui'
-import { MACHINE, SOURCES, SAFETY, same, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, updateWords, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editable, editorSettings } from './settings-controls'
+import { MACHINE, SOURCES, SAFETY, same, plural, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, updateWords, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editable, editorSettings } from './settings-controls'
 import { Warning } from './settings-projects'
 import { APPEARANCE_ABOUT, APPEARANCES, DEVICE_SOUND_ABOUT, DEVICE_SOUND_LABEL, type Appearance, type AppearanceApi } from '../../../web/web-words'
 import { browserStore, deviceSoundOn, setDeviceSound } from '../../../web/web-notice'
@@ -375,6 +375,81 @@ export function InUse({ ctx }: { ctx: Ctx }) {
   )
 }
 
+export const WEB_BOARD_ABOUT =
+  "Serves this window's own chat on the web, for this computer and a phone on the same Wi-Fi: one lead, one chat and one queue with VS Code. It stops when this window closes."
+
+/** Which of the bound board's links this is: web-bind lists this computer's first, then the Wi-Fi ones, then the tunnel's (https). */
+export const webLinkLabel = (url: string) => (/^https:/.test(url) ? 'Anywhere' : /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url) ? 'This computer' : 'Wi-Fi / phone')
+
+/** "On since 14:05", with the day too when it started on another day. */
+export function webSince(since: number, now = Date.now()) {
+  const d = new Date(since)
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return `On since ${d.toDateString() === new Date(now).toDateString() ? time : `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`}`
+}
+
+/** VS Code's own chat on the web (T-2049): Start and Stop do what symcc.webBind and symcc.webStop do; the extension posts
+ *  the state each time it starts, stops or a tab connects or leaves. On the web board itself it only says so. */
+export function WebBoardPart({ ctx }: { ctx: Ctx }) {
+  const board = ctx.editor?.webBoard
+  const [starting, setStarting] = useState(false)
+  if (board?.on && starting) setStarting(false)
+  if (ctx.editor?.web)
+    return (
+      <Item id="web-board" label="Web board">
+        <p className="set-note">This page is the web board.</p>
+      </Item>
+    )
+  if (!board) return null
+  if (!board.on)
+    return (
+      <Item id="web-board" label="Web board" flags={<span className="set-flag">Off</span>} about={WEB_BOARD_ABOUT}>
+        <p className="set-note">Off</p>
+        <Button
+          icon="globe"
+          disabled={starting}
+          onClick={() => {
+            setStarting(true)
+            void ask({ type: 'web-bind' }).then(
+              () => setStarting(false),
+              (e: Error) => (setStarting(false), ctx.onSay(e.message, true)),
+            )
+          }}
+        >
+          {starting ? 'Starting…' : 'Start'}
+        </Button>
+      </Item>
+    )
+  const tabs = board.tabs ? `${plural(board.tabs, 'browser tab')} connected now` : 'No browser tab connected now'
+  return (
+    <Item id="web-board" label="Web board" flags={<span className="set-flag">On</span>} about={WEB_BOARD_ABOUT}>
+      <p className="set-note">
+        {webSince(board.since)} · {tabs}
+      </p>
+      <ul className="set-web-links">
+        {board.links.map(url => (
+          <li key={url} className="set-web-link">
+            <span className="set-web-where">{webLinkLabel(url)}</span>
+            <code className="set-path">{url}</code>
+            <span className="set-web-acts">
+              <Button secondary icon="copy" onClick={() => void navigator.clipboard?.writeText(url).then(() => ctx.onSay('Link copied.'), () => ctx.onSay('Could not copy the link.', true))}>
+                Copy
+              </Button>
+              <a href={url} target="_blank" rel="noopener noreferrer">
+                Open
+              </a>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <Button secondary icon="debug-stop" onClick={() => void ask({ type: 'web-stop' }).catch((e: Error) => ctx.onSay(e.message, true))}>
+        Stop
+      </Button>
+      {board.warning && <p className="set-note">{board.warning}</p>}
+    </Item>
+  )
+}
+
 export function AdvancedPart({ ctx }: { ctx: Ctx }) {
   const [asking, setAsking] = useState(false)
   const { said, wait } = useRestartSaid(ctx, 'symcc restarted.', null)
@@ -387,6 +462,7 @@ export function AdvancedPart({ ctx }: { ctx: Ctx }) {
   const named = SOURCES.find(x => x.value === source && x.value !== 'auto')
   return (
     <>
+      {ctx.show('web-board') && <WebBoardPart ctx={ctx} />}
       {ctx.show('machine-proxy') && <MachineItem ctx={ctx} k="proxy">{m => <TextLine label="Proxy" mono placeholder="http://proxy.example.com:912" value={m.value} onSave={m.change} />}</MachineItem>}
       {ctx.show('in-use') && <InUse ctx={ctx} />}
       {ctx.show('machine-source') && source && (

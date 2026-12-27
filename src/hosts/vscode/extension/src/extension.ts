@@ -200,6 +200,12 @@ export function activate(ctx: vscode.ExtensionContext) {
   const post = (m: unknown, surface?: Surface) => {
     for (const [s, w] of surfaces()) if (!surface || surface === s) void w?.postMessage(m)
   }
+  /** T-2049: the web board as Settings shows it, posted to the editor's webviews (never the tabs) whenever it changes */
+  const webBoard = (): ToWebview => {
+    const w = slot.current()
+    return { type: 'web-board', board: w ? { on: true, since: w.since, links: w.urls(), tabs: w.tabs(), warning: w.warning } : { on: false } }
+  }
+  const postWeb = () => post(webBoard())
 
   const drawStatus = (s: EngineState) => {
     status.backgroundColor = undefined
@@ -544,6 +550,16 @@ export function activate(ctx: vscode.ExtensionContext) {
     return setKey(id)
   }
   /** Asks the owner for a folder for webview `to`, which asked with `id`: the reply's text is its full path, '' when cancelled. */
+  /** T-2049: Settings' Web board Start or Stop: runs it as the command does, then answers the page */
+  async function webFromSettings(to: vscode.Webview, id: unknown, run: () => Promise<void>) {
+    const reply = await run().then(
+      (): ExtensionToWebview => ({ type: 'reply', id: Number(id), ok: true, text: '' }),
+      (err: Error): ExtensionToWebview => ({ type: 'reply', id: Number(id), ok: false, text: err.message }),
+    )
+    postWeb()
+    if (typeof id === 'number') void to.postMessage(reply)
+  }
+
   async function pickFolder(to: vscode.Webview, id: unknown, title: unknown) {
     if (typeof id !== 'number') return
     // a repository the board adds is most often beside the one it runs for
@@ -568,10 +584,12 @@ export function activate(ctx: vscode.ExtensionContext) {
     if (m.type === 'choose-symcc') return chooseSymcc()
     if (m.type === 'update-symcc') return void update()
     if (m.type === 'open-settings') return void vscode.commands.executeCommand('workbench.action.openSettings', isEditorSettingKey(m.key) ? `symcc.${m.key}` : `@ext:${ctx.extension.id}`)
+    if (m.type === 'web-bind' || m.type === 'web-stop') return void webFromSettings(from, m.id, m.type === 'web-bind' ? webBind : webStop)
     if (m.type === 'ready') {
       void from.postMessage({ type: 'engine', engine: engine.state } satisfies ExtensionToWebview)
       void from.postMessage(editorInfo())
       void from.postMessage(updateNow())
+      void from.postMessage(webBoard())
       if (panelGo && surface === 'panel') void from.postMessage(panelGo)
       if (surface === 'panel') panelGo = undefined
     }
@@ -912,8 +930,9 @@ export function activate(ctx: vscode.ExtensionContext) {
           restart: () => restart(),
           replacing: o.replacing,
           log: line => out.appendLine(`web: ${line}`),
+          changed: () => postWeb(),
         }),
-      bind: start => slot.bind(start),
+      bind: start => slot.bind(start).finally(() => postWeb()),
       copy: text => vscode.env.clipboard.writeText(text),
       open: url => vscode.env.openExternal(vscode.Uri.parse(url)),
       log: line => out.appendLine(line),
@@ -921,7 +940,9 @@ export function activate(ctx: vscode.ExtensionContext) {
   }
   /** T-1986: stops the web board this window serves (/symcc-web stop never signals the editor); T-1992: a start under way is waited for, then stopped. */
   async function webStop() {
-    if (!(await slot.stop())) return void vscode.window.showInformationMessage('symcc: this window serves no web board.')
+    const stopped = await slot.stop()
+    postWeb()
+    if (!stopped) return void vscode.window.showInformationMessage('symcc: this window serves no web board.')
     void vscode.window.showInformationMessage('symcc: the web board stopped.')
   }
 

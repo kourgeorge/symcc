@@ -155,7 +155,7 @@ export function LaneRow({ lane, step, task, stages, columns, focus, onSay, onTas
         </p>
       )}
       {step && !done && (
-        <p className="row-sub" title={stepWords(step)}>
+        <p className="row-sub lane-step" title={stepWords(step)}>
           <Icon name={stepIcon(step)} />
           <span><Linked text={stepWords(step)} /></span>
         </p>
