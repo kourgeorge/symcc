@@ -280,7 +280,7 @@ export function Select({ label, value, options, disabled, combobox = false, onCh
   return (
     <SingleSelect
       className="set-select"
-      style={{ width: `min(100%, ${Math.min(340, Math.round(longest * 7.4 + (combobox ? 52 : 36)))}px)` }}
+      style={{ width: `${Math.min(340, Math.round(longest * 7.4 + (combobox ? 52 : 36)))}px` }}
       label={label}
       aria-label={label}
       value={value || NONE}

@@ -2996,13 +2996,14 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       { title: 'Workers', hint: 'Who does the work.', settings: [] },
       { title: 'Board and alerts', hint: 'What the board shows.', settings: [setting('notify', 'Notify', 'select', 'all', [{ value: 'all', label: 'All' }, { value: 'none', label: 'None' }]), setting('archive_days', 'Archive after', 'number', '7')] },
     ]
-    const page = async (section?: string) => {
+    const tree = async (section?: string) => {
       await loadChat()
       const { SettingsPage } = await import('../extension/webview/settings')
       const ctx = ctxWith({ version: '1.0.0', settings: editorSettings, folders: ['/repo'], symcc: { version: '1.0.0', from: 'Claude Code', root: '/symcc' } }) as unknown as { view: PanelView; editor: never; lead: never }
       const view = { ...ctx.view, settings: { ...ctx.view.settings!, groups } } as PanelView
-      return renderToHtml(SettingsPage({ view, editor: ctx.editor, lead: ctx.lead, onSay: () => undefined, onPage: () => undefined, ...(section ? { section } : {}) }) as Renderable)
+      return SettingsPage({ view, editor: ctx.editor, lead: ctx.lead, onSay: () => undefined, onPage: () => undefined, ...(section ? { section } : {}) }) as Renderable
     }
+    const page = async (section?: string) => renderToHtml(await tree(section))
     const toc = (html: string) => [...html.matchAll(/<button type="button" class="set-toc-row([^"]*)" data-toc="([^"]+)"[^>]*><span>([^<]+)<\/span>/g)].map(m => `${m[1]!.includes('set-toc-sub') ? '  ' : ''}${m[2]}=${m[3]}`)
 
     test("the contents list is the other clients' categories in their order, then this page's own, each with its parts under it", async () => {
@@ -3033,7 +3034,31 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       expect(html).toMatch(/id="settings-merge-checks"><div class="set-line wide">/)
       const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/settings.css'), 'utf8')
       expect(css).toMatch(/\.set-line\s*\{[^}]*display: flex;/)
-      expect(css).toMatch(/\.set-say\s*\{[^}]*flex: 1 1 auto;/)
+      expect(css).toMatch(/\.set-say\s*\{[^}]*flex: 1 1 0;/)
+    })
+
+    test('inline, a text field keeps its 420px and a select its own width: neither shrinks to its content', async () => {
+      const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/settings.css'), 'utf8')
+      // the control box takes its content's full width, never less; a text field's box asks for 420px of the line
+      expect(css).toMatch(/\.set-line > \.set-ctl\s*\{[^}]*flex: 0 0 auto;/)
+      expect(css).toMatch(/\.set-line > \.set-ctl:has\(> vscode-textfield\.set-text\)\s*\{[^}]*flex: 0 1 420px;/)
+      // a select's width is a length, not min(100%, …), which a content-sized box resolves to the select's smallest
+      const widths: string[] = []
+      findVNode(await tree(), v => {
+        if (v.props.className === 'set-select') widths.push(String((v.props.style as { width?: string } | undefined)?.width))
+        return false
+      })
+      expect(widths.length > 0).toBe(true)
+      for (const w of widths) expect(w).toMatch(/^\d+px$/)
+    })
+
+    test("with no board settings, the merge checks still show, under Safety", async () => {
+      await loadChat()
+      const { SettingsPage } = await import('../extension/webview/settings')
+      const ctx = ctxWith({ version: '1.0.0', settings: editorSettings, folders: ['/repo'], symcc: { version: '1.0.0', from: 'Claude Code', root: '/symcc' } }) as unknown as { view: PanelView; editor: never; lead: never }
+      const html = renderToHtml(SettingsPage({ view: { ...ctx.view, settings: undefined } as PanelView, editor: ctx.editor, lead: ctx.lead, onSay: () => undefined, onPage: () => undefined }) as Renderable)
+      expect(html.indexOf('id="settings-merge-checks"') > html.indexOf('data-sec="safety"')).toBe(true)
+      expect(html.indexOf('data-sec="safety"') > 0).toBe(true)
     })
 
     test('the old section ids still land: safety and advanced are inside This editor, alerts is its own, the merge checks are under Checks before merging', async () => {

@@ -76,6 +76,9 @@ const flat = (c: Category) => c.parts.length === 1 && c.parts[0]!.id === c.id
 /** The section each of the board's setting groups goes in, found by a setting it holds; a group none of these names gets a section of its own. */
 const GROUP_AT: Record<string, SettingsSection> = { mode: 'work', max_parallel: 'work', max_minutes: 'work', test_sets: 'checks', tests_with_changes: 'checks', checker: 'checks', notify: 'alerts', archive_days: 'alerts', open_on_start: 'alerts' }
 
+/** The merge-checks summary: in Checks before merging, or under Safety while the board sends no settings. */
+const MERGE_CHECKS: Entry = { key: 'merge-checks', words: 'before anything merges merge checks tests checker code without tests your approval approve merge review safety' }
+
 /** The sections the page has, each with what the search looks through: one entry per setting, role, task type, project or scout. */
 export function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[] {
   const s = view.settings
@@ -107,12 +110,12 @@ export function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead):
         { key: 'cursor-key', words: words('cursor api key account', own.cursorKey ? 'set' : 'not set') },
       ]
     : [{ key: 'provider-old', words: 'models providers api key update the extension', extra: true }]
-  const safety: Part = { id: 'safety', title: TITLES.safety, entries: SAFETY.map(x => machine(x.key, x.who, x.key === 'safety.sandbox' ? words(MACHINE['safety.sandboxWritable'].label, MACHINE['safety.sandboxWritable'].about, value(editor?.settings['safety.sandboxWritable'])) : '')) }
+  const safety: Part = { id: 'safety', title: TITLES.safety, entries: [...SAFETY.map(x => machine(x.key, x.who, x.key === 'safety.sandbox' ? words(MACHINE['safety.sandboxWritable'].label, MACHINE['safety.sandboxWritable'].about, value(editor?.settings['safety.sandboxWritable'])) : '')), ...(s ? [] : [MERGE_CHECKS])] }
   const parts: Part[] = [
     ...(s
       ? ([
           { id: 'work', title: placed.get('work')?.title ?? TITLES.work, group: placed.get('work'), entries: board(placed.get('work')) },
-          { id: 'checks', title: placed.get('checks')?.title ?? TITLES.checks, group: placed.get('checks'), entries: [...board(placed.get('checks')), { key: 'merge-checks', words: 'before anything merges merge checks tests checker code without tests your approval approve merge review safety' }] },
+          { id: 'checks', title: placed.get('checks')?.title ?? TITLES.checks, group: placed.get('checks'), entries: [...board(placed.get('checks')), { key: 'merge-checks', words: MERGE_CHECKS.words }] },
           { id: 'roles', title: TITLES.roles, entries: [...roles, { key: 'role-new', words: 'new role add a role', extra: true }] },
           { id: 'kinds', title: TITLES.kinds, entries: [...kinds, { key: 'kind-new', words: 'new task type add a task type kind', extra: true }] },
         ] satisfies Part[])
@@ -447,7 +450,12 @@ function PartBody({ ctx, part }: { ctx: Ctx; part: Part }) {
     case 'scouts':
       return <ScoutsPart ctx={ctx} group={part.group} />
     case 'safety':
-      return <SafetyPart ctx={ctx} />
+      return (
+        <>
+          <SafetyPart ctx={ctx} />
+          {!ctx.view.settings && ctx.show('merge-checks') && <MergeChecks ctx={ctx} />}
+        </>
+      )
     case 'checks':
       return (
         <>
