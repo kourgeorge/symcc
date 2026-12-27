@@ -96,6 +96,9 @@
   color: var(--chat-avatar-fg);
   border: 1px solid var(--vscode-contrastBorder, var(--line));
 }
+.msg.lead .msg-avatar .codicon {
+  font-size: 13px;
+}
 .msg-who {
   font-weight: 600;
   color: var(--fg);

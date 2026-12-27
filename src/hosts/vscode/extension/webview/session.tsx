@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChatItem, PanelSession, PanelStep, PanelTask } from '../../protocol'
 import { LEAD_AGENT, isTurnStart, sessionMarkdown } from '../../steps'
 import { tell } from './bridge'
-import { FileLink, Icon, Linked, Mark, Markdown, clock, duration, pathOf } from './parts'
+import { FileLink, Icon, Linked, Markdown, clock, duration, pathOf } from './parts'
 import './session.css'
 
 const TOOL_ICON: [RegExp, string][] = [
@@ -443,7 +443,7 @@ function SessionTurnCard({
         <div className="session-agent">
           <div className="session-turn-head">
             <span className={`session-avatar${isLead ? ' is-lead' : ' is-worker'}`}>
-              {isLead ? <Mark size={13} /> : <Icon name={isRunning ? 'loading' : 'tools'} />}
+              {isLead ? <Icon name="robot" /> : <Icon name={isRunning ? 'loading' : 'tools'} />}
             </span>
             <span className="session-who">{isLead ? 'Lead' : 'Worker'}</span>
             {totalTurns > 1 && <span className="tag">Turn {turn.index}</span>}

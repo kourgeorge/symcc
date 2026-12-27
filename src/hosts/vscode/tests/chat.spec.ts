@@ -530,7 +530,8 @@ describe('extension chat visual distinction', () => {
     expect(leadHtml).not.toContain('class="bubble"')
     expect(leadHtml).toContain('class="msg-head"')
     expect(leadHtml).toContain('class="msg-avatar"')
-    expect(leadHtml).toContain('class="mark"')
+    expect(leadHtml).toMatch(/class="msg-avatar"[^>]*><span class="codicon codicon-robot"/)
+    expect(leadHtml).not.toContain('class="mark"')
     expect(leadHtml).toContain('<span class="msg-who">Lead</span>')
     expect(leadHtml).toContain('<span class="msg-meta">Composer 2.5</span>')
     expect(leadHtml).toContain('class="msg-body"')
@@ -541,6 +542,8 @@ describe('extension chat visual distinction', () => {
     expect(liveHtml).toContain('class="msg-head"')
     expect(liveHtml).toContain('<span class="msg-who">Lead</span>')
     expect(liveHtml).toContain('<span class="msg-meta">working</span>')
+    expect(liveHtml).toMatch(/class="msg-avatar"[^>]*><span class="codicon codicon-robot"/)
+    expect(liveHtml).not.toContain('class="mark"')
     expect(liveHtml).toContain('class="msg-body"')
 
     const noteHtml = renderToHtml(ChatLine({ c: { key: 'c3', who: 'note', text: 'Running (1)', atMs } }))
@@ -4861,6 +4864,8 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     expect(leadHtml).toContain('Lead')
     expect(leadHtml).toContain('Composer 2.5')
     expect(leadHtml).toContain('symcc_board')
+    expect(leadHtml).toMatch(/class="session-avatar is-lead"><span class="codicon codicon-robot"/)
+    expect(leadHtml).not.toContain('class="mark"')
 
     // Fallback when lead has chat history but no raw steps recorded yet
     const fallbackTurns = buildSessionTurns([], { isLead: true, chat: chatItems })
