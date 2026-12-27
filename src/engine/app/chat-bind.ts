@@ -92,10 +92,21 @@ export async function endChatBind(host: Host): Promise<void> {
   if (helper) await host.run(['kill', String(helper)], { timeoutMs: 5_000 }).catch(() => undefined)
 }
 
-/** Whether web.json still names our helper (read every few polls; a gone or replaced helper ends the polling). */
+/**
+ * Whether web.json still names our helper (read every few polls; a gone or replaced helper ends the polling). T-2080:
+ * only a missing web.json counts as gone; any other read error (EMFILE, EACCES) passes, so polling goes on.
+ */
 async function stillBound(host: Host, helper: number): Promise<boolean> {
-  const text = await host.fs.read(path(`${S.N.dir}/web.json`)).catch(() => null)
-  if (text === null) return false
+  const file = path(`${S.N.dir}/web.json`)
+  let text: string
+  try {
+    text = await host.fs.read(file)
+  } catch (err) {
+    const code = (err as { code?: unknown } | null)?.code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false
+    if (code === undefined) return host.fs.exists(file).catch(() => false)
+    return true
+  }
   try {
     return (JSON.parse(text) as { pid?: unknown }).pid === helper
   } catch {
