@@ -1,0 +1,65 @@
+#!/bin/sh
+# symcc on the command line (T-2078). Link it into your PATH, e.g.
+#   ln -s <symcc folder>/bin/symcc ~/.local/bin/symcc
+# then run `symcc web [folder] [--local] [--tunnel] [--no-open]`: it starts the web board for the folder (default: the
+# current one) with editor/serve-web.mjs from the symcc folder this script is in (found through any symlinks), prints
+# its links and opens the one for this computer in your browser (not with --no-open). Ctrl-C stops it. Needs Node.
+# No bin field in the root package.json: that file must stay free of scripts and dependencies.
+set -u
+
+USAGE='usage: symcc web [folder] [--local] [--tunnel] [--no-open]'
+bad() {
+  [ $# -gt 0 ] && echo "symcc: $1" >&2
+  echo "$USAGE" >&2
+  exit 2
+}
+
+# the folder a path is in, with no dirname program (this runs before node is looked for)
+folder_of() {
+  case $1 in
+    */*) echo "${1%/*}" ;;
+    *) echo . ;;
+  esac
+}
+# this script's real file, following each symlink (a relative link is read from the link's own folder)
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(folder_of "$self")/$link ;;
+  esac
+done
+symcc=$(cd "$(folder_of "$self")/.." && pwd -P) || exit 2
+
+[ $# -gt 0 ] || bad
+case $1 in
+  -h | --help | help) echo "$USAGE"; exit 0 ;;
+  web) shift ;;
+  *) bad "unknown command: $1" ;;
+esac
+
+folder=
+local=
+tunnel=
+open=--open
+for a in "$@"; do
+  case $a in
+    --local) local=--local ;;
+    --tunnel) tunnel=--tunnel ;;
+    --no-open) open= ;;
+    -h | --help) echo "$USAGE"; exit 0 ;;
+    -*) bad "unknown option: $a" ;;
+    *)
+      [ -z "$folder" ] || bad "one folder only"
+      folder=$a
+      ;;
+  esac
+done
+[ -n "$folder" ] || folder=$PWD
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "symcc: node was not found on the PATH; the web board needs Node: install it from https://nodejs.org" >&2
+  exit 127
+fi
+exec node "$symcc/editor/serve-web.mjs" --root "$folder" $local $tunnel $open

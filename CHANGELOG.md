@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Added
+- Web board: a `symcc web [folder] [--local] [--tunnel] [--no-open]` command (`bin/symcc`; link it into your PATH, e.g. `ln -s <symcc>/bin/symcc ~/.local/bin/symcc`). It starts the web board for the folder (the current one by default) with no other client and opens the `127.0.0.1` link in your browser; it says so when `node` is not on the PATH. `serve-web` has a matching `--open` flag, which opens only the link for this computer, never the Wi-Fi or tunnel one (T-2078).
+
 ### Fixed
 - Web board: when `/symcc-web tunnel on|off` can't write the settings file (read-only folder, permissions, full disk), it now says why, e.g. "could not write ~/.symcc/web-settings.json: EACCES", instead of the runtime's version line; `serve-web --set-tunnel` prints that one line, exits 1 with no stack trace and leaves no .tmp file (T-2042).
 

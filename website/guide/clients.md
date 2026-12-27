@@ -660,6 +660,27 @@ node <symcc folder>/editor/serve-web.mjs --port 8123
 
 `editor/serve-web.mjs` is `src/hosts/web/serve-web.ts` built for Node; bun can run the `.ts` file as it is.
 
+#### The `symcc web` command
+
+For one short command with no client at all, link symcc's `bin/symcc` script into a folder on your PATH once:
+
+```sh
+ln -s <symcc folder>/bin/symcc ~/.local/bin/symcc
+```
+
+Then, from any terminal:
+
+```sh
+symcc web               # the board for the folder you are in
+symcc web ~/code/app    # the board for another folder
+```
+
+It starts the web board for that folder, prints its links and opens the one for this computer
+(`http://127.0.0.1:…`) in your default browser. It never opens the Wi-Fi or Cloudflare link. Ctrl-C stops it.
+`--local` keeps it on this computer, `--tunnel` adds the link from anywhere for this start, and `--no-open` opens no
+browser. The script finds the symcc folder by itself, through the link. It needs `node` on the PATH and says so
+when there is none. `serve-web.mjs` takes the same `--open` when you run it yourself.
+
 It prints one link for this computer (`http://127.0.0.1:8123/?token=…`) and one for each of its network
 addresses (such as `http://192.168.1.5:8123/?token=…`). On a phone on the same Wi-Fi, open the
 192.168… link. A fixed `--port` keeps a bookmark working from one start to the next; without it, any free
