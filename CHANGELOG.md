@@ -9,6 +9,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 - Claude Code: `/symcc-web bind` now works there too: the web board's chat is this terminal session's own chat, and a message sent on the page reaches the session as "From the web board: …". Permission prompts, the chat's own commands (/model, /plan, /agent, /stop, /clear, /summarize) and settings stay in the terminal, and replies show one message at a time, not word by word. `/symcc-web stop` stops only the board; with the tunnel on, the answer warns that anyone with the link can type into this session (T-2066, T-2067, T-2068).
 
 ### Fixed
+- Web board bound to Claude Code: the chat no longer shows the Plan/Agent chip, the model picker or the "Lead session" button, which looked like they worked but did nothing (the lead is steered in the terminal); a session request from the page is now logged instead of dropped silently (T-2081).
 - Web board: when `/symcc-web tunnel on|off` can't write the settings file (read-only folder, permissions, full disk), it now says why, e.g. "could not write ~/.symcc/web-settings.json: EACCES", instead of the runtime's version line; `serve-web --set-tunnel` prints that one line, exits 1 with no stack trace and leaves no .tmp file (T-2042).
 
 ## 0.7.29 (2026-12-26)

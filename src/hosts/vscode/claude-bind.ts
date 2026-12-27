@@ -243,6 +243,7 @@ export async function startClaudeBind(o: ClaudeBindOptions): Promise<ClaudeBind>
     if (!m || typeof m !== 'object') return
     if (m.type === 'ready') return sendAll()
     if (m.type === 'lead-set' || m.type === 'lead-stop') return log(`${m.type}: Claude Code's lead is steered in the terminal; ignored`)
+    if (m.type === 'session') return log(`session: Claude Code's sessions are read in the terminal; ignored (${m.agent})`)
     if (!('id' in m) || typeof m.id !== 'number') return
     const id = m.id
     void answerOf(m as FromWebview & { id: number }).then(
