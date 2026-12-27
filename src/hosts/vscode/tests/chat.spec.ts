@@ -2829,6 +2829,86 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     expect(unbound).not.toContain(BOUND_SET)
   })
 
+  describe('T-2049: the Web board part', () => {
+    const vscode = { version: '1.0.0', settings: editorSettings, folders: ['/repo'] }
+    const on = (tabs: number) => ({
+      on: true,
+      since: Date.now(),
+      links: ['http://127.0.0.1:5171/?t=tok123', 'http://192.168.1.20:5171/?t=tok123', 'https://sea-otter.trycloudflare.com/?t=tok123'],
+      tabs,
+      warning: 'Anyone on your network who has this link can control the board; use --local to keep it on this machine.',
+    })
+    const advanced = async (editor: Record<string, unknown>) => {
+      const { AdvancedPart } = await import('../extension/webview/settings-scouts-safety')
+      return AdvancedPart({ ctx: ctxWith(editor) })
+    }
+    const labelled = (tree: Renderable, label: string) => findVNode(tree, v => v.props.children === label)
+
+    test('off: it says Off with Start, and Start sends the bind message', async () => {
+      await loadChat()
+      const tree = await advanced({ ...vscode, webBoard: { on: false } })
+      const html = renderToHtml(tree)
+      expect(html).toContain('id="settings-web-board"')
+      expect(html).toContain('Off')
+      expect(html).toContain("Serves this window's own chat on the web")
+      expect(html).not.toContain('Stop<')
+      askCalls.length = 0
+      ;(labelled(tree, 'Start')!.props.onClick as () => void)()
+      expect(askCalls).toEqual([{ type: 'web-bind' }])
+    })
+
+    test('on: each link on its own line with Copy and Open, the tab count, Stop and the warning; Stop sends the stop message', async () => {
+      await loadChat()
+      const board = on(2)
+      const tree = await advanced({ ...vscode, webBoard: board })
+      const html = renderToHtml(tree)
+      const { webSince } = await import('../extension/webview/settings-scouts-safety')
+      expect(html).toContain(webSince(board.since))
+      expect(html).toContain('2 browser tabs connected now')
+      for (const [where, url] of [['This computer', board.links[0]], ['Wi-Fi / phone', board.links[1]], ['Anywhere', board.links[2]]]) {
+        const line = findVNode(tree, v => v.type === 'li' && renderToHtml(v).includes(`<code class="set-path">${url}</code>`))!
+        const row = renderToHtml(line)
+        expect(row).toContain(where)
+        expect(row).toContain('Copy')
+        expect(findVNode(line, v => v.type === 'a' && v.props.href === url && v.props.children === 'Open')).toBeTruthy()
+      }
+      expect(html).toContain(board.warning)
+      expect(html).not.toContain('Start<')
+      askCalls.length = 0
+      ;(labelled(tree, 'Stop')!.props.onClick as () => void)()
+      expect(askCalls).toEqual([{ type: 'web-stop' }])
+    })
+
+    test('the tab count follows what the extension posts', async () => {
+      await loadChat()
+      expect(renderToHtml(await advanced({ ...vscode, webBoard: on(0) }))).toContain('No browser tab connected now')
+      expect(renderToHtml(await advanced({ ...vscode, webBoard: on(1) }))).toContain('1 browser tab connected now')
+      expect(renderToHtml(await advanced({ ...vscode, webBoard: on(3) }))).toContain('3 browser tabs connected now')
+    })
+
+    test('the web board page says it is the web board and offers no Start', async () => {
+      await loadChat()
+      for (const webBoard of [undefined, { on: false }]) {
+        const html = renderToHtml(await advanced({ ...web, ...(webBoard ? { webBoard } : {}) }))
+        expect(html).toContain('This page is the web board.')
+        expect(html).not.toContain('Start<')
+      }
+      // an extension from before never posts the state: no part at all
+      expect(renderToHtml(await advanced(oldExtension))).not.toContain('settings-web-board')
+    })
+
+    test('the search finds it', async () => {
+      await loadChat()
+      const { partsOf } = await import('../extension/webview/settings')
+      const ctx = ctxWith({ ...vscode, webBoard: on(1) }) as unknown as { view: never; lead: never; editor: never }
+      const entry = partsOf(ctx.view, ctx.editor, ctx.lead).find(p => p.id === 'advanced')!.entries[0]!
+      expect(entry.key).toBe('web-board')
+      for (const t of 'web board phone link copy browser'.split(' ')) expect(entry.words.includes(t)).toBe(true)
+      const old = ctxWith(oldExtension) as unknown as { view: never; lead: never; editor: never }
+      expect(partsOf(old.view, old.editor, old.lead).find(p => p.id === 'advanced')!.entries.some(e => e.key === 'web-board')).toBe(false)
+    })
+  })
+
   test('T-2038: the web board has an Appearance row (System, Dark, Light) under Board and alerts that sets the page\'s own; VS Code has none', async () => {
     await loadChat()
     const { AlertsPart } = await import('../extension/webview/settings-scouts-safety')
@@ -5065,6 +5145,32 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
 
   /** What the page told the extension, less the ready every render sends (the test's effects run each time). */
   const told = () => tellCalls.filter(m => m.type !== 'ready')
+
+  test('T-2049: the bound web board state the extension posts reaches Settings, before or after its editor message, and follows each change', async () => {
+    const { render, done } = await app()
+    try {
+      const settingsEditor = () => {
+        const page = findVNode(render(), v => (v.type as { name?: string }).name === 'SettingsPage')
+        return page?.props.editor as { webBoard?: { on: boolean; tabs?: number } } | null
+      }
+      const board = (tabs: number) => ({ on: true, since: Date.now(), links: ['http://127.0.0.1:5171/?t=x'], tabs, warning: 'w' })
+      toWebview!({ type: 'web-board', board: { on: false } })
+      toWebview!({ type: 'editor', version: '1.0.0', settings: {}, folders: [] })
+      toWebview!({ type: 'go', page: 'settings' })
+      expect(settingsEditor()!.webBoard).toEqual({ on: false })
+      toWebview!({ type: 'web-board', board: board(1) })
+      expect(settingsEditor()!.webBoard!.tabs).toBe(1)
+      toWebview!({ type: 'web-board', board: board(4) })
+      expect(settingsEditor()!.webBoard!.tabs).toBe(4)
+      // a later editor message (a setting changed) keeps the last state
+      toWebview!({ type: 'editor', version: '1.0.0', settings: {}, folders: [] })
+      expect(settingsEditor()!.webBoard!.tabs).toBe(4)
+      toWebview!({ type: 'web-board', board: { on: false } })
+      expect(settingsEditor()!.webBoard).toEqual({ on: false })
+    } finally {
+      done()
+    }
+  })
 
   test('T-1847: a newer symcc puts an Update button next to Settings; a click sends the Settings Update, asking first while a worker runs', async () => {
     const { render, done } = await app()

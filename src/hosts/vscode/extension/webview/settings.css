@@ -234,6 +234,32 @@
 code.set-path {
   overflow-wrap: anywhere;
 }
+.set-web-links {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+.set-web-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 0;
+  min-width: 0;
+}
+.set-web-where {
+  min-width: 9em;
+  color: var(--vscode-descriptionForeground);
+}
+.set-web-link code.set-path {
+  flex: 1 1 16em;
+  min-width: 0;
+}
+.set-web-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .set-said {
   margin-top: 6px;
   display: flex;

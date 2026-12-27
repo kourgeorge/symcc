@@ -610,11 +610,19 @@ export type AgentChoice = { id: string; name: string }
  */
 export type SymccUpdate = { kind: 'update' | 'reload'; version: string; running: string }
 
+/**
+ * T-2049: VS Code's own web board (symcc.webBind) as its Settings page shows it: off, or on since `since` (ms) with its
+ * links (this computer first, the Wi-Fi ones, the link from anywhere last), the browser tabs connected now and the warning.
+ */
+export type WebBoardState = { on: false } | { on: true; since: number; links: string[]; tabs: number; warning: string }
+
 /** To the webview: from serve, and the extension's own (`go` only to the panel). */
 export type ToWebview =
   | ExtensionToWebview
   /** the extension's own (T-1847): a newer symcc, or null for none; sent after ready and whenever it changes */
   | { type: 'symcc-update'; update: SymccUpdate | null }
+  /** the extension's own (T-2049): its web board, after ready and whenever it starts, stops, its links change or a tab connects or leaves; an older extension sends none */
+  | { type: 'web-board'; board: WebBoardState }
   | { type: 'view'; view: PanelView }
   /** `clearedMs`: when /clear last emptied the chat; the chat leaves out board news from before it */
   | { type: 'chat'; items: ChatItem[]; busy: boolean; clearedMs?: number }
@@ -637,6 +645,9 @@ export type ToWebview =
 /** From the webview: to serve, and the few the extension handles; `id` comes back on the reply, to the webview that asked. */
 export type FromWebview =
   | WebviewToExtension
+  /** T-2049: the extension's own: Settings' Web board Start (= symcc.webBind) and Stop (= symcc.webStop); the reply comes once it is done */
+  | { type: 'web-bind'; id: number }
+  | { type: 'web-stop'; id: number }
   | { type: 'send'; id: number; text: string; images?: ChatImage[]; queue?: boolean }
   | { type: 'lead-set'; settings: LeadSettings }
   | { type: 'lead-stop' }

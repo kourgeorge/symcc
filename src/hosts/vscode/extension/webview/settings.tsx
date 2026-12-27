@@ -12,7 +12,7 @@ import { Textfield, valueOf } from './ui'
 import { MACHINE, SOURCES, SAFETY, RESTART_WAIT_MS, plural, words, samePath, baseName, domId, Ctx, Dir, Entry, Part, useEngine, Select, BoardItem, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editorSettings } from './settings-controls'
 import { DefsPart } from './settings-defs'
 import { ProjectsPart } from './settings-projects'
-import { ScoutsPart, SafetyPart, AlertsPart, AdvancedPart } from './settings-scouts-safety'
+import { ScoutsPart, SafetyPart, AlertsPart, AdvancedPart, WEB_BOARD_ABOUT } from './settings-scouts-safety'
 import { ModelsPart } from './settings-models'
 import { PROVIDER_TEMPLATES } from '../../providers'
 import { TYPE_WORDS } from './models'
@@ -40,7 +40,7 @@ const TITLES: Record<SettingsSection, string> = {
 const GROUP_AT: Record<string, SettingsSection> = { mode: 'work', max_parallel: 'work', max_minutes: 'work', test_sets: 'checks', tests_with_changes: 'checks', checker: 'checks', notify: 'alerts', archive_days: 'alerts', open_on_start: 'alerts' }
 
 /** The sections the page has, each with what the search looks through: one entry per setting, role, task type, project or scout. */
-function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[] {
+export function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[] {
   const s = view.settings
   const placed = new Map<string, PanelSettingGroup>()
   const extra: Part[] = []
@@ -106,6 +106,7 @@ function partsOf(view: PanelView, editor: EditorInfo | null, lead: Lead): Part[]
       id: 'advanced',
       title: TITLES.advanced,
       entries: [
+        ...(editor?.webBoard || editor?.web ? [{ key: 'web-board', words: words('web board phone link links copy open browser tabs start stop on off wi-fi anywhere tunnel', WEB_BOARD_ABOUT, ...(editor.webBoard?.on ? editor.webBoard.links : [])) }] : []),
         machine('proxy'),
         ...(editor?.symcc ? [{ key: 'in-use', words: words('symcc in use where it comes from choose update', editor.symcc.version, editor.symcc.from, editor.symcc.root) }] : []),
         ...(editor?.settings.source ? [machine('source', ...SOURCES.map(x => x.label))] : []),
