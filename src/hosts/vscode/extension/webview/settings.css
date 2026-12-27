@@ -958,6 +958,33 @@ vscode-checkbox.set-switch {
 /* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
 
 @media (max-width: 480px) and (pointer: coarse) {
+  /* T-2090: the search, the sections and every setting take the screen's whole width, with an 8px inner padding */
+  .set-bar {
+    padding: 8px;
+  }
+  .set-in {
+    max-width: none;
+    padding: 0 0 40px;
+  }
+  .set-item {
+    padding-left: 10px;
+    padding-right: 8px;
+  }
+  .set-item.modified::before,
+  .set-sub.modified::before {
+    left: 3px;
+  }
+  .set-sec-title,
+  .set-none {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .set-hint,
+  .set-note-line {
+    max-width: none;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
   /* a control's list may be narrower than its longest line: the line wraps instead of widening the page */
   .set-ctl > :is(p, div, dl, ul) {
     min-width: 0;

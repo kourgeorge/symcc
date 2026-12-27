@@ -323,3 +323,22 @@ button.places-row:hover {
   fill: var(--good);
   stroke: var(--good);
 }
+
+/* T-2090: on a phone the guide takes the screen's whole width: no side margin, an 8px inner padding, no width caps */
+@media (max-width: 480px) and (pointer: coarse) {
+  .guide vscode-collapsible.view {
+    margin: 0;
+  }
+  .guide-body {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .guide-body > p,
+  .guide-steps,
+  .layers,
+  .layer-body,
+  .places,
+  .words {
+    max-width: none;
+  }
+}

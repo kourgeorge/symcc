@@ -198,9 +198,10 @@
   }
   .tree-step {
     padding-left: 28px;
+    padding-right: 8px;
   }
   .tree-body {
-    padding-left: 12px;
+    padding-left: 8px;
     padding-right: 8px;
   }
   .tree-file,

@@ -362,3 +362,21 @@
   margin: 0 auto;
   max-width: 860px;
 }
+
+/* T-2090: on a phone a session's turns take the screen's whole width, with an 8px inner padding */
+@media (max-width: 480px) and (pointer: coarse) {
+  .session-turns,
+  .session-raw-wrap {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .session-turn,
+  .session-raw,
+  .session-empty {
+    max-width: none;
+  }
+  .session-empty {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+}

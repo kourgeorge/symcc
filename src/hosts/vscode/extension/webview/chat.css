@@ -1076,8 +1076,21 @@ button.agent-btn:focus-visible {
 /* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
 
 @media (max-width: 480px) and (pointer: coarse) {
+  /* T-2090: the chat column is the screen's whole width, with a small inner padding */
+  .stream-in {
+    max-width: none;
+    padding: 12px 8px 8px;
+  }
+  .stream-empty {
+    max-width: none;
+    padding: 0 8px;
+  }
+  .agents-strip {
+    padding: 4px 8px 0;
+  }
   /* T-2019: a compact box on a phone; page.html's maximum-scale=1 keeps the browser from zooming in on the 14px text */
   .composer {
+    max-width: none;
     padding: 2px 6px 6px;
   }
   .composer-box {

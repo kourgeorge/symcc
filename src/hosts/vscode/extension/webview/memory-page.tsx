@@ -58,7 +58,7 @@ function LeadRules({ part, rules }: { part: Part; rules?: PanelLeadRules }) {
     <section className="memory-part" data-memory-part={part.key} aria-label={part.title}>
       <PartHead part={part} />
       {rules && (
-        <div className="lead-rules" style={{ padding: '0 20px 10px', fontSize: 12 }}>
+        <div className="lead-rules">
           {rules.empty ? (
             <p className="dim lead-rules-empty" style={{ margin: '2px 0 6px' }}>
               {rules.empty}

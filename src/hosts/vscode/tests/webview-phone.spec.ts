@@ -633,3 +633,50 @@ test.skipIf(!canDraw)('T-2044: sending a message scrolls the chat to its bottom,
     await page.close()
   }
 }, 120000)
+
+// T-2090: each page's main blocks at a phone's width: where each one starts and ends, and whether anything scrolls sideways
+const MAIN_BLOCKS = `.stream .msg, .stream .news, .agents-strip > li, .composer-box,
+  .now-views .views > .view, .now-views .views > .view > .rows > li,
+  .board:not(.task-page) > *, .dep-toolbar, .dep-viewport,
+  .task-page > *, .task-body > *,
+  .trees > *, .scouts > *, .scout-row, .memory > *, .lead-rules > section,
+  .set-bar, .set-search, .set-in > section, .set-item,
+  .guide > *, .guide-body > p, .guide-body > ol, .guide-body > ul, .guide-body > dl`
+const FULL_WIDTH = `(() => {
+  const W = innerWidth, name = el => el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].join('.') : '')
+  const blocks = [...document.querySelectorAll(${JSON.stringify(MAIN_BLOCKS)})].filter(el => el.getBoundingClientRect().width > 0)
+  const narrow = blocks.filter(el => { const r = el.getBoundingClientRect(); return r.left > 8.5 || r.right < W - 8.5 || r.right > W + 0.5 })
+  const scrollers = ['html', '.page', '.stream', '.views', '.set-list'].flatMap(s => [...document.querySelectorAll(s)])
+  const sideways = scrollers.filter(el => el.scrollWidth > el.clientWidth + 1 || el.clientWidth < W - 0.5)
+  return JSON.stringify({
+    blocks: blocks.length > 0,
+    narrow: [...new Set(narrow.map(el => { const r = el.getBoundingClientRect(); return name(el) + ' ' + Math.round(r.left) + '..' + Math.round(r.right) }))],
+    sideways: sideways.map(el => name(el) + ' ' + el.clientWidth + '/' + el.scrollWidth),
+  })
+})()`
+
+test.skipIf(!canDraw)('T-2090: on a 390px touch phone every page and its main blocks take the whole screen width, less a small inner padding, and nothing scrolls sideways', async () => {
+  const page = await chromePage()
+  try {
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 800, deviceScaleFactor: 1, mobile: false })
+    await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    const pages = [
+      ['chat', 'page=now'],
+      ['live', 'page=now&click=.tabbar-tab%5Bdata-tab%3Dnow%5D'],
+      ['tasks and deps', 'page=board'],
+      ['task page and timeline', 'page=board&click=.task%20.row'],
+      ['worktrees', 'page=trees'],
+      ['scouts', 'page=scouts'],
+      ['memory', 'page=memory'],
+      ['settings', 'page=settings'],
+      ['guide', 'page=guide'],
+    ]
+    for (const [name, query] of pages) {
+      await page.cdp('Page.navigate', { url: `file://${preview}?${query}` })
+      await pause(2000)
+      expect(`${name}: ${JSON.stringify(await page.run(FULL_WIDTH))}`).toBe(`${name}: ${JSON.stringify({ blocks: true, narrow: [], sideways: [] })}`)
+    }
+  } finally {
+    await page.close()
+  }
+}, 120000)

@@ -613,16 +613,23 @@ button.merged-file:focus-visible {
 /* ---------- a phone (the web board, T-1828): the queries styles.css's phone rules use ---------- */
 
 @media (max-width: 480px) and (pointer: coarse) {
+  /* T-2090: the lists and a task's page take the screen's whole width; a row keeps its own 8px inner padding */
+  .board vscode-collapsible.view,
+  .trees vscode-collapsible.view,
+  .board > .rows.is-running {
+    margin: 0;
+  }
   .task-page {
-    padding-left: 12px;
-    padding-right: 12px;
+    padding-left: 8px;
+    padding-right: 8px;
   }
   .task-page-head .icon-btn {
     min-width: 40px;
     min-height: 40px;
   }
   .task-body {
-    padding-left: 12px;
+    max-width: none;
+    padding-left: 8px;
     padding-right: 8px;
   }
   .task-body pre {

@@ -10,6 +10,11 @@
   display: flex;
   flex-direction: column;
 }
+/* the Memory page's lead rules (memory-page.tsx) */
+.lead-rules {
+  padding: 0 20px 10px;
+  font-size: 12px;
+}
 .item {
   padding: 10px 0;
   display: flex;
@@ -233,9 +238,10 @@
   .cards-list,
   .scout-rows,
   .scout-page,
-  .filters {
-    padding-left: 12px;
-    padding-right: 12px;
+  .filters,
+  .lead-rules {
+    padding-left: 8px;
+    padding-right: 8px;
   }
   .item-head {
     flex-wrap: wrap;

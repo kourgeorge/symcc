@@ -980,3 +980,29 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   opacity: 0.4;
   cursor: default;
 }
+
+/* T-2090: on a phone every page takes the screen's whole width, with no side margins or width caps; only a small inner
+   padding keeps the words off the screen's edge. After the rules above, so it wins over them at the same weight */
+@media (max-width: 480px) and (pointer: coarse) {
+  .toolbar,
+  .empty {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .page-about {
+    max-width: none;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .welcome {
+    max-width: none;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  /* the 10px slider above would take a strip off the screen's right side; a phone scrolls by touch and draws no
+     lasting scrollbar of its own */
+  ::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+}
