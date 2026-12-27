@@ -229,9 +229,11 @@ export async function boardWatchTick(host: Host): Promise<void> {
     // here, so the panel drops it now; the driver's own saves (the same text again too) are not. It is drawn but not
     // counted as seen (S.boardMtime), so serve's own look at another process's change (T-1715) still pumps for it
     if ((Array.isArray(reqs) && reqs.length) || gone || stopped) await pump(host)
-    if (m !== S.boardMtime && text && text !== lastSavedBoardText()) {
+    // Only a whole file (it parsed) is drawn, and loaded quietly: a file read mid-write is left to the next look, never
+    // reported to the owner or the lead as broken
+    if (raw && m !== S.boardMtime && text !== lastSavedBoardText()) {
       const seen = S.boardMtime
-      await publish(host, await load(host))
+      await publish(host, await load(host, true))
       S.boardMtime = seen
     }
   } catch {

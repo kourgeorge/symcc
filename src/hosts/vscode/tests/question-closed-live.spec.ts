@@ -1,7 +1,7 @@
 // T-2064: a question closed in another window (answered on its board) leaves the running VS Code panel at once, with no
 // Reload Window: the driving session draws another window's board change on its 2 s board watch.
 import { test, expect } from 'bun:test'
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runCommand } from '../../node/host'
@@ -50,6 +50,14 @@ test('a question answered in another window leaves every surface of the live pan
 
     await until(() => !!last && offersOpen(last, id).length === 0, 20_000, `${id} gone from every surface`)
     expect(offersOpen(last!, id)).toEqual([])
+    // a file caught mid-write (cut short) is not drawn, and the watch reports nothing (no "broken" copy, toast or lead
+    // message): the next look draws the whole file
+    const whole = await readFile(file, 'utf8')
+    await writeFile(file, whole.slice(0, Math.floor(whole.length / 2)))
+    await new Promise(r => setTimeout(r, 3_000))
+    expect((await readdir(`${repo}/.symcc`)).filter(n => n.includes('.broken-'))).toEqual([])
+    await writeFile(`${file}.other`, whole)
+    await rename(`${file}.other`, file)
     // the panel keeps following: a second change in another window is drawn too
     const later = await s.tool('question', { action: 'add', text: 'Another question?', options: ['Yes', 'No'] })
     const id2 = /Q-\d+/.exec(later)?.[0] ?? ''

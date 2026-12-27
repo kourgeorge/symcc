@@ -263,9 +263,14 @@ async function noteMtime(host: Host, seen = false) {
   if (seen) S.boardMtime = S.readMtime
 }
 
-export async function load(host: Host): Promise<Board> {
+/**
+ * T-2064: `quiet` (the board watch's redraw) throws instead of reporting a board that needs a fix (broken, half
+ * written, a missing parts file): no copy, toast or lead message, and nothing noted as told; the next plain load reports it.
+ */
+export async function load(host: Host, quiet = false): Promise<Board> {
   await noteMtime(host)
   const exists = await host.fs.exists(path(S.N.boardFile))
+  if (!exists && quiet) throw new Error(`${S.N.boardFile} is missing`)
   if (!exists) {
     // T-1582: a lost board.json next to an archive must not restart the task ids (it would overwrite archived tasks)
     if (await host.fs.exists(path(S.N.archiveFile)).catch(() => false)) {
@@ -280,6 +285,7 @@ export async function load(host: Host): Promise<Board> {
     return b
   }
   const { text, read: r, missing, missingFiles } = await readJoined(host)
+  if (quiet && (r.broken || r.skipped || r.fixed.length || missing.length)) throw new Error(`${S.N.boardFile} needs a fix`)
   if (r.broken) {
     // Never go on with a stand-in board: it would be saved over the file and lose every task.
     // Throwing here refuses every change, start and merge until the file is fixed; workers already running are left alone.
