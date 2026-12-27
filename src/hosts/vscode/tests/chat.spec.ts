@@ -260,6 +260,7 @@ function loadChat(): Promise<ChatExports> {
         lastMessages = (opts.messages ?? []) as typeof lastMessages
         return {}
       },
+      useThreadViewportStore: () => ({ getState: () => ({ scrollToBottom: () => undefined }) }),
     }
     const markdownMock = {
       default: ({ children }: { children?: Renderable }) => makeElement('div', { className: 'md-content', children }),
