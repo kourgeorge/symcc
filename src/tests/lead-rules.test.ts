@@ -1,12 +1,14 @@
 // T-2051 (replaces T-2015's owner.md): the lead's rules (<board folder>/.symcc/lead.md: "Decide on your own", "Always
 // ask", "How to work") go at the end of the lead's guide on every host (leadGuideText), read fresh each time; a missing
 // file adds nothing; a long one is cut with a note; a multi-project board uses the board folder's file; owner.md is
-// never read. Workers, checkers and scouts never get it.
+// never read. Workers, checkers and scouts never get it. T-2052: the lead's rules tool lists and changes it, and keeps
+// each change in .symcc/lead-rules-history.jsonl.
 import { expect } from 'claude-code/testing'
 import { emptyBoard, type Board } from '../engine/board'
-import { S } from '../engine/app/state'
+import { S, toolName } from '../engine/app/state'
 import { leadGuideText, sessionStart } from '../engine/app/symcc'
-import { leadGuide } from '../engine/app/manual'
+import { leadGuide, manual } from '../engine/app/manual'
+import { runTool, TOOLS } from '../engine/app/tools'
 import { saveBoard } from '../engine/app/store'
 import { LEAD_RULES_MAX_CHARS, LEAD_RULES_PARTS, leadRulesCutNote, leadRulesHeading, leadRulesSection } from '../engine/core/lead-rules'
 import { damGuideCore } from '../engine/core/dam'
@@ -137,8 +139,143 @@ test("T-2051: the lead's guide says \"Decide on your own\" rules replace asking 
   expect(g).toContain('act on it and tell the owner in one line which rule you used')
   expect(g).toContain('An "Always ask" rule overrides deciding: ask the owner about it every time, even in auto mode and where this guide says you may decide yourself')
   expect(g).toContain('"Lead rules" section of an org-reflection report is a proposal: ask the owner Apply / Skip')
-  expect(g).toContain('write only the applied ones into .symcc/lead.md')
+  expect(g).toContain(`add only the applied ones with ${toolName('rules')} (action add under the part it names`)
+  expect(g).toContain(`only with ${toolName('rules')}, never by editing .symcc/lead.md by hand`)
   const dam = damGuideCore('symcc')
   expect(dam).toContain('.symcc/lead.md')
   expect(dam).not.toContain('owner.md')
+})
+
+// T-2052: the lead's rules tool (app/lead-rules.ts) lists and changes lead.md and keeps each change in lead-rules-history.jsonl.
+const HISTORY = `${ROOT}/.symcc/lead-rules-history.jsonl`
+const rules = (w: Awaited<ReturnType<typeof lead>>, a: Record<string, unknown>) => runTool(w.host, 'rules', a)
+const changes = (w: Awaited<ReturnType<typeof lead>>) => (w.files.get(HISTORY) ?? '').split('\n').filter(Boolean).map(l => JSON.parse(l) as Record<string, string>)
+/** Each part's lines (headings left out), so a test sees which rules are under which heading. */
+function parts(text: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  let at = ''
+  for (const line of text.split('\n')) {
+    if (line.startsWith('## ')) out[(at = line.slice(3).trim())] = []
+    else if (at && line.trim()) out[at]!.push(line)
+  }
+  return out
+}
+
+test('T-2052: rules add puts the rule under its part and keeps the other parts; each add writes one history line', async () => {
+  const w = await lead()
+  w.files.set(FILE, `Preamble the owner wrote.\n\n${RULES}`)
+  expect(await rules(w, { action: 'add', part: 'Always ask', text: 'Deleting a branch.', reason: 'from Q-468' })).toContain('Added to .symcc/lead.md under "Always ask": "Deleting a branch."')
+  const text = w.files.get(FILE)!
+  expect(text.startsWith('Preamble the owner wrote.\n')).toBe(true)
+  expect(parts(text)).toEqual({
+    'Decide on your own': ['- When a worker asks for more time, give +30 min.'],
+    'Always ask': ['- Releases.', '- Deleting a branch.'],
+    'How to work': ['- Short answers, no tables.'],
+  })
+  expect(changes(w).length).toBe(1)
+  const c = changes(w)[0]!
+  expect([c.action, c.part, c.new, c.reason, c.old]).toEqual(['add', 'Always ask', 'Deleting a branch.', 'from Q-468', undefined])
+  expect(Number.isNaN(Date.parse(c.at!))).toBe(false)
+  // a part whose heading is missing gets one, in the three parts' order; an empty file gets its first part
+  w.files.set(FILE, '## Decide on your own\n- A.\n\n## How to work\n- C.\n')
+  await rules(w, { action: 'add', part: 'Always ask', text: 'B.' })
+  expect(Object.keys(parts(w.files.get(FILE)!))).toEqual(['Decide on your own', 'Always ask', 'How to work'])
+  expect(parts(w.files.get(FILE)!)['Always ask']).toEqual(['- B.'])
+  w.files.delete(FILE)
+  await rules(w, { action: 'add', part: 'How to work', text: 'Plain words.' })
+  expect(w.files.get(FILE)).toBe('## How to work\n- Plain words.\n')
+  expect(changes(w).length).toBe(3)
+  // a part that isn't one of the three changes nothing
+  expect(await rules(w, { action: 'add', part: 'Sometimes', text: 'X.' })).toContain('Not added: part must be one of')
+  expect(changes(w).length).toBe(3)
+})
+
+test('T-2052: rules add refuses a rule that repeats one already there (any part, other case or spacing) and writes no history', async () => {
+  const w = await lead()
+  w.files.set(FILE, RULES)
+  for (const [part, text] of [['Always ask', 'Releases.'], ['How to work', '  short answers,   NO tables. '], ['Decide on your own', '- When a worker asks for more time, give +30 min.']] as const) {
+    const said = await rules(w, { action: 'add', part, text })
+    expect(said.startsWith('Not added:')).toBe(true)
+    expect(said).toContain('it repeats rule')
+  }
+  expect(w.files.get(FILE)).toBe(RULES)
+  expect(w.files.has(HISTORY)).toBe(false)
+})
+
+test('T-2052: rules remove takes out a rule by its number or text and keeps the other parts; one history line each', async () => {
+  const w = await lead()
+  w.files.set(FILE, RULES)
+  const list = await rules(w, {})
+  expect(list).toContain('1. When a worker asks for more time, give +30 min.')
+  expect(list).toContain('2. Releases.')
+  expect(list).toContain('3. Short answers, no tables.')
+  expect(list.indexOf('Decide on your own') < list.indexOf('1.') && list.indexOf('Always ask') < list.indexOf('2.')).toBe(true)
+  expect(await rules(w, { action: 'remove', which: '2', reason: 'the owner said so' })).toContain('Removed from .symcc/lead.md ("Always ask"): "Releases."')
+  expect(parts(w.files.get(FILE)!)).toEqual({ 'Decide on your own': ['- When a worker asks for more time, give +30 min.'], 'Always ask': [], 'How to work': ['- Short answers, no tables.'] })
+  await rules(w, { action: 'remove', which: 'Short answers, no tables.' })
+  expect(parts(w.files.get(FILE)!)['How to work']).toEqual([])
+  expect(parts(w.files.get(FILE)!)['Decide on your own']).toEqual(['- When a worker asks for more time, give +30 min.'])
+  expect(changes(w).map(c => [c.action, c.part, c.old, c.reason])).toEqual([['remove', 'Always ask', 'Releases.', 'the owner said so'], ['remove', 'How to work', 'Short answers, no tables.', undefined]])
+  // a rule that isn't there changes nothing and writes no history
+  expect(await rules(w, { action: 'remove', which: '9' })).toContain('Nothing removed:')
+  expect(await rules(w, { action: 'remove', which: 'Never there.' })).toContain('Nothing removed:')
+  expect(changes(w).length).toBe(2)
+})
+
+test('T-2052: rules replace changes a rule in place or moves it to another part; refuses a repeat; one history line each', async () => {
+  const w = await lead()
+  w.files.set(FILE, RULES)
+  expect(await rules(w, { action: 'replace', which: '1', by: 'When a worker asks for more time, give +45 min.', reason: 'org-reflection: +30 min in 21 of 21' })).toContain('"When a worker asks for more time, give +30 min." is now "When a worker asks for more time, give +45 min." under "Decide on your own"')
+  expect(parts(w.files.get(FILE)!)).toEqual({
+    'Decide on your own': ['- When a worker asks for more time, give +45 min.'],
+    'Always ask': ['- Releases.'],
+    'How to work': ['- Short answers, no tables.'],
+  })
+  expect(await rules(w, { action: 'replace', which: 'Releases.', by: 'Releases and tags.', part: 'Decide on your own' })).toContain('moved from "Always ask" to "Decide on your own"')
+  expect(parts(w.files.get(FILE)!)).toEqual({
+    'Decide on your own': ['- When a worker asks for more time, give +45 min.', '- Releases and tags.'],
+    'Always ask': [],
+    'How to work': ['- Short answers, no tables.'],
+  })
+  // the new text repeating another rule is refused, the file and history unchanged
+  const before = w.files.get(FILE)
+  expect(await rules(w, { action: 'replace', which: '3', by: 'releases and tags.' })).toContain('Not replaced:')
+  expect(w.files.get(FILE)).toBe(before)
+  const c = changes(w)
+  expect(c.length).toBe(2)
+  expect([c[0]!.action, c[0]!.part, c[0]!.old, c[0]!.new, c[0]!.reason, c[0]!.from]).toEqual(['replace', 'Decide on your own', 'When a worker asks for more time, give +30 min.', 'When a worker asks for more time, give +45 min.', 'org-reflection: +30 min in 21 of 21', undefined])
+  expect([c[1]!.from, c[1]!.part, c[1]!.old, c[1]!.new]).toEqual(['Always ask', 'Decide on your own', 'Releases.', 'Releases and tags.'])
+})
+
+test('T-2052: rules history lists the changes newest first, with part, old and new text and reason; limit keeps the latest', async () => {
+  const w = await lead()
+  expect(await rules(w, { action: 'history' })).toContain('No rule changes yet')
+  await rules(w, { action: 'add', part: 'Always ask', text: 'Releases.', reason: 'from Q-468' })
+  await rules(w, { action: 'add', part: 'How to work', text: 'Short answers.' })
+  await rules(w, { action: 'replace', which: 'Short answers.', by: 'Short answers, no tables.' })
+  await rules(w, { action: 'remove', which: 'Releases.' })
+  const h = (await rules(w, { action: 'history' })).split('\n')
+  expect(h[0]).toBe('The latest 4 of 4 rule changes, newest first (.symcc/lead-rules-history.jsonl):')
+  expect(h.slice(1).map(l => l.replace(/^\S+ \S+ UTC /, ''))).toEqual([
+    'remove [Always ask] "Releases."',
+    'replace [How to work] "Short answers." → "Short answers, no tables."',
+    'add [How to work] "Short answers."',
+    'add [Always ask] "Releases." (reason: from Q-468)',
+  ])
+  const two = (await rules(w, { action: 'history', limit: 2 })).split('\n')
+  expect(two.length).toBe(3)
+  expect(two[1]).toContain('remove [Always ask]')
+  expect(two[2]).toContain('replace [How to work]')
+  expect(changes(w).length).toBe(4)
+})
+
+test("T-2052: rules is a lead tool on every host (in TOOLS, not an agent's), and says to change rules only on the owner's word or an applied org-reflection proposal", () => {
+  const t = TOOLS().find(x => x.name === 'rules')!
+  expect(t.description).toContain("Change a rule only on the owner's word")
+  expect(t.description).toContain('or an org-reflection proposal the owner applied')
+  expect(t.description).toContain('.symcc/lead-rules-history.jsonl')
+  expect(t.description).toContain('"from Q-468"')
+  expect(t.description).toContain('"org-reflection: +30 min in 21 of 21"')
+  expect(JSON.stringify(t.inputSchema)).toContain('"enum":["list","add","remove","replace","history"]')
+  expect(manual('lead')).toContain('rules lists and changes the lead\'s rules in .symcc/lead.md')
 })

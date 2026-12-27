@@ -46,6 +46,7 @@ test('T-1679, T-1698: the MCP server lists and runs the lead tools; alone it sta
 
       const names = (await rpc('tools/list')).result.tools.map((t: { name: string }) => t.name)
       for (const t of TOOLS()) expect(names).toContain(t.name)
+      expect(names).toContain('rules')
       expect(names).toContain('guide')
       expect(names).toContain('command')
       expect((await callText('guide')).length).toBeGreaterThan(100)
@@ -58,6 +59,8 @@ test('T-1679, T-1698: the MCP server lists and runs the lead tools; alone it sta
       expect(withRules).toContain('### Your rules (from .symcc/lead.md;')
       expect(withRules).toContain('"How to work": habits for talking, planning and writing)\n\n## Decide on your own\n- MCP-RULE: give +30 min.')
       expect(withRules).not.toContain('MCP-OLD-PROFILE')
+      // T-2052: the rules tool lists the same file
+      expect(await callText('rules')).toContain('1. MCP-RULE: give +30 min.')
       await rm(`${dir}/.symcc/lead.md`, { recursive: true, force: true })
       await rm(`${dir}/.symcc/owner.md`, { recursive: true, force: true })
 

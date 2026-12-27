@@ -770,9 +770,25 @@ into `.symcc/lead.md` by hand.
 You confirm every rule. The lead proposes one when you state a rule in the chat, and the
 org-reflection scout's report may have a "Lead rules" section (at most 3 rules, each naming its
 part or the rule it replaces; a question you answered the same way at least 3 times becomes a
-"Decide on your own" rule): the lead asks you **Apply** or **Skip** for each rule and writes only
-the applied ones into the file. You can also edit it by hand. Workers, checkers and scouts never
-get it: it is about how the lead works with you, not about the code.
+"Decide on your own" rule): the lead asks you **Apply** or **Skip** for each rule and adds only
+the applied ones. Workers, checkers and scouts never get it: it is about how the lead works with
+you, not about the code.
+
+The lead changes the file only with its `rules` tool (a lead-only tool on every client, like
+`orgmem`), and only on your word or an org-reflection proposal you applied; it never edits the
+file by hand. You can still edit it by hand yourself.
+
+| Tool action | What it does |
+|---|---|
+| `rules` action `list` (the default) | Every rule with its number, under its part |
+| `rules` action `add` | Adds `text` at the end of `part` (Decide on your own, Always ask or How to work); a rule that repeats one already there, in any part, even in other case or spacing, is refused |
+| `rules` action `remove` | Takes out rule `which` (its number from `list`, or its text) |
+| `rules` action `replace` | Puts `by` in the place of rule `which`; with `part`, it moves to the end of that part |
+| `rules` action `history` | The latest changes (`limit`, 20 when left out), newest first |
+
+Every add, remove and replace appends one line to `.symcc/lead-rules-history.jsonl`: when
+(`at`), the `action`, the `part` (and `from` when a rule moved), the `old` and `new` text, and
+the `reason` the lead gave, for example `from Q-468` or `org-reflection: +30 min in 21 of 21`.
 
 ### Messages between agents
 
