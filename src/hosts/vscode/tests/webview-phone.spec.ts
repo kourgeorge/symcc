@@ -2,12 +2,16 @@
 // mouse-driven panel and its narrow sidebar look as before at any width; a touch screen with no hover also gets what a
 // hover shows. If Chrome and the built preview (node build.mjs in src/hosts/vscode/extension) are here, each page is
 // also drawn at 375px in headless Chrome: nothing may stick out past the screen, except inside a box that scrolls itself.
-import { test, expect } from 'bun:test'
+import { test, expect, mock } from 'bun:test'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import type { PanelBranches } from '../protocol'
+import { panelView } from '../view'
+import { emptyBoard } from '../../../engine/engine'
 
 const extension = join(dirname(fileURLToPath(import.meta.url)), '..', 'extension')
 const webview = join(extension, 'webview')
@@ -286,3 +290,189 @@ test.skipIf(!canDraw)('at 375px on a touch screen no page is wider than the scre
     rmSync(profile, { recursive: true, force: true })
   }
 }, 120000)
+
+// T-2047: the Now page's Branches, drawn as the webview draws it (React mocked to plain markup, as chat.spec.ts does)
+type VNode = { type: unknown; props: Record<string, unknown> }
+type Renderable = VNode | string | number | boolean | null | undefined | Renderable[]
+const FRAGMENT = Symbol.for('symcc.test.fragment')
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+function html(node: Renderable): string {
+  if (node == null || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return esc(String(node))
+  if (Array.isArray(node)) return node.map(html).join('')
+  const { type, props } = node
+  const children = props.children as Renderable
+  if (typeof type === 'function') return html((type as (p: Record<string, unknown>) => Renderable)(props))
+  if (typeof type !== 'string') return html(children)
+  const attrs = Object.entries(props)
+    .filter(([k, v]) => k !== 'children' && k !== 'key' && v !== undefined && v !== false && typeof v !== 'function')
+    .map(([k, v]) => {
+      const name = k === 'className' ? 'class' : k
+      if (name === 'style' && typeof v === 'object' && v) return `style="${esc(Object.entries(v).map(([p, x]) => `${p.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}:${String(x)}`).join(';'))}"`
+      return v === true ? name : `${name}="${esc(String(v))}"`
+    })
+    .join(' ')
+  return `<${type}${attrs ? ' ' + attrs : ''}>${html(children)}</${type}>`
+}
+type BranchesExports = { BranchesView: (p: { blocks?: readonly PanelBranches[]; onTask: (id: string) => void }) => Renderable }
+let branchesView: Promise<BranchesExports> | undefined
+function loadBranches(): Promise<BranchesExports> {
+  branchesView ??= (async () => {
+    const el = (type: unknown, props: Record<string, unknown> | null, key?: unknown): VNode => ({ type, props: { ...(props ?? {}), ...(key === undefined ? {} : { key }) } })
+    const tag = (name: string) => (props: Record<string, unknown>) => el(name, props)
+    const from = join(webview, 'now-branches.tsx')
+    const pkg = (name: string, factory: () => Record<string, unknown>) => {
+      let at = name
+      try {
+        at = createRequire(from).resolve(name)
+      } catch {
+        // not installed: the bare name
+      }
+      mock.module(at, factory)
+    }
+    const jsx = { Fragment: FRAGMENT, jsx: el, jsxs: el, jsxDEV: el }
+    pkg('react', () => ({ Fragment: FRAGMENT, createElement: (t: unknown, p: Record<string, unknown> | null, ...c: Renderable[]) => el(t, { ...(p ?? {}), children: c.length <= 1 ? c[0] : c }), useState: <T,>(init: T | (() => T)) => [typeof init === 'function' ? (init as () => T)() : init, () => undefined], useEffect: () => undefined, useLayoutEffect: () => undefined, useMemo: <T,>(fn: () => T) => fn(), useCallback: <T,>(fn: T) => fn, useRef: <T,>(current: T) => ({ current }), useId: () => 'test-id', memo: <T,>(fn: T) => fn, createContext: <T,>(value: T) => ({ _currentValue: value, Provider: ({ children }: { children?: Renderable }) => children ?? null }), useContext: <T,>(ctx: { _currentValue: T }) => ctx._currentValue }))
+    pkg('react/jsx-runtime', () => jsx)
+    pkg('react/jsx-dev-runtime', () => jsx)
+    pkg('react-markdown', () => ({ default: ({ children }: { children?: Renderable }) => el('div', { className: 'md-content', children }) }))
+    pkg('remark-gfm', () => ({ default: () => undefined }))
+    mock.module(join(webview, 'bridge.ts'), () => ({ ask: async () => undefined, tell: () => undefined, onMessage: () => () => undefined, getDraft: () => '', setDraft: () => undefined, getSelectedTask: () => null, setSelectedTask: () => undefined, getTimelineOpen: () => null, setTimelineOpen: () => undefined, getWebviewState: () => ({}), patchWebviewState: () => ({}), surface: 'panel', webBoard: false, boundTo: () => undefined }))
+    mock.module(join(webview, 'ui.ts'), () => ({ Badge: tag('span'), Button: tag('button'), Collapsible: tag('section'), ProgressRing: tag('span'), TabHeader: tag('button'), TabPanel: tag('div'), Tabs: tag('div'), Textarea: tag('textarea'), Textfield: tag('input'), ToolbarButton: tag('button'), Checkbox: tag('input'), Option: tag('option'), SingleSelect: tag('select'), markCodicons: () => undefined, focusMe: () => undefined, valueOf: (e: { target: { value?: string } | null }) => e.target?.value ?? '' }))
+    return (await import(from)) as BranchesExports
+  })()
+  return branchesView
+}
+/** BranchesView's markup with the phone query answering `phone` (no matchMedia at all: VS Code's tests, a bun probe) */
+async function drawBranches(blocks: readonly PanelBranches[] | undefined, phone: boolean): Promise<string> {
+  const { BranchesView } = await loadBranches()
+  const g = globalThis as Record<string, unknown>
+  const had = g.matchMedia
+  g.matchMedia = (q: string) => ({ matches: phone && q.includes('max-width: 480px') && q.includes('pointer: coarse'), addEventListener: () => undefined, removeEventListener: () => undefined })
+  try {
+    return html(BranchesView({ blocks, onTask: () => undefined }))
+  } finally {
+    g.matchMedia = had
+  }
+}
+/** a board with 9 tasks on branches (one too many: "+1 more"), main with 9 recent commits, some far behind; with `repos`, a board with projects */
+function branchBoard(repos = false) {
+  const nowMs = Date.now()
+  const iso = (ms: number) => new Date(nowMs - ms).toISOString()
+  const sha = (n: number) => String(n).repeat(40)
+  const ids = ['T-1894', 'T-1892', 'T-1896', 'T-1889', 'T-1880', 'T-1881', 'T-1882', 'T-1883', 'T-1884']
+  const statuses = ['doing', 'paused', 'review', 'waiting', 'failed', 'doing', 'doing', 'doing', 'doing']
+  const tasks = ids.map((id, i) => ({ id, title: `A long task title for ${id} that would never fit a phone`, status: statuses[i], branch: `symcc/${id}`, ...(repos ? { project: 'client' } : {}), created_at: iso(3_600_000), updated_at: iso(60_000), files: ['src/'], attempts: 1, runs: [{ started: iso(600_000) }], timeline: [] }))
+  const commits = Array.from({ length: 9 }, (_, i) => ({ sha: sha(i + 1), at: nowMs - (2 + i * 10) * 60_000 }))
+  const figs = Object.fromEntries(ids.map((id, i) => [id, { ahead: 3 + i * 4, behind: [0, 3, 3, 25, 1, 2, 120, 0, 4][i]!, base: sha(1 + (i % 7)) }]))
+  const branches = { into: 'main', commits, tasks: figs, at: nowMs, ...(repos ? { repos: [{ project: 'client', name: 'billing-client', into: 'main', commits, tasks: figs }] } : {}) }
+  return panelView({ ...emptyBoard(), tasks, branches } as never, { project: 'p', dir: '/tmp/p', nowMs }).branches
+}
+
+test('T-2047: on a phone a Branches row is its graph, its id, state mark and "+3 ↓2"; main has 4 dots and no sha; elsewhere the full words', async () => {
+  const blocks = branchBoard()
+  const phone = await drawBranches(blocks, true)
+  const desk = await drawBranches(blocks, false)
+  const shown = (markup: string) => markup.replace(/<[^>]+>/g, '')
+  const main = (markup: string) => markup.slice(markup.indexOf('class="branch-main"'), markup.indexOf('</li>', markup.indexOf('class="branch-main"')))
+  // phone: no sha · age, no "commits"/"behind" words, at most 4 commits; the short figures; "+N more" stays
+  expect(shown(phone)).not.toContain('1111111')
+  expect(shown(phone)).not.toMatch(/commits?|behind|ago/)
+  expect(shown(phone)).toContain('T-1892 ‖ +7 ↓3')
+  expect(shown(phone)).toContain('+1 more')
+  expect(main(phone).match(/class="branch-commit"/g)?.length).toBe(4)
+  // the full words stay in each row's tooltip and accessible name; a tap still opens the task
+  expect(phone).toContain('title="T-1892 ‖ paused · +7 commits · 3 behind · open on the Tasks tab"')
+  expect(phone).toContain('aria-label="T-1892 ‖ paused · +7 commits · 3 behind"')
+  expect(main(phone)).toContain('title="main · 1111111')
+  // VS Code and a wide screen: as before
+  expect(shown(desk)).toContain('1111111 · 2 min ago')
+  expect(shown(desk)).toContain('T-1892 ‖ paused · +7 commits · 3 behind')
+  expect(main(desk).match(/class="branch-commit"/g)?.length).toBe(7)
+  expect(desk).not.toContain('aria-label="T-')
+  expect(await drawBranches(blocks, false)).toBe(html((await loadBranches()).BranchesView({ blocks, onTask: () => undefined })))
+  // a board with projects: the repo's name only on a phone, and where its tasks merge into elsewhere
+  const repos = branchBoard(true)
+  const head = (markup: string) => shown(markup.slice(markup.lastIndexOf('<', markup.indexOf('branch-repo')), markup.indexOf('</li>', markup.indexOf('branch-repo'))))
+  expect(head(await drawBranches(repos, true)).trim()).toBe('billing-client')
+  expect(head(await drawBranches(repos, false))).toContain('billing-client · merges into main')
+})
+
+// each Branches row: how many lines its words take, and how far it reaches; the page's width
+const ROWS = `(() => JSON.stringify({
+  W: innerWidth,
+  scrollW: document.documentElement.scrollWidth,
+  rows: [...document.querySelectorAll('.branch-graph > li')].map(li => {
+    const words = li.querySelector('.title') ?? li.querySelector('.branch-name') ?? li
+    const range = document.createRange()
+    range.selectNodeContents(words)
+    const rects = [...range.getClientRects()].filter(r => r.width > 0)
+    const tall = Math.max(...rects.map(r => r.height))
+    const lines = Math.round((Math.max(...rects.map(r => r.bottom)) - Math.min(...rects.map(r => r.top))) / tall)
+    const r = li.getBoundingClientRect()
+    return { text: li.textContent.trim(), lines, right: Math.round(r.right), cut: words.scrollWidth > words.clientWidth + 1 }
+  }),
+  dots: document.querySelectorAll('.branch-main .branch-commit').length,
+}))()`
+
+test.skipIf(!existsSync(CHROME))('T-2047: at 360px on a touch screen each Branches row stays one line, nothing past the screen; at a desktop width the full words show', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'symcc-branches-'))
+  const profile = join(dir, 'profile')
+  const page = (markup: string) => {
+    const file = join(dir, `page-${Math.random().toString(36).slice(2)}.html`)
+    writeFileSync(file, `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${read('styles.css')}\n${read('now.css')}</style></head><body><div class="now"><aside class="now-views"><div class="views">${markup}</div></aside></div></body></html>`)
+    return file
+  }
+  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--allow-file-access-from-files', 'about:blank'], { stdio: 'ignore' })
+  try {
+    let port = ''
+    for (let i = 0; i < 200 && !port; i++) {
+      await pause(100)
+      const file = join(profile, 'DevToolsActivePort')
+      if (existsSync(file)) port = readFileSync(file, 'utf8').split('\n')[0] ?? ''
+    }
+    expect(port ? 'chrome started' : 'chrome gave no port').toBe('chrome started')
+    const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[]
+    const ws = new WebSocket(targets.find(t => t.type === 'page')?.webSocketDebuggerUrl ?? '')
+    await new Promise(done => (ws.onopen = done))
+    let id = 0
+    const waiting = new Map<number, (m: { result?: { result?: { value?: string } } }) => void>()
+    ws.onmessage = e => {
+      const m = JSON.parse(String(e.data))
+      waiting.get(m.id)?.(m)
+      waiting.delete(m.id)
+    }
+    const cdp = (method: string, params: object = {}) =>
+      new Promise<{ result?: { result?: { value?: string } } }>(done => {
+        waiting.set(++id, done)
+        ws.send(JSON.stringify({ id, method, params }))
+      })
+    type Seen = { W: number; scrollW: number; rows: { text: string; lines: number; right: number; cut: boolean }[]; dots: number }
+    const draw = async (markup: string) => {
+      await cdp('Page.navigate', { url: `file://${page(markup)}` })
+      await pause(500)
+      return JSON.parse((await cdp('Runtime.evaluate', { expression: ROWS, returnByValue: true })).result?.result?.value ?? '{}') as Seen
+    }
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: false })
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    for (const blocks of [branchBoard(), branchBoard(true)]) {
+      const phone = await draw(await drawBranches(blocks, true))
+      expect(phone.rows.length).toBe(blocks![0]!.rows.length + 1 + (blocks![0]!.repo ? 1 : 0))
+      for (const r of phone.rows) expect(`${r.text}: ${r.lines} line, to ${r.right}px of ${phone.W}, cut ${r.cut}`).toBe(`${r.text}: 1 line, to ${Math.min(r.right, phone.W)}px of ${phone.W}, cut false`)
+      expect(phone.scrollW).toBe(phone.W)
+      expect(phone.dots).toBe(4)
+      expect(phone.rows.map(r => r.text).join('\n')).not.toMatch(/1111111|commits?|behind/)
+    }
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: false })
+    await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false })
+    const desk = await draw(await drawBranches(branchBoard(), false))
+    expect(desk.rows.map(r => r.text)).toContain('T-1892 ‖ paused · +7 commits · 3 behind')
+    expect(desk.rows[0]!.text).toContain('1111111 · 2 min ago')
+    expect(desk.dots).toBe(7)
+    for (const r of desk.rows) expect(`${r.text}: ${r.lines} line`).toBe(`${r.text}: 1 line`)
+    ws.close()
+  } finally {
+    chrome.kill()
+    await pause(300)
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 60000)
