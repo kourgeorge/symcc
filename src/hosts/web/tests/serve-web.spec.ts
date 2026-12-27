@@ -515,6 +515,8 @@ test('T-1843: the Settings page changes a web setting: serve-web writes it to th
   const again = await start({ root, settings: file, args: ['--state-dir', state, '--agents', 'cursor'] })
   const t = await stream(`http://127.0.0.1:${again.port}`, again.token, 'tab2')
   expect((await post(again, 'tab2', { type: 'ready' })).status).toBe(204)
+  // since T-2037 the settings come only once the page asks for them
+  expect((await post(again, 'tab2', { type: 'get-part', part: 'settings' })).status).toBe(204)
   const back = settingsOf(await t.waitFor(e => e.data.type === 'editor'))
   expect([back.agents, back['safety.checkCalls'], back['safety.toolList']]).toEqual(['copilot', false, true])
   const view = await t.waitFor(e => e.data.type === 'view' && !!(e.data.view as { settings?: unknown }).settings, 60_000)
