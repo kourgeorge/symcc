@@ -6,7 +6,7 @@
 // A narrow panel (NARROW) keeps one column: the title and the buttons at the tabs' right, and a Chat tab with the chat
 // under the Now views. On a phone (T-2043) the tabs move to a bottom bar (Chat, Now, Tasks, Scouts, More).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem, SymccUpdate, WebBoardState } from '../../protocol'
+import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTask, PanelTodayRange, PanelView, SlashItem, SymccUpdate, ViewPart, WebBoardState } from '../../protocol'
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
 import { ask, boundClient, boundTo, getDraft, getSelectedTask, getTimelineOpen, getWebviewState, onMessage, patchWebviewState, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
@@ -26,10 +26,14 @@ import { Board } from './board-page'
 import { type BackTo, pageRoot, restoreSpot, spotOf } from './back-to'
 import { Scouts } from './scouts-page'
 import { Memory } from './memory-page'
+import { usePartsOpen, withFullTasks } from './open-parts'
 
 export { Size }
 
 type Page = BoardPage
+
+/** T-2037: the parts of the view a page draws, sent only while it is open. */
+const PAGE_PARTS: Partial<Record<Page, ViewPart[]>> = { settings: ['settings', 'scouts'], guide: ['settings'], memory: ['orgMem'], scouts: ['scouts'] }
 /** A page with a tab; Settings and the Guide open from their buttons at the tabs' right. */
 type TabPage = Exclude<Page, 'settings' | 'guide'>
 /** What a page brings into view as it opens: a task or a need, by id. A new one each time, so asking twice works.
@@ -70,12 +74,15 @@ export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHo
   const [editor, setEditor] = useState<EditorInfo | null>(null)
   const [update, setUpdate] = useState<SymccUpdate | null>(null)
   const [webBound, setWebBound] = useState<WebBoardState | null>(null)
+  // T-2037: full tasks a get-task answered; the next view carries a watched task whole itself
+  const [fullTasks, setFullTasks] = useState<Record<string, PanelTask>>({})
   const h = useRef<SymccHooks>({})
   h.current = typeof hooks === 'function' ? { onGo: hooks } : (hooks ?? {})
 
   useEffect(() => {
     const off = onMessage(m => {
-      if (m.type === 'view') setView(m.view)
+      if (m.type === 'view') (setView(m.view), setFullTasks(f => (Object.keys(f).length ? {} : f)))
+      else if (m.type === 'task') setFullTasks(f => ({ ...f, [m.task.id]: m.task }))
       else if (m.type === 'chat') (setChat(m.items), setBusy(m.busy), setClearedMs(m.clearedMs ?? 0))
       else if (m.type === 'engine') setEngine(m.engine)
       else if (m.type === 'network') setNetwork(m.problem)
@@ -98,7 +105,8 @@ export function useSymcc(hooks?: ((page: Page, task?: string) => void) | SymccHo
   }, [])
   // The web board's own page never gets one (only VS Code's webviews do), and shows none if it did.
   const withWeb = useMemo(() => (editor && webBound && !webBoard ? { ...editor, webBoard: webBound } : editor), [editor, webBound])
-  return { view, chat, clearedMs, busy, engine, network, steps, lead, trees, editor: withWeb, update }
+  const merged = useMemo(() => withFullTasks(view, fullTasks), [view, fullTasks])
+  return { view: merged, chat, clearedMs, busy, engine, network, steps, lead, trees, editor: withWeb, update }
 }
 
 /** A short line that says how an action went, gone after a few seconds (an error stays longer). */
@@ -382,6 +390,7 @@ export function App() {
     ) : (
       <Memory {...(view.memory ? { memory: view.memory } : {})} {...(view.leadRules ? { rules: view.leadRules } : {})} mem={view.orgMem} onSay={say} onTask={openTask} />
     )
+  usePartsOpen(view, sessionView ? [] : (PAGE_PARTS[page] ?? []))
 
   const bound = boundTo()
   // T-1987: page.html says this once the stream of a page bound to VS Code's chat drops

@@ -83,13 +83,27 @@ export type CheckerVerdict = { ok: true } | { ok: false; report: string }
 /** A line that says OK: "OK", "ok.", "**OK**", "`OK`". */
 const OK_LINE = /^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i
 
-/** A checker's answer as its verdict: OK when its last line is OK on its own (see OK_LINE), else its whole text is the problems report; null for an empty answer. */
+/** T-2087: a first line that opens with the verdict OK: "OK", "OK.", "**OK.** I couldn't break it…" (not "OK, but …", "Okay"). */
+const OK_LEAD = /^[*_`"'#\s]*ok(?:[.!][*_`"']*(?:\s|$)|[*_`"'\s]*$)/i
+
+/** A line that opens a "Problems:" block or says "Problems: …" (any markdown marks in front). */
+const PROBLEMS_HEAD = /^[-*_`#\s]*Problems[*_`]*:/i
+
+/**
+ * Whether trimmed, non-empty answer lines `lines` give the verdict OK: the last line is OK on its own (what the prompt
+ * asks for), or (T-2087) the first line opens with "OK." and the answer has no "Problems:" block, so an OK that leads
+ * and is followed by its reasons or by "Follow-ups (not blocking)" still counts.
+ */
+const saysOk = (lines: readonly string[]): boolean =>
+  OK_LINE.test(lines.at(-1) ?? '') || (OK_LEAD.test(lines[0] ?? '') && !lines.some(l => PROBLEMS_HEAD.test(l)))
+
+/** A checker's answer as its verdict: OK when it says OK as its verdict (see saysOk), else its whole text is the problems report; null for an empty answer. */
 export function checkerVerdict(answer: string): CheckerVerdict | null {
   // T-600: the optional "Learned:" section at its end is for organizational memory (org-mem), not part of the verdict
   const text = splitLearned(String(answer ?? '')).body.trim()
   if (!text) return null
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
-  if (OK_LINE.test(lines.at(-1) ?? '')) return { ok: true }
+  if (saysOk(lines)) return { ok: true }
   // T-996: a Problems block whose only items say "worse than main: none" is no problem (gaps main already has are follow-ups)
   const items = checkerProblems(text, Infinity)
   if (items.length && items.every(i => /^[-*_`\s]*worse than main:\s*none[.*_`\s]*$/i.test(i.trim()))) return { ok: true }
@@ -114,7 +128,7 @@ export function handBackEnd(answer: string): HandBackEnd | undefined {
   if (!text) return undefined
   if (/^[\s*_`"'.]*stopped[\s*_`"'.!]*$/i.test(text)) return 'stopped'
   const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
-  if (OK_LINE.test(lines.at(-1) ?? '')) return undefined
+  if (saysOk(lines)) return undefined
   return lines.some(l => UNFINISHED_LINE.test(l)) ? 'unfinished' : undefined
 }
 

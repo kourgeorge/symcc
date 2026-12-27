@@ -4,7 +4,7 @@
 import { expect } from 'claude-code/testing'
 import type { SymccTask } from '../types'
 import { type Board, addTask, emptyBoard, patchTask, find, checkerVerdict, checkerOutput, isCheckerOutput, docsOnly, checkerOn, applySettings, parseSettingValue, settingValue, finishedNote, gitAskedText, bashOutsideText, gitWriteText, gitWriteIn, untestedChange, testTail, statusCell, PREP_NOTE, STEP_NOTE, shownNote } from '../engine/board'
-import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer } from '../engine/core/checker'
+import { handBackEnd, notProse, checkerProblems, problemsBlockLines, parseCheckerAnswer, checkerLine } from '../engine/core/checker'
 import { makeAsk, needsYou, panelSections } from '../engine/board'
 import { stateWord } from '../engine/core/events'
 import { checkerReportOf } from '../engine/engine'
@@ -257,6 +257,64 @@ test('a verdict is OK only when the last line says OK on its own; anything else 
   expect(docsOnly(['README.md', 'src/a.ts'])).toBe(false)
   expect(docsOnly([])).toBe(false)
   expect(finishedNote({ ok: false, detail: 'x', checker: true, testOutput: 'y' })).toBe('checker found problems')
+})
+
+// T-2087: T-2085's real checker reports (tries 2 and 3), verbatim: both lead with "OK." and end with a non-blocking follow-up;
+// main read both as problems and sent the try back
+const T2085_TRY2 = `OK. I found no problems with T-2085 on branch symcc/noble-planet/T-2085. I tried it only with my own probe at \`/tmp/p2085/a.ts\`, which drives the engine's panel and status text directly; I didn't run the project's tests.
+
+What I tried:
+- **Engine pages:** I drew the Live tab, the Memory page, the all-notes page and a topic's notes page at 30 and 80 columns. I used an empty view, a full one (a sample lead.md with 3 rules and 2 notes) and a broken one (wrong types for the lead rules and the notes). Nothing crashed.
+  - The Live tab has only the "Memory: N rules · M notes  m opens" line as its last cursor stop. The key hints show "m memory".
+  - The Memory page shows "‹ [Live]" and the counts, then LEAD RULES above ORGANIZATIONAL MEMORY. The broken view falls back to "No rules yet" and "No notes yet". The notes pages' back link says "‹ [Memory]", and the cursor stays within the page's rows.
+- **\`/symcc status\`:** it has one MEMORY line, e.g. "3 rules · 2 notes" or "0 rules · 0 notes", and no full sections.
+- **m key:** in Claude Code, m on the Tasks footer only appears on the Tasks page, so it's free on Live. In OpenCode, the Live tab's m is handled before the task list's m. VS Code doesn't use these key hints.
+- **Back, Esc and reset:**
+  - Back and Esc go notes page → Memory page → Live in both panels.
+  - Closing the panel resets the new "Memory page open" flag along with the other two.
+- **Tests:** the new tests cover the m key, Enter or a click on the Memory line, Lead rules before org-mem, delete from the notes page reached through the Memory page, and the back path. They depend on the new Memory page and m key, which main doesn't have, so they fail there.
+- **Docs:** the CHANGELOG, the \`/symcc-help\` text and the website guide pages say m opens the Memory page from the Live tab, and that status has a MEMORY line.
+
+Follow-ups (not blocking):
+- At 30 columns, "m opens" on the Live tab's Memory line is cut to "m".
+- An empty "Always ask" part prints a blank indented line. This comes from the existing lead-rules drawing, not from this change.`
+const T2085_TRY3 = `**OK.** I couldn't break T-2085, and it does everything the task asks.
+
+I didn't run the project's own tests. To drive the Claude Code panel I ran my own throwaway test file through \`claude plugin test\` on a copy in \`/tmp\`. I removed it and all other scratch files afterwards.
+
+What I checked for real:
+- **Claude Code panel:**
+  - The Live tab ends with "Memory: 0 rules · 2 notes  m opens" and the key hints include "m memory". It has no Lead rules or Organizational memory sections.
+  - m (or Enter on that line) opens the Memory page, Lead rules first, then Organizational memory.
+  - Opening a topic from the Memory page shows the "‹ [Memory]" back link. x then y there deleted exactly the focused note in \`org-mem.md\`.
+  - b goes back to the Memory page with the new count, and b again goes back to Live with the new summary. A newest note opens the notes list.
+  - Leaving the panel or switching tabs clears the Memory page's open flag, and m doesn't clash with any other key on the Live tab.
+  - Claude Code's VS Code surface is unchanged, as on main.
+- **OpenCode TUI and engine:**
+  - I drew the Live tab and the Memory page at 20, 40 and 100 columns, with and without data. No line is wider than the panel, and the Memory line is the last cursor stop.
+  - Empty data shows "0 rules · 0 notes" and "No rules yet…".
+  - m opens the Memory page, and back from the notes page returns to the Memory page.
+- **\`/symcc status\`:** it prints a MEMORY heading and the counts line instead of the full sections.
+- **Fail on main:** I didn't run the new tests on main. They use keys (\`live-memory-key\`, \`memory-back\`) and engine functions (\`memoryCounts\`, \`MEMORY_PAGE\`) that don't exist there, so they can't pass on it.
+- **Docs:** the website guide and the CHANGELOG describe m, the Memory line and the MEMORY line.
+
+Follow-up (not blocking, same on main): on the Memory page, with the cursor on a topic that isn't the first in its row, the "›" mark lands after the previous topic's count ("tests  1›   x  1").`
+
+test('T-2087: an OK that leads the report counts as OK; a report with a Problems block still sends the try back', () => {
+  expect(checkerVerdict(T2085_TRY2)).toEqual({ ok: true })
+  expect(checkerVerdict(T2085_TRY3)).toEqual({ ok: true })
+  expect(checkerVerdict(`${T2085_TRY3}\n\nLearned:\n- [tests] a note`)).toEqual({ ok: true })
+  for (const ok of ['OK', 'ok.', '**OK.**\nI tried empty input.', '`OK!` nothing worse than main', '# OK\nall fine'])
+    expect([ok, checkerVerdict(ok)]).toEqual([ok, { ok: true }])
+  const problems = 'OK. Mostly fine, but:\n\nProblems:\n- src/a.ts:3 — empty input throws; run doIt("")'
+  expect(checkerVerdict(problems)).toEqual({ ok: false, report: problems })
+  expect(checkerLine('try 2', checkerVerdict(problems))).toBe('try 2: checker found problems: src/a.ts:3 — empty input throws; run doIt("")')
+  const real = `${T2085_TRY2}\n\nProblems:\n- src/a.ts:3 — the Memory line overflows at 20 columns; draw it at width 20`
+  expect(checkerVerdict(real)).toEqual({ ok: false, report: real })
+  for (const bad of ['OK, but src/a.ts:3 breaks on ""', 'Okay, src/a.ts:3 breaks', 'OK.ts is broken', 'Not OK.\nsrc/a.ts:3 breaks', 'OK.\n**Problems:** src/a.ts:3 breaks', 'I tried it.\nOK. Except src/a.ts:3 breaks'])
+    expect([bad, checkerVerdict(bad)]).toEqual([bad, { ok: false, report: bad }])
+  expect(handBackEnd('OK.\nProblems: none shown, but unfinished.')).toBe('unfinished')
+  expect(handBackEnd(T2085_TRY3)).toBe(undefined)
 })
 
 test('docs-only, for the checker, is only prose and media: agent instructions, .mdx and config files are checked, even under docs/', () => {

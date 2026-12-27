@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import type { ChatItem, PanelLane, PanelNews, PanelStage, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView } from '../../protocol'
 import { tell } from './bridge'
+import { useTaskOpen } from './open-parts'
 import { Icon, Linked, Markdown, Size, ago, clock, duration, stageWord, tokensWord, useNow } from './parts'
 import { latestStep, openSession, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { Badge, Collapsible } from './ui'
@@ -370,6 +371,7 @@ export function TaskTimelinePanel({
   const now = useNow(1000)
   const [localOpen, setLocalOpen] = useState<boolean | null>(null)
   const ordered = prioritizedTasks(view)
+  useTaskOpen(view.tasks, selectedTaskId && view.tasks.some(t => t.id === selectedTaskId) ? selectedTaskId : ordered[0]?.id)
   if (!ordered.length) return null
   const task = (selectedTaskId ? view.tasks.find(t => t.id === selectedTaskId) : undefined) ?? ordered[0]!
   const lane = view.lanes.find(l => l.id === task.id)

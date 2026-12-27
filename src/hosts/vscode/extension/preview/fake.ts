@@ -8,6 +8,7 @@ import { depFacts } from '../../../../engine/core/dep-facts'
 import { copilotModels } from '../../copilot-models'
 import { providerModelInfos, providersFrom, type ProviderCheckStep } from '../../providers'
 import { keyWords } from '../webview/models'
+import { viewShare } from '../../view-share'
 import { board, copies, editor, kinds, projects, roles, scouts, secrets, setKinds, setProjects, setRoles, setScout, settings, withKeys } from './fake-settings'
 
 const now = Date.now()
@@ -597,7 +598,9 @@ function checked(p: Provider, what: 'models' | 'test', model?: string): { steps:
   steps.push({ step: 'Answer', ok: true, text: `${model} said “Ready.” through the agents' runtime`, ms: 1730 })
   return { steps, text: `${model} answered.` }
 }
-const send = (msg: ToWebview) => window.dispatchEvent(new MessageEvent('message', { data: msg }))
+// T-2037: the view goes out the way serve sends it, slim, and each page asks for what it draws
+const share = viewShare()
+const send = (msg: ToWebview) => window.dispatchEvent(new MessageEvent('message', { data: msg.type === 'view' ? { ...msg, view: share.view(msg.view) } : msg }))
 const later = (ms: number, fn: () => void) => setTimeout(fn, ms)
 let busy = state === 'busy' || busyParam === '1' || busyParam === 'true'
 let mode: PanelView['mode'] = 'review'
@@ -640,6 +643,12 @@ window.acquireVsCodeApi = () => ({
       return
     }
     if (msg.type === 'restart' || msg.type === 'log' || msg.type === 'session' || msg.type === 'open-file' || msg.type === 'open-board' || msg.type === 'open-settings') return
+    if (msg.type === 'get-task' || msg.type === 'get-part') {
+      const r = share.ask(msg, 'panel')
+      if (r.answer) send(r.answer)
+      if (r.view) window.dispatchEvent(new MessageEvent('message', { data: { type: 'view', view: r.view } }))
+      return
+    }
     if (msg.type === 'session-read') {
       const list = msg.agent === 'lead' && busy ? [...(steps.lead ?? []), ...leadTurn()] : (steps[msg.agent] ?? [])
       send({ type: 'session-data', id: msg.id, agent: msg.agent, steps: list, source: list.length ? 'memory' : 'empty' })

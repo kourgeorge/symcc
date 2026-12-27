@@ -576,6 +576,67 @@ test('a webview that opens gets the whole state, and only that webview', async (
   expect(t.sent.find(x => x.m.type === 'agents')!.m).toEqual({ type: 'agents', list: CHOICES, current: 'cursor' })
 })
 
+// T-2037: the list's tasks go out as rows; a task page asks for its task whole, and gets it again with every change
+test('T-2037: the Tasks list gets slim rows, an open task page its full task kept fresh, an open tab its settings, notes and scouts', async () => {
+  const now = Date.now()
+  const at = new Date(now - 60_000).toISOString()
+  const task = (n: number, status: string, more: object = {}) => ({ id: `T-${n}`, title: `Task ${n} ${'with a long title '.repeat(3)}`, status, kind: 'change', created_at: at, updated_at: at, files: ['src/a.ts'], details: 'Do this. '.repeat(40), timeline: [{ at, text: 'started' }], ...more })
+  const tasks = [...Array.from({ length: 60 }, (_, i) => task(i + 1, 'done')), task(61, 'todo'), task(62, 'backlog')]
+  const scouts = [{ name: 'scout-a', every_minutes: 60, last_run: null, running: false, prompt: 'Look for flaky tests. '.repeat(20) }]
+  const make = (title = 'Task 5') => {
+    const v = panelView({ ...emptyBoard(), tasks: tasks.map(t => (t.id === 'T-5' ? { ...t, title } : t)), scouts } as never, { project: 'p', dir: '/tmp/p', nowMs: now })
+    return { ...v, settings: { layers: [] }, orgMem: { ...v.orgMem, notes: [note(1), note(2), note(3)] } } as unknown as PanelView
+  }
+  const t = board()
+  const views = () => t.sent.flatMap(x => (x.m.type === 'view' ? [x.m.view] : []))
+  const last = () => views().at(-1)!
+  const byId = (v: PanelView, id: string) => v.tasks.find(x => x.id === id)!
+  const full = make()
+  t.b.onView(full)
+  const v = last()
+  const next = new Set(full.next.map(x => x.id))
+  expect(next.has('T-61')).toBe(true)
+  expect(v.tasks.length).toBe(full.tasks.length)
+  for (const row of v.tasks.filter(x => !next.has(x.id))) {
+    expect(row.slim).toBe(true)
+    expect(row.sessions).toEqual([])
+    expect(Object.keys(row).every(k => ['id', 'title', 'status', 'kind', 'word', 'rowState', 'role', 'reportResult', 'after', 'blocks', 'afterInfo', 'depFacts', 'needsYou', 'attempts', 'sessions', 'actions', 'slim'].includes(k))).toBe(true)
+  }
+  expect(byId(v, 'T-61')).toEqual(byId(full, 'T-61'))
+  expect({ settings: v.settings, notes: v.orgMem.notes, count: v.orgMem.count, prompt: v.scouts[0]!.prompt, out: v.out }).toEqual({ settings: undefined, notes: [], count: 3, prompt: undefined, out: ['settings', 'orgMem', 'scouts'] })
+  expect(JSON.stringify(v).length * 3 < JSON.stringify(full).length).toBe(true)
+
+  // the task page opens: the full task to the page that asked, and a view that carries it whole
+  t.sent.length = 0
+  await t.b.fromWebview({ type: 'get-task', task: 'T-5' }, 'panel')
+  expect(t.sent.find(x => x.m.type === 'task')).toEqual({ m: { type: 'task', task: byId(full, 'T-5') }, surface: 'panel' })
+  expect(byId(last(), 'T-5')).toEqual(byId(full, 'T-5'))
+  expect(byId(last(), 'T-6').slim).toBe(true)
+  // a change to it comes whole with the next view; another page on it keeps it whole when the first closes
+  t.b.onView(make('Task 5, renamed'))
+  expect(byId(last(), 'T-5').title).toBe('Task 5, renamed')
+  expect(byId(last(), 'T-5').slim).toBeUndefined()
+  await t.b.fromWebview({ type: 'get-task', task: 'T-5' }, 'side')
+  await t.b.fromWebview({ type: 'get-task', task: 'T-5', open: false }, 'panel')
+  expect(byId(last(), 'T-5').slim).toBeUndefined()
+  await t.b.fromWebview({ type: 'get-task', task: 'T-5', open: false }, 'side')
+  expect(byId(last(), 'T-5').slim).toBe(true)
+  // a task that isn't there gets no answer
+  t.sent.length = 0
+  await t.b.fromWebview({ type: 'get-task', task: 'T-999' }, 'panel')
+  expect(t.sent.some(x => x.m.type === 'task')).toBe(false)
+
+  // each tab's part comes while the tab is open
+  await t.b.fromWebview({ type: 'get-part', part: 'settings' }, 'panel')
+  expect(last().settings).toEqual(full.settings)
+  expect(last().out).toEqual(['orgMem', 'scouts'])
+  await t.b.fromWebview({ type: 'get-part', part: 'orgMem' }, 'panel')
+  await t.b.fromWebview({ type: 'get-part', part: 'scouts' }, 'panel')
+  expect({ notes: last().orgMem.notes.length, prompt: last().scouts[0]!.prompt, out: last().out }).toEqual({ notes: 3, prompt: full.scouts[0]!.prompt, out: undefined })
+  await t.b.fromWebview({ type: 'get-part', part: 'settings', open: false }, 'panel')
+  expect({ settings: last().settings, out: last().out }).toEqual({ settings: undefined, out: ['settings'] })
+})
+
 test("the chat and the lead's model are kept per project, the model per agents", async () => {
   const stateDir = await mkdtemp('/tmp/symcc-board-')
   const t = board({ stateDir })

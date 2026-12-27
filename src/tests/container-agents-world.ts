@@ -72,7 +72,8 @@ export function containerWorld(o: { container?: string; login?: boolean; check?:
       return ok({ stdout: argv[0] === 'git' ? 'main' : '' })
     },
     ui: { toast: (t: unknown) => void toasts.push(String(t)), ...o.parts?.ui },
-    clock: { sleep: async () => undefined, after: () => ({ cancel() {} }), every: () => ({ cancel() {} }) },
+    // the image check's 2-minute limit (IMAGE_CHECK_MS) never runs out here: only the check's own answer ends it
+    clock: { sleep: async (ms: number) => void (ms >= 60_000 && (await new Promise(() => {}))), after: () => ({ cancel() {} }), every: () => ({ cancel() {} }) },
   })
   S.root = ROOT
   S.container = o.container ?? ''
