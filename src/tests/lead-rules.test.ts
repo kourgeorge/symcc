@@ -279,3 +279,107 @@ test("T-2052: rules is a lead tool on every host (in TOOLS, not an agent's), and
   expect(JSON.stringify(t.inputSchema)).toContain('"enum":["list","add","remove","replace","history"]')
   expect(manual('lead')).toContain('rules lists and changes the lead\'s rules in .symcc/lead.md')
 })
+
+// T-2070: a rule is a repeat only with the same words as one there (case, spacing and punctuation left out), so a
+// longer or narrower rule (an exception) is added; and the tool's guards against a lead.md or history it can't read.
+test('T-2070: rules add takes an exception (a longer or narrower rule), in the same part or another; the same words are still refused', async () => {
+  const w = await lead()
+  const base = '## Decide on your own\n- Give workers +30 min when they ask for more time.\n\n## Always ask\n- Releases.\n\n## How to work\n- Short answers, no tables.\n'
+  w.files.set(FILE, base)
+  const exceptions = [
+    ['Always ask', 'Give workers +30 min when they ask for more time on a security task.'],
+    ['Decide on your own', 'Releases, but decide a patch release when every test set passes.'],
+    ['How to work', 'Short answers, no tables, but a table when the owner asks to compare options.'],
+  ] as const
+  for (const [part, text] of exceptions) expect(await rules(w, { action: 'add', part, text })).toContain(`Added to .symcc/lead.md under "${part}": "${text}".`)
+  expect(parts(w.files.get(FILE)!)).toEqual({
+    'Decide on your own': ['- Give workers +30 min when they ask for more time.', `- ${exceptions[1][1]}`],
+    'Always ask': ['- Releases.', `- ${exceptions[0][1]}`],
+    'How to work': ['- Short answers, no tables.', `- ${exceptions[2][1]}`],
+  })
+  expect(changes(w).map(c => [c.action, c.part, c.new])).toEqual(exceptions.map(([p, t]) => ['add', p, t]))
+  // a shorter rule held in a longer one is also not a repeat
+  expect(await rules(w, { action: 'add', part: 'How to work', text: 'Short answers.' })).toContain('Added to')
+  // the same words in another part, other case, spacing or punctuation: refused, nothing written
+  const before = w.files.get(FILE)
+  for (const [part, text] of [['How to work', 'give workers +30 min when they ask for more time'], ['Always ask', 'RELEASES'], ['Decide on your own', '  short   answers - no tables!! ']] as const) {
+    const said = await rules(w, { action: 'add', part, text })
+    expect(said.startsWith('Not added:')).toBe(true)
+    expect(said).toContain('it repeats rule')
+  }
+  expect(w.files.get(FILE)).toBe(before)
+  expect(changes(w).length).toBe(4)
+  // replace: an exception is allowed, the same words as another rule are refused
+  expect(await rules(w, { action: 'replace', which: 'Short answers.', by: 'Short answers in chat.' })).toContain('is now "Short answers in chat."')
+  expect(await rules(w, { action: 'replace', which: 'Short answers in chat.', by: 'releases' })).toContain('Not replaced: the new text repeats rule')
+  // the tool's description says the same rule
+  const t = TOOLS().find(x => x.name === 'rules')!
+  expect(t.description).toContain('one with the same words as a rule already there (letter case, spacing and punctuation left out), in any part, is refused')
+  expect(t.description).toContain('a longer or narrower rule, such as an exception')
+})
+
+const eacces = () => Promise.reject(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }))
+type Fs = { read: (p: string) => Promise<string>; write: (p: string, t: string) => Promise<void>; exists: (p: string) => Promise<boolean> }
+
+test("T-2070: lead.md that can't be read: add, remove and replace change nothing and write no history; list shows no rules", async () => {
+  const w = await lead()
+  w.files.set(FILE, RULES)
+  const fs = w.host.fs as Fs
+  const read = fs.read
+  fs.read = async p => (p === FILE ? eacces() : read(p))
+  for (const a of [{ action: 'add', part: 'Always ask', text: 'Deleting a branch.' }, { action: 'remove', which: '1' }, { action: 'replace', which: '1', by: 'Something else.' }]) {
+    const said = await rules(w, a)
+    expect(said.startsWith('Nothing changed: .symcc/lead.md can\'t be read')).toBe(true)
+  }
+  expect(w.files.get(FILE)).toBe(RULES)
+  expect(w.files.has(HISTORY)).toBe(false)
+  const list = await rules(w, {})
+  expect(list).toContain("can't be read")
+  expect(list).toContain('no rules shown')
+  // once it reads again, the tool works
+  fs.read = read
+  expect(await rules(w, { action: 'add', part: 'Always ask', text: 'Deleting a branch.' })).toContain('Added to')
+  expect(changes(w).length).toBe(1)
+})
+
+test("T-2070: a history file that can't be read is never written over: the rule is still changed, the answer says it wasn't kept", async () => {
+  const w = await lead()
+  w.files.set(FILE, RULES)
+  const old = '{"at":"2026-12-01T10:00:00.000Z","action":"add","part":"Always ask","new":"Releases."}\nnot json'
+  w.files.set(HISTORY, old)
+  const fs = w.host.fs as Fs
+  const read = fs.read
+  fs.read = async p => (p === HISTORY ? eacces() : read(p))
+  const said = await rules(w, { action: 'add', part: 'Always ask', text: 'Deleting a branch.' })
+  expect(said).toContain('Added to .symcc/lead.md under "Always ask": "Deleting a branch."')
+  expect(said).toContain("(not kept in .symcc/lead-rules-history.jsonl: it can't be read")
+  expect(parts(w.files.get(FILE)!)['Always ask']).toEqual(['- Releases.', '- Deleting a branch.'])
+  expect(w.files.get(HISTORY)).toBe(old)
+  expect(await rules(w, { action: 'history' })).toContain("can't be read")
+})
+
+test('T-2070: a history write that fails: the rule is still added and the answer says it was not kept', async () => {
+  const w = await lead()
+  w.files.set(FILE, RULES)
+  const fs = w.host.fs as Fs
+  const write = fs.write
+  fs.write = async (p, t) => (p.startsWith(HISTORY) ? Promise.reject(new Error('ENOSPC: no space left')) : write(p, t))
+  const said = await rules(w, { action: 'add', part: 'How to work', text: 'Plain words.' })
+  expect(said).toContain('Added to')
+  expect(said).toContain('(not kept in .symcc/lead-rules-history.jsonl')
+  expect(parts(w.files.get(FILE)!)['How to work']).toEqual(['- Short answers, no tables.', '- Plain words.'])
+  expect(w.files.has(HISTORY)).toBe(false)
+})
+
+test("T-2070: a read error with no code while the file is there counts as can't be read: add is refused, the file unchanged", async () => {
+  const w = await lead()
+  w.files.set(FILE, RULES)
+  const fs = w.host.fs as Fs
+  const read = fs.read
+  fs.read = async p => (p === FILE ? Promise.reject(new Error('something odd')) : read(p))
+  expect(await fs.exists(FILE)).toBe(true)
+  const said = await rules(w, { action: 'add', part: 'Always ask', text: 'Deleting a branch.' })
+  expect(said.startsWith("Nothing changed: .symcc/lead.md can't be read")).toBe(true)
+  expect(w.files.get(FILE)).toBe(RULES)
+  expect(w.files.has(HISTORY)).toBe(false)
+})

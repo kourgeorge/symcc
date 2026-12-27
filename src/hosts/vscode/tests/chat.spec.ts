@@ -14,6 +14,7 @@ import { createWebviewStateStore, normalizeWebviewState } from '../extension/web
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
 import { TURN_START, addStep, turnSteps } from '../steps'
 import { pageNav, panelView } from '../view'
+import { settingGroups } from '../settings'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
 import { bandItems, LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, liveBranchBlocks, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
@@ -2992,14 +2993,9 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
   })
 
   describe("T-2050: the other clients' categories, one line per setting", () => {
-    const setting = (name: string, label: string, kind: string, value: string, choices?: { value: string; label: string }[]) => ({ name, label, kind, value, shown: value, about: `What ${label} does.`, default: value, range: '', ...(choices ? { choices } : {}) })
-    // the board's groups as the engine sends them (SETTING_GROUPS), Workers holding no setting of its own
-    const groups = [
-      { title: 'Work', hint: 'How work runs.', settings: [setting('mode', 'Mode', 'select', 'ask', [{ value: 'ask', label: 'Ask' }, { value: 'auto', label: 'Auto' }]), setting('max_parallel', 'Workers at once', 'number', '3')] },
-      { title: 'Checks before merging', hint: 'What a change passes.', settings: [setting('checker', 'Checker', 'onoff', 'true')] },
-      { title: 'Workers', hint: 'Who does the work.', settings: [] },
-      { title: 'Board and alerts', hint: 'What the board shows.', settings: [setting('notify', 'Notify', 'select', 'all', [{ value: 'all', label: 'All' }, { value: 'none', label: 'None' }]), setting('archive_days', 'Archive after', 'number', '7')] },
-    ]
+    // the board's groups as the engine sends them: the real settingGroups of a board view (Workers holds no setting of its own)
+    const boardView = { tasks: [], working: [], scouts: [], mode: 'auto', max_parallel: 3, max_minutes: 45, auto_retries: 2, archive_days: 14, open_on_start: true, notify_now: 'sound 2', notify_choices: ['sound 2', 'off'], on_here: true } as unknown as PaneView
+    const groups = settingGroups(boardView)
     const tree = async (section?: string) => {
       await loadChat()
       const { SettingsPage } = await import('../extension/webview/settings')
@@ -3029,11 +3025,23 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       ])
     })
 
+    test('T-2071: the Workers heading shows its line from the real settingGroups, and the page has no empty Workers settings section', async () => {
+      expect(groups.find(g => g.title === 'Workers')?.hint).toBe('The worker roles and the task types.')
+      const html = await page()
+      const at = html.indexOf('data-sec="workers"')
+      const end = html.indexOf('<section class="set-cat"', at + 1)
+      const workers = html.slice(at, end < 0 ? undefined : end)
+      expect(at > 0).toBe(true)
+      expect(workers).toMatch(/<h2 class="set-sec-title"[^>]*>Workers<\/h2><p class="set-hint">The worker roles and the task types\.<\/p>/)
+      expect(html).not.toContain('group-workers')
+      expect(html.split('>Workers<').length - 1).toBe(2) // once in the contents list, once as the heading
+    })
+
     test("a select row's control sits on its label's line, on the right; a list editor stays under its label", async () => {
       const html = await page()
       const row = html.match(/<div class="set-item[^"]*" id="settings-board-mode">([\s\S]*?)<\/div><\/div><\/div>/)?.[1] ?? ''
       // one line: the label (and its help) on the left, then the control, in the same row element
-      expect(row).toMatch(/^<div class="set-line"><div class="set-say">[\s\S]*Mode[\s\S]*What Mode does\.[\s\S]*<\/div><div class="set-ctl">[\s\S]*aria-label="Mode"/)
+      expect(row).toMatch(/^<div class="set-line"><div class="set-say">[\s\S]*Mode[\s\S]*Whether work runs, and whether finished work merges[\s\S]*<\/div><div class="set-ctl">[\s\S]*aria-label="Mode"/)
       for (const id of ['settings-board-checker', 'settings-board-notify', 'settings-machine-agents', 'settings-machine-safety-toolList']) expect(html).toMatch(new RegExp(`id="${id}"><div class="set-line"><div class="set-say">`))
       expect(html).toMatch(/id="settings-merge-checks"><div class="set-line wide">/)
       const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/settings.css'), 'utf8')

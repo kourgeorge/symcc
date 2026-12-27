@@ -6,7 +6,7 @@ import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/pro
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import type { BoardPage, EditorAction, Provider, Surface } from './contract'
-import type { LeadChoice, LeadEvent } from './lead'
+import type { LeadChatOptions, LeadChoice, LeadEvent } from './lead'
 import type { AgentChoice, ChatImage, ChatItem, FromWebview, LeadSettings, ModelInfo, NetworkProblem, PanelActionId, PanelMode, PanelStep, PanelView, PanelWorktree, SlashItem, ToWebview, WorktreeAction } from './protocol'
 import type { CursorSession, OwnerAnswer } from './session'
 import type { ProviderCheck } from './provider-check'
@@ -109,12 +109,15 @@ export type Board = {
   modelsChanged: () => Promise<void>
   /** resolves once what was kept is on disk */
   idle: () => Promise<void>
+  /** the lead's agent id, kept beside the chat so the lead goes on with it after a window reload (LeadChatOptions.saved) */
+  leadSession: NonNullable<LeadChatOptions['saved']>
 }
 
 export function openBoard(o: BoardOptions): Board {
   const s = o.session
   const service = o.choices.find(c => c.id === o.agents)?.name ?? o.agents
   const leadFile = `lead-${o.agents.replace(/[^a-z0-9-]/gi, '_')}.json`
+  const leadSessionFile = `lead-session-${o.agents.replace(/[^a-z0-9-]/gi, '_')}.json`
   let chat: ChatItem[] = []
   /** when /clear last emptied the chat: the chat shows no board news from before it */
   let clearedMs = 0
@@ -588,5 +591,12 @@ export function openBoard(o: BoardOptions): Board {
       await Promise.all([listModels(), ...[...requestedAgents].map(id => listAgentModels(id, true))])
     },
     idle: () => writing,
+    leadSession: {
+      get: async () => {
+        const id = (await kept<{ id?: unknown }>(leadSessionFile))?.id
+        return typeof id === 'string' && id ? id : undefined
+      },
+      set: id => keep(leadSessionFile, id ? { id } : {}),
+    },
   }
 }
