@@ -5128,10 +5128,10 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     }) as unknown as PanelView
 
   /** Renders App the way React would: App's own hooks keep their slots and run their effects; the pages under it start fresh. */
-  async function app(first: PanelView = view(), phone = false) {
+  async function app(first: PanelView = view(), phone: boolean | ((query: string) => boolean) = false) {
     const g = globalThis as Record<string, unknown>
     const had = g.matchMedia
-    g.matchMedia = () => ({ matches: phone, addEventListener() {}, removeEventListener() {} })
+    g.matchMedia = (q: string) => ({ matches: typeof phone === 'function' ? phone(q) : phone, addEventListener() {}, removeEventListener() {} })
     await loadChat()
     const { App } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/App.tsx'))) as typeof import('../extension/webview/App')
     hookSlots = []
@@ -5162,10 +5162,10 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       tabs()({ detail: { selectedIndex: headers().indexOf('Tasks') } })
       expect(tabHeaders(renderToHtml(render()))).toContain('Tasks:true')
       expect(heading()).toBeUndefined()
-      // T-1909: the tab with the lead's chat is called Chat, not Now (its right pane is Now)
-      expect(headers()).toEqual(['Chat', 'Tasks', 'Worktrees', 'Scouts', 'Memory'])
-      tabs()({ detail: { selectedIndex: headers().indexOf('Chat') } })
-      expect(tabHeaders(renderToHtml(render()))).toContain('Chat:true')
+      // T-2058: on a wide panel the chat is its own column, and the first tab is Now (its views)
+      expect(headers()).toEqual(['Now', 'Tasks', 'Worktrees', 'Scouts', 'Memory'])
+      tabs()({ detail: { selectedIndex: headers().indexOf('Now') } })
+      expect(tabHeaders(renderToHtml(render()))).toContain('Now:true')
       expect(heading()).toBe('Last 7 days')
     } finally {
       done()
@@ -5203,6 +5203,91 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     } finally {
       done()
     }
+  })
+
+  describe('T-2058: a wide panel is the chat on the left and the tabs on the right', () => {
+    const composers = (html: string) => html.split('<form class="composer"').length - 1
+    const part = (tree: Renderable, cls: string) => {
+      const node = findVNode(tree, v => v.type === 'section' && v.props.className === cls)
+      return node ? renderToHtml(node) : ''
+    }
+    const select = (tree: Renderable, i: number) => (findVNode(tree, v => typeof v.props.onVscTabsSelect === 'function')!.props.onVscTabsSelect as (e: { detail: { selectedIndex: number } }) => void)({ detail: { selectedIndex: i } })
+
+    test('the chat column shows with every tab, Settings, the Guide and a session; the tabs read Now … Memory under the title', async () => {
+      const { render, done } = await app({ ...view(), counts: { ...view().counts, needs: 2 } } as PanelView)
+      try {
+        const html = renderToHtml(render())
+        expect([...html.matchAll(/<button slot="header" panel aria-selected="(?:true|false)">([^<]*)/g)].map(m => m[1])).toEqual(['Now', 'Tasks', 'Worktrees', 'Scouts', 'Memory'])
+        expect(html).toContain('<button slot="header" panel aria-selected="true">Now<span variant="tab-header-counter" title="2 need you">2</span>')
+        // the title (logo, version, project, counts, mode) sits in the right column above the tabs; its buttons at the tabs' right
+        const side = part(render(), 'now-side')
+        expect(side.startsWith('<section class="now-side" aria-label="symcc" ref="[object Object]"><div class="side-head"><div class="head">')).toBe(true)
+        expect(side.indexOf('class="head-counts dim"') < side.indexOf('class="pages"')).toBe(true)
+        expect(side).toMatch(/<div slot="addons" class="tab-addons"><span class="head-actions">/)
+        expect(part(render(), 'now-chat')).not.toContain('class="head')
+        expect(html.split('<div class="head">').length - 1).toBe(1)
+        expect(html).toContain('aria-label="Resize the chat and the tabs"')
+        for (const [i, word] of ['Now', 'Tasks', 'Worktrees', 'Scouts', 'Memory'].entries()) {
+          select(render(), i)
+          const now = renderToHtml(render())
+          expect(now).toContain(`<button slot="header" panel aria-selected="true">${word}`)
+          expect(`${word}: chat ${composers(part(render(), 'now-chat'))}, all ${composers(now)}`).toBe(`${word}: chat 1, all 1`)
+        }
+        for (const page of ['settings', 'guide'] as const) {
+          toWebview!({ type: 'go', page })
+          expect(`${page}: ${composers(part(render(), 'now-chat'))}`).toBe(`${page}: 1`)
+          expect(`${page}: ${part(render(), 'now-side').includes(`data-page="${page}"`)}`).toBe(`${page}: true`)
+        }
+        // a session opened from the chat shows in the right column, the chat stays
+        ;(findVNode(render(), v => v.props['data-action'] === 'lead-session')!.props.onClick as () => void)()
+        expect(part(render(), 'now-side')).toContain('class="page session-view"')
+        expect(part(render(), 'now-chat')).not.toContain('session-view')
+        expect(composers(part(render(), 'now-chat'))).toBe(1)
+      } finally {
+        done()
+      }
+    })
+
+    test('the Now tab shows the Now views and no second chat', async () => {
+      const { render, done } = await app()
+      try {
+        const panel = renderToHtml(findVNode(render(), v => v.props['data-page'] === 'now')!)
+        expect(panel).toContain('<aside class="now-views" aria-label="Now"')
+        expect(panel).not.toContain('now-chat')
+        expect(composers(panel)).toBe(0)
+        expect(part(render(), 'now-chat')).not.toContain('now-views')
+      } finally {
+        done()
+      }
+    })
+
+    test('a narrow panel and a phone keep one column: a Chat tab with the chat, the title at the tabs\' right', async () => {
+      const narrow = await app(view(), q => q.includes('max-width') && !q.includes('480px'))
+      try {
+        const html = renderToHtml(narrow.render())
+        expect(html).not.toContain('now-side')
+        expect(html).not.toContain('now split')
+        expect(tabHeaders(html)).toEqual(['Chat:true', 'Tasks:false', 'Worktrees:false', 'Scouts:false', 'Memory:false'])
+        expect(html).toContain('<div slot="addons" class="tab-addons"><div class="head">')
+        const panel = renderToHtml(findVNode(narrow.render(), v => v.props['data-page'] === 'now')!)
+        expect(panel).toContain('class="now-chat"')
+        expect(panel).toContain('class="now-views"')
+        select(narrow.render(), 1)
+        expect(composers(renderToHtml(narrow.render()))).toBe(0)
+      } finally {
+        narrow.done()
+      }
+      const phone = await app(view(), true)
+      try {
+        const html = renderToHtml(phone.render())
+        expect(html).toContain('<div class="phone">')
+        expect(html).not.toContain('now-side')
+        expect(composers(html)).toBe(1)
+        expect(html).not.toContain('now-views')
+      } finally {
+        phone.done()
+      }
+    })
   })
 
   test('T-1804: the header shows the symcc version after the logo, and no version when none is known', async () => {
@@ -5389,14 +5474,14 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       try {
         const id = where === 'the Up next row' ? 'T-5' : 'T-2'
         const before = renderToHtml(render())
-        expect(tabHeaders(before)).toContain('Chat:true')
+        expect(tabHeaders(before)).toContain('Now:true')
         expect(tabHeaders(before).some(h => h.startsWith('Board:'))).toBe(false)
         const chip = findVNode(render(), pick as (v: VNode) => boolean)
         expect(chip).toBeTruthy()
         ;(chip!.props.onClick as (e?: unknown) => void)({ stopPropagation() {}, preventDefault() {} })
         const after = renderToHtml(render())
         expect(tabHeaders(after)).toContain('Tasks:true')
-        expect(tabHeaders(after)).toContain('Chat:false')
+        expect(tabHeaders(after)).toContain('Now:false')
         // T-1882: the task's own page takes the list's place
         expect(after).not.toMatch(/<li [^>]*class="task /)
         expect([...after.matchAll(/class="page board task-page" data-task="(T-\d+)"/g)].map(m => m[1])).toEqual([id])
@@ -5423,7 +5508,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       expect(back.props.title).toBe('Back to Chat (b)')
       ;(back.props.onClick as () => void)()
       const html = renderToHtml(render())
-      expect(tabHeaders(html)).toContain('Chat:true')
+      expect(tabHeaders(html)).toContain('Now:true')
       expect(html).not.toContain('data-action="tasks-back"')
       expect(html).toMatch(/<li class="lane lane-divided[^"]*focused"><div class="row-line"><button[^>]*title="T-2 Running work/)
       // the Tasks tab opened by hand afterwards is its list, and a task opened there goes back to Tasks
@@ -5451,7 +5536,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       expect(tabHeaders(renderToHtml(render()))).toContain('Tasks:true')
       ;(findVNode(render(), v => v.props['data-action'] === 'tasks-back')!.props.onClick as () => void)()
       const html = renderToHtml(render())
-      expect(html).toMatch(/<button slot="header" panel aria-selected="true">Chat\b/)
+      expect(html).toMatch(/<button slot="header" panel aria-selected="true">Now\b/)
       expect(needOf(html, 'T-2')).toBe('false')
       expect(html).toMatch(/<li class="lane lane-divided[^"]*focused"><div class="row-line"><button[^>]*title="T-2 Running work/)
     } finally {

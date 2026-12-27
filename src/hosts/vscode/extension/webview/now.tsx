@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { ChatItem, PanelTodayRange, PanelView } from '../../protocol'
 import { LEAD_AGENT } from '../../steps'
 import type { Focus, Lead, Say, Steps } from './App'
@@ -12,13 +12,19 @@ import { NeedItem } from './now-needs'
 import { LaneHeader, LaneRow, UpNextList } from './now-lanes'
 import './now.css'
 
-/* ---------- Chat: the lead's chat, and the Now pane beside it ---------- */
+/* ---------- Chat: the lead's chat, and the Now pane (or, T-2058, the panel's tabs) beside it ---------- */
 
+/** Under this width the Now views fold above the chat */
 const STACKED = '(max-width: 720px)'
+/** T-2058: under this width App keeps one column with a Chat tab; above it the chat is the left column and the tabs the
+ *  right one: the chat's 320px, the divider and the right column's 440px (MIN_SIDE_WIDTH) */
+export const NARROW = '(max-width: 799px)'
 /** T-1828's phone (the web board; the same query in styles.css, now.css and chat.css): T-2043's bottom tab bar, Chat and Now as two pages */
 export const PHONE = '(max-width: 480px) and (pointer: coarse)'
 const MIN_CHAT_WIDTH = 320
 const MIN_WORK_WIDTH = 280
+/** T-2058: the right column's least width, so the five tabs and their buttons fit (now.css's .now.split) */
+const MIN_SIDE_WIDTH = 440
 const DIVIDER_WIDTH = 8
 
 /** Whether the page matches `query` (now.css's same media queries): STACKED, the views above the chat; PHONE, App's phone layout. */
@@ -53,7 +59,10 @@ export function Now({
   todayRange,
   onTodayRange,
   only,
+  side,
 }: {
+  /** T-2058: what the right column shows instead of the Now views (App's title, tabs and page); the chat stays on the left */
+  side?: ReactNode
   /** T-2043: on a phone, Chat and Now are two tabs: only the chat, or only the Now views filling the page */
   only?: 'chat' | 'now'
   todayRange?: PanelTodayRange
@@ -73,7 +82,7 @@ export function Now({
   /** the old inline task timeline's open state; the work pane no longer has one (a task click opens it on the board) */
   timelineOpen?: boolean | null
   onTimelineOpenChange?: (open: boolean) => void
-  /** T-2034: the Now pane's width the owner chose, kept outside Now so a tab switch (which unmounts it) keeps it */
+  /** T-2034: the Now pane's (T-2058: the right column's) width the owner chose, kept outside Now so a tab switch (which unmounts it) keeps it */
   nowWidth?: number | null
   onNowWidthChange?: (width: number | null) => void
   onSay: Say
@@ -83,6 +92,7 @@ export function Now({
   onScouts?: () => void
 }) {
   const stacked = useMedia(STACKED)
+  const minWork = side ? MIN_SIDE_WIDTH : MIN_WORK_WIDTH
   const [workWidth, setWorkWidthState] = useState<number | null>(() => nowWidth ?? null)
   const setWorkWidth = (width: number | null) => {
     setWorkWidthState(width)
@@ -96,19 +106,19 @@ export function Now({
   // The owner's chosen width stays as chosen (null = the CSS default clamp); the panel's width only caps what is shown,
   // like the CSS's own `min(…, calc(100% - 328px))`, so a panel that narrows and widens again gives the chosen width back.
   const [, setPanelWidth] = useState(0)
-  const maxWidthNow = () => Math.max(MIN_WORK_WIDTH, (nowRef.current?.getBoundingClientRect().width ?? 0) - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
+  const maxWidthNow = () => Math.max(minWork, (nowRef.current?.getBoundingClientRect().width ?? 0) - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
   const shownWorkWidth = () => {
     if (workWidth !== null) return Math.min(workWidth, maxWidthNow())
     const containerWidth = nowRef.current?.getBoundingClientRect().width ?? 0
-    return viewsRef.current?.getBoundingClientRect().width ?? Math.min(380, Math.max(MIN_WORK_WIDTH, containerWidth * 0.31))
+    return viewsRef.current?.getBoundingClientRect().width ?? Math.min(380, Math.max(minWork, containerWidth * 0.31))
   }
   const maxWorkWidth = maxWidthNow()
   const currentWorkWidth = shownWorkWidth()
   const resizeWork = (width: number) => {
     const availableWidth = nowRef.current?.getBoundingClientRect().width ?? 0
     if (stacked || availableWidth <= 0) return
-    const maxWidth = Math.max(MIN_WORK_WIDTH, availableWidth - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
-    setWorkWidth(Math.min(maxWidth, Math.max(MIN_WORK_WIDTH, width)))
+    const maxWidth = Math.max(minWork, availableWidth - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
+    setWorkWidth(Math.min(maxWidth, Math.max(minWork, width)))
   }
   useEffect(() => {
     const root = nowRef.current
@@ -118,7 +128,7 @@ export function Now({
     return () => observer.disconnect()
   }, [stacked])
   return (
-    <div className={`now${resizing ? ' is-resizing' : ''}`} ref={nowRef} style={workWidth === null ? undefined : { '--now-views-width': `${workWidth}px` } as CSSProperties}>
+    <div className={`now${side ? ' split' : ''}${resizing ? ' is-resizing' : ''}`} ref={nowRef} style={workWidth === null ? undefined : { '--now-views-width': `${workWidth}px` } as CSSProperties}>
       {only !== 'now' && (
       <section className="now-chat" aria-label="The lead" ref={chatRef}>
         <LeadChat
@@ -148,9 +158,9 @@ export function Now({
       {!stacked && !only && <div
         className="now-divider"
         role="separator"
-        aria-label="Resize Now pane"
+        aria-label={side ? 'Resize the chat and the tabs' : 'Resize Now pane'}
         aria-orientation="vertical"
-        aria-valuemin={MIN_WORK_WIDTH}
+        aria-valuemin={minWork}
         aria-valuemax={maxWorkWidth}
         aria-valuenow={currentWorkWidth}
         tabIndex={0}
@@ -190,7 +200,11 @@ export function Now({
           }
         }}
       />}
-      {only !== 'chat' && (
+      {side ? (
+        <section className="now-side" aria-label="symcc" ref={viewsRef}>
+          {side}
+        </section>
+      ) : only !== 'chat' && (
       <aside className="now-views" aria-label="Now" ref={viewsRef}>
         <WorkViews view={view} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked && !only} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
         {/* T-1793: what the marks mean (no ✧ here: Cursor draws no agent mark); T-2035: outside the scrolling views, on the pane's bottom edge */}

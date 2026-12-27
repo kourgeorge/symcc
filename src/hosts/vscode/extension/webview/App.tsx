@@ -1,9 +1,10 @@
-// The board panel, drawn like the workbench around it: VS Code's panel tabs (Chat, Tasks, Worktrees, Scouts, Memory)
-// with the project, its counts, the mode switch and two title-bar buttons (Settings, How symcc works) at their right,
-// and the page under them. Chat is the lead's chat in the main area and the Now pane beside it as folding views, the way
-// VS Code stacks views in a side bar: what needs the owner (each decided in place when opened), what runs, what's next.
-// Settings and the Guide open in place of the tab's page, with no tab shown as selected.
-// On a phone (T-2043) the tabs move to a bottom bar (Chat, Now, Tasks, Scouts, More) under a one-row header.
+// The board panel, drawn like Claude Code's (T-2058): the lead's chat on the left, always shown, and on the right the
+// title (logo, version, project, counts, mode), VS Code's panel tabs (Now, Tasks, Worktrees, Scouts, Memory) with
+// Settings and How symcc works at their right, and the tab's page under them; the divider between the two is dragged.
+// Now holds the folding views, the way VS Code stacks views in a side bar: what needs the owner (each decided in place
+// when opened), what runs, what's next. Settings, the Guide and a session open in place of the tab's page.
+// A narrow panel (NARROW) keeps one column: the title and the buttons at the tabs' right, and a Chat tab with the chat
+// under the Now views. On a phone (T-2043) the tabs move to a bottom bar (Chat, Now, Tasks, Scouts, More).
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem, SymccUpdate, WebBoardState } from '../../protocol'
 import type { ExtensionToWebview } from '../../contract'
@@ -20,7 +21,7 @@ import { Icon, Linked, Mark, Size } from './parts'
 import { SessionViewer, type SessionRequest } from './session'
 import { Badge, Button, TabHeader, TabPanel, Tabs, Textfield, focusMe, valueOf } from './ui'
 import { Worktrees, type WorktreeList } from './worktrees'
-import { Now, PHONE, useMedia } from './now'
+import { NARROW, Now, PHONE, useMedia } from './now'
 import { Board } from './board-page'
 import { type BackTo, pageRoot, restoreSpot, spotOf } from './back-to'
 import { Scouts } from './scouts-page'
@@ -128,7 +129,7 @@ export function NoticeLine({ notice }: { notice: Notice | null }) {
 
 /** The tabs' pages, with the icon the sidebar's Go to and the phone's bottom bar show for each. */
 export const PAGES: { page: TabPage; icon: string; word: string }[] = [
-  { page: 'now', icon: 'comment-discussion', word: 'Chat' },
+  { page: 'now', icon: 'pulse', word: 'Now' },
   { page: 'board', icon: 'project', word: 'Tasks' },
   { page: 'trees', icon: 'repo-forked', word: 'Worktrees' },
   { page: 'scouts', icon: 'telescope', word: 'Scouts' },
@@ -148,9 +149,11 @@ export const ASIDE: { page: Exclude<Page, TabPage>; icon: string; word: string }
  */
 type PhoneTab = 'chat' | 'now' | 'board' | 'scouts' | 'more'
 const tabOf = (page: TabPage) => PAGES.find(p => p.page === page)!
+/** The 'now' page's tab where the chat is a page (a phone, a narrow panel): the lead's chat, with the Now views */
+const CHAT = { icon: 'comment-discussion', word: 'Chat' }
 const PHONE_TABS: { tab: PhoneTab; icon: string; word: string }[] = [
-  { ...tabOf('now'), tab: 'chat' },
-  { tab: 'now', icon: 'pulse', word: 'Now' },
+  { ...CHAT, tab: 'chat' },
+  { ...tabOf('now'), tab: 'now' },
   { ...tabOf('board'), tab: 'board' },
   { ...tabOf('scouts'), tab: 'scouts' },
   { tab: 'more', icon: 'ellipsis', word: 'More' },
@@ -185,6 +188,8 @@ export function App() {
   // T-2043: a phone's Chat page shows its chat (false) or its Now views (true), each a tab of the bottom bar
   const [nowPane, setNowPane] = useState(false)
   const phone = useMedia(PHONE)
+  // T-2058: a wide panel is two columns, the chat on the left and the tabs on the right; a narrow one keeps one column
+  const wide = !useMedia(NARROW) && !phone
   const pageRef = useRef(page)
   pageRef.current = page
   const backToRef = useRef(backTo)
@@ -313,6 +318,7 @@ export function App() {
   const needs = view?.counts.needs ?? 0
   const at = Math.max(0, PAGES.findIndex(p => p.page === tab))
   const aside = ASIDE.find(a => a.page === page)
+  const toggle = (p: Exclude<Page, TabPage>) => go(p === page ? tab : p)
 
   const sessionView = activeSession ? (
     <SessionViewer
@@ -328,10 +334,9 @@ export function App() {
     />
   ) : null
 
-  const body = (p: Page): ReactNode =>
-    !view ? null : sessionView ? (
-      sessionView
-    ) : p === 'now' ? (
+  // the lead's chat and the Now views; `only` draws one of the two, `side` (T-2058) puts the tabs where the views were
+  const now = (extra: { only?: 'chat' | 'now'; side?: ReactNode; width?: boolean }) =>
+    view && (
       <Now
         view={view}
         chat={chat}
@@ -346,16 +351,23 @@ export function App() {
         onSelectTask={onSelectTask}
         timelineOpen={timelineOpen}
         onTimelineOpenChange={onTimelineOpenChange}
-        nowWidth={getWebviewState().nowWidth ?? null}
-        onNowWidthChange={onNowWidthChange}
+        {...(extra.width ? { nowWidth: getWebviewState().nowWidth ?? null, onNowWidthChange } : {})}
         onSay={say}
         onTask={openTask}
         onOpenSession={openSessionView}
         onScouts={() => go('scouts')}
         todayRange={todayRange}
         onTodayRange={setTodayRange}
-        {...(phone ? { only: nowPane ? ('now' as const) : ('chat' as const) } : {})}
+        {...(extra.only ? { only: extra.only } : {})}
+        {...(extra.side ? { side: extra.side } : {})}
       />
+    )
+
+  const body = (p: Page): ReactNode =>
+    !view ? null : sessionView ? (
+      sessionView
+    ) : p === 'now' ? (
+      now(wide ? { only: 'now' } : phone ? { only: nowPane ? 'now' : 'chat', width: true } : { width: true })
     ) : p === 'board' ? (
       <Board view={view} steps={steps} focus={focus} from={backTo} onSay={say} onTask={openTask} onOpenSession={openSessionView} onBack={goBackTo} onList={listOpened} />
     ) : p === 'trees' ? (
@@ -406,11 +418,34 @@ export function App() {
             onPage={p => go(p)}
           />
         </div>
+      ) : view && wide ? (
+        now({
+          width: true,
+          side: (
+            <>
+              <div className="side-head">
+                <Header view={view} editor={editor} page={page} onToggle={toggle} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} actions={false} />
+              </div>
+              {tabs(view)}
+            </>
+          ),
+        })
       ) : view ? (
+        tabs(view)
+      ) : (
+        <EngineScreen engine={{ state: 'starting' }} />
+      )}
+      <NoticeLine notice={notice} />
+    </div>
+  )
+
+  /** VS Code's panel tabs and the page under them; on a wide panel only the buttons sit at their right (the title is above) */
+  function tabs(view: PanelView) {
+    return (
         <Tabs panel selectedIndex={at} onVscTabsSelect={e => go(PAGES[e.detail.selectedIndex]?.page ?? 'now')} className={`pages${aside ? ' aside' : ''}`}>
           {PAGES.map(p => (
             <TabHeader key={p.page} slot="header" panel aria-selected={p.page === page ? 'true' : 'false'}>
-              {p.word}
+              {p.page === 'now' && !wide ? CHAT.word : p.word}
               {p.page === 'now' && !!needs && (
                 <Badge variant="tab-header-counter" title={`${needs} need${needs === 1 ? 's' : ''} you`}>
                   {needs}
@@ -419,7 +454,11 @@ export function App() {
             </TabHeader>
           ))}
           <div slot="addons" className="tab-addons">
-            <Header view={view} editor={editor} page={page} onToggle={p => go(p === page ? tab : p)} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
+            {wide ? (
+              <HeadActions view={view} editor={editor} page={page} onToggle={toggle} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
+            ) : (
+              <Header view={view} editor={editor} page={page} onToggle={toggle} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
+            )}
           </div>
           {PAGES.map(p => (
             <TabPanel key={p.page} panel className="page-panel" data-page={p.page}>
@@ -438,12 +477,8 @@ export function App() {
             </section>
           )}
         </Tabs>
-      ) : (
-        <EngineScreen engine={{ state: 'starting' }} />
-      )}
-      <NoticeLine notice={notice} />
-    </div>
-  )
+    )
+  }
 }
 
 /** The symcc the panel runs, as "v0.7.15", with a hover that names the extension's version too when the two differ. */
@@ -493,6 +528,7 @@ function Header({
   update,
   updateAsking,
   onUpdateAsking,
+  actions = true,
 }: {
   view: PanelView
   editor: EditorInfo | null
@@ -502,6 +538,8 @@ function Header({
   update: SymccUpdate | null
   updateAsking: boolean
   onUpdateAsking: (on: boolean) => void
+  /** T-2058: false on a wide panel, where the title sits above the tabs and HeadActions at their right */
+  actions?: boolean
 }) {
   const c = view.counts
   const version = headVersion(editor)
@@ -530,15 +568,22 @@ function Header({
         {c.running} running · {c.next} up next · {c.doneToday} done today
       </span>
       <ModeMenu view={view} onSay={onSay} />
-      <span className="head-actions">
-        <UpdateButton update={update} editor={editor} running={c.running} asking={updateAsking} onAsking={onUpdateAsking} />
-        {ASIDE.map(a => (
-          <button key={a.page} type="button" className="icon-btn" title={a.word} aria-label={a.word} aria-pressed={page === a.page} onClick={() => onToggle(a.page)}>
-            <Icon name={a.icon} />
-          </button>
-        ))}
-      </span>
+      {actions && <HeadActions view={view} editor={editor} page={page} onToggle={onToggle} update={update} updateAsking={updateAsking} onUpdateAsking={onUpdateAsking} />}
     </div>
+  )
+}
+
+/** Update (when there is one), Settings and How symcc works: the header's buttons, at the tabs' right */
+function HeadActions({ view, editor, page, onToggle, update, updateAsking, onUpdateAsking }: Omit<Parameters<typeof Header>[0], 'onSay' | 'actions'>) {
+  return (
+    <span className="head-actions">
+      <UpdateButton update={update} editor={editor} running={view.counts.running} asking={updateAsking} onAsking={onUpdateAsking} />
+      {ASIDE.map(a => (
+        <button key={a.page} type="button" className="icon-btn" title={a.word} aria-label={a.word} aria-pressed={page === a.page} onClick={() => onToggle(a.page)}>
+          <Icon name={a.icon} />
+        </button>
+      ))}
+    </span>
   )
 }
 
