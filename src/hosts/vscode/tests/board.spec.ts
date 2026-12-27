@@ -573,6 +573,7 @@ test('a webview that opens gets the whole state, and only that webview', async (
   await t.b.fromWebview({ type: 'ready' }, 'side')
   expect(t.sent.map(x => x.m.type)).toEqual(['chat', 'network', 'steps', 'lead', 'agents', 'models', 'slash', 'view'])
   expect(t.sent.every(x => x.surface === 'side')).toBe(true)
+  expect(t.sent.find(x => x.m.type === 'agents')!.m).toEqual({ type: 'agents', list: CHOICES, current: 'cursor' })
 })
 
 // T-2037: the list's tasks go out as rows; a task page asks for its task whole, and gets it again with every change
