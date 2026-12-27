@@ -413,7 +413,7 @@ export function ChatLine({ c }: { c: ChatItem }) {
     <MessagePrimitive.Root className="msg lead" data-role="lead" data-chat-key={c.key}>
       <div className="msg-head">
         <span className="msg-avatar" aria-hidden="true">
-          <Mark size={14} />
+          <Icon name="robot" />
         </span>
         <span className="msg-who">Lead</span>
         {c.model && <span className="msg-meta">{c.model}</span>}
@@ -511,7 +511,7 @@ export function LiveTurn({ steps }: { steps: PanelStep[] }) {
     <MessagePrimitive.Root className="msg lead live" data-role="lead">
       <div className="msg-head">
         <span className="msg-avatar" aria-hidden="true">
-          <Mark size={14} />
+          <Icon name="robot" />
         </span>
         <span className="msg-who">Lead</span>
         <span className="msg-meta">working</span>
