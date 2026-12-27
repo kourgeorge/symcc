@@ -3,6 +3,7 @@
 // and the page under them. Chat is the lead's chat in the main area and the Now pane beside it as folding views, the way
 // VS Code stacks views in a side bar: what needs the owner (each decided in place when opened), what runs, what's next.
 // Settings and the Guide open in place of the tab's page, with no tab shown as selected.
+// On a phone (T-2043) the tabs move to a bottom bar (Chat, Now, Tasks, Scouts, More) under a one-row header.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, ModelInfo, NetworkProblem, PanelFollows, PanelMode, PanelStep, PanelTodayRange, PanelView, SlashItem, SymccUpdate } from '../../protocol'
 import type { ExtensionToWebview } from '../../contract'
@@ -18,7 +19,7 @@ import { Icon, Linked, Mark, Size } from './parts'
 import { SessionViewer, type SessionRequest } from './session'
 import { Badge, Button, TabHeader, TabPanel, Tabs, Textfield, focusMe, valueOf } from './ui'
 import { Worktrees, type WorktreeList } from './worktrees'
-import { Now } from './now'
+import { Now, PHONE, useMedia } from './now'
 import { Board } from './board-page'
 import { type BackTo, pageRoot, restoreSpot, spotOf } from './back-to'
 import { Scouts } from './scouts-page'
@@ -119,20 +120,37 @@ export function NoticeLine({ notice }: { notice: Notice | null }) {
   )
 }
 
-const PAGES: { page: TabPage; word: string }[] = [
-  { page: 'now', word: 'Chat' },
-  { page: 'board', word: 'Tasks' },
-  { page: 'trees', word: 'Worktrees' },
-  { page: 'scouts', word: 'Scouts' },
-  { page: 'memory', word: 'Memory' },
+/** The tabs' pages, with the icon the sidebar's Go to and the phone's bottom bar show for each. */
+export const PAGES: { page: TabPage; icon: string; word: string }[] = [
+  { page: 'now', icon: 'comment-discussion', word: 'Chat' },
+  { page: 'board', icon: 'project', word: 'Tasks' },
+  { page: 'trees', icon: 'repo-forked', word: 'Worktrees' },
+  { page: 'scouts', icon: 'telescope', word: 'Scouts' },
+  { page: 'memory', icon: 'book', word: 'Memory' },
 ]
 const tabbed = (p: Page): p is TabPage => PAGES.some(x => x.page === p)
 
 /** The pages the title-bar buttons open; a pressed button goes back to the tab it opened over. */
-const ASIDE: { page: Exclude<Page, TabPage>; icon: string; word: string }[] = [
+export const ASIDE: { page: Exclude<Page, TabPage>; icon: string; word: string }[] = [
   { page: 'settings', icon: 'settings-gear', word: 'Settings' },
   { page: 'guide', icon: 'question', word: 'How symcc works' },
 ]
+
+/**
+ * T-2043: a phone's bottom bar: Chat, Now (the Chat page's Now views as a page of their own), Tasks, Scouts, and More,
+ * whose list holds the other pages. `now` is the Chat page with its chat or with its Now views.
+ */
+type PhoneTab = 'chat' | 'now' | 'board' | 'scouts' | 'more'
+const tabOf = (page: TabPage) => PAGES.find(p => p.page === page)!
+const PHONE_TABS: { tab: PhoneTab; icon: string; word: string }[] = [
+  { ...tabOf('now'), tab: 'chat' },
+  { tab: 'now', icon: 'pulse', word: 'Now' },
+  { ...tabOf('board'), tab: 'board' },
+  { ...tabOf('scouts'), tab: 'scouts' },
+  { tab: 'more', icon: 'ellipsis', word: 'More' },
+]
+const MORE: { page: Page; icon: string; word: string }[] = [tabOf('trees'), tabOf('memory'), ...ASIDE]
+const phoneTab = (page: Page, nowPane: boolean): PhoneTab => (page === 'now' ? (nowPane ? 'now' : 'chat') : page === 'board' || page === 'scouts' ? page : 'more')
 
 type LoadedSession = {
   agent: string
@@ -158,6 +176,9 @@ export function App() {
   // T-2022: where the open task page came from, for its Back; and the place Back is putting back
   const [backTo, setBackTo] = useState<BackTo | null>(null)
   const [restoring, setRestoring] = useState<BackTo | null>(null)
+  // T-2043: a phone's Chat page shows its chat (false) or its Now views (true), each a tab of the bottom bar
+  const [nowPane, setNowPane] = useState(false)
+  const phone = useMedia(PHONE)
   const pageRef = useRef(page)
   pageRef.current = page
   const backToRef = useRef(backTo)
@@ -188,6 +209,8 @@ export function App() {
     setPage(p)
     if (tabbed(p)) setTab(p)
     setFocus(at.task ? { id: at.task, seq: ++focusSeq.current, ...(at.back ? { back: true } : {}) } : null)
+    // T-2043: on a phone, a need opened from a toast or the sidebar shows on the Now tab; Back keeps the tab it left
+    if (p === 'now' && at.task && !at.back) setNowPane(true)
     setBackTo(at.from ?? null)
     setRestoring(at.back ?? null)
     if (at.task) {
@@ -325,6 +348,7 @@ export function App() {
         onScouts={() => go('scouts')}
         todayRange={todayRange}
         onTodayRange={setTodayRange}
+        {...(phone ? { only: nowPane ? ('now' as const) : ('chat' as const) } : {})}
       />
     ) : p === 'board' ? (
       <Board view={view} steps={steps} focus={focus} from={backTo} onSay={say} onTask={openTask} onOpenSession={openSessionView} onBack={goBackTo} onList={listOpened} />
@@ -357,6 +381,25 @@ export function App() {
         <EngineScreen engine={engine} />
       ) : view && !view.on ? (
         <OffScreen view={view} onSay={say} />
+      ) : view && phone ? (
+        <div className="phone">
+          <PhoneHead view={view} editor={editor} onPage={p => go(p)} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
+          <section className="page-panel" aria-label={PHONE_TABS.find(t => t.tab === phoneTab(page, nowPane))?.word} data-page={page}>
+            <Banners view={view} network={network} onSay={say} />
+            {body(page)}
+          </section>
+          <TabBar
+            current={phoneTab(page, nowPane)}
+            page={page}
+            needs={needs}
+            onTab={t => {
+              if (t === 'more') return
+              setNowPane(t === 'now')
+              go(t === 'chat' ? 'now' : t)
+            }}
+            onPage={p => go(p)}
+          />
+        </div>
       ) : view ? (
         <Tabs panel selectedIndex={at} onVscTabsSelect={e => go(PAGES[e.detail.selectedIndex]?.page ?? 'now')} className={`pages${aside ? ' aside' : ''}`}>
           {PAGES.map(p => (
@@ -456,20 +499,9 @@ function Header({
 }) {
   const c = view.counts
   const version = headVersion(editor)
-  const [playing, setPlaying] = useState(false)
-  // a double click on the logo: the engine plays this board's sound (/symcc-settings sound), the logo bounces for a second
-  const click = useRef(
-    logoClicks(() => {
-      setPlaying(true)
-      setTimeout(() => setPlaying(false), LOGO_PLAY_MS)
-      ask({ type: 'command', name: 'symcc-settings', args: 'sound' }).then(t => t && onSay(t.split('\n')[0] ?? t), (e: Error) => onSay(e.message, true))
-    }),
-  )
   return (
     <div className="head">
-      <button type="button" className={`head-logo${playing ? ' playing' : ''}`} title="Double-click to hear this board's sound" aria-label="symcc" onClick={() => click.current()}>
-        {'\u{1D11E}'}
-      </button>
+      <Logo onSay={onSay} />
       <span className="head-name">
         <span className="head-product">symcc</span>
         {version && (
@@ -501,6 +533,138 @@ function Header({
         ))}
       </span>
     </div>
+  )
+}
+
+/** The logo: a double click plays this board's sound (/symcc-settings sound), and the logo bounces for a second. */
+function Logo({ onSay }: { onSay: Say }) {
+  const [playing, setPlaying] = useState(false)
+  const click = useRef(
+    logoClicks(() => {
+      setPlaying(true)
+      setTimeout(() => setPlaying(false), LOGO_PLAY_MS)
+      ask({ type: 'command', name: 'symcc-settings', args: 'sound' }).then(t => t && onSay(t.split('\n')[0] ?? t), (e: Error) => onSay(e.message, true))
+    }),
+  )
+  return (
+    <button type="button" className={`head-logo${playing ? ' playing' : ''}`} title="Double-click to hear this board's sound" aria-label="symcc" onClick={() => click.current()}>
+      {'\u{1D11E}'}
+    </button>
+  )
+}
+
+/**
+ * T-2043: a phone's one-row header: "𝄞 symcc v0.7.x · project · branch" (the branch shortens first, the version never
+ * goes), the mode as a chip, and ⋯ with Settings, How symcc works and Update (when there is one).
+ */
+function PhoneHead({
+  view,
+  editor,
+  onPage,
+  onSay,
+  update,
+  updateAsking,
+  onUpdateAsking,
+}: {
+  view: PanelView
+  editor: EditorInfo | null
+  onPage: (p: Exclude<Page, TabPage>) => void
+  onSay: Say
+  update: SymccUpdate | null
+  updateAsking: boolean
+  onUpdateAsking: (on: boolean) => void
+}) {
+  const version = headVersion(editor)
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  const close = useCallback(() => setOpen(false), [])
+  useDismiss(open, box, close)
+  return (
+    <div className="phone-head">
+      <Logo onSay={onSay} />
+      <span className="phone-head-name" title={view.branch ? `New tasks merge into ${view.branch}` : undefined}>
+        <span className="head-product">symcc</span>
+        {version && (
+          <span className="head-version dim" title={version.title}>
+            {version.text}
+          </span>
+        )}
+        <span className="dim">·</span>
+        <b className="phone-head-project">{view.project}</b>
+        {view.branch && (
+          <>
+            <span className="dim">·</span>
+            <span className="phone-head-branch dim">{view.branch}</span>
+          </>
+        )}
+      </span>
+      <ModeMenu view={view} onSay={onSay} short />
+      <span className="phone-head-more" ref={box}>
+        <button type="button" className="icon-btn" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name="ellipsis" />
+        </button>
+        {open && (
+          <div className="menu down" role="menu" aria-label="More actions">
+            <ul className="menu-list">
+              {ASIDE.map(a => (
+                <li key={a.page}>
+                  <button type="button" className="menu-item" role="menuitem" onClick={() => (close(), onPage(a.page))}>
+                    <Icon name={a.icon} />
+                    <span>{a.word}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <UpdateButton update={update} editor={editor} running={view.counts.running} asking={updateAsking} onAsking={onUpdateAsking} />
+          </div>
+        )}
+      </span>
+    </div>
+  )
+}
+
+/** T-2043: a phone's bottom tab bar; More opens the list of the other pages, and shows as selected while one is open. */
+function TabBar({ current, page, needs, onTab, onPage }: { current: PhoneTab; page: Page; needs: number; onTab: (t: PhoneTab) => void; onPage: (p: Page) => void }) {
+  const [more, setMore] = useState(false)
+  const box = useRef<HTMLElement>(null)
+  const close = useCallback(() => setMore(false), [])
+  useDismiss(more, box, close)
+  return (
+    <nav className="tabbar" aria-label="Pages" ref={box}>
+      {PHONE_TABS.map(t => (
+        <button
+          key={t.tab}
+          type="button"
+          className="tabbar-tab"
+          data-tab={t.tab}
+          aria-current={t.tab === current ? 'page' : undefined}
+          {...(t.tab === 'more' ? { 'aria-haspopup': 'menu' as const, 'aria-expanded': more } : {})}
+          onClick={() => (t.tab === 'more' ? setMore(!more) : (close(), onTab(t.tab)))}
+        >
+          <Icon name={t.icon} />
+          <span className="tabbar-word">{t.word}</span>
+          {t.tab === 'now' && !!needs && (
+            <span className="tabbar-badge" title={`${needs} need${needs === 1 ? 's' : ''} you`}>
+              {needs}
+            </span>
+          )}
+        </button>
+      ))}
+      {more && (
+        <div className="menu up tabbar-more" role="menu" aria-label="More pages">
+          <ul className="menu-list">
+            {MORE.map(m => (
+              <li key={m.page}>
+                <button type="button" className="menu-item" role="menuitem" aria-current={m.page === page ? 'page' : undefined} onClick={() => (close(), onPage(m.page))}>
+                  <Icon name={m.icon} />
+                  <span>{m.word}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </nav>
   )
 }
 
@@ -567,8 +731,9 @@ function modeEffect(view: PanelView, to: PanelMode): string {
   return `${starts}Finished tasks that pass their checks merge${into} on their own, without your review.`
 }
 
-/** The board's mode: a dropdown of the three modes; a change is said and confirmed before it happens. */
-export function ModeMenu({ view, onSay }: { view: PanelView; onSay: Say }) {
+/** The board's mode: a dropdown of the three modes; a change is said and confirmed before it happens. `short` (a phone's
+ * header) names the mode in one word. */
+export function ModeMenu({ view, onSay, short }: { view: PanelView; onSay: Say; short?: boolean }) {
   const [open, setOpen] = useState(false)
   const [pick, setPick] = useState<PanelMode | null>(null)
   const [saving, setSaving] = useState(false)
@@ -588,7 +753,7 @@ export function ModeMenu({ view, onSay }: { view: PanelView; onSay: Say }) {
     <div className="mode" ref={box}>
       <button type="button" className="dropdown" aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} title={current ? `${sentence(current.name)}: ${current.meaning}` : undefined}>
         <Icon name={MODE_ICON[view.mode]} />
-        <span>{sentence(current?.name ?? view.mode)}</span>
+        <span>{sentence(short ? view.mode : (current?.name ?? view.mode))}</span>
         <Icon name="chevron-down" />
       </button>
       {open && (

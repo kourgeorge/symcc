@@ -1090,6 +1090,10 @@ button.agent-btn:focus-visible {
   .md-table {
     max-width: 100%;
   }
+  /* T-2043: no copy button on the lead's answers (its foot holds only that), to save the room */
+  .msg.lead .msg-foot {
+    display: none;
+  }
 }
 /* a message's copy button shows on a hover; a touch screen has none, so it always shows */
 @media (hover: none) {

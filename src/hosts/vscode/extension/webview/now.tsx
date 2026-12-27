@@ -3,7 +3,7 @@ import type { ChatItem, PanelTodayRange, PanelView } from '../../protocol'
 import { LEAD_AGENT } from '../../steps'
 import type { Focus, Lead, Say, Steps } from './App'
 import { LeadChat } from './chat'
-import { Icon, IdleNote } from './parts'
+import { IdleNote } from './parts'
 import { latestStep, type SessionRequest } from './session'
 import { Badge, Collapsible } from './ui'
 import { TodayView } from './now-today'
@@ -15,14 +15,14 @@ import './now.css'
 /* ---------- Chat: the lead's chat, and the Now pane beside it ---------- */
 
 const STACKED = '(max-width: 720px)'
-/** T-2018: a phone (the web board, T-1828's query in now.css and chat.css): the chat fills the page, Now is a drawer */
-const PHONE = '(max-width: 480px) and (pointer: coarse)'
+/** T-1828's phone (the web board; the same query in styles.css, now.css and chat.css): T-2043's bottom tab bar, Chat and Now as two pages */
+export const PHONE = '(max-width: 480px) and (pointer: coarse)'
 const MIN_CHAT_WIDTH = 320
 const MIN_WORK_WIDTH = 280
 const DIVIDER_WIDTH = 8
 
-/** Whether the page matches `query` (now.css's same media queries): STACKED, the views above the chat; PHONE, the drawer. */
-function useMedia(query: string) {
+/** Whether the page matches `query` (now.css's same media queries): STACKED, the views above the chat; PHONE, App's phone layout. */
+export function useMedia(query: string) {
   const [on, setOn] = useState(() => matchMedia(query).matches)
   useEffect(() => {
     const q = matchMedia(query)
@@ -31,34 +31,6 @@ function useMedia(query: string) {
     return () => q.removeEventListener('change', change)
   }, [])
   return on
-}
-
-/** T-2018: the phone bar's words, "Now · 1 needs you · 2 running · 3 up next" (only the parts that are not zero). */
-export function nowSummary(view: PanelView): { needs: string; rest: string } {
-  const needs = view.needs.length ? `${view.needs.length} needs you` : ''
-  const parts = [view.counts.running ? `${view.counts.running} running` : '', view.counts.next ? `${view.counts.next} up next` : ''].filter(Boolean)
-  return { needs, rest: parts.length || needs ? parts.join(' · ') : 'nothing running' }
-}
-
-/** T-2018: on a phone, the one line pinned above the chat stream that sums up Now and opens it as a drawer. */
-export function NowBar({ view, open, onOpen }: { view: PanelView; open: boolean; onOpen: () => void }) {
-  const { needs, rest } = nowSummary(view)
-  return (
-    <button type="button" className={`now-bar${needs ? ' has-needs' : ''}`} aria-expanded={open} aria-controls="now-drawer" onClick={onOpen} title="Open Now">
-      <span className="now-bar-text">
-        <span className="now-bar-name">Now</span>
-        {needs && (
-          <>
-            {' · '}
-            <span className="now-bar-needs">{needs}</span>
-          </>
-        )}
-        {rest && ` · ${rest}`}
-      </span>
-      {!!view.needs.length && <span className="now-bar-badge" aria-hidden="true">{view.needs.length}</span>}
-      <Icon name="layout-sidebar-right" />
-    </button>
-  )
 }
 
 export function Now({
@@ -80,7 +52,10 @@ export function Now({
   onScouts,
   todayRange,
   onTodayRange,
+  only,
 }: {
+  /** T-2043: on a phone, Chat and Now are two tabs: only the chat, or only the Now views filling the page */
+  only?: 'chat' | 'now'
   todayRange?: PanelTodayRange
   onTodayRange?: (range: PanelTodayRange) => void
   view: PanelView
@@ -121,27 +96,6 @@ export function Now({
   // The owner's chosen width stays as chosen (null = the CSS default clamp); the panel's width only caps what is shown,
   // like the CSS's own `min(…, calc(100% - 328px))`, so a panel that narrows and widens again gives the chosen width back.
   const [, setPanelWidth] = useState(0)
-  // T-2018: after the hooks above, so their order stays as before
-  const phone = useMedia(PHONE)
-  const [drawer, setDrawer] = useState(false)
-  const drawerOpen = phone && drawer
-  useEffect(() => {
-    if (!drawerOpen) return
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawer(false)
-    }
-    document.addEventListener('keydown', key)
-    return () => document.removeEventListener('keydown', key)
-  }, [drawerOpen])
-  // a need opened from the sidebar or a toast (`focus`) shows in the drawer, so it is not hidden behind the chat;
-  // T-2022: Back's focus puts the chat back as it was, so the drawer stays shut
-  useEffect(() => {
-    if (phone && focus && !focus.back) setDrawer(true)
-  }, [focus])
-  const drawerTask = (id: string) => {
-    setDrawer(false)
-    onTask(id)
-  }
   const maxWidthNow = () => Math.max(MIN_WORK_WIDTH, (nowRef.current?.getBoundingClientRect().width ?? 0) - MIN_CHAT_WIDTH - DIVIDER_WIDTH)
   const shownWorkWidth = () => {
     if (workWidth !== null) return Math.min(workWidth, maxWidthNow())
@@ -165,8 +119,8 @@ export function Now({
   }, [stacked])
   return (
     <div className={`now${resizing ? ' is-resizing' : ''}`} ref={nowRef} style={workWidth === null ? undefined : { '--now-views-width': `${workWidth}px` } as CSSProperties}>
+      {only !== 'now' && (
       <section className="now-chat" aria-label="The lead" ref={chatRef}>
-        {phone && <NowBar view={view} open={drawerOpen} onOpen={() => setDrawer(true)} />}
         <LeadChat
           chat={chat}
           news={view.news}
@@ -190,7 +144,8 @@ export function Now({
           {...(onScouts ? { onScout: () => onScouts() } : {})}
         />
       </section>
-      {!stacked && <div
+      )}
+      {!stacked && !only && <div
         className="now-divider"
         role="separator"
         aria-label="Resize Now pane"
@@ -235,20 +190,13 @@ export function Now({
           }
         }}
       />}
-      {drawerOpen && <div className="now-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
-      <aside className={`now-views${drawerOpen ? ' is-open' : ''}`} aria-label="Now" ref={viewsRef} {...(phone ? { id: 'now-drawer' } : {})}>
-        {phone && (
-          <div className="now-drawer-head">
-            <span className="now-drawer-title">Now</span>
-            <button type="button" className="icon-btn" aria-label="Close Now" title="Close Now" onClick={() => setDrawer(false)}>
-              <Icon name="close" />
-            </button>
-          </div>
-        )}
-        <WorkViews view={view} steps={steps} focus={focus} onSay={onSay} onTask={phone ? drawerTask : onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked && !phone} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
+      {only !== 'chat' && (
+      <aside className="now-views" aria-label="Now" ref={viewsRef}>
+        <WorkViews view={view} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked && !only} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
         {/* T-1793: what the marks mean (no ✧ here: Cursor draws no agent mark); T-2035: outside the scrolling views, on the pane's bottom edge */}
         <p className="dim now-legend">{NOW_LEGEND}</p>
       </aside>
+      )}
     </div>
   )
 }

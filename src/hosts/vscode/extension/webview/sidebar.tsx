@@ -4,7 +4,7 @@
 // task on the Tasks tab.
 import { useState } from 'react'
 import type { BoardPage, PanelView, SymccUpdate } from '../../protocol'
-import { Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, UpdateButton, useNotice, useSymcc, type EditorInfo, type Say } from './App'
+import { ASIDE, Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, PAGES as TAB_PAGES, UpdateButton, useNotice, useSymcc, type EditorInfo, type Say } from './App'
 import { LANE_ICON } from './now-lanes'
 import { NEED_ICON } from './now-needs'
 import { tell } from './bridge'
@@ -141,16 +141,14 @@ export function Running({ view }: { view: PanelView }) {
   )
 }
 
-/** The board panel's pages, each opened from here; the end of a row says what is there when that helps. */
-const PAGES: { page: BoardPage; icon: string; word: string; end?: (v: PanelView, busy: boolean) => string }[] = [
-  { page: 'now', icon: 'comment-discussion', word: 'Chat', end: (_, busy) => (busy ? 'working' : '') },
-  { page: 'board', icon: 'project', word: 'Tasks', end: v => `${v.tasks.length}` },
-  { page: 'trees', icon: 'repo-forked', word: 'Worktrees' },
-  { page: 'scouts', icon: 'telescope', word: 'Scouts', end: v => (v.scouts.some(s => s.running) ? `${v.scouts.filter(s => s.running).length} running` : `${v.scouts.length || ''}`) },
-  { page: 'memory', icon: 'book', word: 'Memory', end: v => `${v.orgMem.notes.length} / ${v.orgMem.max}` },
-  { page: 'settings', icon: 'settings-gear', word: 'Settings' },
-  { page: 'guide', icon: 'question', word: 'How symcc works' },
-]
+/** The board panel's pages (App's tabs, then Settings and the Guide), each opened from here; the end of a row says what is there when that helps. */
+const END: Partial<Record<BoardPage, (v: PanelView, busy: boolean) => string>> = {
+  now: (_, busy) => (busy ? 'working' : ''),
+  board: v => `${v.tasks.length}`,
+  scouts: v => (v.scouts.some(s => s.running) ? `${v.scouts.filter(s => s.running).length} running` : `${v.scouts.length || ''}`),
+  memory: v => `${v.orgMem.notes.length} / ${v.orgMem.max}`,
+}
+const PAGES = [...TAB_PAGES, ...ASIDE].map(p => ({ ...p, end: END[p.page] }))
 
 function GoTo({ view, busy }: { view: PanelView; busy: boolean }) {
   return (
