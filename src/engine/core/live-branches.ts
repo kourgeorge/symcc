@@ -49,7 +49,7 @@ export type BranchRowKind = 'branch' | 'merged' | 'new' | 'more'
  * same commit (`tee`: "├" instead of "╰"), its whole line (`segs`), the text after its mark (`label`) and (T-1955) the
  * row's tone as a whole (`tone`: 'dim' for a just-merged task, drawn grey as Claude Code's Live tab does; 'text' else).
  */
-export type BranchRow = { id?: string; kind: BranchRowKind; col: number; lines: number[]; tee: boolean; /** T-1899: its graph, one cell per shown commit (branchLayout); empty on "+N more" */ cells: BranchCell[]; segs: LiveSeg[]; label: LiveSeg[]; tone: 'dim' | 'text' }
+export type BranchRow = { id?: string; kind: BranchRowKind; col: number; lines: number[]; tee: boolean; /** T-1899: its graph, one cell per shown commit (branchLayout); empty on "+N more" */ cells: BranchCell[]; segs: LiveSeg[]; label: LiveSeg[]; /** T-2047: the shortest form of `label` (" T-12 ‖ +3 ↓2"), for a phone */ short: LiveSeg[]; tone: 'dim' | 'text' }
 /** The section in a width: its header, the main line (`main`: its segments; `name` the branch, `commits` the shown ones
  *  oldest first, `step` the columns from one dot to the next, `indent` the columns before the first dot, `right` the
  *  newest commit's sha and age, `drops` the commits a line goes down from to the first row), and the rows. */
@@ -185,20 +185,21 @@ export function liveBranches(view: LiveView, nowMs: number, width: number): Live
  * `repoHead` is absent). Each block is a liveBranches-shaped section: its main line is its own repo's, its rows hang off
  * that line, and (with several repos or projects) `repoHead` names the repo and the branch its tasks merge into.
  * Only repos with open or just-merged tasks have a block; the clients draw the heading once, above the first.
+ * T-2047: `most` caps the commits the main line shows (a phone's 4), the newest kept.
  */
-export function liveBranchBlocks(view: LiveView, nowMs: number, width: number): LiveBranches[] {
+export function liveBranchBlocks(view: LiveView, nowMs: number, width: number, most = BRANCH_COMMITS): LiveBranches[] {
   const facts = view.branches
   if (!facts) return []
-  if (!facts.repos) return [branchBlock(view, facts, nowMs, width)].flatMap(x => (x ? [x] : []))
+  if (!facts.repos) return [branchBlock(view, facts, nowMs, width, undefined, most)].flatMap(x => (x ? [x] : []))
   return facts.repos.flatMap(r => {
-    const x = branchBlock(view, r, nowMs, width, r.project)
+    const x = branchBlock(view, r, nowMs, width, r.project, most)
     if (!x) return []
     const head: LiveSeg[] = [{ text: ` ${r.name}`, tone: 'title' }, { text: ` · merges into ${r.into}`, tone: 'dim' }]
     return [{ ...x, repoHead: head }]
   })
 }
 
-function branchBlock(view: LiveView, facts: Pick<BranchFacts, 'into' | 'commits' | 'tasks'>, nowMs: number, width: number, project?: string): LiveBranches | null {
+function branchBlock(view: LiveView, facts: Pick<BranchFacts, 'into' | 'commits' | 'tasks'>, nowMs: number, width: number, project?: string, most = BRANCH_COMMITS): LiveBranches | null {
   if (!facts.commits.length) return null
   const full = Math.max(1, Math.floor(width))
   const w = liveInner(full)
@@ -207,7 +208,7 @@ function branchBlock(view: LiveView, facts: Pick<BranchFacts, 'into' | 'commits'
   const kept = items.slice(0, BRANCH_ROWS_MAX)
   const hidden = items.length - kept.length
   const nameW = Math.min(12, Math.max(4, textWidth(facts.into)))
-  const n = Math.min(BRANCH_COMMITS, facts.commits.length)
+  const n = Math.min(BRANCH_COMMITS, Math.max(1, most), facts.commits.length)
   // the most commits, then the widest step, that leave each row room for its words
   let pick: { k: number; step: number; indent: number } | undefined
   for (const gap of [3, 1])
@@ -257,9 +258,10 @@ function branchBlock(view: LiveView, facts: Pick<BranchFacts, 'into' | 'commits'
     const leadW = textWidth(segText(lead))
     const labels = branchLabels(x, nowMs)
     const label = labels.find(l => leadW + textWidth(segText(l)) <= w) ?? fitSegs(labels[labels.length - 1]!, Math.max(0, w - leadW))
-    return { id: x.id, kind: x.kind, col, lines: below, tee, cells, segs: fitSegs([...lead, ...label], w), label, tone: x.kind === 'merged' ? 'dim' : 'text' }
+    return { id: x.id, kind: x.kind, col, lines: below, tee, cells, segs: fitSegs([...lead, ...label], w), label, short: labels[labels.length - 1]!, tone: x.kind === 'merged' ? 'dim' : 'text' }
   })
-  if (hidden) rows.push({ kind: 'more', col: 0, lines: [], tee: false, cells: [], segs: [{ text: fitText(`${' '.repeat(indent)}+${hidden} more`, w), tone: 'dim' }], label: [{ text: `+${hidden} more`, tone: 'dim' }], tone: 'dim' })
+  const more: LiveSeg[] = [{ text: `+${hidden} more`, tone: 'dim' }]
+  if (hidden) rows.push({ kind: 'more', col: 0, lines: [], tee: false, cells: [], segs: [{ text: fitText(`${' '.repeat(indent)}+${hidden} more`, w), tone: 'dim' }], label: more, short: more, tone: 'dim' })
   const first = layout[0]
   const drops = first ? first.cells.flatMap((c, i) => (c === 'none' || c === 'line' ? [] : [i])) : []
   return { head, main, name, commits: shown, step, indent, right: right.trim(), drops, rows }

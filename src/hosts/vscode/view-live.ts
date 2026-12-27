@@ -125,16 +125,32 @@ function panelSegs(xs: readonly LiveSeg[]): PanelSeg[] {
   return xs.map((x, i) => ({ text: i ? x.text : x.text.replace(/^\s+/, ''), tone: x.tone })).filter(x => x.text)
 }
 
-/** Claude Code's Branches section (core's liveBranchBlocks) in its widest wording: the client cuts what doesn't fit. */
+/** T-2047: how many commits a phone's Branches main line draws at most (the newest). */
+const PHONE_BRANCH_COMMITS = 4
+
+/** Claude Code's Branches section (core's liveBranchBlocks) in its widest wording: the client cuts what doesn't fit;
+ *  T-2047: each block also carries its phone form (`phone`), core's block with at most PHONE_BRANCH_COMMITS commits and
+ *  each row's shortest words, for a narrow screen. A block exists or not whatever the width, so the two line up. */
 export function panelBranches(view: Parameters<typeof liveBranchBlocks>[0], nowMs: number): PanelBranches[] {
-  return liveBranchBlocks(view, nowMs, 200).map(b => ({
+  const phone = liveBranchBlocks(view, nowMs, 200, PHONE_BRANCH_COMMITS)
+  return liveBranchBlocks(view, nowMs, 200).map((b, i) => {
+    const p = phone[i]
+    return {
+      ...panelBlock(b, r => r.label),
+      ...(p ? { phone: { ...panelBlock(p, r => r.short), ...(p.repoHead ? { repo: panelSegs(p.repoHead.slice(0, 1)) } : {}), right: '' } } : {}),
+    }
+  })
+}
+
+function panelBlock(b: ReturnType<typeof liveBranchBlocks>[number], words: (r: ReturnType<typeof liveBranchBlocks>[number]['rows'][number]) => readonly LiveSeg[]): PanelBranches {
+  return {
     ...(b.repoHead ? { repo: panelSegs(b.repoHead) } : {}),
     name: b.name,
     commits: b.commits.length,
     right: b.right,
     drops: b.drops,
-    rows: b.rows.map(r => ({ ...(r.id ? { id: r.id } : {}), kind: r.kind, ...(r.cells.length ? { cells: r.cells } : {}), segs: panelSegs(r.label), ...(r.tone === 'dim' ? { dim: true as const } : {}) })),
-  }))
+    rows: b.rows.map(r => ({ ...(r.id ? { id: r.id } : {}), kind: r.kind, ...(r.cells.length ? { cells: r.cells } : {}), segs: panelSegs(words(r)), ...(r.tone === 'dim' ? { dim: true as const } : {}) })),
+  }
 }
 
 /** Claude Code's Today section (core's liveTodayRows) for each of its ranges, so the client switches without asking;
