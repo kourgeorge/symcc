@@ -489,21 +489,19 @@ export function depHighlight(graph: Pick<DepGraph, 'nodes' | 'edges'>, activeId:
 }
 
 /**
- * Collapsible Dependencies DAG section for the Now tab (`WorkViews`).
+ * Collapsible Dependencies DAG section for the Tasks tab; it starts closed (T-2095).
  */
 export function DependenciesPanel({
   tasks,
   selectedTaskId,
   onSelectTask,
   onOpenBoard,
-  stacked = false,
   openLabel = 'Open on Tasks',
 }: {
   tasks: readonly PanelTask[]
   selectedTaskId: string | null
   onSelectTask: (id: string) => void
   onOpenBoard: (id: string) => void
-  stacked?: boolean
   /** the selected node's footer button */
   openLabel?: string
 }) {
@@ -524,7 +522,8 @@ export function DependenciesPanel({
   }
 
   return (
-    <Collapsible heading="Dependencies" open={!stacked && graph.totalEdges > 0} className="view is-deps">
+    // T-2095: starts closed; Collapsible keeps the owner's open over new board views
+    <Collapsible heading="Dependencies" className="view is-deps">
       {graph.linkedCount > 0 && (
         <Badge slot="decorations" variant="counter">
           {graph.linkedCount}
