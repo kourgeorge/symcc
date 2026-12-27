@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **Folds**: on the Tasks tab Dependencies starts closed (and stays open once opened); on the Now tab Running starts
-  open, also on a narrow page (T-2095).
+- **Folds**: on the Tasks tab Dependencies starts closed (and stays open once opened, also after a task page and
+  Back); on the Now tab Running starts open, also on a narrow page (T-2095).
 
 ## 0.8.0
 

@@ -6343,6 +6343,35 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     expect(html).toContain('<div class="task-body">')
   })
 
+  test('T-2095: Dependencies starts closed, and the owner opening it lasts over a task page and Back', async () => {
+    const b = await board()
+    const deps = (tree: Renderable) => findVNode(tree, v => v.props.openLabel === 'Open task')!
+    let tree = b.draw()
+    expect(deps(tree).props.open).toBeUndefined()
+    hookSlots = b.slots
+    try {
+      ;(deps(tree).props.onToggle as (e: unknown) => void)({ detail: { open: true } })
+    } finally {
+      hookSlots = null
+    }
+    tree = b.draw()
+    expect(deps(tree).props.open).toBe(true)
+    // a node's click opens its task's page in the list's place; Back draws a new Dependencies, still open
+    hookSlots = b.slots
+    try {
+      ;(deps(tree).props.onSelectTask as (id: string) => void)('T-6')
+    } finally {
+      hookSlots = null
+    }
+    tree = b.draw()
+    expect(b.pageOf(renderToHtml(tree))).toBe('T-6')
+    b.press(tree, v => v.props['data-action'] === 'tasks-back')
+    tree = b.draw()
+    expect(b.pageOf(renderToHtml(tree))).toBeUndefined()
+    expect(deps(tree).props.open).toBe(true)
+    expect(deps(b.draw(viewOf([...tasks]))).props.open).toBe(true)
+  })
+
   test('Back returns to the list with the same filter, groups and the row focused', async () => {
     const b = await board()
     let tree = b.draw()

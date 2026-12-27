@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { byTaskId, strongGroups } from '../../../../engine/core/dep-facts'
 import type { PanelDepStatus, PanelTask } from '../../protocol'
 import { Icon, Linked } from './parts'
-import { Badge, Collapsible } from './ui'
+import { Badge, Collapsible, type CollapsibleToggleEvent } from './ui'
 import './deps.css'
 
 export type DepNodeCue = 'ready' | 'waiting' | 'stuck' | 'cycle' | 'active' | 'paused' | 'failed' | 'done' | 'dropped' | 'missing'
@@ -497,6 +497,8 @@ export function DependenciesPanel({
   onSelectTask,
   onOpenBoard,
   openLabel = 'Open on Tasks',
+  open,
+  onToggle,
 }: {
   tasks: readonly PanelTask[]
   selectedTaskId: string | null
@@ -504,6 +506,9 @@ export function DependenciesPanel({
   onOpenBoard: (id: string) => void
   /** the selected node's footer button */
   openLabel?: string
+  /** the owner's open or close, kept by the caller over a task page; unset starts closed */
+  open?: boolean
+  onToggle?: (e: CollapsibleToggleEvent) => void
 }) {
   const [showDone, setShowDone] = useState(false)
   const [showStandalone, setShowStandalone] = useState(false)
@@ -522,8 +527,7 @@ export function DependenciesPanel({
   }
 
   return (
-    // T-2095: starts closed; Collapsible keeps the owner's open over new board views
-    <Collapsible heading="Dependencies" className="view is-deps">
+    <Collapsible heading="Dependencies" open={open} onVscCollapsibleToggle={onToggle} className="view is-deps">
       {graph.linkedCount > 0 && (
         <Badge slot="decorations" variant="counter">
           {graph.linkedCount}

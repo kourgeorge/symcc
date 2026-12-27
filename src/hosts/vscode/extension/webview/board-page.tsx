@@ -152,7 +152,7 @@ export function Board({ view, steps, focus, from, onSay, onTask, onOpenSession, 
       {!tasks.length && <p className="empty">{f ? `No task matches “${filter}”.` : ALL_CLEAR.join(' ')}</p>}
       {shown.map(group)}
       {/* T-1908: the dependency graph of every task, whatever the filter; a node opens its task's page here */}
-      <DependenciesPanel tasks={view.tasks} selectedTaskId={rowFocus?.id ?? null} onSelectTask={openPage} onOpenBoard={openPage} openLabel="Open task" />
+      <DependenciesPanel tasks={view.tasks} selectedTaskId={rowFocus?.id ?? null} onSelectTask={openPage} onOpenBoard={openPage} openLabel="Open task" open={opened.deps} onToggle={toggled('deps', false)} />
     </div>
   )
 }
