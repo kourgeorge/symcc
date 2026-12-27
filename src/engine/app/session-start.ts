@@ -15,7 +15,7 @@ import { loadKinds } from './kinds'
 import { scheduleScouts, seedExampleScouts } from './scouts'
 import { S, onHere, loadVersion, timers, beats, workers, queuedWorkers, finishing, approving, scoutRuns } from './state'
 import { startLagTimer } from './slow-log'
-import { path, load, saveMigrated, startWait, boardMtime } from './store'
+import { path, load, saveMigrated, startWait, boardMtime, lastSavedBoardText } from './store'
 import { everyMs } from './limits'
 import { projectRoot, sessionFolder, isWorkerFolder } from './project-root'
 import { openPane } from './open'
@@ -202,7 +202,8 @@ let watchOn: boolean | null = null
  * seconds. T-1938: and when the board turned paused or symcc disabled since the last look, so the pump (reconcileOwn)
  * stops every worker, scout and check. The driver's own writes carry no requests (it only takes them off) and match
  * its workers, so they pump nothing (its own pause or disable leaves nothing running here, so it pumps nothing); the file is read
- * as text, so the session's own load and publish state are untouched.
+ * as text, so the session's own load and publish state are untouched. T-2064: a file another window changed (its text is
+ * not this session's last save) is loaded and drawn, so the panel shows it at once (a question answered there leaves it).
  */
 export async function boardWatchTick(host: Host): Promise<void> {
   if (watchBusy || !S.driving || S.followOnly || S.guardOnly || !S.startupDone) return
@@ -224,7 +225,15 @@ export async function boardWatchTick(host: Host): Promise<void> {
     const gone = workerGone(raw?.tasks)
     // only with something of its own still running: the driver's own pause or disable already stopped everything
     const stopped = (raw ? boardStopped(raw) : false) && runsAnything()
+    // T-2064: another window's change this session has not drawn (a question answered on its board, say) is drawn
+    // here, so the panel drops it now; the driver's own saves (the same text again too) are not. It is drawn but not
+    // counted as seen (S.boardMtime), so serve's own look at another process's change (T-1715) still pumps for it
     if ((Array.isArray(reqs) && reqs.length) || gone || stopped) await pump(host)
+    if (m !== S.boardMtime && text && text !== lastSavedBoardText()) {
+      const seen = S.boardMtime
+      await publish(host, await load(host))
+      S.boardMtime = seen
+    }
   } catch {
     // a failed look waits for the next one
   } finally {
