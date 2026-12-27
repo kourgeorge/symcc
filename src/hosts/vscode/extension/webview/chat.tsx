@@ -18,6 +18,7 @@ import {
   useAui,
   useAuiState,
   useExternalStoreRuntime,
+  useThreadViewportStore,
   type AppendMessage,
   type ThreadMessageLike,
   type TriggerItem,
@@ -164,8 +165,12 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, band = [], busy, le
   const messages = useMemo(() => streamMessages(chat, news, lanes, busy, turn, now, clearedMs, only, asks), [chat, news, lanes, busy, turn, now, clearedMs, only, asks])
   // T-1954: the dock's selected question (its tab)
   const [pick, setPick] = useState<DockPick>({ index: 0 })
+  // T-2044: sending takes the chat to its bottom on every host, even when the owner had scrolled up; assistant-ui's
+  // viewport then follows what grows below (the message, the lead's reply) until the owner scrolls up again.
+  const toBottom = useRef<(() => void) | null>(null)
 
   const onNew = async (m: AppendMessage) => {
+    toBottom.current?.()
     resetHistory.current?.()
     onDraftChange?.('')
     const queue = queueNext.current
@@ -207,6 +212,7 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, band = [], busy, le
             </div>
           )}
           <ThreadPrimitive.Viewport className="stream" aria-label="The lead and the board" aria-live="polite" aria-relevant="additions">
+            <BottomOnSend to={toBottom} />
             <div className="stream-in">
               {!messages.length && !only && (
                 <div className="stream-empty">
@@ -228,6 +234,13 @@ export function LeadChat({ chat, news, clearedMs = 0, lanes, band = [], busy, le
 }
 
 const renderMessage = () => <OneMessage />
+
+/** Hands LeadChat the viewport's own scroll to the bottom, which also makes it follow the bottom again as it grows. */
+function BottomOnSend({ to }: { to: MutableRefObject<(() => void) | null> }) {
+  const viewport = useThreadViewportStore()
+  to.current = () => viewport.getState().scrollToBottom({ behavior: 'auto' })
+  return null
+}
 
 /** What assistant-ui keeps of a message that OneMessage reads. */
 type AuiMessage = { role?: string; content?: readonly { type: string; text?: string }[]; attachments?: readonly unknown[]; submission?: { attachments?: readonly unknown[] }; metadata?: { custom?: Record<string, unknown> } }
