@@ -104,6 +104,10 @@ test('one task end to end on Cursor: the worker is an SDK agent in its worktree,
       expect(t.text).not.toContain('### Your rules (from')
     }
     expect(leadAgent.options.cwd).toBe(repo)
+    // T-2052: the lead (only) has the rules tool, and it reads the same file
+    expect(Object.keys(leadAgent.tools)).toContain('rules')
+    for (const a of others) expect(Object.keys(a.tools)).not.toContain('rules')
+    expect(await leadAgent.tools.rules!.execute({})).toContain('1. VSC-RULE: give +30 min.')
   } finally {
     await s.close()
     await rm(repo, { recursive: true, force: true })
