@@ -84,11 +84,13 @@ test("the board's settings come in the board's categories with their hints, each
   expect(groups.map(g => [g.title, g.hint])).toEqual([
     ['Work', 'How work runs: the mode, how many workers, how long and how often they retry.'],
     ['Checks before merging', 'The tests and checks a change passes before it is merged.'],
+    ['Workers', 'The worker roles and the task types.'],
     ['Board and alerts', 'The board panel and how symcc tells you things.'],
   ])
   expect(groups.map(g => g.settings.map(x => x.name))).toEqual([
     ['mode', 'max_parallel', 'max_minutes', 'auto_retries', 'enabled'],
     ['test_sets', 'test_minutes', 'tests_with_changes', 'checker', 'container'],
+    [],
     ['notify', 'open_on_start', 'archive_days'],
   ])
   expect(settingOf(v, 'mode')).toEqual({

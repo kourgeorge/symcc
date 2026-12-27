@@ -125,8 +125,14 @@ function cleanRule(s: unknown): { text?: string; why?: string } {
   return { text: t }
 }
 
-/** The rule already there that says what `text` says (sameLesson), other than `but`. */
-const repeatOf = (rules: LeadRule[], text: string, but?: LeadRule) => rules.find(x => x !== but && sameLesson(x.text, text))
+/** The words of `s`, lower case, for comparing (case, spacing and punctuation left out; a text with no letters or digits stays as it is). */
+const ruleWords = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() || s.trim().toLowerCase()
+
+/**
+ * T-2070: the rule already there (in any part, other than `but`) with the same words as `text`. A longer or narrower
+ * rule ("… on a security task", "but decide it when …") is not a repeat, so the lead can save exceptions.
+ */
+const repeatOf = (rules: LeadRule[], text: string, but?: LeadRule) => rules.find(x => x !== but && ruleWords(x.text) === ruleWords(text))
 
 /** `lines` with `line` (a rule) added at the end of part `part` (the part's heading is added, in the three parts' order, when it is missing). */
 function insertRule(lines: string[], part: LeadRulesPart, line: string): string[] {
@@ -156,7 +162,7 @@ function insertRule(lines: string[], part: LeadRulesPart, line: string): string[
 /** The file's text made from `lines`, ending with one newline. */
 const textOf = (lines: string[]) => `${lines.join('\n').replace(/\s+$/, '')}\n`
 
-/** add: `rule` at the end of part `part`; refused when it is empty, looks secret, or repeats a rule there (in any part). */
+/** add: `rule` at the end of part `part`; refused when it is empty, looks secret, or has the same words as a rule there (in any part). */
 export function leadRuleAdd(text: string | null | undefined, part: unknown, rule: unknown): { text?: string; added?: string; part?: LeadRulesPart; why?: string } {
   const p = leadRulesPartOf(part)
   if (!p) return { why: `part must be one of ${LEAD_RULES_PARTS.map(x => `"${x}"`).join(', ')}` }
@@ -177,7 +183,7 @@ export function leadRuleRemove(text: string | null | undefined, which: unknown):
   return { text: textOf(lines), removed: f.rule }
 }
 
-/** replace: `by` in the place of the rule `which` names; with `part` another than its own, it moves to the end of that part. Refused when `by` repeats another rule. */
+/** replace: `by` in the place of the rule `which` names; with `part` another than its own, it moves to the end of that part. Refused when `by` has the same words as another rule. */
 export function leadRuleReplace(text: string | null | undefined, which: unknown, by: unknown, part?: unknown): { text?: string; old?: LeadRule; now?: string; part?: LeadRulesPart; why?: string } {
   const rules = leadRulesOf(text)
   const f = leadRuleFind(rules, which)

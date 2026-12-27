@@ -509,7 +509,7 @@ test('T-2027: /symcc-web --tunnel (and keep --tunnel) starts with --tunnel and s
   // on a running board without one, --tunnel says how to get one and starts nothing
   const again = await web(w, '--tunnel')
   expect(w.starts.length).toBe(1)
-  expect(again).toContain('/symcc-web --tunnel, starts it with one')
+  expect(again.split('\n')[1]).toBe('Tunnel: none. This board started without one; /symcc-web stop, then /symcc-web --tunnel starts it with one.')
   await web(w, 'stop')
   const said = await web(w, '--tunnel')
   expect(w.starts[1]!.includes('--tunnel')).toBe(true)
@@ -519,4 +519,85 @@ test('T-2027: /symcc-web --tunnel (and keep --tunnel) starts with --tunnel and s
   await web(w, 'keep --tunnel')
   expect(w.starts[2]!.includes('--tunnel')).toBe(true)
   expect(w.starts[2]!.includes('--owner-pid')).toBe(false)
+})
+
+// T-2069: the missing-cloudflared note as serve-web.ts and web-bind.ts put it in web.json (web-tunnel.ts's missingLine on macOS)
+const LAN = 'Anyone on your network who has this link can control the board.'
+const MISSING = 'No link from anywhere: cloudflared is not installed (brew install cloudflared); the board runs on this machine and Wi-Fi only.'
+const count = (text: string, part: string) => text.split(part).length - 1
+
+test('T-2069: /symcc-web --tunnel on a bound board without cloudflared says "Tunnel: none." second, with the install and the VS Code stop step, once', async () => {
+  const w = boundWorld()
+  const info = JSON.parse(w.files.get(INFO)!)
+  w.files.set(INFO, JSON.stringify({ ...info, warning: `${LAN} ${MISSING}` }))
+  for (const args of ['--tunnel', '']) {
+    const said = await web(w, args)
+    const lines = said.split('\n')
+    expect(lines[1]).toBe('Tunnel: none. cloudflared is not installed: run brew install cloudflared, then symcc: Stop web board in VS Code and /symcc-web --tunnel again.')
+    expect(count(said, 'cloudflared is not installed')).toBe(1)
+    expect(said).toContain(LAN)
+    for (const u of w.urls) expect(said).toContain(u)
+  }
+  // a bound board with no tunnel note and --tunnel: it started without one
+  w.files.set(INFO, JSON.stringify({ ...info, warning: LAN }))
+  expect((await web(w, '--tunnel')).split('\n')[1]).toBe('Tunnel: none. This board started without one; symcc: Stop web board in VS Code, then /symcc-web --tunnel starts it with one.')
+  // no address in time
+  w.files.set(INFO, JSON.stringify({ ...info, warning: `${LAN} No link from anywhere yet: cloudflared gave no address in time.` }))
+  const late = await web(w, '--tunnel')
+  expect(late.split('\n')[1]).toBe('Tunnel: none yet. cloudflared gave no address in time; see the log.')
+  expect(count(late, 'no address in time')).toBe(1)
+  expect(w.starts).toEqual([])
+})
+
+test('T-2069: /symcc-web --tunnel on a running board without a tunnel link says "Tunnel: none." second with the /symcc-web stop step; the next call still works', async () => {
+  const w = world()
+  await web(w)
+  for (const args of ['--tunnel', 'keep --tunnel']) {
+    const said = await web(w, args)
+    const lines = said.split('\n')
+    expect(lines[0]).toContain('already running')
+    expect(lines[1]).toBe('Tunnel: none. This board started without one; /symcc-web stop, then /symcc-web --tunnel starts it with one.')
+    expect(lines[2]).toMatch(/^ {2}http:\/\/127\.0\.0\.1:/)
+  }
+  expect(w.starts.length).toBe(1)
+  // the running board's web.json says cloudflared is missing: that line instead, said once
+  const info = JSON.parse(w.files.get(INFO)!)
+  w.files.set(INFO, JSON.stringify({ ...info, warning: `${LAN} ${MISSING}` }))
+  const missing = await web(w, '--tunnel')
+  expect(missing.split('\n')[1]).toBe('Tunnel: none. cloudflared is not installed: run brew install cloudflared, then /symcc-web stop and /symcc-web --tunnel again.')
+  expect(count(missing, 'cloudflared is not installed')).toBe(1)
+})
+
+test('T-2069: a fresh /symcc-web --tunnel start that got no tunnel link says "Tunnel: none." second', async () => {
+  const w = world()
+  const run = w.host.run
+  w.host.run = async (argv, o) => {
+    const r = await run(argv, o)
+    if (argv.includes('--background')) {
+      const info = JSON.parse(w.files.get(INFO)!)
+      w.files.set(INFO, JSON.stringify({ ...info, urls: info.urls.filter((u: string) => !u.includes('trycloudflare')), warning: `${LAN} ${MISSING}` }))
+    }
+    return r
+  }
+  const said = await web(w, '--tunnel')
+  expect(said.split('\n')[0]).toContain('Started the web board')
+  expect(said.split('\n')[1]).toBe('Tunnel: none. cloudflared is not installed: run brew install cloudflared, then /symcc-web stop and /symcc-web --tunnel again.')
+  expect(count(said, 'cloudflared is not installed')).toBe(1)
+})
+
+test('T-2069: with a trycloudflare link there is no Tunnel line; without --tunnel the answer is as before', async () => {
+  const w = world()
+  const plain = await web(w)
+  expect(plain).not.toContain('Tunnel:')
+  expect(plain.split('\n')[1]).toBe('  http://127.0.0.1:9101/?token=tok4101')
+  const again = await web(w)
+  expect(again).not.toContain('Tunnel:')
+  expect(again.split('\n')[1]).toBe('  http://127.0.0.1:9101/?token=tok4101')
+  await web(w, 'stop')
+  const withLink = await web(w, '--tunnel')
+  expect(withLink).toContain('trycloudflare.com')
+  expect(withLink).not.toContain('Tunnel:')
+  expect(await web(w, '--tunnel')).not.toContain('Tunnel:')
+  const b = boundWorld()
+  expect(await web(b)).not.toContain('Tunnel:')
 })
