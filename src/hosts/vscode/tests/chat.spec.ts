@@ -7911,3 +7911,30 @@ describe('T-2072: a multi-line board note (the /symcc-web reply) keeps one line 
     expect(shown(markdownsOf(Markdown({ text: 'one\ntwo' }) as unknown as VNode)[0]!)).toEqual(['one two'])
   })
 })
+describe("T-2079: the lead's live turn keeps long tool text inside the chat column", () => {
+  const long = `cd /tmp/drk && pdftoppm -r 300 -png f6.pdf h6 && for f in h6-*.png; do tesseract "$f" - -l heb+eng; done | grep -n -E 'שלום|${'a'.repeat(200)}' f6ocr.txt | head`
+  const rule = (css: string, sel: string) => new RegExp(`(?:^|\\n|\\})\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+  const unescape = (s: string) => s.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+
+  test('the running step line has the whole command in its title', async () => {
+    const { LiveTurn } = await loadChat()
+    const html = renderToHtml(LiveTurn({ steps: [{ atMs: Date.now(), kind: 'tool', tool: 'bash', callId: 'b1', status: 'running', text: long }] }))
+    expect(unescape(/class="fold-head"[^>]*title="([^"]*)"/.exec(html)?.[1] ?? '')).toBe(`bash: ${long}`)
+  })
+
+  test('the turn, its folds and the working line can shrink; one-line heads clip, expanded steps wrap', async () => {
+    const css = await webviewCss('chat.css')
+    const box = /\.msg\.live,\s*\.turn-work,\s*\.fold \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(box).toContain('min-width: 0')
+    expect(box).toContain('max-width: 100%')
+    const head = rule(css, '.fold-head')
+    for (const want of ['min-width: 0', 'max-width: 100%', 'overflow: hidden']) expect(`.fold-head: ${head}`).toContain(want)
+    const words = rule(css, '.fold-head > span:first-of-type')
+    for (const want of ['min-width: 0', 'overflow: hidden', 'text-overflow: ellipsis', 'white-space: nowrap', 'unicode-bidi: isolate']) expect(`head words: ${words}`).toContain(want)
+    expect(rule(css, '.tool-steps li')).not.toContain('nowrap')
+    const code = rule(css, '.tool-steps code')
+    for (const want of ['min-width: 0', 'white-space: pre-wrap', 'overflow-wrap: anywhere', 'unicode-bidi: isolate']) expect(`step code: ${code}`).toContain(want)
+    const working = rule(css, '.working')
+    for (const want of ['flex-wrap: wrap', 'min-width: 0']) expect(`.working: ${working}`).toContain(want)
+  })
+})

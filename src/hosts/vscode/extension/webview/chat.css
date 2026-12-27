@@ -376,6 +376,13 @@
   color: var(--bad);
 }
 
+/* T-2079: the lead's turn, its folds and step lines stay inside the chat column, however long a tool's text is */
+.msg.live,
+.turn-work,
+.fold {
+  min-width: 0;
+  max-width: 100%;
+}
 .turn-work {
   display: flex;
   flex-direction: column;
@@ -385,7 +392,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   max-width: 100%;
+  overflow: hidden;
   height: 22px;
   padding: 0 6px 0 2px;
   margin-left: -2px;
@@ -397,6 +406,8 @@
   cursor: pointer;
 }
 .fold-head > span:first-of-type {
+  min-width: 0;
+  unicode-bidi: isolate;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -406,6 +417,7 @@
   background: var(--tool-hover);
 }
 .fold-head .codicon {
+  flex: none;
   font-size: 14px;
 }
 .fold.live .fold-head {
@@ -430,20 +442,31 @@
 }
 .tool-steps li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
+  min-width: 0;
   min-height: 20px;
+  padding: 2px 0;
   font-size: 12px;
-  white-space: nowrap;
+  line-height: 16px;
+}
+.tool-steps .codicon,
+.tool-steps b {
+  flex: none;
 }
 .tool-steps .codicon {
   font-size: 13px;
   color: var(--dim);
 }
+.tool-steps b {
+  white-space: nowrap;
+}
 .tool-steps code {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  unicode-bidi: isolate;
   background: none;
   padding: 0;
   color: var(--dim);
@@ -460,8 +483,10 @@
 }
 .working {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
+  min-width: 0;
   margin-top: 4px;
   font-size: 12px;
 }
