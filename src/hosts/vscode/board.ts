@@ -113,6 +113,21 @@ export type Board = {
   leadSession: NonNullable<LeadChatOptions['saved']>
 }
 
+/**
+ * T-2076: file `file`'s part of unified diff `patch` (from its "diff --git" line to the next one), '' when it has none.
+ * `file` is named as `git diff --numstat` names it (worktrees.ts parseNumstat): a rename by its new path, a name git
+ * quotes ("\303\251.txt") with its quotes.
+ */
+export function filePatch(patch: string, file: string): string {
+  const q = file.startsWith('"')
+  const a = q ? `"a/${file.slice(1)}` : `a/${file}`
+  const b = q ? `"b/${file.slice(1)}` : `b/${file}`
+  const parts = patch.split(/^(?=diff --git )/m).filter(p => p.startsWith('diff --git '))
+  const head = (p: string) => p.split('\n', 1)[0]!
+  const part = parts.find(p => head(p) === `diff --git ${a} ${b}`) ?? parts.find(p => head(p).endsWith(` ${b}`))
+  return part ? `${part.replace(/\n+$/, '')}\n` : ''
+}
+
 export function openBoard(o: BoardOptions): Board {
   const s = o.session
   const service = o.choices.find(c => c.id === o.agents)?.name ?? o.agents
@@ -274,8 +289,9 @@ export function openBoard(o: BoardOptions): Board {
       )
   }
 
-  /** Does `action` on worktree `dir`; answers a word for the owner ('' when what happened shows by itself). */
-  const worktreeAction = async (dir: string, action: WorktreeAction, file?: string): Promise<string> => {
+  /** Does `action` on worktree `dir`; answers a word for the owner ('' when what happened shows by itself). `web` (T-2076):
+   *  a web board's tab, which has no editor diff: a file's diff comes as text (its part of the worktree's diff). */
+  const worktreeAction = async (dir: string, action: WorktreeAction, file?: string, web = false): Promise<string> => {
     const name = basename(dir)
     if (action === 'window') o.editor({ do: 'open-folder', path: dir })
     else if (action === 'terminal') o.editor({ do: 'terminal', cwd: dir, name: `${name} worktree` })
@@ -284,7 +300,11 @@ export function openBoard(o: BoardOptions): Board {
       o.editor({ do: 'copy', text: dir })
       return "Copied the folder's path."
     } else if (action === 'changes') o.editor({ do: 'show-text', name: `${name} changes.diff`, language: 'diff', content: await s().worktrees.diff(dir) })
-    else if (action === 'file' && file) {
+    else if (action === 'file' && file && web) {
+      const text = filePatch(await s().worktrees.diff(dir), file)
+      if (!text) throw new Error(`There are no changes git can show for ${file} in ${name}.`)
+      o.editor({ do: 'show-text', name: `${name} ${file}.diff`, language: 'diff', content: text })
+    } else if (action === 'file' && file) {
       const there = await stat(join(dir, file)).then(
         () => true,
         () => false,
@@ -469,10 +489,19 @@ export function openBoard(o: BoardOptions): Board {
       if (text === null) throw new Error(`Could not read ${m.path}.`)
       return text
     }
-    if (m.type === 'worktree') return worktreeAction(m.path, m.action, m.file)
+    if (m.type === 'worktree') return worktreeAction(m.path, m.action, m.file, web)
     // T-1953: a done task's merged files: read for its page; opened in the editor's own diff (one file, or all of them)
     if (m.type === 'merged-read') {
       await s().mergedRead(m.task)
+      return ''
+    }
+    // T-2076: a web board's tab has no editor diff: the file's diff (or each file's) as text, from the engine's own
+    // per-file diff (/<name>-task T-n diff <file>, as Show changes builds it)
+    if (m.type === 'diff-ref' && web) {
+      const ref = await s().diffRef(m.task, m.file)
+      const files = m.file ? [m.file] : ref.files.flatMap(f => (f.old ? [f.old, f.path] : [f.path]))
+      const each = await Promise.all(files.map(f => s().command(`${S.N.name}-task`, `${m.task} diff ${f}`, { opens: false })))
+      o.editor({ do: 'show-text', name: m.file ? `${m.task} ${m.file}.diff` : `${m.task} changes.diff`, language: 'diff', content: each.join('\n\n') })
       return ''
     }
     if (m.type === 'diff-ref') {
