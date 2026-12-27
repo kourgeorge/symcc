@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>symcc turns your coding agent into an agent organization you run by talking to it: a lead, workers in their own copies of the code, scouts and a checker. Every change is checked before it counts.</b>
+  <b>An agent organization for coding, run by talking: a lead, workers in isolated git worktrees, a checker, tests before every merge, and scouts. Works in Claude Code, Copilot CLI, OpenCode, VS Code and Cursor, with a live board on the web and phone.</b>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@ One coding agent does one thing at a time, and you have to check everything it w
 - **Scouts.** Helpers on a timer look for bugs, missing tests and old packages while you are away.
 - **Organizational memory.** Agents suggest short notes about the project for the next agents.
 
-It works in Claude Code, OpenCode, GitHub Copilot CLI, and VS Code or Cursor.
+It works in Claude Code, OpenCode, GitHub Copilot CLI, and VS Code or Cursor. You can follow the board in a browser too, also on your phone.
 
 <p align="center">
   <img src="docs/architecture.svg" alt="How symcc works: you talk to the lead, it puts tasks on the board, workers build them in parallel, and scouts find the next job" width="860">
@@ -57,10 +57,14 @@ Each link has what you need first, the commands, how to start and update, and co
 
 - **Checked work.** Each worker has its own copy of the code and a list of files it may change. Nothing merges until your tests pass; a checker can try to break each change first.
 - **Several repos, one board.** Put the board in a folder that holds your repos. Each task names its project and is worked on, tested and merged in that repo alone.
-- **Organizational memory.** Agents suggest short notes about the project, and the lead keeps the useful ones for the next agents.
-- **Scouts.** Helpers on a timer look for bugs, missing tests and old packages while you are away. The lead turns what they find into tasks.
-- **Works from a chat app.** You can talk to the lead from a chat app, such as Slack through DAM.
-- **Several clients.** The same board and lead in Claude Code, OpenCode, Copilot CLI, and VS Code or Cursor.
+- **Organizational memory.** Agents suggest short notes about the project, and the lead keeps the useful ones for the next agents. See [Organizational memory](https://kourgeorge.github.io/symcc/org-mem.html).
+- **Your rules for the lead.** `.symcc/lead.md` holds your rules in three parts: Decide on your own, Always ask, and How to work. The org-reflection scout suggests rules from how you work, and you pick Apply or Skip for each. See [Your rules for the lead](https://kourgeorge.github.io/symcc/tasks.html#your-rules-for-the-lead-symccleadmd).
+- **Scouts.** Helpers on a timer look for bugs, missing tests and old packages while you are away. The lead turns what they find into tasks. See [Scouts](https://kourgeorge.github.io/symcc/scouts.html).
+- **A board on the web and your phone.** Type `/symcc-web` and open its link in a browser. On a phone the board has tabs at the bottom (Chat, Now, Tasks, Scouts, More). In VS Code or Cursor, `/symcc-web bind` shares one live chat, lead and queue between the editor and the browser. See [The web board](https://kourgeorge.github.io/symcc/clients.html#7-the-web-board-in-your-phones-browser) and [VS Code's own chat on the web](https://kourgeorge.github.io/symcc/clients.html#vs-codes-own-chat-on-the-web).
+- **Voice and chimes.** When a task is done or needs you, symcc says it out loud ("symcc: T-3 done") or plays a short chime. The web board plays it in the browser too. Pick it with the `notify` setting. See [the board](https://kourgeorge.github.io/symcc/board.html#live-status-seeing-the-board).
+- **A Settings page in VS Code.** The board's Settings page holds every setting, your models and keys. Its **Web board** part starts or stops the web board and lets you copy its links. See [Settings](https://kourgeorge.github.io/symcc/reference.html#settings) and [the Web board part](https://kourgeorge.github.io/symcc/clients.html#vs-codes-own-chat-on-the-web).
+- **Works from a chat app.** You can talk to the lead from a chat app, such as Slack through DAM. See [Chat apps](https://kourgeorge.github.io/symcc/clients.html#chat-apps).
+- **Several clients.** The same board and lead in Claude Code, OpenCode, Copilot CLI, VS Code or Cursor, and the web board.
 
 ## Built with symcc
 
