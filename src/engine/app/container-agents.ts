@@ -6,8 +6,9 @@
 // A host whose agents already are processes (it has stopLeftovers: the Node host) does its own containers (src/hosts/node/main.ts).
 // Agents in containers are no host subagents: the host's tool hooks (symcc's guard) never see them, and the merge-time scope check stays.
 // They have no symcc tools (no ask_owner): a question is the worker's report, as on the Node host.
-import type { Host } from '../host'
-import { S, nameHooks } from './state'
+import { type Host, setupError } from '../host'
+import { withoutSymccTools } from '../core/prompts'
+import { S, nameHooks, toolName } from './state'
 import { processAgents, type AgentRunner, type ProcessAgents } from '../process/agents'
 import { containerProgram, containerRunner, imageChecker } from '../process/container-runner'
 import { hostProcessSystem } from '../process/host-system'
@@ -45,7 +46,7 @@ function make(): Instance {
   const hs = hostProcessSystem(() => cur!, folder)
   const image = { v: '' }
   const names = new Map<string, { prog: string; name: string }>()
-  const base = (): AgentRunner => containerRunner(hs.system, { image: image.v, root: S.root, session })
+  const base = (): AgentRunner => containerRunner(hs.system, { image: image.v, root: S.root, session, projects: Object.values(S.projects) })
   const checkImage = imageChecker(hs.system)
   const runner: AgentRunner = {
     name: 'container',
@@ -86,7 +87,7 @@ async function check(inst: Instance, host: Host): Promise<void> {
       told = text
       host.ui.toast(text)
     }
-    throw new Error(text)
+    throw setupError(text, true)
   }
   const login = (await host.env('CLAUDE_CODE_OAUTH_TOKEN').catch(() => undefined)) || (await host.env('ANTHROPIC_API_KEY').catch(() => undefined))
   if (!login) return problem(NO_LOGIN_TEXT)
@@ -118,8 +119,12 @@ export function adoptContainerAgents(host: Host): void {
       const inst = await ensure()
       inst.image.v = image
       await check(inst, host)
-      // a scout has no folder of its own: it sees the project, read-only
-      const input = { ...a, cwd: a.cwd ?? S.root }
+      // the image check runs before the commands below are fetched: a slow one (an image pull) would outlast their answers
+      const problem = await inst.runner.check?.()
+      if (problem) throw setupError(problem, true)
+      // a scout has no folder of its own: it sees the project, read-only. The prompt was written with this host's tool
+      // names, which a container agent doesn't have: its ask line says to write the question in the report instead.
+      const input = { ...a, cwd: a.cwd ?? S.root, prompt: withoutSymccTools(a.prompt, toolName) }
       // the commands the runner asks for (git, the container program, files) are fetched first, so its sync calls find their answers
       await inst.settle(() => inst.runner.command(input))
       return inst.agents.spawn(input)
