@@ -47,7 +47,7 @@ function make(): Instance {
   const image = { v: '' }
   const names = new Map<string, { prog: string; name: string }>()
   const base = (): AgentRunner => containerRunner(hs.system, { image: image.v, root: S.root, session, projects: Object.values(S.projects) })
-  const checkImage = imageChecker(hs.system)
+  const checkImage = imageChecker(hs.system, undefined, { root: () => S.root, session: () => session })
   const runner: AgentRunner = {
     name: 'container',
     // T-1526: the image is checked once; the owner is told once per message
