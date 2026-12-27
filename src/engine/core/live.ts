@@ -25,6 +25,7 @@ import { sizeText } from './commits'
 import { marksOf, type LiveTone, type LiveSeg, segs, segText, fitText, ms } from './live-seg'
 import type { TodayTeam } from './live-today'
 import type { BranchFacts } from './live-branches'
+import { MEMORY_KEY } from './memory-page'
 import { type StageId, STAGE_IDS, STAGE_AGENT_MARK, STAGE_LABEL_SETS, stageOfPhase } from './stages'
 
 /** The stations of a lane, in the order a task passes them (T-1889: the stages of core/stages.ts). */
@@ -178,6 +179,7 @@ export const liveKeys = (): KeyHint[] => [
   { key: 'Enter', word: 'open task' },
   { key: 'w', word: 'watch worker' },
   { key: 'r', word: 'range' },
+  { key: MEMORY_KEY, word: 'memory' },
   { key: LIVE_VIEW_KEYS, word: 'views' },
   { key: 'Esc', word: 'close' },
 ]

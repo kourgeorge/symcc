@@ -272,9 +272,9 @@ for (const bodyColumns of [40, 64, 100])
 })
 
 // T-738, T-747, T-789: each section of the Live tab starts with a bold UPPERCASE heading, no "▍" (Tasks first, right under the tab row: T-938 put the mode line in Today as its "Now:" row; then
-// Branches, Today, Organizational memory; T-820: Branches, then Today), with one empty line just above it, none above the first, never two, and one under it; no
+// Branches, Today; T-820: Branches, then Today; T-2085: Organizational memory moved to the Memory page, one "Memory:" line ends Today), with one empty line just above it, none above the first, never two, and one under it; no
 // "── Name ──" rules and no full-width rule between the sections (only the footer's, under the last one).
-const LIVE_HEADS = ['BRANCHES', 'TODAY', 'ORGANIZATIONAL MEMORY'].map(h => (l: string) => l.startsWith(`─── ❯ ${h}`))
+const LIVE_HEADS = ['BRANCHES', 'TODAY'].map(h => (l: string) => l.startsWith(`─── ❯ ${h}`))
 for (const surface of ['terminal', 'desktop', 'mobile'] as const)
   test(`T-738, T-747: the ${surface} Live tab has an UPPERCASE heading for each section, one empty line above and under each, none above the first`, async ($, on) => {
     const all = liveView()
@@ -295,13 +295,15 @@ for (const surface of ['terminal', 'desktop', 'mobile'] as const)
     expect(live.some(l => l.includes('▍'))).toBe(false)
     const heads = live.filter(l => LIVE_HEADS.some(h => h(l)) || l.startsWith('─── ❯ TASKS '))
     expect(heads.slice(0, 3).map(h => h.split(' ')[2])).toEqual(['TASKS', 'BRANCHES', 'TODAY'])
-    // T-810: every heading ends in a thin rule to the page width (80); the org-mem one has the count and no bar
+    // T-810: every heading ends in a thin rule to the page width (80)
     for (const h of heads) expect([h, textWidth(h)]).toEqual([h, 80])
-    expect(heads[3]).not.toContain('▕')
-    expect([heads.length, /^─── ❯ ORGANIZATIONAL MEMORY {3}\d+ \/ 60 ─+$/.test(heads[3] ?? '')]).toEqual([4, true])
+    // T-2085: no Lead rules or Organizational memory section, only the Memory summary line
+    expect(heads.length).toBe(3)
+    expect(live.some(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY') || l.startsWith('─── ❯ LEAD RULES'))).toBe(false)
+    expect(live.some(l => /^.Memory: \d+ rules · \d+ notes {2}m opens$/.test(l))).toBe(true)
     expect(live.filter(l => (!l.startsWith('─── ❯ ') && l.includes('── ')) || /^─+$/.test(l)).length).toBe(1)
     // the lines under a heading are indented by 1 (T-767; a running lane starts "▶ ")
-    for (const l of [' ▶ T-7', '  main ', ' ✓ ', ' newest [all]']) expect([l, live.some(x => x.startsWith(l))]).toEqual([l, true])
+    for (const l of [' ▶ T-7', '  main ', ' ✓ ', ' Memory: ']) expect([l, live.some(x => x.startsWith(l))]).toEqual([l, true])
     for (const isHead of LIVE_HEADS) {
       const at = live.findIndex(isHead)
       expect([at, at > 0]).toEqual([at, true])

@@ -497,7 +497,7 @@ export function leadSettingsText(b: Partial<Board>, can: Pick<Playable, 'sound' 
         const stored = s.name === 'mode' ? { default: 'auto', range: 'paused / review / auto', words: settingWords(s.name, true) + ' (the owner reads review as "approve merge" and auto as "auto merge")' } : s
         return [`${s.name}: ${part.value} (default ${stored.default}, can be ${stored.range}) ${'words' in stored ? stored.words : settingWords(s.name, true)}${extra}`, ...part.lines]
       }),
-      ...(g.items.some(isSettingPage) ? ['roles and task types: use the roles and kinds tools (the owner sees roles and task types as pages in the Settings view)', 'org-mem (organizational memory): change it with the orgmem tool (the owner sees its notes on the Organizational memory page, opened from the Organizational memory section (newest notes and topics) at the bottom of the board\'s Live tab, and may delete them there)'] : []),
+      ...(g.items.some(isSettingPage) ? ['roles and task types: use the roles and kinds tools (the owner sees roles and task types as pages in the Settings view)', 'org-mem (organizational memory): change it with the orgmem tool (the owner sees its notes on the Organizational memory page, opened from the Memory page (m, or the Memory line at the bottom of the board\'s Live tab: lead rules, then newest notes and topics), and may delete them there)'] : []),
     ]),
     ...Object.entries(b.projects ?? {}).filter(([, v]) => v?.test_sets?.length || v?.path).map(([name, v]) => (v.test_sets?.length ? `project ${name}${v.path ? ` → ${v.path}` : ''}: ${v.test_sets.map(s => `test set ${testSetLine(s)}`).join(' · ')}` : `project ${projectNoTestText(name, v.path)}`)),
   ].join('\n')

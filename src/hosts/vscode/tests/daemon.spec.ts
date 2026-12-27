@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { createServer, type ServerResponse } from 'node:http'
 import { runDaemon, daemonArgs, daemonRoot, startupError, directLead, keyVariable } from '../daemon'
 import { scrubbed } from '../models-config'
-import { fakeSdk, until, type Turn } from './fake-sdk'
+import { SLOW_MS, SLOW_TEST_MS, fakeSdk, until, type Turn } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const git = (repo: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
@@ -46,14 +46,14 @@ test('the daemon: lines reach the lead, news wakes it, a need prints once, /symc
   const d = start(repo, sdk)
   try {
     d.send('/symcc-init')
-    await until(() => d.text().includes('symcc is on'), 30_000, 'init answer')
+    await until(() => d.text().includes('symcc is on'), SLOW_MS, 'init answer')
 
     d.send('hi lead')
-    await until(() => d.text().includes('lead> Hello owner.'), 30_000, 'the lead answer')
+    await until(() => d.text().includes('lead> Hello owner.'), SLOW_MS, 'the lead answer')
     expect(sdk.agents.flatMap(a => a.turns).some(t => isLead(t) && t.text.endsWith('hi lead'))).toBe(true)
 
     d.send('/symcc')
-    await until(() => /T-|board|Board/i.test(d.text().split('/symcc').at(-1) ?? ''), 30_000, '/symcc text')
+    await until(() => /T-|board|Board/i.test(d.text().split('/symcc').at(-1) ?? ''), SLOW_MS, '/symcc text')
     expect(d.text().includes('Board opened')).toBe(false)
 
   } catch (e) {
@@ -63,7 +63,7 @@ test('the daemon: lines reach the lead, news wakes it, a need prints once, /symc
   d.send('/quit')
   expect(await d.done).toBe(0)
   await rm(repo, { recursive: true, force: true })
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test('the daemon wakes the lead on board news and prints one "needs you" line', async () => {
   const repo = await scratchRepo()
@@ -81,19 +81,19 @@ test('the daemon wakes the lead on board news and prints one "needs you" line', 
   })
   const d = start(repo, sdk)
   d.send('/symcc-init')
-  await until(() => d.text().includes('symcc is on'), 30_000, 'init answer')
+  await until(() => d.text().includes('symcc is on'), SLOW_MS, 'init answer')
   const noted = () => d.text().split('lead> Noted the news.').length
   const before = noted()
   d.send('please add a hello task')
-  await until(() => d.text().includes('lead> Added it.'), 30_000, 'the lead added a task')
+  await until(() => d.text().includes('lead> Added it.'), SLOW_MS, 'the lead added a task')
   // nobody types now: the worker asks, the board tells the lead, and the owner is told what needs them
-  await until(() => noted() > before, 60_000, 'the lead woken by news')
-  await until(() => d.text().includes('T-1 needs you: '), 60_000, 'the needs-you line')
+  await until(() => noted() > before, SLOW_MS, 'the lead woken by news')
+  await until(() => d.text().includes('T-1 needs you: '), SLOW_MS, 'the needs-you line')
   expect(d.text().split('T-1 needs you: ').length).toBe(2)
   d.send('/quit')
   expect(await d.done).toBe(0)
   await rm(repo, { recursive: true, force: true })
-}, 180_000)
+}, SLOW_TEST_MS)
 
 async function sandboxRun(name: string, workerAgents?: string) {
   const repo = await scratchRepo()
@@ -105,8 +105,8 @@ async function sandboxRun(name: string, workerAgents?: string) {
     sdk, input, output: { write: t => void (printed += t) }, root: repo, pluginRoot: PLUGIN_ROOT, sessionId: 'daemon-test',
     sandbox: 'on', ...(workerAgents ? { workerAgents } : {}), onView: v => void (v.settings && (safety = v.settings.safety)),
   })
-  await until(() => printed.includes('symcc daemon on'), 30_000, 'the start line')
-  await until(() => safety !== undefined, 30_000, 'a view')
+  await until(() => printed.includes('symcc daemon on'), SLOW_MS, 'the start line')
+  await until(() => safety !== undefined, SLOW_MS, 'a view')
   input.write('/quit\n')
   await done
   await rm(repo, { recursive: true, force: true })
@@ -118,14 +118,14 @@ test('--sandbox on with Copilot as the lead and no worker agents: the sandbox is
   expect(r.printed.includes("* symcc.safety.sandbox is on, but symcc's sandbox is for Cursor's agents only")).toBe(true)
   expect(r.safety.sandbox).toBe('none')
   expect(r.safety.sandboxWhy?.includes("Cursor's agents only")).toBe(true)
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test('--sandbox on with Cursor workers does not say the sandbox is for Cursor only', async () => {
   const r = await sandboxRun('Cursor')
   expect(r.printed.includes("Cursor's agents only")).toBe(false)
   const w = await sandboxRun('Copilot', 'cursor')
   expect(w.printed.includes("Cursor's agents only")).toBe(false)
-}, 120_000)
+}, SLOW_TEST_MS)
 
 test('daemonArgs: an unknown option is refused, every known one is taken', () => {
   const msg = (argv: string[]) => {
@@ -171,14 +171,14 @@ test('daemonRoot: a missing root is one "is not a folder" line and makes no fold
     expect(daemonRoot({ root: dir })).toBe(dir)
     // a real folder with no board still starts, with the /symcc-init hint
     const d = start(daemonRoot({ root: dir }), fakeSdk(async () => ({ status: 'finished', result: 'none' })))
-    await until(() => d.text().includes('/symcc-init'), 30_000, 'the init hint')
+    await until(() => d.text().includes('/symcc-init'), SLOW_MS, 'the init hint')
     d.send('/quit')
     await d.done
     expect(d.text().includes('no symcc board here yet')).toBe(true)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
-}, 60_000)
+}, SLOW_TEST_MS)
 
 test('startupError: one line, or the stack with SYMCC_DEBUG', () => {
   const err = new Error('boom')
@@ -265,17 +265,17 @@ test('--agents direct: a lead turn on a fake OpenAI server, board news wakes it,
     })
     const send = (l: string) => void input.write(`${l}\n`)
     send('/symcc-init')
-    await until(() => printed.includes('symcc is on'), 30_000, 'init answer')
+    await until(() => printed.includes('symcc is on'), SLOW_MS, 'init answer')
     send('hi lead')
-    await until(() => printed.includes('lead> Hello owner.'), 30_000, 'the lead answer')
+    await until(() => printed.includes('lead> Hello owner.'), SLOW_MS, 'the lead answer')
     expect(srv.requests.length > 0).toBe(true)
     expect(srv.requests.every(r => r.auth === `Bearer ${KEY}`)).toBe(true)
     const noted = () => printed.split('lead> Noted the news.').length
     const before = noted()
     send('please add a hello task')
-    await until(() => printed.includes('lead> Added it.'), 30_000, 'the lead added a task')
-    await until(() => noted() > before, 60_000, 'the lead woken by news')
-    await until(() => printed.includes('T-1 needs you: '), 60_000, 'the needs-you line')
+    await until(() => printed.includes('lead> Added it.'), SLOW_MS, 'the lead added a task')
+    await until(() => noted() > before, SLOW_MS, 'the lead woken by news')
+    await until(() => printed.includes('T-1 needs you: '), SLOW_MS, 'the needs-you line')
     send('/quit')
     expect(await done).toBe(0)
     expect(printed.includes(KEY)).toBe(false)
@@ -284,7 +284,7 @@ test('--agents direct: a lead turn on a fake OpenAI server, board news wakes it,
     srv.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 180_000)
+}, SLOW_TEST_MS)
 
 test('--agents direct: refused without --worker-agents, with an unknown provider or model, and the key rule', async () => {
   const dir = await mkdtemp('/tmp/symcc-direct-')

@@ -20,12 +20,13 @@ export type EscStep =
   | 'cancel answer' // the "Your answer" box opened with Answer…
   | 'board list' // a task page, the Scouts list or Settings: back to the board list
   | 'clear search' // the board list's search: its box, or the filter kept
+  | 'memory page' // the Organizational memory page opened from the Memory page: back to the Memory page (T-2085)
   | null
 
 /** Where the panel is: its view ('scouts', 'settings', else the tasks), the opened task and scout ('' = none),
  *  and whether one of that scout's runs is open (its report page); `orgMem`: the Organizational memory page is open
- *  over the Live tab (T-687). */
-export type PanePlace = { tab: string; opened: string; scout: string; run?: boolean; orgMem?: boolean }
+ *  over the Live tab (T-687); `memory`: the Memory page is open over it (T-2085; the org-mem page then sits on it). */
+export type PanePlace = { tab: string; opened: string; scout: string; run?: boolean; orgMem?: boolean; memory?: boolean }
 
 /** The step Esc takes from `at`, given the panel's open boxes in `s` (S, or a test's copy). */
 export function escStep(at: PanePlace, s: Pick<typeof S, 'settingEdit' | 'settingPick' | 'draft' | 'naming' | 'rolePick' | 'rejecting' | 'diffOpen' | 'answering' | 'search'>): EscStep {
@@ -39,8 +40,9 @@ export function escStep(at: PanePlace, s: Pick<typeof S, 'settingEdit' | 'settin
     return 'board list'
   }
   // the Live tab has no search: one left over from the Tasks tab is not on screen, so Esc closes the panel; from the
-  // Organizational memory page opened there (T-687) it goes back to the Live tab
-  if (at.tab === 'live') return at.orgMem ? 'board list' : null
+  // Memory page opened there (T-2085) it goes back to the Live tab, and from the Organizational memory page opened on
+  // the Memory page back to the Memory page (VS Code opens that page from the Live tab: back to the tab)
+  if (at.tab === 'live') return at.orgMem && at.memory ? 'memory page' : at.orgMem || at.memory ? 'board list' : null
   return s.search ? 'clear search' : null
 }
 
@@ -48,7 +50,7 @@ export function escStep(at: PanePlace, s: Pick<typeof S, 'settingEdit' | 'settin
 export async function escBack($: $): Promise<boolean> {
   const { scout, run: ended } = scoutPlace(await panelValues($).readScoutOpen())
   const run = !!scout && !!ended
-  const step = escStep({ tab: await panelValues($).readTab(), opened: await panelValues($).readOpened(), scout, run, orgMem: orgMemView.open }, S)
+  const step = escStep({ tab: await panelValues($).readTab(), opened: await panelValues($).readOpened(), scout, run, orgMem: orgMemView.open, memory: orgMemView.memory }, S)
   if (!step) return false
   if (step === 'cancel scout edit') cancelScoutEdit(claudeHost($))
   else if (step === 'scouts list') await resetPane(claudeHost($), 'scouts')
@@ -62,6 +64,7 @@ export async function escBack($: $): Promise<boolean> {
     if (step === 'close changes') S.diffOpen = null
     if (step === 'cancel answer') S.answering = null
     if (step === 'clear search') S.search = null
+    if (step === 'memory page') (orgMemView.open = false), (orgMemView.confirm = null)
     $.ui.invalidate('ui.render')
   }
   return true

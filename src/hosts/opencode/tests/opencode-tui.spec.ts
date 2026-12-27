@@ -2629,7 +2629,7 @@ function orgMemViewFile(text = `- 2026-11-18: run one test file\n- written by ha
   return { ...f, view: { ...f.view, org_mem: orgMemNotes(text) } }
 }
 
-test('T-619, T-687: the Settings tab has no org-mem row; the Live tab ends with the Organizational memory section (count, "newest [all]"; T-866: no key hint line, no m key) just above the footer; its page lists the notes newest first with their date; an empty one says "No notes yet."', () => {
+test('T-619, T-687, T-2085: the Settings tab has no org-mem row; the Live tab has only the Memory line (m opens the Memory page); that page\'s Organizational memory part (count, "newest [all]") follows Lead rules; its notes page lists the notes newest first with their date; an empty one says "No notes yet."', () => {
   const f = orgMemViewFile()
   // the notes ride in the view file
   expect(parseViewFile(viewFileText(f))!.view.org_mem).toEqual(f.view.org_mem)
@@ -2640,19 +2640,29 @@ test('T-619, T-687: the Settings tab has no org-mem row; the Live tab ends with 
   expect(settings.ids).not.toContain('orgmem')
   expect(panelLines(f, { tab: 'settings', opened: '', cursor: 0 }, NOW, 200).lines.map(lineText).find(l => l.includes('Workers'))).not.toContain('org-mem')
   expect(hasPage(f, 'orgmem', 'settings')).toBe(false)
-  // the Live tab (T-718): the org-mem section ends the body, right above the footer
-  const live = panelLines(f, { tab: 'live', opened: '', cursor: 0 }, NOW, 140)
+  // T-2085: the Live tab has no org-mem section, only the Memory line (its last cursor stop), and the m key
+  const tab = panelLines(f, { tab: 'live', opened: '', cursor: 0 }, NOW, 140)
+  const tl = tab.lines.map(lineText)
+  expect(tl.some(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY') || l.endsWith('newest [all]'))).toBe(false)
+  expect(tl).toContain(`${LIVE_INDENT}Memory: 0 rules · 3 notes  m opens`)
+  expect(tab.ids.at(-1)).toBe('memory')
+  expect(tab.ids.some(x => x.startsWith('om-'))).toBe(false)
+  expect(panelKeys(f, '', 'live').map(k => `${k.key} ${k.word}`)).toContain('m memory')
+  // the Memory page: its org-mem part comes after Lead rules
+  const live = panelLines(f, { tab: 'live', opened: 'memory', cursor: 0 }, NOW, 140)
   const ll = live.lines.map(lineText)
   const head = ll.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))
   expect(ll[head]).toContain('3 / 60')
-  // T-866: no key hint line ("↑↓ move · Enter open topic · m all notes") and no m key; "[all]" next to "newest" opens all notes
+  expect(ll.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))).toBeLessThan(head)
+  // T-866: no key hint line ("↑↓ move · Enter open topic · m all notes"); "[all]" next to "newest" opens all notes
   expect(ll.some(l => l.includes('Enter open topic') || l.includes('m all notes'))).toBe(false)
-  expect(panelKeys(f, '', 'live').map(k => `${k.key} ${k.word}`)).not.toContain('m org-mem')
-  expect(panelKeys(f, '', 'live').some(k => k.key === 'm')).toBe(false)
   const newestRow = ll.findIndex(l => l.endsWith('newest [all]'))
-  expect(newestRow).toBe(head + 2)
+  expect(newestRow).toBe(head + 3)
   expect(live.lines[newestRow]!.find(x => x.text === '[all]')?.hit).toEqual({ open: 'om-all' })
-  expect(live.ids.filter(x => x.startsWith('om-'))[0]).toBe('om-all')
+  expect(live.ids[0]).toBe('om-all')
+  expect(hasPage(f, 'memory', 'live')).toBe(true)
+  expect(boardPageOf(f, { tab: 'live', opened: 'memory' })).toBe('memory')
+  expect(panelKeys(f, 'memory', 'live').map(k => k.word)).toEqual(['move', 'open notes', 'back', 'close'])
   expect(hasPage(f, 'orgmem', 'live')).toBe(true)
   // the page: title, what it is, the notes newest first (number, task id, date, then the text)
   const page = panelLines(f, { tab: 'live', opened: 'orgmem', cursor: 0 }, NOW, 140)
@@ -2670,8 +2680,9 @@ test('T-619, T-687: the Settings tab has no org-mem row; the Live tab ends with 
   expect(panelKeys(f, 'orgmem', 'live').map(k => k.word)).toEqual(['move', 'delete', 'back'])
   // no notes
   const empty = orgMemViewFile('')
-  expect(panelLines(empty, { tab: 'live', opened: '', cursor: 0 }, NOW, 140).lines.map(lineText)).toContain(`${LIVE_INDENT}  No notes yet.`)
-  expect(panelLines(empty, { tab: 'live', opened: '', cursor: 0 }, NOW, 140).lines.map(lineText).find(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))).toContain('0 / 60')
+  expect(panelLines(empty, { tab: 'live', opened: 'memory', cursor: 0 }, NOW, 140).lines.map(lineText)).toContain(`${LIVE_INDENT}  No notes yet.`)
+  expect(panelLines(empty, { tab: 'live', opened: 'memory', cursor: 0 }, NOW, 140).lines.map(lineText).find(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))).toContain('0 / 60')
+  expect(panelLines(empty, { tab: 'live', opened: '', cursor: 0 }, NOW, 140).lines.map(lineText)).toContain(`${LIVE_INDENT}Memory: 0 rules · 0 notes  m opens`)
   expect(panelLines(empty, { tab: 'live', opened: 'orgmem', cursor: 0 }, NOW, 140).lines.map(lineText)).toContain('  No notes yet.')
   expect(panelKeys(empty, 'orgmem', 'live').map(k => k.word)).toEqual(['back'])
   // the delete as a slash command
@@ -2679,27 +2690,35 @@ test('T-619, T-687: the Settings tab has no org-mem row; the Live tab ends with 
   expect(actionCommand({ kind: 'orgmem-delete', n: 3, key: 'a1b2c3' })).toEqual({ name: 'symcc-settings', text: 'orgmem delete 3 a1b2c3' })
 })
 
-test("T-2053: the Live tab draws core's Lead rules section above Organizational memory: each part, its rules, the latest changes (date, reason); an empty lead.md its one line; nothing wider than the panel", () => {
+test("T-2053, T-2085: the Memory page draws core's Lead rules part above Organizational memory: each part, its rules, the latest changes (date, reason); an empty lead.md its one line; nothing wider than the panel; the Live tab has neither", () => {
   const history = JSON.stringify({ at: '2026-11-18T12:00:00.000Z', action: 'add', part: 'Always ask', new: 'Releases.', reason: 'you said so' }) + '\n'
   const long = 'Ask before anything that touches the billing code or the release scripts, '.repeat(4).trim()
   const withRules = (lead_rules: unknown) => parseViewFile(viewFileText({ ...orgMemViewFile(), view: { ...orgMemViewFile().view, lead_rules } } as ViewFile))!
   const f = withRules(leadRulesLive(`## Always ask\n- Releases.\n- ${long}\n`, history))
   for (const w of [40, 64, 100]) {
-    const ll = panelLines(f, { tab: 'live', opened: '', cursor: 0 }, NOW, w).lines.map(lineText)
+    const all = panelLines(f, { tab: 'live', opened: 'memory', cursor: 0 }, NOW, w).lines.map(lineText)
+    for (const l of all) expect([w, l, textWidthOf(l) <= w]).toEqual([w, l, true])
+    expect(all[1]).toBe('Memory')
+    const ll = all
     const head = ll.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))
-    expect(head > ll.findIndex(l => l.startsWith('─── ❯ TODAY'))).toBe(true)
+    expect(head > 2).toBe(true)
+    expect(ll[head + 1]).toBe(' How the lead works with you')
     expect(ll.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY')) > head).toBe(true)
-    expect(ll.slice(head + 2, head + 6)).toEqual([' Decide on your own', '   (none yet)', ' Always ask', '   • Releases.'])
+    expect(ll.slice(head + 3, head + 7)).toEqual([' Decide on your own', '   (none yet)', ' Always ask', '   • Releases.'])
     const section = ll.slice(head, ll.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY')))
     expect(section).toContain(' Latest changes')
     expect(section.some(l => l.includes('2026-11-18') && l.includes('added to'))).toBe(true)
     expect(section.join(' ').includes('you said so')).toBe(true)
-    for (const l of section) expect(textWidthOf(l) <= w).toBe(true)
+    // the Live tab: the one Memory line, no Lead rules section
+    const tab = panelLines(f, { tab: 'live', opened: '', cursor: 0 }, NOW, w).lines.map(lineText)
+    expect(tab.some(l => l.startsWith('─── ❯ LEAD RULES') || l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))).toBe(false)
+    expect(tab.some(l => l.includes('Memory: 2 rules · 3 notes'))).toBe(true)
   }
-  const empty = panelLines(withRules(leadRulesLive(null, null)), { tab: 'live', opened: '', cursor: 0 }, NOW, 100).lines.map(lineText)
-  expect(empty[empty.findIndex(l => l.startsWith('─── ❯ LEAD RULES')) + 2]).toBe(' No rules yet: the lead adds them when you say so.')
-  // an older view file without it: no section
-  expect(panelLines(orgMemViewFile(), { tab: 'live', opened: '', cursor: 0 }, NOW, 100).lines.map(lineText).some(l => l.startsWith('─── ❯ LEAD RULES'))).toBe(false)
+  const empty = panelLines(withRules(leadRulesLive(null, null)), { tab: 'live', opened: 'memory', cursor: 0 }, NOW, 100).lines.map(lineText)
+  expect(empty[empty.findIndex(l => l.startsWith('─── ❯ LEAD RULES')) + 3]).toBe(' No rules yet: the lead adds them when you say so.')
+  // an older view file without it: the same empty part
+  const older = panelLines(orgMemViewFile(), { tab: 'live', opened: 'memory', cursor: 0 }, NOW, 100).lines.map(lineText)
+  expect(older[older.findIndex(l => l.startsWith('─── ❯ LEAD RULES')) + 3]).toBe(' No rules yet: the lead adds them when you say so.')
 })
 
 test('T-619, T-687: startTui: the Live tab\'s "[all]" button (T-866: not m) opens the page; x on a note asks, Yes sends /symcc-settings orgmem delete N, Cancel sends nothing; b returns to the Live tab', async () => {
@@ -2726,10 +2745,12 @@ test('T-619, T-687: startTui: the Live tab\'s "[all]" button (T-866: not m) open
   await board.refresh()
   const panel = slots.find(s => s.append === 'session.panel')!.render({ name: BOARD_PANEL, sessionID: 'ses_1', width: 142, focused: true, close: () => undefined } as never) as El
   const lines = () => rowEls(panel).map(r => r.text)
-  // T-866: the key m on the Live tab no longer opens it; a click on the "[all]" next to "newest" does
+  // T-2085: m on the Live tab opens the Memory page; a click on the "[all]" next to "newest" there opens all notes
   await board.press('l', 'ses_1')
   await board.press('m', 'ses_1')
-  expect([board.state().tab, board.state().opened]).toEqual(['live', ''])
+  expect([board.state().tab, board.state().opened]).toEqual(['live', 'memory'])
+  const ruleAt = lines().findIndex(l => l.includes('LEAD RULES'))
+  expect(ruleAt >= 0 && ruleAt < lines().findIndex(l => l.includes('ORGANIZATIONAL MEMORY'))).toBe(true)
   const seg = rowEls(panel).flatMap(r => r.segs).find(x => x.kids?.join('') === '[all]')
   ;(seg!.props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0, stopPropagation: () => undefined })
   expect([board.state().tab, board.state().opened]).toEqual(['live', 'orgmem'])
@@ -2742,7 +2763,9 @@ test('T-619, T-687: startTui: the Live tab\'s "[all]" button (T-866: not m) open
   expect(asked).toEqual(['Delete note #3 · 2026-11-20 from .symcc/org-mem.md?', 'Delete note #2 · written by hand from .symcc/org-mem.md?'])
   // the note's check word goes along, so a number that moved meanwhile deletes nothing
   expect(sent).toEqual([{ sessionID: 'ses_1', name: 'symcc-settings', text: `orgmem delete 2 ${orgMemNoteKey('written by hand')}` }])
-  // b: back to the Live tab
+  // b: back to the Memory page, b again: the Live tab
+  await board.press('back', 'ses_1')
+  expect([board.state().tab, board.state().opened]).toEqual(['live', 'memory'])
   await board.press('back', 'ses_1')
   expect([board.state().tab, board.state().opened]).toEqual(['live', ''])
   board.stop()
@@ -2783,6 +2806,7 @@ test('T-1850: OpenCode: a note with details says so; Enter opens its details und
   const panel = slots.find(s => s.append === 'session.panel')!.render({ name: BOARD_PANEL, sessionID: 'ses_1', width: 142, focused: true, close: () => undefined } as never) as El
   const text = () => rowEls(panel).map(r => r.text).join('\n')
   await board.press('l', 'ses_1')
+  await board.press('m', 'ses_1')
   const seg = rowEls(panel).flatMap(r => r.segs).find(x => x.kids?.join('') === '[all]')
   ;(seg!.props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0, stopPropagation: () => undefined })
   expect(board.state().opened).toBe('orgmem')
@@ -2813,16 +2837,18 @@ const TOPIC_NOTES = [
   '- a note written by hand without a date',
 ].join('\n')
 
-test('T-718: OpenCode: the Live tab\'s org-mem section draws the header, the 3 newest notes and the topic counts at 40 and 100 columns, nothing wider than the panel', () => {
+test('T-718, T-2085: OpenCode: the Memory page\'s org-mem part draws the header, the 3 newest notes and the topic counts at 40 and 100 columns, nothing wider than the panel', () => {
   const f = orgMemViewFile(TOPIC_NOTES)
   for (const w of [40, 100]) {
-    const d = panelLines(f, { tab: 'live', opened: '', cursor: 0 }, NOW, w)
+    const d = panelLines(f, { tab: 'live', opened: 'memory', cursor: 0 }, NOW, w)
     const ls = d.lines.map(lineText)
     for (const l of ls) expect([w, l, l.length <= w]).toEqual([w, l, true])
-    // T-747: the "▍Organizational memory" heading with the count and bar on it, the lines under it indented
-    const head = ls.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY   8 / 60 ─'))
-    expect(head > 0).toBe(true)
-    expect(textWidthOf(ls[head]!)).toBe(w)
+    // T-747: the "▍Organizational memory" heading with the count and bar on it, its about line, the lines under it indented
+    const h0 = ls.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY   8 / 60 ─'))
+    expect(h0 > 0).toBe(true)
+    expect(textWidthOf(ls[h0]!)).toBe(w)
+    expect(ls[h0 + 1]).toBe(' What every agent knows')
+    const head = h0 + 1
     expect(ls[head + 1]!.trim()).toBe('')
     expect(ls[head + 2]).toMatch(/^[ ›]newest \[all\]$/)
     expect(ls[head + 3]).toMatch(/^[ ›] {2}— +unsorted {2}a note written/)
@@ -2851,15 +2877,26 @@ test('T-718: OpenCode: the Live tab\'s org-mem section draws the header, the 3 n
   const page = panelLines(f, { tab: 'live', opened: 'orgmem:tests', cursor: 0 }, NOW, 100)
   expect(page.lines.map(lineText)).toContain('Organizational memory · tests')
   expect(page.ids).toEqual(['note:6', 'note:3', 'note:1'])
-  // T-790: the same header as the all-notes page, the topic in the title: "‹ [Live]" and "3 of 8", title, subtitle, [Delete], thin rule, ▍About
+  // T-790: the same header as the all-notes page, the topic in the title: "‹ [Memory]" (T-2085) and "3 of 8", title, subtitle, [Delete], thin rule, ▍About
   const head = page.lines.map(lineText).slice(0, 6)
-  expect([head[0], head[1], head[2], head[3], head[5]]).toEqual([`‹ [Live]${' '.repeat(100 - 8 - 6)}3 of 8`, 'Organizational memory · tests', 'Notes shared with workers, checkers and scouts', '[Delete]', '▍About'])
+  expect([head[0], head[1], head[2], head[3], head[5]]).toEqual([`‹ [Memory]${' '.repeat(100 - 10 - 6)}3 of 8`, 'Organizational memory · tests', 'Notes shared with workers, checkers and scouts', '[Delete]', '▍About'])
   expect(head[4]).toMatch(/^─+$/)
   expect(boardPageOf(f, { tab: 'live', opened: 'orgmem:tests' })).toBe('orgmem')
   expect(hasPage(f, 'orgmem:tests', 'live')).toBe(true)
 })
 
-test('T-718: startTui: Enter on a topic opens its notes\' page, b returns to the Live tab; x there deletes the right note; Enter on a newest note opens all notes on it', async () => {
+test('T-2085: OpenCode: on the Memory page the cursor\'s "›" sits right before a topic\'s name for a topic that is not first in its row (not after the previous count)', () => {
+  const f = orgMemViewFile(TOPIC_NOTES)
+  const at0 = panelLines(f, { tab: 'live', opened: 'memory', cursor: 0 }, NOW, 100)
+  for (const topic of ['git', 'opencode']) {
+    const d = panelLines(f, { tab: 'live', opened: 'memory', cursor: at0.ids.indexOf(`om-topic:${topic}`) }, NOW, 100)
+    const row = d.lines.map(lineText).find(l => l.includes('›') && l.includes(topic))!
+    expect([topic, row.includes(`›${topic} `), row.startsWith(' ')]).toEqual([topic, true, true])
+    expect(textWidthOf(row)).toBe(textWidthOf(lineText(at0.lines[d.lines.map(lineText).indexOf(row)]!)))
+  }
+})
+
+test('T-718, T-2085: startTui: on the Memory page Enter on a topic opens its notes\' page, b returns to the Memory page; x there deletes the right note; Enter on a newest note opens all notes on it', async () => {
   const f = orgMemViewFile(TOPIC_NOTES)
   const files = new Map([['/work/proj/.symcc/view.json', viewFileText(f)]])
   const sent: { sessionID: string; name: string; text: string }[] = []
@@ -2884,8 +2921,9 @@ test('T-718: startTui: Enter on a topic opens its notes\' page, b returns to the
   const panel = slots.find(s => s.append === 'session.panel')!.render({ name: BOARD_PANEL, sessionID: 'ses_1', width: 102, focused: true, close: () => undefined } as never) as El
   const lines = () => rowEls(panel).map(r => r.text)
   await board.press('l', 'ses_1')
-  // the lanes come first (the sample view has none in doing), then the newest notes, then the topics: tests is the 4th stop
-  const ids = panelLines(f, { tab: 'live', opened: '', cursor: 0 }, NOW, 100).ids
+  await board.press('m', 'ses_1')
+  // the Memory page's stops: [all], the newest notes, then the topics
+  const ids = panelLines(f, { tab: 'live', opened: 'memory', cursor: 0 }, NOW, 100).ids
   for (let i = 0; i < ids.indexOf('om-topic:tests'); i++) await board.press('down', 'ses_1')
   await board.press('open', 'ses_1')
   expect([board.state().tab, board.state().opened]).toEqual(['live', 'orgmem:tests'])
@@ -2898,7 +2936,7 @@ test('T-718: startTui: Enter on a topic opens its notes\' page, b returns to the
   expect(asked).toEqual(['Delete note #3 · 2026-11-19 from .symcc/org-mem.md?'])
   expect(sent).toEqual([{ sessionID: 'ses_1', name: 'symcc-settings', text: `orgmem delete 3 ${orgMemNoteKey('Snapshot pictures are made again with snapshotEntry')}` }])
   await board.press('back', 'ses_1')
-  expect([board.state().tab, board.state().opened]).toEqual(['live', ''])
+  expect([board.state().tab, board.state().opened]).toEqual(['live', 'memory'])
   // a click on a topic's cell opens its page too
   const cell = rowEls(panel).flatMap(r => r.segs).find(x => /^[ ›]{3,4}git *$/.test(x.kids?.join('') ?? ''))
   ;(cell!.props.onMouseUp as (e: unknown) => void)({ type: 'up', button: 0, stopPropagation: () => undefined })
@@ -2910,11 +2948,10 @@ test('T-718: startTui: Enter on a topic opens its notes\' page, b returns to the
   await board.press('open', 'ses_1')
   expect(board.state().opened).toBe('orgmem')
   expect(lines().some(l => l.startsWith('› #7 ·'))).toBe(true)
-  // T-866: m no longer opens all notes; Enter on "[all]" (next to "newest") and a click on it do
+  // T-866: Enter on "[all]" (next to "newest") and a click on it open all notes; no key hint line
   await board.press('back', 'ses_1')
   for (let i = 0; i < ids.length; i++) await board.press('up', 'ses_1')
-  await board.press('m', 'ses_1')
-  expect([board.state().tab, board.state().opened]).toEqual(['live', ''])
+  expect([board.state().tab, board.state().opened]).toEqual(['live', 'memory'])
   expect(lines().some(l => l.includes('Enter open topic'))).toBe(false)
   for (let i = 0; i < ids.indexOf('om-all'); i++) await board.press('down', 'ses_1')
   await board.press('open', 'ses_1')
@@ -3322,7 +3359,7 @@ test('T-685: every board screen has Claude Code\'s buttons: the tab row, the lis
   // T-790: the org-mem page has the shared detail header: "‹ [Live]" and the count, the title, the subtitle, "[Delete]" (no key in it),
   // a thin rule, kept at the top; then ▍About and ▍Notes; the old Back (b) button is gone
   const om = texts({ tab: 'live', opened: 'orgmem' })
-  expect(om[0]).toMatch(/^‹ \[Live\] +3 \/ 60$/)
+  expect(om[0]).toMatch(/^‹ \[Memory\] +3 \/ 60$/)
   expect(om.slice(1, 4)).toEqual(['Organizational memory (org-mem)', 'Notes shared with workers, checkers and scouts', '[Delete]'])
   expect(om[4]).toMatch(/^─+$/)
   expect(om[5]).toBe('▍About')
@@ -3332,11 +3369,15 @@ test('T-685: every board screen has Claude Code\'s buttons: the tab row, the lis
   const omPage = draw({ tab: 'live', opened: 'orgmem' })
   expect(omPage.lines.slice(0, omPage.fixed).map(lineText)).toContain('[Delete]')
   expect(omPage.selected).toBe('note:3')
-  expect(omPage.lines[0]!.find(s => s.text === '[Live]')?.hit).toEqual({ key: 'back' })
+  expect(omPage.lines[0]!.find(s => s.text === '[Memory]')?.hit).toEqual({ key: 'back' })
+  // T-2085: the Memory page's header: "‹ [Live]" (its Back), then its title
+  const mem = draw({ tab: 'live', opened: 'memory' })
+  expect(mem.lines[0]!.find(s => s.text === '[Live]')?.hit).toEqual({ key: 'back' })
+  expect(lineText(mem.lines[1]!)).toBe('Memory')
   expect(omPage.lines.flat().find(s => s.text === '[Delete]')?.hit).toEqual({ key: 'x' })
   const noNotes = orgMemViewFile('')
   const noTexts = panelLines(noNotes, { tab: 'live', opened: 'orgmem', cursor: 0 }, NOW, W).lines.map(lineText)
-  expect([noTexts[0]!.startsWith('‹ [Live]'), noTexts.includes('[Delete]')]).toEqual([true, false])
+  expect([noTexts[0]!.startsWith('‹ [Memory]'), noTexts.includes('[Delete]')]).toEqual([true, false])
   // an empty Scouts tab has its Back (b) too
   const noScouts: ViewFile = { ...f, view: { ...f.view, scouts: [] } }
   expect(panelLines(noScouts, { tab: 'scouts', opened: '', cursor: 0 }, NOW, W).lines.map(lineText)).toContain('[ Back (b) ]')
@@ -3474,11 +3515,23 @@ test('T-685: in the TUI a click on each of those buttons does exactly what its k
     await board.press('back', 's')
     expect(board.state()).toEqual({ ...board.state(), tab: 'settings', opened: '' })
   }
-  // T-866: org-mem's "[all]" (no key: m is gone) opens all notes
-  const toOrgMem = async () => (await board.press('t', 's'), await board.press('l', 's'), await click('[all]'))
+  // T-2085: a click on the Live tab's Memory line does what m does: the Memory page; its "[Live]" goes back as b does
+  const toLive = async () => (await board.press('t', 's'), await board.press('l', 's'))
+  await toLive()
+  clickRow('Memory: ')
+  await settle()
+  const clicked = { opened: board.state().opened, lines: lines() }
+  await toLive()
+  await board.press('m', 's')
+  expect({ opened: board.state().opened, lines: lines() }).toEqual(clicked)
+  expect(clicked.opened).toBe('memory')
+  const toMemory = async () => (await toLive(), await board.press('m', 's'))
+  expect((await same(toMemory, '[Live]', 'back')).state).toEqual({ ...board.state(), tab: 'live', opened: '' })
+  // T-866: org-mem's "[all]" (no key) on the Memory page opens all notes; its "[Memory]" goes back there
+  const toOrgMem = async () => (await toMemory(), await click('[all]'))
   await toOrgMem()
   expect(board.state()).toEqual({ ...board.state(), tab: 'live', opened: 'orgmem' })
-  expect((await same(toOrgMem, '[Live]', 'back')).state).toEqual({ ...board.state(), tab: 'live', opened: '' })
+  expect((await same(toOrgMem, '[Memory]', 'back')).state).toEqual({ ...board.state(), tab: 'live', opened: 'memory' })
   // org-mem's Delete (x): asks, then deletes the note under the cursor (the newest)
   expect((await same(toOrgMem, '[Delete]', 'x', { select: ['yes'] })).sent).toEqual([{ sessionID: 's', name: 'symcc-settings', text: `orgmem delete 3 ${orgMemNoteKey('the type check is separate')}` }])
   // a role's page (T-871: the shared page header): ‹ [Roles], Prompt, Turn on, Reset to built-in (asks first)
@@ -3689,12 +3742,12 @@ test('T-692: the Live tab draws the terminal panel\'s lanes and today (core/live
       at = i
     }
     for (const t of texts) expect([w, t, t.length <= w]).toEqual([w, t, true])
-    expect(d.ids).toEqual(['need:T-601', 'T-611', 'T-612', 'T-610', 'om-all'])
+    expect(d.ids).toEqual(['need:T-601', 'T-611', 'T-612', 'T-610', 'memory'])
     expect(texts.some(t => t.startsWith('▶ T-611') || t.includes('▶ T-611'))).toBe(true)
     // each lane's first line is a click on its task
     const lane = d.lines.findIndex((l, i) => lineText(l).includes('T-612') && !!d.hits[i])
     expect(d.hits[lane]).toEqual({ open: 'T-612' })
-    expect(d.keys.map(k => k.key)).toEqual(['↑↓', 'Enter', 'r', 'l t s c', 'Esc'])
+    expect(d.keys.map(k => k.key)).toEqual(['↑↓', 'Enter', 'r', 'm', 'l t s c', 'Esc'])
   }
   // the current station blinks with the clock
   const lineOf = (now: number) => panelLines(f, { tab: 'live', opened: '', cursor: 0 }, now, 120).lines.map(lineText).find(t => t.includes('T-611'))!
@@ -3762,7 +3815,7 @@ test('T-709: the Live tab shows a lane for an approved task in review while its 
   const d = panelLines(parseViewFile(viewFileText(f)), { tab: 'live', opened: '', cursor: 0 }, NOW, 120)
   const texts = d.lines.map(lineText)
   expect(texts.some(idleLine)).toBe(false)
-  expect(d.ids).toEqual(['need:T-601', 'T-630', 'om-all'])
+  expect(d.ids).toEqual(['need:T-601', 'T-630', 'memory'])
   const lane = liveLanes({ ...f.view, tasks }, NOW)
   // T-846: a task in review has a "you" station; once approved its lane sits past it, at done
   expect(lane.map(l => l.station)).toEqual(['done'])
@@ -3873,7 +3926,7 @@ test('T-715: the Live tab hangs the waiting trains under their lanes as the term
     const at = texts.findIndex(x => x.startsWith(`${LIVE_INDENT}▶ T-712 `))
     expect([w, texts.slice(at + 2, at + 2 + rows.length)]).toEqual([w, rows.map(r => LIVE_INDENT + segText(r.segs))])
     // the cursor stops: each lane, then its trains; a click on a train opens it
-    expect(d.ids).toEqual(['need:T-701', ...lanes.flatMap(l => [l.id, ...trainRows(t.lanes[l.id]!, liveInner(w)).flatMap(r => (r.id ? [r.id] : []))]), 'om-all'])
+    expect(d.ids).toEqual(['need:T-701', ...lanes.flatMap(l => [l.id, ...trainRows(t.lanes[l.id]!, liveInner(w)).flatMap(r => (r.id ? [r.id] : []))]), 'memory'])
     expect(d.hits[d.lines.findIndex(l => lineText(l).includes('└─◇ T-714'))]).toEqual({ open: 'T-714' })
     expect(texts.some(x => x.includes('next up'))).toBe(false)
     expect(texts[texts.findIndex(x => x.startsWith('─── ❯ TODAY ─')) + 4]?.startsWith(`${LIVE_INDENT}✓ `)).toBe(true)
@@ -4049,7 +4102,7 @@ test('T-700: the board header (banner, tests/limits line, drive warning, tabs) s
     const head = page === 'task' || page === 'scout' || page === 'orgmem' || page === 'role' ? 1 : 0
     if (title) expect([c, t[head]!.includes(title)]).toEqual([c, true])
     // the footer (its rule and key hints) and the page's Back button stay
-    expect([c, t.some(l => /^─+$/.test(l)), t.some(l => l.startsWith('[ Back') || l.includes(' [ Back') || /^‹ \[(Tasks|Scouts|Live|Roles)\]/.test(l))]).toEqual([c, true, true])
+    expect([c, t.some(l => /^─+$/.test(l)), t.some(l => l.startsWith('[ Back') || l.includes(' [ Back') || /^‹ \[(Tasks|Scouts|Live|Roles|Memory)\]/.test(l))]).toEqual([c, true, true])
   }
 })
 
@@ -4599,15 +4652,17 @@ test('T-738, T-747: the OpenCode Live tab has a ▍heading for each section, one
     expect(lines[todayAt + 2]!.startsWith(`${LIVE_INDENT}Now: ⏵ `)).toBe(true)
     const heads = lines.filter(l => ['─── ❯ TASKS ─', '─── ❯ BRANCHES ─', '─── ❯ TODAY ─'].some(h => l.startsWith(h)) || l.startsWith('─── ❯ ORG'))
     expect(heads.slice(0, 3).map(h => h.split(' ')[2])).toEqual(['TASKS', 'BRANCHES', 'TODAY'])
-    // T-810: each heading runs to the page width with its thin rule; the org-mem one has no bar
+    // T-810: each heading runs to the page width with its thin rule
     for (const h of heads) expect([h, textWidthOf(h)]).toEqual([h, w])
-    expect(heads[3]).not.toContain('▕')
     // T-933: the key line is the very last lines, below the footer's key hints (none in the body)
     const keyAt = lines.findIndex(l => l.trimStart().startsWith('✧ = an agent works here'))
     expect([keyAt > lines.length - d.footer, lines.slice(keyAt)]).toEqual([true, liveLegend(liveInner(w)).map(x => LIVE_INDENT + x)])
     // T-962: no divider: the legend comes right under the keys line
     expect(lines[keyAt - 1]!.includes('Esc close')).toBe(true)
-    expect([heads.length, heads[3]!.startsWith(w === 100 ? '─── ❯ ORGANIZATIONAL MEMORY   ' : '─── ❯ ORG')]).toEqual([4, true])
+    // T-2085: no org-mem (or lead rules) section, only the Memory line, one empty line above it
+    expect(heads.length).toBe(3)
+    const memAt = lines.findIndex(l => l.startsWith(`${LIVE_INDENT}Memory: `))
+    expect([memAt > todayAt, lines[memAt - 1]!.trim(), lines[memAt - 2]!.trim() === '']).toEqual([true, '', false])
     // no section rules in the body (the footer's rule is under it)
     expect(lines.slice(mode, lines.length - d.footer).some(l => l.includes('✧ ='))).toBe(false)
     expect(lines.slice(mode, lines.length - d.footer).filter(l => (!l.startsWith('─── ❯ ') && l.includes('── ')) || /^─+$/.test(l))).toEqual([])
@@ -4615,7 +4670,7 @@ test('T-738, T-747: the OpenCode Live tab has a ▍heading for each section, one
     expect(d.lines[mode + 1]!.map(x => [x.color, x.bold]).slice(0, 1)).toEqual([['suggestion', true]])
     // T-820: the rule after the title has the title's color, not dim
     expect(d.lines[mode + 1]!.map(x => x.color)).toEqual(['suggestion', 'suggestion', 'suggestion'])
-    const isHeads = [(l: string) => l.startsWith('─── ❯ BRANCHES'), (l: string) => l.startsWith('─── ❯ TODAY'), (l: string) => l.startsWith('─── ❯ ORG')]
+    const isHeads = [(l: string) => l.startsWith('─── ❯ BRANCHES'), (l: string) => l.startsWith('─── ❯ TODAY')]
     for (const isHead of isHeads) {
       const at = lines.findIndex(isHead)
       expect(at > 1).toBe(true)
@@ -4886,7 +4941,7 @@ test('T-772: the OpenCode Live tab draws the org-mem meter at 30 / 60 and 60 / 6
   const looks: string[] = []
   for (const n of [30, 60]) {
     const f = orgMemViewFile(Array.from({ length: n }, (_, i) => `- 2026-11-20 [tests] note number ${i + 1}`).join('\n') + '\n')
-    const live = panelLines(f, { tab: 'live', opened: '', cursor: 0 }, NOW, 140)
+    const live = panelLines(f, { tab: 'live', opened: 'memory', cursor: 0 }, NOW, 140)
     const head = live.lines.find(l => lineText(l).startsWith('─── ❯ ORGANIZATIONAL MEMORY'))!
     const count = head.find(x => x.text === `${n} / 60`)
     expect(head.some(x => x.text.includes('▕'))).toBe(false)

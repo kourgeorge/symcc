@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { nodeClock, runCommand } from '../../node/host'
 import type { Host } from '../../../engine/engine'
 import { openCursorSession } from '../session'
-import { fakeSdk, until } from './fake-sdk'
+import { SLOW_MS, SLOW_TEST_MS, fakeSdk, until } from './fake-sdk'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..')
 const git = (repo: string, ...args: string[]) => runCommand(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
@@ -94,18 +94,18 @@ test('the board view goes out again only when it changed, not on every 30 s redr
 
     // a task change goes out
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
-    await until(() => views > idle, 60_000, 'the new task in the view')
-    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools && a.turns.length > 0), 60_000, 'the worker to start')
+    await until(() => views > idle, SLOW_MS, 'the new task in the view')
+    await until(() => sdk.agents.some(a => 'ask_owner' in a.tools && a.turns.length > 0), SLOW_MS, 'the worker to start')
     await settled(() => views)
     // a running worker: its clock text changes as time goes by, and that goes out
     const running = views
     await tick()
     await tick()
-    await until(() => views > running, 60_000, 'the running clock in the view')
+    await until(() => views > running, SLOW_MS, 'the running clock in the view')
   } finally {
     release()
     stop()
     await s.close()
     await rm(repo, { recursive: true, force: true })
   }
-}, 300_000)
+}, SLOW_TEST_MS)
