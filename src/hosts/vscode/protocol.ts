@@ -412,7 +412,7 @@ export type PanelBranchCell = 'none' | 'pass' | 'tee' | 'corner' | 'line'
  *  T-1899: a task row's `cells`, one per commit `commits` draws (oldest first), are core's graph: the client draws them, it works none out. */
 export type PanelBranchRow = { id?: string; kind: 'branch' | 'merged' | 'new' | 'more'; cells?: PanelBranchCell[]; segs: PanelSeg[]; /** T-1955: core's tone for the whole row was 'dim' (a just-merged task): drawn grey */ dim?: true }
 /** One repo's Branches block (core/live-branches.ts liveBranchBlocks): its main line (`name`, `commits` how many recent commits it draws, at most 7; `right` its newest commit and age; T-1899: `drops` the commits, 0 = the oldest, a line goes down from to the first row) and its rows; `repo` names the repo on a board with projects. */
-export type PanelBranches = { repo?: PanelSeg[]; name: string; commits: number; right: string; drops?: number[]; rows: PanelBranchRow[] }
+export type PanelBranches = { repo?: PanelSeg[]; name: string; commits: number; right: string; drops?: number[]; rows: PanelBranchRow[]; /** T-2047: the same block slimmed for a phone (core's liveBranchBlocks with at most 4 commits): the repo's name only, no newest commit, each row's shortest words ("T-12 ‖ +3 ↓2"); the client draws it under the phone query */ phone?: PanelBranches }
 /** The ranges the Today section shows (core/live-today.ts TodayRange). */
 export type PanelTodayRange = 'today' | 'yesterday' | 'week' | 'all'
 /**

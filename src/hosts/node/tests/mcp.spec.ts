@@ -49,10 +49,16 @@ test('T-1679, T-1698: the MCP server lists and runs the lead tools; alone it sta
       expect(names).toContain('guide')
       expect(names).toContain('command')
       expect((await callText('guide')).length).toBeGreaterThan(100)
-      // T-2015: the board folder's .symcc/owner.md (the owner's confirmed preferences) ends the `guide` tool's text
-      expect(await callText('guide')).not.toContain("The owner's preferences (from")
-      await writeFile(`${dir}/.symcc/owner.md`, '## Replies\n- MCP-PROFILE: short answers.\n')
-      expect(await callText('guide')).toContain("### The owner's preferences (from .symcc/owner.md; the owner confirmed each; take them into account when you plan, recommend, write tasks and talk to the owner)\n\n## Replies\n- MCP-PROFILE: short answers.")
+      // T-2051: the board folder's .symcc/lead.md (the lead's rules) ends the `guide` tool's text; owner.md is never read
+      expect(await callText('guide')).not.toContain('### Your rules (from')
+      await writeFile(`${dir}/.symcc/owner.md`, '## Replies\n- MCP-OLD-PROFILE: long answers.\n')
+      expect(await callText('guide')).not.toContain('MCP-OLD-PROFILE')
+      await writeFile(`${dir}/.symcc/lead.md`, '## Decide on your own\n- MCP-RULE: give +30 min.\n')
+      const withRules = await callText('guide')
+      expect(withRules).toContain('### Your rules (from .symcc/lead.md;')
+      expect(withRules).toContain('"How to work": habits for talking, planning and writing)\n\n## Decide on your own\n- MCP-RULE: give +30 min.')
+      expect(withRules).not.toContain('MCP-OLD-PROFILE')
+      await rm(`${dir}/.symcc/lead.md`, { recursive: true, force: true })
       await rm(`${dir}/.symcc/owner.md`, { recursive: true, force: true })
 
       await callText('settings', { test_sets: [{ name: 'always', commands: ['test -f hello.txt'] }] })

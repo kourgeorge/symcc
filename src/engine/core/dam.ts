@@ -5,7 +5,7 @@
 // reply to Slack.
 
 import { DEFAULT_NAME, dataDir } from '../name'
-import { ownerProfileFile } from './owner-profile'
+import { leadRulesFile } from './lead-rules'
 
 /** The environment variable DAM sets in the sessions it runs, and its value there. */
 export const DAM_ENV = 'PLATFORM_HARNESS'
@@ -38,7 +38,7 @@ export const damGuideCore = (name: string = DEFAULT_NAME) =>
     `- Mode review: ask the owner before each ${name} add. Put the owner's answer to a waiting task into it with ${name} change answer: their words.`,
     `- Reply shape: news first, no lead-in. One line per task: "<mark> T-n  <what happened>   <what it means, ≤ 8 words>" (✓ merged, ✗ failed, ↺ retrying, ▶ started, ◐ needs your review); a routine update is one short line at most.`,
     `- A question: the question in one sentence, then the choices numbered, then "(reply with the number or your own words)".`,
-    `- The owner's confirmed preferences are in ${ownerProfileFile(dataDir(name))} when it is there: read it once and take them into account.`,
+    `- Your rules are in ${leadRulesFile(dataDir(name))} when it is there: read it once. "Decide on your own" rules replace asking the owner (say in one line which rule you used); "Always ask" rules win over deciding yourself; follow "How to work".`,
   ].join('\n')
 
 /** The lead guide line for a window with the board on but not driving (T-922, T-999): tasks still work here; the driving window runs the work. */

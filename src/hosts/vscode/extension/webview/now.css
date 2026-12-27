@@ -689,4 +689,15 @@ vscode-collapsible.view > [slot='decorations'] {
   .now > .now-views > .views {
     overscroll-behavior: contain;
   }
+  /* T-2047: a Branches row is drawn in its phone form (core's short words, now-branches.tsx), so it keeps one line: its
+     graph never squeezed by wrapping text; anything still too long is cut, its full words in the row's tooltip */
+  .branch-graph .branch-row {
+    white-space: nowrap;
+  }
+  .branch-graph .branch-row .title {
+    min-width: 0;
+    overflow: hidden;
+    overflow-wrap: normal;
+    text-overflow: ellipsis;
+  }
 }

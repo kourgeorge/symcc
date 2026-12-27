@@ -743,22 +743,36 @@ always says what happened ("T-743 merged", not "Good news: …").
 - **When you ask how, why or what it thinks:** the normal style, plain English and short
   sentences, with a table or a sketch when it helps.
 
-#### Your preferences: .symcc/owner.md
+#### Your rules for the lead: .symcc/lead.md
 
-`.symcc/owner.md` in the board's folder holds your confirmed preferences: plain Markdown, short
-lines under headings (for example "## Replies" / "- Short answers, no tables."). On a board with
-several projects, the board folder's file is the one used. Every lead, on every client (Claude
-Code, Copilot, OpenCode, VS Code/Cursor and the MCP `guide` tool), gets it at the end of its guide
-under "The owner's preferences", and takes it into account when it plans, recommends, writes
-tasks and talks to you. The file is read again each time the guide is built, so an edit counts
-from the next message; no file, or an empty one, adds nothing. Past 4,000 characters the text is
-cut, and the guide says "(cut: the rest is in .symcc/owner.md)".
+`.symcc/lead.md` in the board's folder holds the lead's rules, each one you confirmed: plain
+Markdown, short lines under three headings.
 
-You confirm every line. The lead proposes one when you state a preference in the chat, and the
-org-reflection scout's report may have an "Owner's preferences" section: the lead asks you
-**Apply** or **Skip** for each line and writes only the applied ones into the file. You can also
-edit it by hand. Workers, checkers and scouts never get it: it is about how the lead works with
-you, not about the code.
+- **Decide on your own:** what the lead does without asking, for example "When a worker asks for
+  more time, give +30 min" or "Retry a try that ended on a context-limit error". A rule here counts
+  as your answer: where a board update or the lead's guide says to ask you (more time, a worker's
+  file request, a checker's send-back and the like) and a rule matches, the lead acts on it and
+  tells you in one line which rule it used.
+- **Always ask:** what the lead never decides alone, even in auto mode or where its guide says it
+  may decide (for example releases, or adding a project). These win over the guide's own "decide
+  yourself".
+- **How to work:** habits for talking, planning and writing (for example "Short answers, no
+  tables.").
+
+On a board with several projects, the board folder's file is the one used. Every lead, on every
+client (Claude Code, Copilot, OpenCode, VS Code/Cursor and the MCP `guide` tool), gets it at the
+end of its guide under "Your rules", with what each part means. The file is read again each time
+the guide is built, so an edit counts from the next message; no file, or an empty one, adds
+nothing. Past 4,000 characters the text is cut, and the guide says "(cut: the rest is in
+.symcc/lead.md)". It replaces the older `.symcc/owner.md`, which is no longer read: move its lines
+into `.symcc/lead.md` by hand.
+
+You confirm every rule. The lead proposes one when you state a rule in the chat, and the
+org-reflection scout's report may have a "Lead rules" section (at most 3 rules, each naming its
+part or the rule it replaces; a question you answered the same way at least 3 times becomes a
+"Decide on your own" rule): the lead asks you **Apply** or **Skip** for each rule and writes only
+the applied ones into the file. You can also edit it by hand. Workers, checkers and scouts never
+get it: it is about how the lead works with you, not about the code.
 
 ### Messages between agents
 

@@ -1434,15 +1434,15 @@ test('T-600, T-632: a worker\'s and its checker\'s "Learned:" lines never change
   await saveBoard(w.$, boardWith(true))
   const GUIDE_TEXT = '- 2026-11-01: Run one test file with sh scripts/test-files.sh <file>.\n'
   await w.$.fs.write(GUIDE, GUIDE_TEXT)
-  // T-2015: the owner's profile is only the lead's; a checker never gets it
-  await w.$.fs.write(`${ROOT}/.symcc/owner.md`, '- OWNER-PROFILE-LINE: short answers.\n')
+  // T-2051: the lead's rules are only the lead's; a checker never gets them
+  await w.$.fs.write(`${ROOT}/.symcc/lead.md`, '## How to work\n- LEAD-RULES-LINE: short answers.\n')
   workers.set('ag1', { task: 'T-1', worktree: WT, branch: 'symcc/T-1', since: 0 })
   const report = 'made the change\n\nLearned:\n- The guard refuses a new repo inside the project; use /tmp.\n- the guard refuses a new repo inside the project; use /tmp'
   const done = withStarts(w.$, workerFinished(w.$, 'ag1', report))
   await until(() => checkerRuns.size > 0)
   const prompt = w.spawns[0]!.prompt
-  expect(prompt).not.toContain('OWNER-PROFILE-LINE')
-  expect(prompt).not.toContain("The owner's preferences (from")
+  expect(prompt).not.toContain('LEAD-RULES-LINE')
+  expect(prompt).not.toContain('### Your rules (from')
   expect(prompt).toContain('Organizational memory (org-mem): notes earlier agents left about this project')
   expect(prompt).toContain('Run one test file with sh scripts/test-files.sh <file>.')
   expect(prompt).toContain('"Learned:" section')

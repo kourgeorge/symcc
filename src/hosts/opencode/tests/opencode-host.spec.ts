@@ -1458,11 +1458,16 @@ test('each session is offered only the symcc tools it may call, and the lead get
     expect(toLead.system[0]!.text.startsWith(leadGuide(OPENCODE_FEATURES))).toBe(true)
     // T-1644: the guide ends with one line naming symcc's own docs, from the folder this copy runs from
     expect(toLead.system[0]!.text).toContain(`read ${PLUGIN_ROOT}/website/guide/docs.md first`)
-    // T-2015: the board folder's .symcc/owner.md (the owner's confirmed preferences) ends the lead's guide, read fresh
-    expect(toLead.system[0]!.text).not.toContain("The owner's preferences (from")
-    await writeFile(`${p.main}/.symcc/owner.md`, '## Replies\n- OC-PROFILE: short answers.\n')
-    const withProfile = (await ask(lead)).system[0]!.text
-    expect(withProfile).toContain("### The owner's preferences (from .symcc/owner.md; the owner confirmed each; take them into account when you plan, recommend, write tasks and talk to the owner)\n\n## Replies\n- OC-PROFILE: short answers.")
+    // T-2051: the board folder's .symcc/lead.md (the lead's rules) ends the lead's guide, read fresh; owner.md is never read
+    expect(toLead.system[0]!.text).not.toContain('### Your rules (from')
+    await writeFile(`${p.main}/.symcc/owner.md`, '## Replies\n- OC-OLD-PROFILE: long answers.\n')
+    expect((await ask(lead)).system[0]!.text).toBe(toLead.system[0]!.text)
+    await writeFile(`${p.main}/.symcc/lead.md`, '## Decide on your own\n- OC-RULE: give +30 min.\n')
+    const withRules = (await ask(lead)).system[0]!.text
+    expect(withRules).toContain('### Your rules (from .symcc/lead.md;')
+    expect(withRules).toContain('"How to work": habits for talking, planning and writing)\n\n## Decide on your own\n- OC-RULE: give +30 min.')
+    expect(withRules).not.toContain('OC-OLD-PROFILE')
+    await rm(`${p.main}/.symcc/lead.md`, { recursive: true, force: true })
     await rm(`${p.main}/.symcc/owner.md`, { recursive: true, force: true })
     expect((await ask(lead)).system[0]!.text).toBe(toLead.system[0]!.text)
     // T-968: an owner's board action waiting as a "Meanwhile" line goes with the lead's next prompt as one quiet message
