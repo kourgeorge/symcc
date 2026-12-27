@@ -313,6 +313,13 @@ test('T-2087: an OK that leads the report counts as OK; a report with a Problems
   expect(checkerVerdict(real)).toEqual({ ok: false, report: real })
   for (const bad of ['OK, but src/a.ts:3 breaks on ""', 'Okay, src/a.ts:3 breaks', 'OK.ts is broken', 'Not OK.\nsrc/a.ts:3 breaks', 'OK.\n**Problems:** src/a.ts:3 breaks', 'I tried it.\nOK. Except src/a.ts:3 breaks'])
     expect([bad, checkerVerdict(bad)]).toEqual([bad, { ok: false, report: bad }])
+  // T-2092: a colon-less Problems heading the block readers take also sends a leading OK back
+  for (const head of ['## Problems', '**Problems**', 'Problems', '### **Problems**', '_Problems_'])
+    for (const bad of [`OK.\n\n${head}\n- src/a.ts:3 breaks`, `**OK.** Mostly fine.\n\n${head}\n\n- src/a.ts:3 breaks\n- src/b.ts:9 too`])
+      expect([bad, checkerVerdict(bad)]).toEqual([bad, { ok: false, report: bad }])
+  for (const bad of ['OK. Done checking.\n\nProblems (worse than main):\n- src/a.ts:3 breaks', '**OK.** I looked.\n\n### Problems found\n- src/a.ts:3 breaks'])
+    expect([bad, checkerVerdict(bad)]).toEqual([bad, { ok: false, report: bad }])
+  expect(checkerVerdict('I tried it.\n\n## Problems\n- none\n\nOK')).toEqual({ ok: true })
   expect(handBackEnd('OK.\nProblems: none shown, but unfinished.')).toBe('unfinished')
   expect(handBackEnd(T2085_TRY3)).toBe(undefined)
 })
