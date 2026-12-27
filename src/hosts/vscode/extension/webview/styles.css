@@ -1000,8 +1000,14 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
     padding-right: 8px;
   }
   /* the 10px slider above would take a strip off the screen's right side; a phone scrolls by touch and draws no
-     lasting scrollbar of its own */
-  ::-webkit-scrollbar {
+     lasting scrollbar of its own. The :root keeps both rules above the `symcc web` page's own inline style
+     (src/hosts/web/page.html), which loads after this file and gives the body 20px sides and a 10px slider. */
+  :root body {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  :root::-webkit-scrollbar,
+  :root ::-webkit-scrollbar {
     width: 0;
     height: 0;
   }

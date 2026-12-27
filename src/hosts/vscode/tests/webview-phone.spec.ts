@@ -671,12 +671,27 @@ test.skipIf(!canDraw)('T-2090: on a 390px touch phone every page and its main bl
       ['settings', 'page=settings'],
       ['guide', 'page=guide'],
     ]
-    for (const [name, query] of pages) {
-      await page.cdp('Page.navigate', { url: `file://${preview}?${query}` })
-      await pause(2000)
-      expect(`${name}: ${JSON.stringify(await page.run(FULL_WIDTH))}`).toBe(`${name}: ${JSON.stringify({ blocks: true, narrow: [], sideways: [] })}`)
+    // `symcc web`'s page.html puts VS Code's own webview style (body padding 0 20px, a 10px slider) after the board's
+    // CSS, where the preview puts its theme block before it; draw each page both ways
+    const web = readFileSync(join(extension, '..', '..', 'web', 'page.html'), 'utf8').match(/<style[^>]*>[\s\S]*?<\/style>/)?.[0] ?? ''
+    expect(web).toContain('padding: 0 20px')
+    const dir = mkdtempSync(join(tmpdir(), 'symcc-web-page-'))
+    const asWeb = join(dir, 'web.html')
+    const cssLink = '<link rel="stylesheet" href="../dist/preview.css">'
+    const html = readFileSync(preview, 'utf8')
+    expect(html).toContain(cssLink)
+    writeFileSync(asWeb, html.replace(cssLink, `${cssLink}\n${web.replace(/ nonce="[^"]*"/, '')}`).replaceAll('../dist/', `file://${join(extension, 'dist')}/`))
+    try {
+      for (const [file, order] of [[preview, 'preview'], [asWeb, 'symcc web']] as const)
+        for (const [name, query] of pages) {
+          await page.cdp('Page.navigate', { url: `file://${file}?${query}` })
+          await pause(2000)
+          expect(`${order} ${name}: ${JSON.stringify(await page.run(FULL_WIDTH))}`).toBe(`${order} ${name}: ${JSON.stringify({ blocks: true, narrow: [], sideways: [] })}`)
+        }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   } finally {
     await page.close()
   }
-}, 120000)
+}, 180000)
