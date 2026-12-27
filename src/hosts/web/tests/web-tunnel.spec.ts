@@ -71,7 +71,6 @@ async function start(settings: object | undefined, more: Partial<WebOptions> = {
     args: ['--state-dir', state],
     settings: file,
     env: { SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead },
-    code: false,
     log: () => undefined,
     network: () => ({ hostname: 'box', addresses: ['192.168.1.5'] }),
     cloudflared: bin,

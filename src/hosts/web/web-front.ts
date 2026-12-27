@@ -546,6 +546,11 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     }
     // T-1845: a plain notice (a file that is not there, ...) is said in the page; one that only points at the board is not
     else if (a.do === 'notify' && !a.board) toAll(a, 'host')
+    // T-2074: the chat's agent picker and the proxy's "Use and restart"; a board bound to VS Code's chat changes neither
+    else if (a.do === 'setting') {
+      if (o.bound) log(`setting ${a.key}: a board bound to the editor's chat changes none of its settings; ignored`)
+      else void backend.setting?.(a.key, a.value)
+    }
   })
 
   const fromPage = (clientId: string, client: Client | undefined, m: { type: string } & Record<string, unknown>) => {

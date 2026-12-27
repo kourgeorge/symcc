@@ -2939,6 +2939,44 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     }
   })
 
+  test("T-2073: the web board leaves out the buttons a browser can't do: no window, terminal or file manager on the Worktrees page (Copy stays), no Open the log", async () => {
+    await loadChat()
+    const { Worktrees } = await import('../extension/webview/worktrees')
+    const { NetworkCard } = await import('../extension/webview/App')
+    const tree = (web: boolean) => {
+      const page = Worktrees({
+        view: { dir: '.symcc', tasks: [], lanes: [] } as unknown as PanelView,
+        steps: {},
+        trees: { list: [{ path: '/repo/.symcc/worktrees/T-12', where: '.symcc/worktrees/T-12', kind: 'task', task: 'T-12', branch: 'symcc/x/T-12', head: 'abc', base: 'main', ahead: 1, behind: 0, files: [{ file: 'a.ts', added: 1, removed: 0 }], dirty: 1, untracked: 0, commits: [] }], atMs: Date.now() },
+        onSay: () => undefined,
+        onTask: () => undefined,
+        web,
+      })
+      const row = findVNode(page, v => typeof v.type === 'function' && (v.type as { name?: string }).name === 'TreeRow')!
+      // the row opened (its first state), so the Folder line and the actions below show too
+      hookSlots = [true]
+      hookIndex = 0
+      try {
+        return renderToHtml((row.type as (p: Record<string, unknown>) => Renderable)(row.props))
+      } finally {
+        hookSlots = null
+      }
+    }
+    const dead = ['Open in a new window', 'Open a terminal here', 'Terminal here', 'Show it in the file manager']
+    const vscode = tree(false)
+    for (const word of [...dead, 'Copy the path']) expect([word, vscode.includes(word)]).toEqual([word, true])
+    const web = tree(true)
+    for (const word of dead) expect([word, web.includes(word)]).toEqual([word, false])
+    expect(web).toContain('aria-label="Copy the path"')
+    expect(web).toContain('Show its changes')
+    // the network card: VS Code opens the log; the web board says where it is
+    const problem = { text: 'It timed out.', proxy: '', service: 'Cursor' }
+    expect(renderToHtml(NetworkCard({ problem, onSay: () => undefined, web: false }))).toContain('Open the log')
+    const card = renderToHtml(NetworkCard({ problem, onSay: () => undefined, web: true }))
+    expect(card).not.toContain('Open the log')
+    expect(card).toContain('&lt;project&gt;/.symcc/web.log')
+  })
+
   test('T-2045: the web board has "Sound on this device" (on/off, kept in this browser, on by default) in Settings and the ⋯ menu; VS Code has none', async () => {
     await loadChat()
     const { AlertsPart } = await import('../extension/webview/settings-scouts-safety')
