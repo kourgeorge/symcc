@@ -22,7 +22,7 @@ How you like to work is a different kind of fact. It is not about the code. A wo
 | Size | at most 60 notes of 100 characters | up to 4,000 characters are shown |
 | Who adds lines | the lead, from agents' suggestions | you, through the lead |
 
-The lead uses the profile when it plans, recommends, writes tasks and talks to you ([Your preferences](../guide/tasks.md#your-preferences-symccownermd)). Workers, checkers and scouts never get it ([architecture](../../docs/architecture.md)).
+The lead uses the profile when it plans, recommends, writes tasks and talks to you ([Your preferences](../guide/tasks.md#your-rules-for-the-lead-symccleadmd)). Workers, checkers and scouts never get it ([architecture](../../docs/architecture.md)).
 
 ## Evidence first, then your yes
 
@@ -44,7 +44,7 @@ A profile built this way is slow to grow. That is the point: a habit has to show
 
 `owner.md` is plain Markdown: short lines under headings, such as "Talking", "Designing and planning", "Running the board" or "Writing". You can open it and edit it by hand.
 
-Every lead reads the same file: Claude Code, Copilot, OpenCode, VS Code or Cursor, and any MCP client through the `guide` tool. The file is read again each time the lead's guide is built, so an edit counts from your next message. Past 4,000 characters it is cut, and the lead is told the rest is in `.symcc/owner.md` ([owner-profile.ts](../../src/engine/core/owner-profile.ts)). The cap keeps the profile short enough to stay in every guide.
+Every lead reads the same file: Claude Code, Copilot, OpenCode, VS Code or Cursor, and any MCP client through the `guide` tool. The file is read again each time the lead's guide is built, so an edit counts from your next message. Past 4,000 characters it is cut, and the lead is told the rest is in `.symcc/owner.md` ([owner-profile.ts](../../src/engine/core/lead-rules.ts)). The cap keeps the profile short enough to stay in every guide.
 
 ## How others do it
 
@@ -68,4 +68,4 @@ Where symcc differs: nothing reaches the file without you, each proposed line co
 
 ## What you get
 
-A lead that stops needing the same correction, and a file you can read in a minute that says exactly what it knows about you. If a line is wrong, you skip it before it is written, or delete it after. For the details, see [Your preferences](../guide/tasks.md#your-preferences-symccownermd) and [Scouts](../guide/scouts.md).
+A lead that stops needing the same correction, and a file you can read in a minute that says exactly what it knows about you. If a line is wrong, you skip it before it is written, or delete it after. For the details, see [Your preferences](../guide/tasks.md#your-rules-for-the-lead-symccleadmd) and [Scouts](../guide/scouts.md).

@@ -8189,8 +8189,8 @@ test('T-600: a worker started by startWorker gets the lines of .symcc/org-mem.md
     const [b0] = boardWith('auto')
     await saveBoard(w.$, patchTask(b0, 'T-1', { status: 'todo', attempts: 0 }, ISO))
     if (guide) w.put(`${ROOT}/.symcc/org-mem.md`, guide)
-    // T-2015: the owner's profile is only the lead's; a worker never gets it
-    w.put(`${ROOT}/.symcc/owner.md`, '- OWNER-PROFILE-LINE: short answers.\n')
+    // T-2051: the lead's rules are only the lead's; a worker never gets them
+    w.put(`${ROOT}/.symcc/lead.md`, '## How to work\n- LEAD-RULES-LINE: short answers.\n')
     S.me = 'me'
     S.startupDone = true
     S.driving = true
@@ -8203,8 +8203,8 @@ test('T-600: a worker started by startWorker gets the lines of .symcc/org-mem.md
     x.fs.list = async () => []
     await startWorker(w.$, 'T-1')
     expect(prompt).toContain('Task T-1')
-    expect(prompt).not.toContain('OWNER-PROFILE-LINE')
-    expect(prompt).not.toContain("The owner's preferences (from")
+    expect(prompt).not.toContain('LEAD-RULES-LINE')
+    expect(prompt).not.toContain('### Your rules (from')
     if (guide) {
       expect(prompt).toContain('Organizational memory (org-mem): notes earlier agents left about this project')
       expect(prompt).toContain('- T-5 2026-11-20: run one test file with sh scripts/test-files.sh')

@@ -3295,6 +3295,16 @@ test('a scout whose type is not ready yet is tried again shortly, then starts wi
   expect(w.prompts.at(-1)).toContain(OLD_RUN)
 })
 
+test("T-2051: a scout's prompt never gets the lead's rules from .symcc/lead.md", async () => {
+  const w = scoutWorld(async () => ({ agentId: 'a9' }))
+  w.files.set('/repo/.symcc/lead.md', '## How to work\n- LEAD-RULES-LINE: short answers.\n')
+  await runNow(w, 'gaps')
+  expect(w.prompts.length).toBe(1)
+  expect(w.prompts[0]).toContain('Look for gaps.')
+  expect(w.prompts[0]).not.toContain('LEAD-RULES-LINE')
+  expect(w.prompts[0]).not.toContain('### Your rules (from')
+})
+
 test('a scout run stopped from the agent controls is not saved as a report and not sent to the lead', async () => {
   const w = scoutWorld(async () => ({ agentId: 'a2' }))
   await runNow(w, 'gaps') // first, so the scout is known
