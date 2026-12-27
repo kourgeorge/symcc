@@ -268,6 +268,8 @@ async function main() {
     ...(opts['worker-model'] ? { workerModel: opts['worker-model'] } : {}),
     ...(opts['lead-model'] ? { leadModel: opts['lead-model'] } : {}),
     sessionId: `cursor-${process.pid}`,
+    // the lead goes on with its conversation after a window reload, as the chat shows it
+    ...(tty ? {} : { leadSession: board.leadSession }),
     onLead: e => (tty ? void (leadLine(e) && say(leadLine(e)!)) : board.onLead(e)),
     onToast: text => (tty ? say(`* ${text}`) : board.onToast(text)),
     onStatus: text => (tty ? text && say(`[status] ${text}`) : undefined),

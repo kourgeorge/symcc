@@ -7,7 +7,7 @@ import type { SymccView, Host, HostFeatures, PanelValues, ViewScout } from '../.
 import { noUi, sessionStarting, sessionStart, sessionEnd, logsWritten, leadNewsWritten, toolCall, runCommand, agentFinished, ownerTyped, leadTurnEnded, leadGuideText, meanwhileForPrompt, COMMANDS, S, useName, toolName, workers, starting, finishing, approving, queuedWorkers, scoutRuns, checkerRuns, scoutState, type PaneView, stopForQuit, TOOLS, saveSettings, answerCommand, changedFiles, orgMemNow, changeRole, roleLists, changeKind, kindLists, projectNames, workspaceNow, addProject, publish, findRoot, load, startingText, refreshFresh, brief, noteForLead, defNamed, type DiffFile, intoOf, isAnswered, type BoardTask, type KindDef, type RoleDef, NEW_KIND_TEMPLATE, NEW_ROLE_TEMPLATE, SCOUT_FILE_NAME, SETTING_NAMES, canPickWorkflow, everyMinutesOf, notSetUpAnswer, parseCommand, parseSettingsCommand, scoutFileNameError, scoutProjectNames, settingInfo, hasMergedChanges, mergedChanges } from '../../engine/engine'
 import { nodeHost } from '../node/host'
 import { sdkAgents, type SdkAgents } from './agents'
-import { leadChat, type LeadChat, type LeadChoice, type LeadEvent, type LeadSent } from './lead'
+import { leadChat, type LeadChat, type LeadChatOptions, type LeadChoice, type LeadEvent, type LeadSent } from './lead'
 import { handBackNote } from './scope'
 import type { Sdk, SdkImage, SdkModelInfo, SdkStep, SdkTool } from './sdk'
 import { checkerOf, panelScoutRuns, panelView } from './view'
@@ -104,6 +104,8 @@ export type CursorSessionOptions = {
   features?: HostFeatures
   /** the lead chat's messages, answers and errors */
   onLead?: (e: LeadEvent) => void
+  /** where the lead's agent id is kept, so the lead goes on with its conversation after a restart (none when absent) */
+  leadSession?: LeadChatOptions['saved']
   /** a short notice for the owner */
   onToast?: (text: string) => void
   /** the line that says what needs the owner (undefined clears it) */
@@ -382,6 +384,7 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
     onTurnEnd: () => ref.host && leadTurnEnded(ref.host),
     settings: ['project', 'plugins'],
     ...(guard ? { guard: call => guard({ host: ref.host!, dir: o.root })(call) } : {}),
+    ...(o.leadSession ? { saved: o.leadSession } : {}),
   })
   const base = nodeHost({ root: o.root, agents, say: line => log(line), ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.pluginRoot ? { pluginRoot: o.pluginRoot } : {}) })
   // the board panel: the published view in memory, and the panel's view of it handed on after each publish; the

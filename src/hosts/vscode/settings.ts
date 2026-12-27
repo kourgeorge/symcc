@@ -57,10 +57,14 @@ export function panelSetting(x: SettingInfo, b: Partial<Board>, notifyChoices?: 
   }
 }
 
-/** The board's settings in their categories (SETTING_GROUPS), from published view `v`; the roles and task types are lists of their own, so a category of only those (Workers) is left out. */
+/**
+ * The board's settings in their categories (SETTING_GROUPS), from published view `v`. A category of only the roles and
+ * task types (Workers) has no settings, as those are lists of their own, but is kept for its hint (the page shows it
+ * under the Workers heading); a category with neither settings nor a hint is left out.
+ */
 export function settingGroups(v: PaneView): PanelSettingGroup[] {
   const b = viewAsBoard(v)
-  return SETTING_GROUPS.map(g => ({ title: g.title, hint: groupHint(g.title), settings: groupSettings(g).map(x => panelSetting(x, b, v.notify_choices)) })).filter(g => g.settings.length)
+  return SETTING_GROUPS.map(g => ({ title: g.title, hint: groupHint(g.title), settings: groupSettings(g).map(x => panelSetting(x, b, v.notify_choices)) })).filter(g => g.settings.length || g.hint)
 }
 
 /** Where a role or task type of the project is: its file as the owner reads it, and in full. */

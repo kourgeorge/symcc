@@ -53,6 +53,10 @@ export type LeadChatOptions = {
   /** a turn of the lead ended with no owner's message waiting for the next (the engine's leadTurnEnded); a message
    *  sent from it waits, so it goes with the others waiting as the next turn */
   onTurnEnd?: () => void
+  /** the lead's conversation kept across restarts (a window reload): `get` answers the saved agent id, which the chat's
+   *  first agent resumes (a new one when it can't); `set` saves each new agent's id, undefined when the chat lets go of
+   *  its conversation (a new conversation, a clear) */
+  saved?: { get: () => Promise<string | undefined>; set: (id: string | undefined) => void }
 }
 
 export type LeadChat = {
@@ -100,7 +104,23 @@ export function leadChat(o: LeadChatOptions): LeadChat {
   let talked = false
   const runtime = (model: string) => o.sdk.runtimeOf?.(model).id ?? ''
 
-  const getAgent = () => (agent ??= o.sdk.create({ model: agentModel, cwd: o.cwd, tools: o.tools(), disallowedTools: ['task'], ...(o.settings ? { settings: o.settings } : {}), ...(o.guard ? { guard: o.guard } : {}) }))
+  // only the chat's first agent goes on with the saved conversation; `made` counts the agents let go of
+  let resumable = !!o.saved
+  let made = 0
+  const getAgent = () => (agent ??= makeAgent())
+  async function makeAgent(): Promise<SdkAgent> {
+    const n = made
+    const options = { model: agentModel, cwd: o.cwd, tools: o.tools(), disallowedTools: ['task'], ...(o.settings ? { settings: o.settings } : {}), ...(o.guard ? { guard: o.guard } : {}) }
+    const resume = resumable ? await o.saved!.get().catch(() => undefined) : undefined
+    resumable = false
+    const back = resume ? await o.sdk.create({ ...options, resume }).catch(() => undefined) : undefined
+    const a = back ?? (await o.sdk.create(options))
+    if (n !== made) return a
+    // a resumed conversation has the guide, and is one the owner would lose
+    if (a.resumed) guided = talked = true
+    else o.saved?.set(a.id)
+    return a
+  }
 
   /** Lets go of the agent, so the next turn makes a new one on `model`; the chat hears of it when there was a conversation. */
   async function newAgent(model: string, why: string) {
@@ -117,6 +137,9 @@ export function leadChat(o: LeadChatOptions): LeadChat {
     agent = undefined
     guided = false
     talked = false
+    made++
+    resumable = false
+    o.saved?.set(undefined)
     await (await old?.catch(() => undefined))?.close().catch(() => undefined)
   }
 
@@ -151,6 +174,8 @@ export function leadChat(o: LeadChatOptions): LeadChat {
         if (agent) await newAgent(wanted, 'it runs on another runtime')
         else agentModel = wanted
       }
+      // a saved conversation is resumed first: it has the guide already (an agent that can't be made fails at its send)
+      if (resumable) await getAgent().catch(() => undefined)
       const body = meanwhile?.text ? `${meanwhile.text}\n\n${text}` : text
       const compose = async () => {
         const guide = guided ? undefined : await o.guide()
