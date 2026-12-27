@@ -13,7 +13,7 @@ import { readInsideProjects } from '../src/hosts/claude/project-reads'
 import type { $ } from '../src/hosts/claude/panel'
 import { usageTokens, turnEnd } from '../src/hosts/claude/usage'
 import { noteBackground, stopSeen, takeBackground } from '../src/hosts/claude/background'
-import { sessionStarting, sessionStart, sessionCleared, sessionEnd, leadGuideText, ownerTyped, meanwhileForPrompt, toolCall, otherToolDone, toolCallFailed, toolCheck, toolCheckFailed, agentFinished, runCommand, S, useName, damOwnerPrompt, isOwnUpdate, hookFailed, readAllowed, inOwnFolder, popupCall, spawnFailedText, DEFAULT_NAME, cleanName, drainStarts, leadTurn, leadTurnEnded, starterEnded, isOwnAgentName, isStarterName, findRoot, workers } from '../src/engine/engine'
+import { sessionStarting, sessionStart, sessionCleared, sessionEnd, leadGuideText, ownerTyped, meanwhileForPrompt, toolCall, otherToolDone, toolCallFailed, toolCheck, toolCheckFailed, agentFinished, runCommand, S, useName, damOwnerPrompt, isOwnUpdate, hookFailed, readAllowed, inOwnFolder, popupCall, spawnFailedText, DEFAULT_NAME, cleanName, drainStarts, leadTurn, leadTurnEnded, starterEnded, isOwnAgentName, isStarterName, findRoot, openCall } from '../src/engine/engine'
 import { renderAbovePrompt } from '../src/hosts/claude/ui/above-prompt'
 import { arrowMove, noteFocus } from '../src/hosts/claude/ui/arrows'
 import { paneClosing } from '../src/hosts/claude/ui/esc'
@@ -187,17 +187,15 @@ export const register: Register = on => {
       return (await popupCall(host, e.agentId, call, () => next(e), notice)) as Awaited<ReturnType<typeof next>>
     }
     // T-1512: a worker's or checker's Bash command starts in its own folder (Claude Code's shell starts in the owner's folder every time)
-    const own = e.agentId && e.tool === 'Bash' && typeof call.command === 'string' ? await inOwnFolder(host, e.agentId, call.command) : undefined
+    const agentBash = e.agentId && e.tool === 'Bash' && typeof call.command === 'string' ? { agentId: e.agentId, command: call.command } : undefined
+    const own = agentBash ? await inOwnFolder(host, agentBash.agentId, agentBash.command) : undefined
     // T-1697: a worker's Bash call that never comes back (likely an approval prompt nobody sees) is noted while it is open
-    const w = e.agentId && e.tool === 'Bash' && typeof call.command === 'string' && call.run_in_background !== true ? workers.get(e.agentId) : undefined
-    const callKey = e.tool_use_id || String(Math.random())
-    // T-1699: its time comes from the clock the regular check compares with (S.clockNow, set at session start)
-    if (w) (w.calls ??= new Map()).set(callKey, { at: S.clockNow ? await S.clockNow() : Date.now(), label: String(call.command).replace(/\s+/g, ' ').trim().slice(0, 120) })
+    const closeCall = agentBash && call.run_in_background !== true ? await openCall(agentBash.agentId, e.tool_use_id || String(Math.random()), agentBash.command) : undefined
     let r: Awaited<ReturnType<typeof next>>
     try {
       r = await next(own !== undefined && own !== call.command ? ({ ...e, command: own } as typeof e) : e)
     } finally {
-      w?.calls?.delete(callKey)
+      closeCall?.()
     }
     // a Bash command an agent sent to the background: noted as its own (see claude/background.ts)
     noteBackground(e.agentId, call, r)
