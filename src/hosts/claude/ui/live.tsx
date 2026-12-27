@@ -232,7 +232,7 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
       {/* T-2085: the Memory page's one line; Enter on it (↑↓ reach it), a click or m opens the page */}
       <Text key="live-memory-blank"> </Text>
       <Button key={row(LIVE_MEMORY_KEY)} plain label={memory.summary} onPress={openMemoryPage($)}>
-        {under(liveMemorySegs(memory.summary))}
+        {under(liveMemorySegs(memory.summary, inner))}
       </Button>
       {/* T-930, T-933: on a short page (the page is the pane's height, see fill) this Box takes the room left, so the
           footer and the legend sit at the bottom of the screen */}

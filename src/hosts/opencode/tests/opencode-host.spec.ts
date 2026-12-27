@@ -1821,7 +1821,7 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
     expect(status.endsWith(ownerAnswerText('symcc', '').trimStart())).toBe(true)
     // T-2085: one MEMORY line (no lead.md here: 0 rules), no LEAD RULES or ORGANIZATIONAL MEMORY sections
     expect(statusHeadings(status).filter(h => h !== 'BRANCHES')).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'MEMORY'])
-    expect(statusSection(status, 'MEMORY')).toHaveLength(1)
+    expect(statusSection(status, 'MEMORY').length).toBe(1)
     expect(/^ 0 rules · \d+ notes$/.test(statusSection(status, 'MEMORY')[0]!)).toBe(true)
     expect(statusSection(status, 'TASKS').some(l => l.startsWith(' ▶ T-2') && l.endsWith('↺2'))).toBe(true)
     expect(statusSection(status, 'TASKS').some(l => /^   └─◇ T-4 Write the export  waits$/.test(l))).toBe(true)

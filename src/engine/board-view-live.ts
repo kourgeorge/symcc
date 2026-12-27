@@ -126,7 +126,7 @@ export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number, 
   for (const t of liveTodayLines(v, nowMs, inner, undefined, range)) b.add(under(t))
   // T-2085: the Memory page's one line ("Memory: 12 rules · 58 notes  m opens"), just above the footer; Enter, a click or m opens the page
   b.blank()
-  opens(liveMemorySegs(memoryOf(f).summary), LIVE_MEMORY_ID)
+  opens(liveMemorySegs(memoryOf(f).summary, inner), LIVE_MEMORY_ID)
   // T-930, T-933: the legend is the very last lines of the page, below the footer's key line (panelLines puts it there)
   const bottom: Line[] = liveLegend(inner).map((x): Line => [{ text: LIVE_INDENT + x, color: 'inactive' }])
   return { ...b, ids, selected, bottom }

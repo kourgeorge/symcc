@@ -8,6 +8,7 @@ import { LIVE_SECTIONS, type LiveSeg } from './live-seg'
 import type { KeyHint } from './panel'
 import { ORG_MEM_ALL, ORG_MEM_EMPTY, orgMemNewest, orgMemTopicCounts, type OrgMemNote } from './org-mem'
 import { plural } from './text'
+import { textWidth } from './width'
 
 /** The page's name (its tab on the boards). */
 export const MEMORY_PAGE_TITLE = 'Memory'
@@ -42,11 +43,12 @@ export const memoryKeys = (): KeyHint[] => [
   { key: 'Esc', word: 'close' },
 ]
 
-/** T-2085: the Live tab's summary line on the terminal boards: the summary, then (dim) the key that opens the page. */
-export const liveMemorySegs = (summary: string): LiveSeg[] => [
-  { text: summary, tone: 'text' },
-  { text: `  ${MEMORY_KEY} opens`, tone: 'dim' },
-]
+/** T-2085: the Live tab's summary line on the terminal boards: the summary, then (dim) the key that opens the page; in
+ *  `width` columns too narrow for both, the summary alone (the key hints still show m). */
+export const liveMemorySegs = (summary: string, width = Infinity): LiveSeg[] => {
+  const hint = `  ${MEMORY_KEY} opens`
+  return textWidth(summary + hint) > width ? [{ text: summary, tone: 'text' }] : [{ text: summary, tone: 'text' }, { text: hint, tone: 'dim' }]
+}
 
 /** The page's data: its title, its two parts in order (lead rules first) and the Live tab's summary line. */
 export type MemoryPage = {
