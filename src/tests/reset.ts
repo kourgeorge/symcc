@@ -12,7 +12,7 @@ import { resetStore } from '../engine/app/store'
 import { resetMergeLine } from '../engine/app/merge-line'
 import { resetLogo } from '../engine/app/logo'
 import { resetMergedChanges } from '../engine/app/changes'
-import { onPurpose } from '../engine/app/workers'
+import { onPurpose, setupToldHere } from '../engine/app/workers'
 import { stopAsked, offAsked } from '../engine/app/limits'
 import { forgetPaused } from '../engine/app/driver-requests'
 import { seenEnded } from '../engine/app/watch'
@@ -64,7 +64,7 @@ export function resetPlugin() {
   resetBranches()
   resetTodayTeam()
   forgetSearchParts()
-  for (const m of [workers, queuedWorkers, onPurpose, scoutRuns, checkerRuns, reminded, scoutState, notReady, checkerNotReady, adoptedCheckers, startingCheckers, changesCache, scratchUse, skippedRoles, skippedKinds, stopAsked, offAsked]) m.clear()
+  for (const m of [workers, queuedWorkers, onPurpose, setupToldHere, scoutRuns, checkerRuns, reminded, scoutState, notReady, checkerNotReady, adoptedCheckers, startingCheckers, changesCache, scratchUse, skippedRoles, skippedKinds, stopAsked, offAsked]) m.clear()
   for (const s of [starting, finishing, stopped, movedAgents, boardAgents, openDays, keptDirty, approving, tmpWarned, seenEnded, saidNeedsYou, guardLogged]) s.clear()
   movedRefused().clear()
   haltedAnywhere().clear()

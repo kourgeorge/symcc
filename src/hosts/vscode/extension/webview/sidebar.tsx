@@ -146,7 +146,7 @@ const END: Partial<Record<BoardPage, (v: PanelView, busy: boolean) => string>> =
   now: (_, busy) => (busy ? 'working' : ''),
   board: v => `${v.tasks.length}`,
   scouts: v => (v.scouts.some(s => s.running) ? `${v.scouts.filter(s => s.running).length} running` : `${v.scouts.length || ''}`),
-  memory: v => `${v.orgMem.notes.length} / ${v.orgMem.max}`,
+  memory: v => `${v.orgMem.count ?? v.orgMem.notes.length} / ${v.orgMem.max}`,
 }
 const PAGES = [...TAB_PAGES, ...ASIDE].map(p => ({ ...p, end: END[p.page] }))
 

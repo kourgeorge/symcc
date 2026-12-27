@@ -5,7 +5,7 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { leadRulesLive } from '../engine/core/live-lead-rules'
 import { orgMemNotes } from '../engine/core/org-mem'
-import { leadRulesCount, MEMORY_PARTS, memoryPage, memorySummary } from '../engine/core/memory-page'
+import { leadRulesCount, liveMemorySegs, MEMORY_PARTS, memoryPage, memorySummary } from '../engine/core/memory-page'
 import * as engine from '../engine/engine'
 
 const RULES = '## Decide on your own\n- Retry once on a test timeout.\n- Merge when every set passes.\n\n## Always ask\n- Releases.\n\n## How to work\n'
@@ -62,4 +62,12 @@ test('T-2084: no lead.md and no notes: the lead part says there are no rules yet
   expect(big.parts[1].count).toBe(60)
   expect(big.parts[1].newest.length).toBe(3)
   expect(big.summary).toBe('Memory: 3 rules · 60 notes')
+})
+
+test('T-2085: the Live tab Memory line keeps the dim "m opens" when it fits and drops it whole (never cut) when it does not', () => {
+  const s = memorySummary(12, 58)
+  expect(liveMemorySegs(s).map(x => x.text).join('')).toBe('Memory: 12 rules · 58 notes  m opens')
+  expect(liveMemorySegs(s, 36).map(x => x.text).join('')).toBe('Memory: 12 rules · 58 notes  m opens')
+  expect(liveMemorySegs(s, 35).map(x => x.text)).toEqual([s])
+  expect(liveMemorySegs(s, 29).map(x => x.text)).toEqual([s])
 })

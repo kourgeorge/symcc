@@ -12,6 +12,7 @@ import type { CursorSession, OwnerAnswer } from './session'
 import type { ProviderCheck } from './provider-check'
 import { providersFrom } from './providers'
 import { LEAD_AGENT, addStep, readSteps, sessionMarkdown, sessionPath, turnSteps } from './steps'
+import { viewShare } from './view-share'
 import { S, copyToast, joinedText, messageTasks, parseBoard, safePartsFile, taskCopyText, taskReports } from '../../engine/engine'
 
 /** A lead error that means serve could not reach its agents' servers. */
@@ -148,6 +149,8 @@ export function openBoard(o: BoardOptions): Board {
   // each agent's newest steps (the lead's under "lead"); the whole sessions are on disk
   let steps: Record<string, PanelStep[]> = {}
   let view: PanelView | undefined
+  /** T-2037: what the pages have open, and the view they get of `view` */
+  const share = viewShare()
   /** T-1928: the board's and the archive's task ids (the view's taskIds), for the chat's chips */
   let known: ReadonlySet<string> = new Set()
   let status = ''
@@ -248,7 +251,8 @@ export function openBoard(o: BoardOptions): Board {
     if (models.length) post({ type: 'models', models }, surface)
     for (const [id, list] of modelsByAgent) post({ type: 'agent-models', agents: id, models: list }, surface)
     if (slash.length) post({ type: 'slash', items: slash }, surface)
-    if (view) post({ type: 'view', view }, surface)
+    const shown = share.now()
+    if (shown) post({ type: 'view', view: shown }, surface)
   }
 
   const notifyNew = (v: PanelView) => {
@@ -275,7 +279,7 @@ export function openBoard(o: BoardOptions): Board {
     const st = statusOf(v)
     const key = JSON.stringify(st)
     if (key !== status) ((status = key), o.editor(st))
-    post({ type: 'view', view: v })
+    post({ type: 'view', view: share.view(v) })
   }
 
   /** Reads the project's worktrees and hands them to the page. */
@@ -564,6 +568,12 @@ export function openBoard(o: BoardOptions): Board {
       if (m.type === 'session') return void openSession(m.agent, m.title).catch(err => o.log?.(`couldn't read the session: ${(err as Error).message}`))
       if (m.type === 'open-file') return void openFile(m.path, m.line).catch(err => o.editor({ do: 'notify', level: 'warning', text: (err as Error).message }))
       if (m.type === 'worktrees') return void sendWorktrees()
+      if (m.type === 'get-task' || m.type === 'get-part') {
+        const r = share.ask(m, surface)
+        if (r.answer) post(r.answer, surface)
+        if (r.view) post({ type: 'view', view: r.view })
+        return
+      }
       // the extension's own, passed on by an extension from before them
       if (m.type === 'editor-setting' || m.type === 'open-settings') return
       if (m.type === 'pick-folder') return post({ type: 'reply', id: m.id, ok: false, text: NO_FOLDER_PICKER }, surface)

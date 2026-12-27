@@ -12,6 +12,7 @@ import { listPageVs } from './vscode-list'
 import { livePage, stopLiveTick } from './live'
 import { livePageVs } from './vscode-live'
 import { orgMemPage } from './orgmem'
+import { memoryPagePane } from './memory'
 import { claudeHost } from '../host'
 
 /** The board panel: the list (each task a button), or one task with its actions; or the Scouts or Settings view. */
@@ -27,13 +28,15 @@ export async function renderPane($: $, e: PaneEvent, next: Parameters<PaneHook>[
   return tree
 }
 
-/** The Live tab, or (T-687) the Organizational memory page opened from the button at its bottom (Back comes back). */
+/** The Live tab; or (T-2085) the Memory page opened from its Memory line (Back comes back), or the Organizational
+ *  memory page opened from the Memory page (T-687; in VS Code from the Live tab's org-mem line). */
 async function liveTab($: $, pane: PaneParts) {
   const om = await orgMemNow(claudeHost($))
-  if (!orgMemView.open) return pane.vscode ? livePageVs($, pane, om.notes) : livePage($, pane, om.notes)
-  // the page doesn't blink: no redraw timer while it is shown
+  const memory = orgMemView.memory && !pane.vscode
+  if (!orgMemView.open && !memory) return pane.vscode ? livePageVs($, pane, om.notes) : livePage($, pane, om.notes)
+  // the pages don't blink: no redraw timer while they are shown
   stopLiveTick()
-  return orgMemPage($, pane, om.notes, om.file)
+  return orgMemView.open ? orgMemPage($, pane, om.notes, om.file) : memoryPagePane($, pane, om.notes)
 }
 
 /** The page the board panel shows now. */

@@ -13,7 +13,7 @@ import { loadRoles } from './roles'
 import { checkerName, cleanFolder } from './checker'
 import { loadKinds } from './kinds'
 import { checkerRuns, S, agentsBusy, onHere, workers, starting, queuedWorkers, type Worker, notReady, checkerNotReady, heard, finishing, approving, stopped, isOwnAgent, rememberOnBoard, adoptedCheckers, hasWorker, busyHere, checkedAnywhere, checkingTries, checkingKey } from './state'
-import { type Host, type HostAgent, type HostAgentStarted, ENDED_STATUSES, agentState, notReadyYet } from '../host'
+import { type Host, type HostAgent, type HostAgentStarted, ENDED_STATUSES, agentState, notReadyYet, setupProblem, setupTold } from '../host'
 import { startAgent, startCancelled, claimNote } from './starts'
 import { load, change, now, aboutToWait, holdPublish } from './store'
 import { timed } from './slow-log'
@@ -293,6 +293,23 @@ async function workerStarted(host: Host, id: string, before: BoardTask, dir: str
         }).catch(() => undefined)
       return
     }
+    // A setup problem (no login, no container program, an unusable image) is not the task's: it goes back to do with
+    // no try counted, its note saying why. The owner is told once (container-agents.ts tells where it found it; the
+    // Node host's processAgents doesn't, so here). The next pump tries again.
+    if (setupProblem(err)) {
+      notReady.delete(id)
+      const why = err instanceof Error ? err.message : String(err)
+      if (!setupTold(err) && !setupToldHere.has(why)) {
+        setupToldHere.add(why)
+        host.ui.toast(why)
+      }
+      await change(host, x =>
+        find(x, id)?.status === 'doing' && find(x, id)?.live?.session === S.me
+          ? patchTask(x, id, { status: 'todo', attempts: before.attempts, branch: before.branch, note: `can't start yet: ${why}`, runs: before.runs }, now())
+          : x,
+      )
+      return
+    }
     const misses = notReady.get(id) ?? 0
     if (!notReadyYet(err) || onNotReady(misses) === 'fail') {
       notReady.delete(id)
@@ -309,6 +326,7 @@ async function workerStarted(host: Host, id: string, before: BoardTask, dir: str
     return
   }
   notReady.delete(id)
+  setupToldHere.clear()
   workers.set(agentId, { task: id, worktree: dir, branch, since: Date.now() })
   // Record which agent works on the task, so a reloaded copy can find it; the note says it runs now.
   // T-723: its timeline says the try's worker started (with its role, and whether it merges main in first or reuses its try number)
@@ -779,6 +797,9 @@ export async function mergeAgain(host: Host, t0: BoardTask) {
  * then failed: the task is treated as any other again).
  */
 export const onPurpose = new Map<string, number>()
+
+/** T-1543: the setup problems the owner was told about here (once each, until a worker starts again). */
+export const setupToldHere = new Set<string>()
 
 /**
  * T-428: whether "doing" task `t` was only claimed and its worker queued or starting (its phase is "claimed"), but its

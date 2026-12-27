@@ -316,13 +316,15 @@ export async function moveOldOrgMem(host: Host): Promise<void> {
 }
 
 /** T-619: what the Organizational memory page (opened from the Live tab) shows: whether it is open, and the note whose delete
- *  waits for a yes (its number, see OrgMemNote; null for none). */
-export const orgMemView = { open: false, confirm: null as number | null }
+ *  waits for a yes (its number, see OrgMemNote; null for none). T-2085: `memory`: the Memory page is open over Claude Code's
+ *  Live tab (the Organizational memory page opens from it, and its Back comes back to it). */
+export const orgMemView = { open: false, confirm: null as number | null, memory: false }
 
-/** Closes the Organizational memory page. */
+/** Closes the Organizational memory page and the Memory page (back to the Live tab). */
 export function resetOrgMemView() {
   orgMemView.open = false
   orgMemView.confirm = null
+  orgMemView.memory = false
 }
 
 /** T-619: org-mem's notes for the org-mem page opened from the Live tab (newest first, see orgMemNotes) and its file's path in the project

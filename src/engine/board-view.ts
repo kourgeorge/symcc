@@ -10,10 +10,11 @@
 // board, T-585). Like it, Settings opens the Roles and Task types
 // pages (a list, then one role's or kind's page: turn it off or on, reset it to the built-in one, T-562) and a
 // scout's page edits the scout (how often, model, instructions); the roles and task types come in the view file too.
-// The Live tab's Organizational memory section at its bottom (T-718, core's liveOrgMem: the count and a fill bar, the
-// 3 newest notes, the topics with their counts) opens the Organizational memory page (T-619): Enter on a topic its
+// The Live tab's Memory line at its bottom (T-2085, core's memoryPage summary) or m opens the Memory page: Lead rules,
+// then Organizational memory (core's liveOrgMem: the 3 newest notes, the topics with their counts), which opens the
+// Organizational memory page (T-619): Enter on a topic its
 // notes only ("orgmem:tests"), on a newest note all notes with the cursor on it, (T-866) the "[all]" button next to "newest" all notes.
-// x deletes one (after a yes) with /<name>-settings orgmem delete N; Back returns to the Live tab; the notes come in the
+// x deletes one (after a yes) with /<name>-settings orgmem delete N; Back returns to the Memory page; the notes come in the
 // view file too (org_mem). Every screen has the
 // Claude Code panel's buttons (T-680, T-685): its tab row, the list's [m] mode and [f] search buttons, Back (b) on the
 // list pages, a role's or kind's page buttons (T-706: with Edit, its edit page's Save and Cancel, and Remove), + New
@@ -47,7 +48,8 @@ import type { ViewFile, ScoutRun } from './board-view-file'
 // from this one file
 import { type DefDraft, defsIn, settingsPlace, editOf, defEditPage, rolePromptPage, defPage, defsList, settingsBody, testSetsBody, TEST_SETS_PAGE, SETTINGS_OPEN, defEditKeys, settingGroupOf, roleListIds } from './board-view-settings'
 import { scoutsBody } from './board-view-scouts'
-import { orgMemPageTopic, orgMemIn, liveBody, orgMemBody } from './board-view-live'
+import { orgMemPageTopic, orgMemIn, liveBody, orgMemBody, memoryBody, MEMORY_PAGE } from './board-view-live'
+import { memoryKeys } from './core/memory-page'
 import type { TodayRange } from './core/live-today'
 export * from './board-view-band'
 export * from './board-view-live'
@@ -215,8 +217,8 @@ const TONE: Record<BannerTone, string> = { accent: 'ide', plain: 'text', dim: 'i
  *  (archived, removed, or the view file gone) falls back to the list. */
 export function hasPage(f: ViewFile | null, id: string, tab: PanelTab = 'tasks'): boolean {
   if (!id || !f) return false
-  // the Live tab's one page: the Organizational memory page (T-687)
-  if (tab === 'live') return orgMemPageTopic(id) !== null
+  // the Live tab's pages: the Memory page (T-2085) and the Organizational memory page (T-687)
+  if (tab === 'live') return id === MEMORY_PAGE || orgMemPageTopic(id) !== null
   if (tab === 'scouts') return (f.view.scouts ?? []).some(x => x.name === id)
   if (tab === 'settings') return id === TEST_SETS_PAGE || !!settingsPlace(f, id)
   return f.view.tasks.some(x => x.id === id) || (f.view.questions ?? []).some(x => x.id === id)
@@ -278,6 +280,7 @@ export const taskHasRunLines = (t: BoardTask): boolean => !!t.runs?.some((r, i) 
 
 function tabKeys(f: ViewFile | null, opened: string, tab: PanelTab, run: string, heading: boolean, merging: boolean): KeyHint[] {
   if (tab === 'live') {
+    if (opened === MEMORY_PAGE) return memoryKeys()
     if (orgMemPageTopic(opened) === null) return panelLiveKeys()
     const notes = orgMemOfTopic(orgMemIn(f), orgMemPageTopic(opened))
     return orgMemKeys(false, notes.length > 0, notes.some(x => x.details))
@@ -354,10 +357,11 @@ export function panelLines(f: ViewFile | null, choice: PanelChoice, nowMs: numbe
   let body: { lines: Line[]; hits?: (PanelHit | null)[] | null; ids: string[]; selected: string; head?: number; bottom?: Line[] }
   let keys: KeyHint[]
   if (tab === 'live') {
-    // T-687: the Organizational memory page, opened from the button at the tab's bottom
+    // T-2085: the Memory page (from the tab's Memory line, or m); T-687: the Organizational memory page, opened from it
     const topic = orgMemPageTopic(choice.opened)
-    body = topic !== null ? orgMemBody(f, choice.cursor, w, topic, choice.notesOpen ?? []) : liveBody(f, choice.cursor, nowMs, w, choice.range)
-    keys = panelKeys(f, topic !== null ? choice.opened : '', 'live')
+    const memory = choice.opened === MEMORY_PAGE
+    body = memory ? memoryBody(f, choice.cursor, w) : topic !== null ? orgMemBody(f, choice.cursor, w, topic, choice.notesOpen ?? []) : liveBody(f, choice.cursor, nowMs, w, choice.range)
+    keys = panelKeys(f, memory || topic !== null ? choice.opened : '', 'live')
   } else if (tab === 'scouts') {
     body = scoutsBody(f, choice, nowMs, w)
     keys = panelKeys(f, choice.opened, 'scouts', choice.run ?? '')
@@ -436,7 +440,7 @@ export function pagePlace(f: ViewFile | null, choice: Pick<PanelChoice, 'tab' | 
  *  under Settings, or the page of one task, question, scout, scout run, role, kind or role prompt. */
 export function boardPageOf(f: ViewFile | null, choice: Pick<PanelChoice, 'tab' | 'opened' | 'run' | 'edit'>): BoardPage {
   const tab = choice.tab ?? 'tasks'
-  if (tab === 'live') return orgMemPageTopic(choice.opened) !== null ? 'orgmem' : 'live'
+  if (tab === 'live') return choice.opened === MEMORY_PAGE ? 'memory' : orgMemPageTopic(choice.opened) !== null ? 'orgmem' : 'live'
   if (tab === 'scouts') {
     const sc = scoutNamed(f, choice.opened)
     if (!sc) return 'scouts'

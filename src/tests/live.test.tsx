@@ -675,7 +675,8 @@ test('T-930, T-933: the legend is the very last lines of the page, below the foo
     expect(page.props?.minHeight).toBe(placement === 'dock' ? 40 : undefined)
     // the legend's Box is the page's last child, right after the footer's key line
     expect(at).toBe(kids.length - 1)
-    expect(textOf(before)).toContain('l t s c views')
+    // T-2085: "m memory" wraps the key line at 80 columns; its end is right before the legend
+    expect(textOf(before)).toContain('Esc close')
     expect(nodes(key).filter(n => n.type === 'Text').map(textOf)).toEqual([LIVE_INDENT + LIVE_LEGEND])
     // the room left goes above the footer: a growing Box right before the footer rule
     const rule = kids.findIndex(k => textOf(k) === '─'.repeat(80))
@@ -1114,10 +1115,14 @@ function seedRules(on: On, lead_rules: unknown) {
   on('ui.toast', () => ({ value: undefined }))
 }
 
-/** T-2053: the terminal Live tab's lines at 80 columns, each checked to fit. */
+/** T-2053, T-2085: the terminal Memory page's lines (m from the Live tab) at 80 columns, each checked to fit. */
 async function rulesLines(ui: { press: (k: { key: string }) => Promise<unknown>; drawn: () => Promise<unknown>; unmount: () => Promise<unknown> }): Promise<string[]> {
   await ui.press({ key: 'tab-live' })
-  const lines = await liveLines(ui)
+  const live = await liveLines(ui)
+  expect(live.some(l => l.startsWith('─── ❯ LEAD RULES') || l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))).toBe(false)
+  await ui.press({ key: 'live-memory-key' })
+  const lines = pageLines(await ui.drawn())
+  await ui.press({ key: 'memory-back' })
   for (const l of lines) expect(textWidth(l)).toBeLessThanOrEqual(80)
   await ui.unmount()
   return lines
@@ -1125,26 +1130,27 @@ async function rulesLines(ui: { press: (k: { key: string }) => Promise<unknown>;
 
 const RULES_PANE = { ...PANE, props: { ...PANE.props, bodyColumns: 80 }, surface: 'terminal' as const }
 
-test("T-2053: the terminal Live tab draws core's Lead rules section above Organizational memory: each part, its rules, the latest changes", async ($, on) => {
+test("T-2053, T-2085: the terminal Memory page draws core's Lead rules part above Organizational memory: each part, its rules, the latest changes", async ($, on) => {
   const history = JSON.stringify({ at: iso(5), action: 'add', part: 'Always ask', new: 'Releases.', reason: 'you said so' }) + '\n'
   seedRules(on, leadRulesLive('## Always ask\n- Releases.\n', history))
   const lines = await rulesLines(await $.ui.mount(RULES_PANE))
   const at = lines.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))
-  expect(at > lines.findIndex(l => l.startsWith('─── ❯ TODAY'))).toBe(true)
+  expect(at > lines.findIndex(l => l.startsWith('‹ [Live]'))).toBe(true)
   expect(lines.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY')) > at).toBe(true)
-  expect(lines.slice(at + 2, at + 9)).toEqual([' Decide on your own', '   (none yet)', ' Always ask', '   • Releases.', ' How to work', '   (none yet)', ' Latest changes'])
-  expect(lines[at + 9]!.endsWith('added to Always ask: "Releases." — you said so')).toBe(true)
+  expect(lines.slice(at + 3, at + 10)).toEqual([' Decide on your own', '   (none yet)', ' Always ask', '   • Releases.', ' How to work', '   (none yet)', ' Latest changes'])
+  expect(lines[at + 10]!.endsWith('added to Always ask: "Releases." — you said so')).toBe(true)
 })
 
-test('T-2053: the terminal Live tab: an empty lead.md shows its one line', async ($, on) => {
+test('T-2053, T-2085: the terminal Memory page: an empty lead.md shows its one line', async ($, on) => {
   seedRules(on, leadRulesLive(null, null))
   const lines = await rulesLines(await $.ui.mount(RULES_PANE))
-  expect(lines[lines.findIndex(l => l.startsWith('─── ❯ LEAD RULES')) + 2]).toBe(' No rules yet: the lead adds them when you say so.')
+  expect(lines[lines.findIndex(l => l.startsWith('─── ❯ LEAD RULES')) + 3]).toBe(' No rules yet: the lead adds them when you say so.')
 })
 
-test('T-2053: the terminal Live tab: an older view without lead_rules has no Lead rules section', async ($, on) => {
+test('T-2053, T-2085: the terminal Memory page: an older view without lead_rules still has both parts, the rules part empty', async ($, on) => {
   seedRules(on, undefined)
   const lines = await rulesLines(await $.ui.mount(RULES_PANE))
-  expect(lines.some(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))).toBe(true)
-  expect(lines.some(l => l.startsWith('─── ❯ LEAD RULES'))).toBe(false)
+  const at = lines.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))
+  expect([at > 0, lines.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY')) > at]).toEqual([true, true])
+  expect(lines[at + 3]).toBe(' No rules yet: the lead adds them when you say so.')
 })

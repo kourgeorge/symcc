@@ -33,6 +33,7 @@ import type { ChatItem, FromWebview, PanelView, SlashItem, ToWebview } from './p
 import { actionCommand } from './session'
 import { panelSettings, type DefLists } from './settings'
 import { panelView } from './view'
+import { viewShare } from './view-share'
 
 /** How often the view file, the chat's log and the answers are read (ms). */
 export const BIND_POLL_MS = 500
@@ -99,6 +100,8 @@ export async function startClaudeBind(o: ClaudeBindOptions): Promise<ClaudeBind>
   const every = o.pollMs ?? BIND_POLL_MS
   let name = 'symcc'
   let view: PanelView | undefined
+  /** T-2037: what the tabs have open, and the view they get of `view` */
+  const share = viewShare()
   let known: ReadonlySet<string> = new Set()
   let viewMtime = -1
   let state: EngineState = { state: 'starting', text: 'Waiting for the board from Claude Code…' }
@@ -115,7 +118,8 @@ export async function startClaudeBind(o: ClaudeBindOptions): Promise<ClaudeBind>
     postChat()
     post({ type: 'lead', settings: { mode: 'agent' } })
     post({ type: 'slash', items: slash() })
-    if (view) post({ type: 'view', view })
+    const shown = share.now()
+    if (shown) post({ type: 'view', view: shown })
   }
 
   const readView = async () => {
@@ -154,7 +158,7 @@ export async function startClaudeBind(o: ClaudeBindOptions): Promise<ClaudeBind>
     const ids = new Set(taskIds ?? [])
     const changed = ids.size !== known.size || [...ids].some(id => !known.has(id))
     known = ids
-    post({ type: 'view', view })
+    post({ type: 'view', view: share.view(view) })
     if (changed) postChat()
     if (state.state !== 'ready') {
       state = { state: 'ready' }
@@ -244,6 +248,12 @@ export async function startClaudeBind(o: ClaudeBindOptions): Promise<ClaudeBind>
     if (m.type === 'ready') return sendAll()
     if (m.type === 'lead-set' || m.type === 'lead-stop') return log(`${m.type}: Claude Code's lead is steered in the terminal; ignored`)
     if (m.type === 'session') return log(`session: Claude Code's sessions are read in the terminal; ignored (${m.agent})`)
+    if (m.type === 'get-task' || m.type === 'get-part') {
+      const r = share.ask(m, 'panel')
+      if (r.answer) post(r.answer)
+      if (r.view) post({ type: 'view', view: r.view })
+      return
+    }
     if (!('id' in m) || typeof m.id !== 'number') return
     const id = m.id
     void answerOf(m as FromWebview & { id: number }).then(

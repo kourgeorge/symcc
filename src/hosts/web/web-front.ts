@@ -599,6 +599,8 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       if (typeof m.id === 'number') backend.send({ op: 'confirmed', id: m.id, ok: m.ok === true })
       return
     } else if (EDITOR_ONLY.has(m.type)) return log(`${m.type}: only an editor can do that; ignored`)
+    // T-2037: serve keeps what each tab has open apart (a tab's page that closes takes back only its own)
+    if (m.type === 'get-task' || m.type === 'get-part') return backend.send({ op: 'webview', surface: 'panel', message: { ...m, tab: clientId }, web: true })
     if (typeof m.id === 'number') {
       const id = nextId++
       asked.set(id, { client: clientId, id: m.id })

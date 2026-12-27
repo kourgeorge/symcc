@@ -6,6 +6,7 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ### Changed
 - VS Code/Cursor and the web board: lead rules and organizational memory are on one Memory page, in two parts: "Lead rules" (how the lead works with you: Decide on your own, Always ask, How to work and the latest 5 changes) first, then "Organizational memory" (the notes, topics and delete as before). The Now tab no longer has a Lead rules section; it has one line, e.g. "Memory: 12 rules · 58 notes", that opens the Memory page. On a phone the page is under More. The page's parts, their order and the line come from the engine (`memoryPage`), so the Claude Code and OpenCode panels can use them next (T-2084).
+- Claude Code and OpenCode panels: the same Memory page, Lead rules first, then Organizational memory (topics, `[all]` and delete as before). m on the Live tab opens it, and so does Enter on the Live tab's new last line, e.g. "Memory: 12 rules · 58 notes  m opens"; the Live tab no longer has the Lead rules and Organizational memory sections. b on the notes page returns to the Memory page, b there to Live. `/symcc status` has one MEMORY line with the counts instead of both sections (T-2085).
 
 ## 0.7.30 (2026-12-27)
 

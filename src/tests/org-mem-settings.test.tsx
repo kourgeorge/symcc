@@ -1,7 +1,9 @@
 // T-619: the Organizational memory page; T-687: it is opened from the "Organizational memory (n notes)" button (key m)
 // at the bottom of the Live tab (no longer from Settings), and its Back returns to the Live tab. It lists org-mem's
 // notes newest first (number, date, text; no task id since T-632); a note can be deleted there (x, then y), on the terminal and in
-// VS Code; /symcc-settings orgmem delete N does the same from the prompt (OpenCode's page sends it).
+// VS Code; /symcc-settings orgmem delete N does the same from the prompt (OpenCode's page sends it). T-2085: on the
+// terminal the Live tab has only a Memory line; m (or Enter on it) opens the Memory page (Lead rules, then the
+// Organizational memory part with "newest [all]", the newest notes, the topics), and the org-mem page opens from there.
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
@@ -39,7 +41,7 @@ const NOTES = '- 2026-11-18: run one test file with scripts/test-files.sh\n\n- w
 /** A fake .symcc folder holding org-mem.md (`files.text`; null: no file); safeWrite's temp file and mv work on it. */
 function fakeOrgMem(on: On, text: string | null) {
   const files: Record<string, string> = text === null ? {} : { [FILE]: text }
-  const mine = (p: string) => p.startsWith('/proj/.symcc/org-mem') || p === '/proj/.symcc/board.json'
+  const mine = (p: string) => p.startsWith('/proj/.symcc/org-mem') || p.startsWith('/proj/.symcc/lead') || p === '/proj/.symcc/board.json'
   // any other file: what the kit or inProject answers, else not there (a slash command alone asks for more)
   on('fs.exists', async (_, e, next) => (mine(e.path) ? { value: e.path in files } : await Promise.resolve(next(e)).catch(() => ({ value: false }))))
   on('fs.read', (_, e, next) => {
@@ -88,7 +90,9 @@ const pageLines = (n: unknown): string[] => {
   }
   return [textOf(x)]
 }
-/** The Live tab's org-mem section header line (terminal). */
+/** T-2085: m on the terminal Live tab opens the Memory page (its hidden Button). */
+const openMemory = (ui: { press: (k: { key: string }) => Promise<unknown> }) => ui.press({ key: 'live-memory-key' })
+/** The Memory page's org-mem part's header line (terminal). */
 const omHead = async (ui: { drawn: () => Promise<unknown> }) => pageLines(await ui.drawn()).find(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))
 
 /** Every drawn text of the page, joined. */
@@ -115,23 +119,32 @@ test('T-687: Settings no longer lists org-mem (terminal and VS Code); the Worker
   await vs.unmount()
 })
 
-test('T-687, T-718, T-866: the Live tab ends with the Organizational memory section (count, "newest [all]"), no key hint line and no m key; [all] opens the page, Back returns to the Live tab', async ($, on) => {
+test('T-687, T-718, T-866, T-2085: the Live tab ends with the Memory line (no org-mem section), m opens the Memory page whose org-mem part has the count and "newest [all]"; [all] opens the page, Back returns to the Memory page, b to the Live tab', async ($, on) => {
   stateOf(on, VIEW)
   fakeOrgMem(on, NOTES)
   const ui = await settings($)
-  // T-866: no hidden m Button, no "m org-mem" in the footer, no "↑↓ move · Enter open topic" line
+  // T-866: no "m org-mem" in the footer, no "↑↓ move · Enter open topic" line; T-2085: no org-mem section, one Memory line
   expect(await ui.find({ key: 'live-orgmem' })).toBeUndefined()
-  expect((await ui.findAll({ type: 'Button' })).some(b => b.props.hotkey === 'm')).toBe(false)
-  const lines = pageLines(await ui.drawn())
+  expect(await ui.find({ key: 'live-om-all' })).toBeUndefined()
+  expect(await omHead(ui)).toBeUndefined()
+  let lines = pageLines(await ui.drawn())
   expect(lines.some(l => l.includes('Enter open topic'))).toBe(false)
   expect(lines.some(l => l.includes('m org-mem') || l.includes('m all notes'))).toBe(false)
+  expect(lines.some(l => l.includes('newest [all]'))).toBe(false)
+  expect(lines).toContain(' Memory: 0 rules · 3 notes  m opens')
+  expect(lines.some(l => l.includes('m memory'))).toBe(true)
+  // the Memory line at the bottom: after the Today section
+  let nodes = await ui.findAll({})
+  const line = nodes.findIndex(n => n.key === 'live-memory')
+  expect(line).toBeGreaterThan(nodes.findIndex(n => String(n.text ?? '').includes('sent back')))
+  expect([(await ui.find({ key: 'live-memory' }))?.props.plain, (await ui.find({ key: 'live-memory-key' }))?.props.hotkey]).toEqual([true, 'm'])
+  await openMemory(ui)
+  lines = pageLines(await ui.drawn())
   expect(lines).toContain(' newest [all]')
   expect((await omHead(ui))).toContain('3 / 60')
-  // at the bottom: after the Today section
-  const nodes = await ui.findAll({})
+  nodes = await ui.findAll({})
   const at = nodes.findIndex(n => n.key === 'live-om-all')
-  expect(at).toBeGreaterThan(nodes.findIndex(n => String(n.text ?? '').includes('sent back')))
-  expect(nodes.slice(at + 1).some(n => String(n.text ?? '').includes('sent back'))).toBe(false)
+  expect(at).toBeGreaterThan(nodes.findIndex(n => n.key === 'memory-rules-head'))
   // [all] is a plain ↑↓ row Button drawn "[all]"
   const all = await ui.find({ key: 'live-om-all' })
   expect([all?.props.plain, all?.props.label, all?.props.hotkey]).toEqual([true, 'all', undefined])
@@ -140,6 +153,9 @@ test('T-687, T-718, T-866: the Live tab ends with the Organizational memory sect
   expect(await ui.find({ key: 'live-om-all' })).toBeUndefined()
   await ui.press({ key: 'orgmem-back' })
   expect((await omHead(ui))).toContain('3 / 60')
+  expect(await ui.find({ type: 'Text', text: /agents \d+\/\d+ busy/ })).toBeUndefined()
+  await ui.press({ key: 'memory-back' })
+  expect(await omHead(ui)).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /agents \d+\/\d+ busy/ })).toBeDefined()
   await ui.unmount()
 })
@@ -172,6 +188,10 @@ async function headerWalk($: Engine, on: On, surface: 'terminal' | 'vscode') {
   await check('settings')
   await tab('live')
   await check('live')
+  if (!vs) {
+    await openMemory(ui)
+    await check('memory')
+  }
   await (vs ? ui.press({ key: 'live-om-all', link: { href: vsHref('page', 'orgmem') } }) : ui.press({ key: 'live-om-all' }))
   expect(await pageText(ui as never)).toContain('Organizational memory (org-mem)')
   await check('orgmem')
@@ -179,6 +199,10 @@ async function headerWalk($: Engine, on: On, surface: 'terminal' | 'vscode') {
   expect([surface, await drawn()]).toEqual([surface, false])
   await ui.press({ key: 'orgmem-back' })
   expect(await ui.find({ key: 'live-om-all' })).toBeDefined()
+  if (!vs) {
+    await check('memory')
+    await ui.press({ key: 'memory-back' })
+  }
   await check('live')
   await ui.unmount()
 }
@@ -195,6 +219,7 @@ test('T-619: the Organizational memory page lists the notes newest first with th
   stateOf(on, VIEW)
   const files = fakeOrgMem(on, NOTES)
   const ui = await settings($)
+  await openMemory(ui)
   await ui.press({ key: 'live-om-all' })
   expect(await ui.find({ type: 'Text', text: /^Organizational memory \(org-mem\)$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /\.symcc\/org-mem\.md \(at most 60 lines\).*the lead decides what goes in/ })).toBeDefined()
@@ -221,10 +246,55 @@ test('T-619: the Organizational memory page lists the notes newest first with th
   expect(await ui.find({ key: 'orgmem-delete' })).toBeDefined()
   await ui.press({ key: 'orgmem-delete' })
   expect(await ui.find({ type: 'Text', text: /^Delete note #2 · 2026-11-20/ })).toBeDefined()
-  // Back goes to the Live tab, whose button has the new count
+  // Back goes to the Memory page (T-2085), whose org-mem part has the new count
   await ui.press({ key: 'orgmem-delete-cancel' })
   await ui.press({ key: 'orgmem-back' })
   expect((await omHead(ui))).toContain('2 / 60')
+  await ui.unmount()
+})
+
+test('T-2085: m on the terminal Live tab opens the Memory page: Lead rules (from lead.md) above Organizational memory; [all] there, x then y deletes a note; b back to Memory, b back to Live; Enter on the Memory line opens it too', async ($, on) => {
+  stateOf(on, VIEW)
+  const files = fakeOrgMem(on, NOTES)
+  files['/proj/.symcc/lead.md'] = '# Lead rules\n\n## Decide on your own\n- Give a worker +30 min when it asks.\n\n## Always ask\n- Releases.\n\n## How to work\n- Short answers.\n'
+  const ui = await settings($)
+  // the Live tab: one summary line, no Lead rules and no Organizational memory sections
+  let lines = pageLines(await ui.drawn())
+  expect(lines).toContain(' Memory: 3 rules · 3 notes  m opens')
+  expect(lines.some(l => l.startsWith('─── ❯ LEAD RULES') || l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))).toBe(false)
+  expect(lines.some(l => l.includes('Releases.') || l.includes('the type check is separate'))).toBe(false)
+  await openMemory(ui)
+  lines = pageLines(await ui.drawn())
+  const top = lines.findIndex(l => l.startsWith('‹ [Live]'))
+  expect([top >= 0, lines[top]?.endsWith('3 rules · 3 notes'), lines[top + 1]]).toEqual([true, true, 'Memory'])
+  const rules = lines.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))
+  const om = lines.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY   3 / 60'))
+  expect([rules > top, om > rules]).toEqual([true, true])
+  expect(lines.slice(rules + 3, rules + 9)).toEqual([' Decide on your own', '   • Give a worker +30 min when it asks.', ' Always ask', '   • Releases.', ' How to work', '   • Short answers.'])
+  expect(lines.slice(om + 1, om + 4)).toEqual([' What every agent knows', ' ', ' newest [all]'])
+  expect(lines[om + 4]).toContain('the type check is separate')
+  expect(lines.some(l => l.endsWith('↑↓ move · Enter open notes · b back · Esc close'))).toBe(true)
+  // no board header on it (an opened page), no hidden m or tab keys
+  expect(await ui.find({ type: 'Text', text: /^\[t\]: Tasks/ })).toBeUndefined()
+  // [all] opens the notes; x then y deletes exactly that note
+  await ui.press({ key: 'live-om-all' })
+  expect(await ui.find({ type: 'Text', text: /^Organizational memory \(org-mem\)$/ })).toBeDefined()
+  await ui.press({ key: 'orgmem-delete-key' })
+  expect(await ui.find({ type: 'Text', text: /^Delete note #3 · 2026-11-20/ })).toBeDefined()
+  await ui.press({ key: 'orgmem-delete-yes' })
+  expect(files[FILE]).toBe('- 2026-11-18: run one test file with scripts/test-files.sh\n\n- written by hand, no date\n')
+  // b: the Memory page with the new count; b again: the Live tab with the new summary
+  await ui.press({ key: 'orgmem-back-key' })
+  expect(await omHead(ui)).toContain('2 / 60')
+  expect(pageLines(await ui.drawn()).some(l => l.includes('the type check is separate'))).toBe(false)
+  await ui.press({ key: 'memory-back' })
+  lines = pageLines(await ui.drawn())
+  expect(lines).toContain(' Memory: 3 rules · 2 notes  m opens')
+  expect(await omHead(ui)).toBeUndefined()
+  // Enter on the Memory line (an ↑↓ row) opens the page too
+  await ui.press({ key: 'live-memory' })
+  expect(pageLines(await ui.drawn()).some(l => l.startsWith('─── ❯ LEAD RULES'))).toBe(true)
+  await ui.press({ key: 'memory-back' })
   await ui.unmount()
 })
 
@@ -232,11 +302,13 @@ test('T-790: the terminal page has the shared detail header: "‹ [Live]" and "3
   stateOf(on, VIEW)
   fakeOrgMem(on, NOTES)
   const ui = await settings($)
+  await openMemory(ui)
   await ui.press({ key: 'live-om-all' })
   const lines = pageLines(await ui.drawn())
-  const at = lines.findIndex(l => l.startsWith('‹ [Live]'))
+  // T-2085: opened from the Memory page, so its back is "‹ [Memory]"
+  const at = lines.findIndex(l => l.startsWith('‹ [Memory]'))
   expect(at).toBeGreaterThanOrEqual(0)
-  expect(lines[at]).toMatch(/^‹ \[Live\] +3 \/ 60$/)
+  expect(lines[at]).toMatch(/^‹ \[Memory\] +3 \/ 60$/)
   expect(lines.slice(at + 1, at + 4)).toEqual(['Organizational memory (org-mem)', 'Notes shared with workers, checkers and scouts', '[Delete]'])
   expect(lines[at + 4]).toMatch(/^─+$/)
   expect(lines[at + 5]).toBe('▍About')
@@ -246,13 +318,13 @@ test('T-790: the terminal page has the shared detail header: "‹ [Live]" and "3
   expect(lines[notes + 1]).toContain('#3 · 2026-11-20')
   // the old Back button is gone; the keys are in hidden Buttons
   expect(lines.some(l => l.includes('Back (b)') || l.includes('Delete (x)'))).toBe(false)
-  expect((await ui.find({ key: 'orgmem-back' }))?.props.label).toBe('Live')
+  expect((await ui.find({ key: 'orgmem-back' }))?.props.label).toBe('Memory')
   expect((await ui.find({ key: 'orgmem-back-key' }))?.props.hotkey).toBe('b')
   expect((await ui.find({ key: 'orgmem-delete-key' }))?.props.hotkey).toBe('x')
   // the focus on the newest note, not on the buttons
   const focused = (await ui.findAll({ type: 'Button' })).filter(b => b.props.autoFocus === true).map(b => String(b.key ?? ''))
   expect(focused).toEqual(['orgmemRow:3'])
-  // x asks about the focused note; while it asks there is no Delete; b goes back to Live
+  // x asks about the focused note; while it asks there is no Delete; b goes back to the Memory page
   await ui.press({ key: 'orgmem-delete-key' })
   expect(await ui.find({ type: 'Text', text: /^Delete note #3 · 2026-11-20/ })).toBeDefined()
   expect(await ui.find({ key: 'orgmem-delete' })).toBeUndefined()
@@ -282,6 +354,7 @@ test('T-1850: a note with details: the terminal page says so, Enter opens them u
   const files = fakeOrgMem(on, NOTES)
   files[`/proj/${orgMemDetailsFile('.symcc', 'the type check is separate')}`] = 'Why: tsc and bun differ.\nRun both before handing back.\n'
   const ui = await settings($)
+  await openMemory(ui)
   await ui.press({ key: 'live-om-all' })
   expect(await ui.find({ type: 'Text', text: '    ▸ details (Enter opens)' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /Why: tsc and bun differ\./ })).toBeUndefined()
@@ -323,6 +396,8 @@ test('T-619: with no org-mem file the section says 0 / 60 and "No notes yet.", a
   stateOf(on, VIEW)
   fakeOrgMem(on, null)
   const ui = await settings($)
+  expect(pageLines(await ui.drawn())).toContain(' Memory: 0 rules · 0 notes  m opens')
+  await openMemory(ui)
   expect((await omHead(ui))).toContain('0 / 60')
   expect(pageLines(await ui.drawn()).find(l => l.includes('No notes'))).toBe('   No notes yet.')
   await ui.press({ key: 'live-om-all' })
@@ -402,12 +477,13 @@ const TOPIC_NOTES = [
   '',
 ].join('\n')
 
-test('T-718: the terminal Live tab draws the org-mem section (header, 3 newest, topic counts) at 40 and 100 columns, nothing wider than the panel', async ($, on) => {
+test('T-718, T-2085: the terminal Memory page draws the org-mem section (header, 3 newest, topic counts) at 40 and 100 columns, nothing wider than the panel', async ($, on) => {
   stateOf(on, VIEW)
   fakeOrgMem(on, TOPIC_NOTES)
   await $.session.start({ cwd: '/proj' } as never)
   for (const bodyColumns of [40, 100]) {
     const ui = await $.ui.mount({ ...PANE, props: { ...PANE.props, bodyColumns } })
+    await openMemory(ui)
     const lines = pageLines(await ui.drawn())
     for (const l of lines) expect([bodyColumns, l, textWidth(l) <= bodyColumns]).toEqual([bodyColumns, l, true])
     // T-747, T-789: an "ORGANIZATIONAL MEMORY" heading with the count and a thin rule (no bar) on it, an empty line under it, the lines under that indented (T-767: by 1)
@@ -415,13 +491,15 @@ test('T-718: the terminal Live tab draws the org-mem section (header, 3 newest, 
     expect(head).toBeGreaterThan(0)
     expect(textWidth(lines[head]!)).toBe(bodyColumns)
     expect(lines[head - 1]!.trim()).toBe('')
-    expect(lines[head + 1]!.trim()).toBe('')
-    expect(lines[head + 2]).toBe(' newest [all]')
-    expect(lines[head + 3]).toMatch(/^ {3}— +unsorted {2}a note written/)
-    expect(lines[head + 4]).toMatch(/^ {3}11-21 {2}git +Use a plain path/)
-    expect(lines[head + 5]).toMatch(/^ {3}11-21 {2}tests +In tests, put/)
-    expect(lines[head + 6]).toBe(' topics')
-    const grid = lines.slice(head + 7, lines.findIndex((l, i) => i > head + 7 && !l.startsWith('   ')))
+    // T-2085: on the Memory page the heading has its subtitle under it
+    expect(lines[head + 1]).toBe(' What every agent knows')
+    expect(lines[head + 2]!.trim()).toBe('')
+    expect(lines[head + 3]).toBe(' newest [all]')
+    expect(lines[head + 4]).toMatch(/^ {3}— +unsorted {2}a note written/)
+    expect(lines[head + 5]).toMatch(/^ {3}11-21 {2}git +Use a plain path/)
+    expect(lines[head + 6]).toMatch(/^ {3}11-21 {2}tests +In tests, put/)
+    expect(lines[head + 7]).toBe(' topics')
+    const grid = lines.slice(head + 8, lines.findIndex((l, i) => i > head + 8 && !l.startsWith('   ')))
     expect(grid.join(' ')).toMatch(/tests +3/)
     expect(grid.join(' ')).toMatch(/git +2/)
     expect(grid.join(' ')).toMatch(/vs code · panel +1/)
@@ -432,6 +510,7 @@ test('T-718: the terminal Live tab draws the org-mem section (header, 3 newest, 
     // [all], the newest notes and the topics are ↑↓ rows (Buttons) that open the page
     const keys = (await ui.findAll({ type: 'Button' })).map(b => String(b.key ?? '')).filter(k => k.startsWith('live-om-'))
     expect(keys).toEqual(['live-om-all', 'live-om-note:8', 'live-om-note:7', 'live-om-note:6', 'live-om-topic:tests', 'live-om-topic:git', 'live-om-topic:opencode', 'live-om-topic:vs code · panel', 'live-om-topic:unsorted'])
+    await ui.press({ key: 'memory-back' })
     await ui.unmount()
   }
 })
@@ -440,11 +519,12 @@ test('T-718: Enter on a topic opens the page of its notes only, Back returns to 
   stateOf(on, VIEW)
   const files = fakeOrgMem(on, TOPIC_NOTES)
   const ui = await settings($)
+  await openMemory(ui)
   await ui.press({ key: 'live-om-topic:tests' })
   expect(await ui.find({ type: 'Text', text: /^Organizational memory · tests$/ })).toBeDefined()
   const rows = async () => (await ui.findAll({ type: 'Button' })).map(b => String(b.key ?? '')).filter(k => k.startsWith('orgmemRow:'))
   expect(await rows()).toEqual(['orgmemRow:6', 'orgmemRow:3', 'orgmemRow:1'])
-  // Back: the Live tab again
+  // Back: the Memory page again (T-2085)
   await ui.press({ key: 'orgmem-back' })
   expect((await omHead(ui))).toContain('8 / 60')
   // again, and delete note 3 from the filtered page: exactly that line goes
@@ -515,12 +595,14 @@ test('T-772: the terminal Live tab draws the org-mem meter at 30 / 60 and 60 / 6
   for (const n of [30, 60]) {
     files[FILE] = manyNotes(n)
     const ui = await $.ui.mount(PANE)
+    await openMemory(ui)
     const texts = await ui.findAll({ type: 'Text' })
     const count = texts.find(t => (t.children ?? []).join('') === `${n} / 60`)
     // T-810: no bar any more
     expect(texts.some(t => /▕[█░]+▏/.test((t.children ?? []).join('')))).toBe(false)
     expect([n, count?.props.color]).toEqual([n, 'inactive'])
     looks.push(`${count?.props.color}`)
+    await ui.press({ key: 'memory-back' })
     await ui.unmount()
   }
   expect(looks[0]).toBe(looks[1]!)
@@ -547,6 +629,7 @@ test('T-819: the org-mem topic labels (the newest rows, and the topic grid on th
   const textColors = async (ui: { findAll: (q: { type: string }) => Promise<{ props: Record<string, unknown>; children?: unknown[] }[]> }, word: string) =>
     (await ui.findAll({ type: 'Text' })).filter(t => (t.children ?? []).join('').trim() === word).map(t => t.props.color)
   const term = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await openMemory(term)
   // the newest row and the grid cell of each topic
   expect(await textColors(term, 'git')).toEqual(['ide', 'ide'])
   expect(await textColors(term, 'tests')).toEqual(['ide', 'ide'])

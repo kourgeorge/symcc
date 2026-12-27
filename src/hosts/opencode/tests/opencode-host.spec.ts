@@ -1819,9 +1819,10 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
     await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify({ ...statusBoard(t902), mode: 'paused' }))
     const status = (await run('symcc', 'status')).prompts.at(-1)!.text
     expect(status.endsWith(ownerAnswerText('symcc', '').trimStart())).toBe(true)
-    // T-2053: LEAD RULES (no lead.md here: its one empty line) sits above ORGANIZATIONAL MEMORY
-    expect(statusHeadings(status).filter(h => h !== 'BRANCHES')).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'LEAD RULES', 'ORGANIZATIONAL MEMORY'])
-    expect(statusSection(status, 'LEAD RULES')).toEqual([' No rules yet: the lead adds them when you say so.'])
+    // T-2085: one MEMORY line (no lead.md here: 0 rules), no LEAD RULES or ORGANIZATIONAL MEMORY sections
+    expect(statusHeadings(status).filter(h => h !== 'BRANCHES')).toEqual(['NEEDS YOU', 'TASKS', 'TODAY', 'MEMORY'])
+    expect(statusSection(status, 'MEMORY').length).toBe(1)
+    expect(/^ 0 rules · \d+ notes$/.test(statusSection(status, 'MEMORY')[0]!)).toBe(true)
     expect(statusSection(status, 'TASKS').some(l => l.startsWith(' ▶ T-2') && l.endsWith('↺2'))).toBe(true)
     expect(statusSection(status, 'TASKS').some(l => /^   └─◇ T-4 Write the export  waits$/.test(l))).toBe(true)
     // T-938: TODAY's first row is "Now:" the mode line (this board is paused), then the figures; T-2014: every board

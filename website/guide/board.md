@@ -77,7 +77,8 @@ The board shows every task, what it is doing now and what it did. This page cove
   the time there and "↺2" from a second try; the tasks waiting for it hang under it as
   `└─◇ T-4 … waits`), BRANCHES (once git's figures were read), TODAY (merged, sent back, failed,
   tokens, the averages and first-try share, then the yesterday and last 7 days lines) and
-  ORGANIZATIONAL MEMORY (the count and the 3 newest notes), then the line
+  MEMORY (one line: how many lead rules and org-mem notes there are, e.g. `3 rules · 58 notes`;
+  the rules and notes themselves are on the board's Memory page), then the line
   `/symcc opens the board · /symcc tasks lists the tasks`. The
   `✧ = an agent works here (needs an agent slot) · ⌀ = tokens` legend always comes last (with or without tasks), after that
   line, never under the task rows (as on the board, where it is the page's last line).
@@ -167,8 +168,8 @@ The board shows every task, what it is doing now and what it did. This page cove
     command may run before merging, a whole number from 1 to 120, 10 by default; any other value
     is refused), `tests_with_changes`, `checker`, `container` (a container image: agents and merge tests run in
     containers of it, see [Run agents in containers](running-on-its-own.md#run-agents-in-containers); `off` by default)
-  - **Workers**: the **Roles** and **Task types** rows (org-mem is on the Live tab, see
-    [Organizational memory](org-mem.md))
+  - **Workers**: the **Roles** and **Task types** rows (org-mem is on the Memory page, opened
+    from the Live tab with m, see [Organizational memory](org-mem.md))
   - **Board and alerts**: `notify`, `open_on_start`, `archive_days`
 
   Each heading is a group you open and close with Enter (→/← do not, since the panel's
@@ -508,10 +509,10 @@ back and symcc has seen that its commit changed only docs files (the checker ski
 while it waits at `you`); a task that needs review (it has "needs review" on, or the board is in approve-merge mode) has a
 `you` station before `done`, and its lane stays at `you` while it waits for you and goes on to `done` when you approve. Lanes
 that skip stations are drawn as a plain line through those columns, so the station names over the lanes stay lined up.
-Under the tab row it has up to five sections, each starting with a heading line: three thin rule characters, a space,
+Under the tab row it has up to four sections, each starting with a heading line: three thin rule characters, a space,
 `❯`, a space, the name as a bold UPPERCASE word, then a thin rule (`─`) to the right edge, all in the same color (`─── ❯ TASKS ────…`;
 on a narrow panel `─ ❯ TASKS` with the name cut, no rule): `NEEDS YOU` (only while something waits), `TASKS` (the lanes),
-`BRANCHES`, `TODAY` (the `Now:` row, then today's numbers) and `ORGANIZATIONAL MEMORY` (`ORG-MEM` on a narrow panel). One empty line sits above each heading (none above the first)
+`BRANCHES` and `TODAY` (the `Now:` row, then today's numbers); under them, just above the key hints, one line such as `Memory: 3 rules · 58 notes  m opens` opens the Memory page (see below). One empty line sits above each heading (none above the first)
 and one under it, and the lines under a heading are indented by 1 space (VS Code shows the same
 words as bold headings with the same spacing):
 
@@ -726,11 +727,29 @@ words as bold headings with the same spacing):
     runs out of work like this, the lead also names 2-3 backlog items worth moving to todo (bugs
     and safety first), so you can pick.
   - a brand-new board: `No tasks yet. Tell the lead what you want built.`
-- At the bottom, just above the key hints of the Live tab, the **Organizational memory** section (see
+- At the bottom, just above the key hints of the Live tab, the line `Memory: 3 rules · 58 notes  m opens`. m (or Enter on that
+  line) opens the **Memory** page, the same page as in VS Code/Cursor and on the web board, drawn from
+  the same engine parts: first **Lead rules** (how the lead works with you: Decide on your own, Always
+  ask, How to work, each with its rules, then the latest 5 changes; read-only, see
+  [Lead rules](tasks.md)), then **Organizational memory** (what every agent knows, see
   [Organizational memory](org-mem.md)):
 
   ```
+  ‹ [Live]                                3 rules · 57 notes
+  Memory
+  ─────────────────────────────────────────────────────────
+  ─── ❯ LEAD RULES ───────────────────────────────────────
+   How the lead works with you
+
+   Decide on your own
+     • Give a worker +30 min when it asks.
+   Always ask
+     • Releases.
+   How to work
+     • Short answers.
+
   ─── ❯ ORGANIZATIONAL MEMORY   57 / 60 ────────────────────────
+   What every agent knows
 
    newest [all]
      11-21  tests      In tests, put dates relative to now, never a…
@@ -747,10 +766,10 @@ words as bold headings with the same spacing):
   a topic) last; on a narrow panel the topics take fewer columns. Enter (or a click) on a topic
   opens the Organizational memory page with only that topic's notes ("Organizational memory ·
   tests"); on a newest note it opens all notes with that one selected; on the `[all]` button next to
-  `newest` it opens all notes. Back
-  returns to the Live tab.
-- Keys: ↑↓ move between the NEEDS YOU rows, then the lanes (and their trains), then the Branches rows, then the `[all]` button, the newest notes and topics; Enter opens the task's page (or the question's, on a NEEDS YOU row) (Back returns to the Live tab), `w`
-  watches the worker of the lane with the focus, `l t s c`
+  `newest` it opens all notes. Back (b) there returns to the Memory page; on the Memory page, ↑↓ move between
+  `[all]`, the newest notes and the topics, and Back (b, or Esc) returns to the Live tab.
+- Keys: ↑↓ move between the NEEDS YOU rows, then the lanes (and their trains), then the Branches rows, then the Memory line; Enter opens the task's page (or the question's, on a NEEDS YOU row) (Back returns to the Live tab), `w`
+  watches the worker of the lane with the focus, `m` opens the Memory page, `l t s c`
   switch views, Esc closes the panel.
   On a narrow panel the title column and the gaps between stations shrink (the station names
   get shorter too); a lane is never wrapped or cut.

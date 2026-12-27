@@ -3,7 +3,7 @@
 // (tui.ts's TuiState) and ask through the dialogs (tui-dialogs.ts).
 import {
   dataDir,
-  reportPickId, reportPickOf, pagePlace, panelKeys, panelTaskActions, approveInProgress, panelRoleChoices, TASK_ACTION_COMMANDS, hasPage, answerOptions, moveCursor, OWN_ANSWER, groupOf, groupId, BACKLOG_MORE_ID, dayOfId, dayId, settingsPlace, TEST_SETS_PAGE, orgMemNoteOf, ORG_MEM_PAGE, orgMemPageId, orgMemPageTopic, LIVE_OM_ALL_ID, liveNoteId, liveTopicId, branchIdTask, orgMemIn, defPageId, rolePromptId, settingGroupOf, settingGroupId, PANEL_TABS, CHOICE_KEYS, editOf, editBoxId, boardPageOf, removeAsk, resetAsk, EDIT_SAVE_ID, EDIT_CANCEL_ID, type ChoiceKey, type PanelHit, type PanelKey, type PanelTab,
+  reportPickId, reportPickOf, pagePlace, panelKeys, panelTaskActions, approveInProgress, panelRoleChoices, TASK_ACTION_COMMANDS, hasPage, answerOptions, moveCursor, OWN_ANSWER, groupOf, groupId, BACKLOG_MORE_ID, dayOfId, dayId, settingsPlace, TEST_SETS_PAGE, orgMemNoteOf, ORG_MEM_PAGE, orgMemPageId, orgMemPageTopic, LIVE_OM_ALL_ID, LIVE_MEMORY_ID, MEMORY_PAGE, MEMORY_KEY, liveNoteId, liveTopicId, branchIdTask, orgMemIn, defPageId, rolePromptId, settingGroupOf, settingGroupId, PANEL_TABS, CHOICE_KEYS, editOf, editBoxId, boardPageOf, removeAsk, resetAsk, EDIT_SAVE_ID, EDIT_CANCEL_ID, type ChoiceKey, type PanelHit, type PanelKey, type PanelTab,
   taskReports, taskActions, type TaskAction, type TaskActionId, isSettingPage, nextMode, modeOf, promptsOfRole, showsHeader, showsDriveButton, defEditFields, parseTestSetId, deleteTestSetAsk, setsOfScope, type SettingName,
   isMultiPick, joinPicks, MULTI_PICK_MAX, scoutFile,
   nextRange, orgMemDeleteAsk, orgMemFile, orgMemNoteKey, orgMemTopicCounts, runNowQuestion, runNowWaits, RUN_NOW_NO, RUN_NOW_YES,
@@ -153,11 +153,12 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     showTab(to.tab)
     setCursor(to.cursor)
   }
-  /** Enter (or a click) on the Live tab's row `id`: a lane's or train's task opens on the Tasks tab; (T-718) a topic of
-   *  the org-mem section opens its notes' page, a newest note all notes with the cursor on it. */
+  /** Enter (or a click) on the Live tab's row `id`: a lane's or train's task opens on the Tasks tab; (T-2085) the Memory
+   *  line opens the Memory page; on it (T-718) a topic opens its notes' page, a newest note all notes with the cursor on it. */
   const openLive = (id: string) => {
     const at = draw().ids.indexOf(id)
-    if (at >= 0) setCursor(at)
+    if (at >= 0) (opened() ? setRunCursor : setCursor)(at)
+    if (id === LIVE_MEMORY_ID) return openPage(MEMORY_PAGE)
     if (id.startsWith('om-topic:')) {
       const topic = orgMemTopicCounts(orgMemIn(file())).find(x => liveTopicId(x.topic) === id)?.topic
       return topic ? openPage(orgMemPageId(topic)) : undefined
@@ -171,14 +172,21 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     // T-727: a Branches row opens its task too
     return openOnList(branchIdTask(id) ?? (id.startsWith('need:') ? id.slice(5) : id))
   }
-  /** The Live tab's keys (T-692): ↑↓ move between the lanes (and the org-mem section's notes and topics), Enter opens
-   *  the lane's task (or the topic's page, see openLive), b goes back to the list; (T-866) Enter on the org-mem
-   *  section's "[all]" opens the Organizational memory page (T-687), whose b comes back to the tab. */
+  /** The Live tab's keys (T-692): ↑↓ move between the lanes (and the Memory line), Enter opens the lane's task (or the
+   *  Memory page, see openLive), m opens the Memory page (T-2085), b goes back to the list. On the Memory page ↑↓ move
+   *  over its org-mem part's [all], newest notes and topics, Enter opens the Organizational memory page (T-687) there,
+   *  b comes back to the tab; that page's b comes back to the Memory page. */
   const pressLive = async (key: PanelKey, sessionID: string) => {
     const f = file()
     const ids = draw().ids
-    if (orgMemPageTopic(opened()) !== null) {
+    if (opened() === MEMORY_PAGE) {
       if (key === 'back') return openPage('')
+      if (key === 'up' || key === 'down') return void setRunCursor(moveCursor(runCursor(), key === 'up' ? -1 : 1, ids.length))
+      if (key === 'open' && ids.length) return openLive(ids[moveCursor(runCursor(), 0, ids.length)]!)
+      return
+    }
+    if (orgMemPageTopic(opened()) !== null) {
+      if (key === 'back') return openPage(MEMORY_PAGE)
       if (key === 'up' || key === 'down') return void setRunCursor(moveCursor(runCursor(), key === 'up' ? -1 : 1, ids.length))
       const note = ids.length ? orgMemNoteOf(f, ids[moveCursor(runCursor(), 0, ids.length)]!) : undefined
       // T-1850: Enter on a note with details opens or closes them
@@ -194,6 +202,8 @@ export function makeKeys(ctx: TuiContext, s: TuiState, dialogs: TuiDialogs) {
     if (key === 'back') return showTab('tasks')
     // T-1281: r changes the Today section's range: today, yesterday, 7 days, all
     if (key === 'r') return void setRange(nextRange(range()))
+    // T-2085: m opens the Memory page (lead rules, then organizational memory)
+    if (key === MEMORY_KEY) return openPage(MEMORY_PAGE)
   }
   const press = async (key: PanelKey, sessionID: string) => {
     // Esc closes the panel (OpenCode 2.3 leaves closing to the panel's own keys)
