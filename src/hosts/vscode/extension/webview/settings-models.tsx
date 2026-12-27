@@ -550,7 +550,7 @@ function KeyLine({ provider, has, words, note }: { provider: string; has: boolea
 function CursorKey({ ctx, has }: { ctx: Ctx; has: boolean }) {
   const agents = ctx.view.settings?.agents ?? ctx.lead.agents.list.find(a => a.id === ctx.lead.agents.current)
   return (
-    <Item id="cursor-key" label="Cursor API key" scope="secret" about="Cursor's agents run on the Cursor account signed in to this editor. Set a key only to run them on another Cursor account.">
+    <Item id="cursor-key" label="Cursor API key" scope="secret" wide about="Cursor's agents run on the Cursor account signed in to this editor. Set a key only to run them on another Cursor account.">
       <KeyLine provider="cursor" has={has} words={{ text: has ? 'Key set' : 'Not set' }} note={agents && agents.id !== 'cursor' ? `Not used now: the agents here are ${agents.name}'s.` : keyNote(has)} />
     </Item>
   )

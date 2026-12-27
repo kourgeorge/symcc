@@ -1,6 +1,6 @@
 /*
  * The Settings page, drawn like VS Code's Settings editor: the search over a table of contents and the sections, each
- * setting a block with VS Code's modified bar, and 22px rows for the roles, task types and projects. Every colour is a
+ * setting a row (its label on the left, its control on the right) with VS Code's modified bar, and 22px rows for the roles, task types and projects. Every colour is a
  * --vscode-* theme variable, through styles.css's aliases where one names the role. See ../DESIGN.md.
  */
 
@@ -83,6 +83,17 @@
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
+/* T-2050: a category's row, and its parts' rows under it, indented */
+.set-toc-cat {
+  font-weight: 600;
+}
+.set-toc-row.set-toc-sub {
+  padding-left: 34px;
+}
+/* a category whose part is in view: VS Code's tree marks the open folder with the focus colour's thin bar */
+.set-toc-row.in {
+  box-shadow: inset 2px 0 0 var(--vscode-focusBorder, #0078d4);
+}
 .set-toc:focus-within .set-toc-row[aria-current='true'] .set-toc-count {
   color: inherit;
 }
@@ -135,8 +146,22 @@
   margin-top: 1px;
   color: var(--ask);
 }
-.set-note-line + .set-sec {
+.set-note-line + .set-sec,
+.set-note-line + .set-cat {
   padding-top: 16px;
+}
+/* T-2050: a category of more parts (Workers, Projects and scouts, This editor), its parts under it */
+.set-cat {
+  padding-top: 18px;
+}
+.set-cat:first-child {
+  padding-top: 4px;
+}
+.set-sec.set-part {
+  padding-top: 10px;
+}
+.set-part-title {
+  font-size: 13px;
 }
 .set-none {
   padding: 16px 14px;
@@ -204,6 +229,52 @@
 .set-about {
   max-width: 76ch;
   margin-top: 2px;
+  color: var(--dim);
+}
+/* T-2050: a setting is one line, its label and what it does on the left, its control on the right; a wide one (a list,
+   links, a note) has its control under the label */
+.set-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px 24px;
+}
+.set-say {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* a select, number or switch keeps its own width (no shrinking to its content); a text field gets the width it has
+   under a label, 420px, and gives way only when the line is narrow */
+.set-line > .set-ctl {
+  flex: 0 0 auto;
+  max-width: 60%;
+  margin-top: 0;
+  justify-content: flex-end;
+}
+.set-line > .set-ctl:has(> vscode-textfield.set-text) {
+  flex: 0 1 420px;
+  min-width: min(200px, 60%);
+}
+.set-line > .set-ctl > vscode-textfield.set-text {
+  flex: 1 1 auto;
+  width: 100%;
+}
+.set-line > .set-ctl > vscode-checkbox:first-child {
+  margin-top: 0;
+}
+.set-line.wide {
+  display: block;
+}
+.set-line.wide > .set-ctl {
+  max-width: none;
+  margin-top: 6px;
+  justify-content: flex-start;
+}
+.set-below {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 .set-ctl {
   margin-top: 6px;
@@ -318,8 +389,10 @@ code.set-path {
   border: 1px solid var(--vscode-inputValidation-warningBorder, var(--warn));
   background: var(--vscode-inputValidation-warningBackground, transparent);
 }
-.set-ctl > .set-confirm {
+.set-ctl > .set-confirm,
+.set-below > .set-confirm {
   flex: 0 1 560px;
+  align-self: stretch;
 }
 
 /* ---------- controls ---------- */
@@ -866,6 +939,19 @@ vscode-checkbox.set-switch {
     flex: 1;
     max-width: none;
     text-align: right;
+  }
+}
+/* a phone's width: a setting's control drops under its label */
+@container set (max-width: 480px) {
+  .set-line {
+    flex-wrap: wrap;
+  }
+  .set-line > .set-ctl,
+  .set-line > .set-ctl:has(> vscode-textfield.set-text) {
+    flex-basis: 100%;
+    max-width: none;
+    margin-top: 6px;
+    justify-content: flex-start;
   }
 }
 

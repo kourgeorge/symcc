@@ -948,7 +948,7 @@ recorded time). A process that took over a reused number is never stopped.
   `.toml`, `Makefile` and `.github/workflows/`. (`tests_with_changes` keeps its wider docs rule: a role
   file or a docs config file is not code that needs a test.)
 
-The `checker` role (Settings → Roles → checker) is only the checker's checklist: you can edit it, but
+The `checker` role (Settings → Workers → Roles → checker) is only the checker's checklist: you can edit it, but
 it can't be turned on or off and is never a task's role. Its page says so and shows whether the
 `checker` setting is on; the lead's `roles on checker` is refused for the same reason.
 

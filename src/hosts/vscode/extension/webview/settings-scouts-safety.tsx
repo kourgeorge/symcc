@@ -138,12 +138,7 @@ export function ScoutItem({ ctx, scout }: { ctx: Ctx; scout: PanelScout }) {
 /* ---------- safety ---------- */
 
 export function SafetyPart({ ctx }: { ctx: Ctx }) {
-  return (
-    <>
-      {SAFETY.map(x => ctx.show(`machine-${x.key}`) && <SafetyItem key={x.key} ctx={ctx} x={x} />)}
-      {ctx.show('merge-checks') && <MergeChecks ctx={ctx} />}
-    </>
-  )
+  return <>{SAFETY.map(x => ctx.show(`machine-${x.key}`) && <SafetyItem key={x.key} ctx={ctx} x={x} />)}</>
 }
 
 /** A safety switch: what it does in one sentence, which agents it limits, and what serve runs with now when that differs. */
@@ -158,7 +153,6 @@ export function SafetyItem({ ctx, x }: { ctx: Ctx; x: (typeof SAFETY)[number] })
     <MachineItem
       ctx={ctx}
       k={x.key}
-      about={false}
       readOnly={live && <>{liveOn(live, x.live) ? 'On' : 'Off'} now. Change it in the editor's Settings: <code>symcc.{x.key}</code></>}
       extra={
         <>
@@ -171,11 +165,7 @@ export function SafetyItem({ ctx, x }: { ctx: Ctx; x: (typeof SAFETY)[number] })
         </>
       }
     >
-      {m => (
-        <Check checked={!!m.value} onChange={on => m.change(on)}>
-          {MACHINE[x.key].about}
-        </Check>
-      )}
+      {m => <Check label={MACHINE[x.key].label} checked={!!m.value} onChange={on => m.change(on)} />}
     </MachineItem>
   )
 }
@@ -270,7 +260,7 @@ export function MergeChecks({ ctx }: { ctx: Ctx }) {
     { on: ctx.view.mode === 'review', label: 'Your approval', text: ctx.view.mode === 'review' ? 'finished work waits for you to approve it' : `none asked in ${mode?.shown ?? ctx.view.mode} mode`, key: 'board-mode', link: 'Mode' },
   ]
   return (
-    <Item id="merge-checks" label="Before anything merges" scope="board" about="A finished change passes these before it joins the project's branch.">
+    <Item id="merge-checks" label="Before anything merges" scope="board" about="A finished change passes these before it joins the project's branch." wide>
       <ul className="set-layers">
         {rows.map(r => (
           <li key={r.key} className={r.on ? 'on' : 'off'}>
@@ -296,14 +286,9 @@ export function AlertsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup 
       key="editor-notify"
       ctx={ctx}
       k="notify"
-      about={false}
       extra={<p className="set-note">The editor's own, on this machine. Alert above is the board's: a sound or a voice, the same in every window on this project.</p>}
     >
-      {m => (
-        <Check checked={!!m.value} onChange={on => m.change(on)}>
-          {MACHINE.notify.about}
-        </Check>
-      )}
+      {m => <Check label={MACHINE.notify.label} checked={!!m.value} onChange={on => m.change(on)} />}
     </MachineItem>
   )
   return (
@@ -356,7 +341,7 @@ export function InUse({ ctx }: { ctx: Ctx }) {
     setSaid({ busy: false, text: 'The update runs in the terminal panel; symcc restarts from the updated copy once it worked.' })
   }
   return (
-    <Item id="in-use" label="symcc in use" about={`symcc ${s.version} from ${s.from}`} said={said}>
+    <Item id="in-use" label="symcc in use" about={`symcc ${s.version} from ${s.from}`} said={said} wide below={asking && <Confirm text={updateWords(running)} yes="Update and restart" onYes={update} onNo={() => setAsking(false)} />}>
       <span className="set-ro-line">
         <code className="set-path">{s.root}</code>
         {!ctx.editor?.web && (
@@ -370,7 +355,6 @@ export function InUse({ ctx }: { ctx: Ctx }) {
           </span>
         )}
       </span>
-      {asking && <Confirm text={updateWords(running)} yes="Update and restart" onYes={update} onNo={() => setAsking(false)} />}
     </Item>
   )
 }
@@ -396,14 +380,14 @@ export function WebBoardPart({ ctx }: { ctx: Ctx }) {
   if (board?.on && starting) setStarting(false)
   if (ctx.editor?.web)
     return (
-      <Item id="web-board" label="Web board">
+      <Item id="web-board" label="Web board" wide>
         <p className="set-note">This page is the web board.</p>
       </Item>
     )
   if (!board) return null
   if (!board.on)
     return (
-      <Item id="web-board" label="Web board" flags={<span className="set-flag">Off</span>} about={WEB_BOARD_ABOUT}>
+      <Item id="web-board" label="Web board" flags={<span className="set-flag">Off</span>} about={WEB_BOARD_ABOUT} wide>
         <p className="set-note">Off</p>
         <Button
           icon="globe"
@@ -422,7 +406,7 @@ export function WebBoardPart({ ctx }: { ctx: Ctx }) {
     )
   const tabs = board.tabs ? `${plural(board.tabs, 'browser tab')} connected now` : 'No browser tab connected now'
   return (
-    <Item id="web-board" label="Web board" flags={<span className="set-flag">On</span>} about={WEB_BOARD_ABOUT}>
+    <Item id="web-board" label="Web board" flags={<span className="set-flag">On</span>} about={WEB_BOARD_ABOUT} wide>
       <p className="set-note">
         {webSince(board.since)} · {tabs}
       </p>
@@ -471,7 +455,7 @@ export function AdvancedPart({ ctx }: { ctx: Ctx }) {
         </MachineItem>
       )}
       {ctx.show('machine-pluginPath') && (
-        <MachineItem ctx={ctx} k="pluginPath">
+        <MachineItem ctx={ctx} k="pluginPath" wide>
           {m => (
             <span className="set-ro-line">
               {m.value ? <code className="set-path">{m.value}</code> : <span className="set-note">{named ? `The newest symcc ${named.label} installed` : 'The newest installed symcc'}</span>}
@@ -484,7 +468,15 @@ export function AdvancedPart({ ctx }: { ctx: Ctx }) {
       )}
       {ctx.show('machine-nodePath') && <MachineItem ctx={ctx} k="nodePath">{m => <TextLine label="Node path" mono placeholder="/usr/local/bin/node" value={m.value} onSave={m.change} />}</MachineItem>}
       {ctx.show('actions') && (
-        <Item id="actions" label="symcc" flags={editable(ctx) && <span className="set-flag">extension {ctx.editor?.version}</span>} about="Restart symcc after a change it didn't pick up; the log says what it did and why it stopped." said={said}>
+        <Item
+          id="actions"
+          label="symcc"
+          flags={editable(ctx) && <span className="set-flag">extension {ctx.editor?.version}</span>}
+          about="Restart symcc after a change it didn't pick up; the log says what it did and why it stopped."
+          said={said}
+          wide
+          below={asking && <Confirm text={`Restart symcc? ${ctx.view.counts.running === 1 ? 'The running worker stops and its task goes' : `The ${ctx.view.counts.running} running workers stop and their tasks go`} back to the board.`} yes="Restart symcc" onYes={restart} onNo={() => setAsking(false)} />}
+        >
           <Button secondary icon="debug-restart" onClick={() => (ctx.view.counts.running ? setAsking(true) : restart())}>
             Restart symcc
           </Button>
@@ -498,7 +490,6 @@ export function AdvancedPart({ ctx }: { ctx: Ctx }) {
               Open in VS Code Settings
             </Button>
           )}
-          {asking && <Confirm text={`Restart symcc? ${ctx.view.counts.running === 1 ? 'The running worker stops and its task goes' : `The ${ctx.view.counts.running} running workers stop and their tasks go`} back to the board.`} yes="Restart symcc" onYes={restart} onNo={() => setAsking(false)} />}
         </Item>
       )}
     </>
