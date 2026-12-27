@@ -115,9 +115,15 @@ function logHost(start: string | null) {
     run: async (a: string[]) => {
       at.reads++
       if (at.fail) return Promise.reject(new Error('spawn failed'))
-      expect(a.slice(0, 3)).toEqual(['sh', '-c', 'tail -c "+$1" "$2" | head -c "$3"'])
       expect(a[5]).toBe('/h/.claude/projects/-my-repo/s1.jsonl')
       const from = Number(a[4]) - 1
+      if (a[2] === 'tail -c "+$1" "$2" | head -c "$3" | head -n 1 | wc -lc') {
+        // the first line's bytes in that part, counted on bytes (as wc does), and whether it ended
+        const part = bytes().slice(from, from + Number(a[6]))
+        const end = part.findIndex(b => b[0] === '\n')
+        return { exitCode: 0, stdout: `       ${end >= 0 ? 1 : 0}     ${end >= 0 ? end + 1 : part.length}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+      }
+      expect(a.slice(0, 3)).toEqual(['sh', '-c', 'tail -c "+$1" "$2" | head -c "$3"'])
       if (at.text !== null && utf8Bytes(at.text) === at.text.length) return { exitCode: 0, stdout: at.text.slice(from, from + Number(a[6])), stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
       // a character cut by the read decodes the way TextDecoder does: one U+FFFD per byte cut off its start, one for
       // an end cut short
@@ -199,7 +205,8 @@ test('T-2066: a big log: the start reads only its end, cuts its first line and k
   const w = logHost(lines.join('\n') + '\n')
   const f = followLog(w.$ as never, PATH, 10)
   expect(await f.poll()).toBe(true)
-  expect(w.at.reads).toBe(1)
+  // the cut first line's end, then the rest
+  expect(w.at.reads).toBe(2)
   expect(f.items().length).toBe(10)
   expect(f.items()[9]!.text).toBe('last one')
   // one line bigger than a whole read part is skipped; the lines after it come through
@@ -207,6 +214,53 @@ test('T-2066: a big log: the start reads only its end, cuts its first line and k
   expect(await f.poll()).toBe(true)
   expect(f.items()[9]!.text).toBe('after the big one')
   expect(f.items().some(i => i.text.startsWith('yyy'))).toBe(false)
+})
+
+test('T-2066: a line bigger than a read part whose part ends inside a character: the lines after it all come through', async () => {
+  for (const lead of ['', 'a', 'aa', 'aaa']) {
+    const w = logHost(owner('first') + '\n')
+    const f = followLog(w.$ as never, PATH, 5)
+    expect(await f.poll()).toBe(true)
+    w.at.text += lead + '😀'.repeat(PART_BYTES / 4 + 100) + '\n' + owner('after1') + '\n' + owner('after2') + '\n'
+    expect(await f.poll()).toBe(true)
+    w.at.text += owner('later') + '\n'
+    expect(await f.poll()).toBe(true)
+    expect(f.items().map(i => i.text)).toEqual(['first', 'after1', 'after2', 'later'])
+  }
+})
+
+test('T-2066: lines Claude Code wrote itself are left out; plugin and SDK prompts and API errors are short notes', () => {
+  // shaped like real session log lines
+  const user = (content: unknown, extra: Record<string, unknown>) => JSON.stringify({ ...base(), type: 'user', userType: 'external', message: { role: 'user', content }, ...extra })
+  const log = [
+    user('typed by the owner', { origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human' }),
+    // the summary after a compaction
+    user('This session is being continued from a previous conversation that ran out of context. ' + 'summary '.repeat(2000), { isCompactSummary: true, isVisibleInTranscriptOnly: true, turnOrigin: 'system' }),
+    user('only for the transcript', { isVisibleInTranscriptOnly: true }),
+    user('<task-notification>\n<task-id>b1</task-id>\n<summary>transcript only notice</summary>\n</task-notification>', { origin: { kind: 'task-notification' }, promptSource: 'system', queueSkipAttachments: true, queueTranscriptOnly: true }),
+    user([{ type: 'text', text: '[Image: source: /tmp/clip.png]' }], { isMeta: true, turnCompanion: true }),
+    user('<system-reminder> <tools-used-before-summary>Edit</tools-used-before-summary> </system-reminder>', { isMeta: true, turnCompanion: true, queueSkipAttachments: true }),
+    user('[Your previous response had no visible output. Please continue and produce a user-visible response.]', { isMeta: true, ownNote: true, turnCompanion: true }),
+    user('continue review: wait for suites', { isMeta: true, promptSource: 'system', turnOrigin: 'scheduled' }),
+    user('Another Claude session sent a message: <agent-message from="a1">report</agent-message>', { isMeta: true, origin: { kind: 'peer', from: 'a1' }, promptSource: 'system', turnOrigin: 'peer' }),
+    user('some system words', { turnOrigin: 'system' }),
+    // shown: a plugin's prompt (framed, or sent as the user), an SDK's prompt, a task notice
+    user('The symcc plugin sent a message: [symcc] Board update:\n\n✓ T-1 merged', { origin: { kind: 'plugin', name: 'symcc' }, promptRewritten: true, promptSource: 'system', turnOrigin: 'system' }),
+    user('INJ-BUSY: reply with only the word BUSYOK\nmore', { origin: { kind: 'plugin', name: 'probe', asUser: true }, promptSource: 'system', turnOrigin: 'system' }),
+    user('# Review a pull request\n\nlong body', { promptSource: 'sdk', turnOrigin: 'sdk' }),
+    user('<task-notification>\n<task-id>b2</task-id>\n<summary>Monitor event: "wait"</summary>\n</task-notification>', { origin: { kind: 'task-notification', producer: 'session-task' }, promptSource: 'system', queueSkipAttachments: true, turnOrigin: 'task_notification' }),
+    asst('e1', [{ type: 'text', text: 'API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)' }], { isApiErrorMessage: true, failedResponseHadNoToolCall: true }),
+    said('m1', 'Back.'),
+  ].join('\n')
+  expect(brief(logChat(log).items)).toEqual([
+    'owner: typed by the owner',
+    'note: [symcc] Board update:',
+    'note: INJ-BUSY: reply with only the word BUSYOK',
+    'note: # Review a pull request',
+    'note: Monitor event: "wait"',
+    'note: API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)',
+    'lead: Back. [text]',
+  ])
 })
 
 test('T-2066: a big log whose start falls inside a character still reads the next new line', async () => {

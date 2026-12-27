@@ -92,9 +92,15 @@ function addLine(f: Fold, line: string, n: number): void {
   const atMs = Date.parse(str(o.timestamp)) || 0
   const key = str(o.uuid) || `line-${n}`
   if (o.type === 'user') {
-    if (o.isMeta === true) return
+    // lines Claude Code wrote itself, not the owner: meta lines (caveats, reminders, images, a peer's or a timer's
+    // prompt), the summary after a compaction, lines kept for the transcript only
+    if (o.isMeta === true || o.isCompactSummary === true || o.isVisibleInTranscriptOnly === true || o.queueTranscriptOnly === true) return
     const t = userText(obj(o.message)?.content)
     if (t === null || !t.trim()) return
+    const turn = str(o.turnOrigin)
+    const plugin = obj(o.origin)?.kind === 'plugin'
+    // a 'system' turn that is no plugin's prompt is Claude Code's own
+    if (turn === 'system' && !plugin) return
     f.open = undefined
     if (/^\[Request interrupted by user/.test(t.trim())) return void f.items.push({ key, who: 'note', text: 'Interrupted', atMs })
     if (/<(local-command|bash)-(stdout|stderr)>/.test(t)) return
@@ -109,6 +115,8 @@ function addLine(f: Fold, line: string, n: number): void {
       const first = t.slice(sent[0].length).split('\n').find(l => l.trim()) ?? `${sent[1]} plugin`
       return void f.items.push({ key, who: 'note', text: oneLine(first, NOTE_MAX), atMs })
     }
+    // a prompt no person typed (a plugin's sent as the user, an SDK's): its first line, as a note
+    if (plugin || (turn && turn !== 'human')) return void f.items.push({ key, who: 'note', text: oneLine(t.split('\n').find(l => l.trim()) ?? t, NOTE_MAX), atMs })
     return void f.items.push({ key, who: 'owner', text: commandText(t) ?? t, atMs })
   }
   if (o.type === 'attachment') {
@@ -124,6 +132,13 @@ function addLine(f: Fold, line: string, n: number): void {
   if (o.type !== 'assistant') return
   const content = obj(o.message)?.content
   if (!Array.isArray(content)) return
+  if (o.isApiErrorMessage === true) {
+    // Claude Code's own line for a failed request: a note, not the lead's words
+    const what = content.map(b => (obj(b)?.type === 'text' ? str(obj(b)!.text) : '')).find(t => t.trim())
+    if (what) f.items.push({ key, who: 'note', text: oneLine(what, NOTE_MAX), atMs })
+    f.open = undefined
+    return
+  }
   const steps: LogChatStep[] = []
   for (const b of content) {
     const c = obj(b)
@@ -213,6 +228,15 @@ export function followLog($: Pick<Host, 'fs' | 'run'>, path: string, cap = CHAT_
     if (!r || r.exitCode !== 0) return null
     return String(r.stdout ?? '')
   }
+  // the bytes up to and with the first line end in that part, and whether there was one
+  const firstLine = async (from: number, count: number): Promise<{ bytes: number; ended: boolean } | null> => {
+    const r = await $.run(['sh', '-c', 'tail -c "+$1" "$2" | head -c "$3" | head -n 1 | wc -lc', 'sh', String(from + 1), path, String(count)], { cwd, timeoutMs: 30_000 }).catch(() => null)
+    const m = r && r.exitCode === 0 ? /(\d+)\s+(\d+)/.exec(String(r.stdout ?? '')) : null
+    if (!m) return null
+    const bytes = Number(m[2])
+    // nothing read (the log got shorter meanwhile): wait for the next poll
+    return bytes > 0 ? { bytes, ended: Number(m[1]) > 0 } : null
+  }
   async function poll(): Promise<boolean> {
     if (!path) return false
     const size = (await $.fs.stat(path).catch(() => null))?.size
@@ -227,31 +251,22 @@ export function followLog($: Pick<Host, 'fs' | 'run'>, path: string, cap = CHAT_
       skipping = false
     }
     if (offset === undefined) {
+      // the history: the log's last START_BYTES, from the first line that starts in them
       const from = Math.max(0, size - START_BYTES)
-      const text = await read(from, size - from)
-      if (text === null) return changed
-      // a start inside the log cuts its first line: dropped
-      const cut = from > 0 ? text.indexOf('\n') + 1 : 0
-      if (from > 0 && cut === 0) {
-        offset = size
-        return changed
-      }
-      const last = text.lastIndexOf('\n') + 1
-      // counted from the log's end when the start is inside it: a start inside a character decodes to replacement
-      // marks whose length is not the cut bytes'
-      const upTo = (i: number) => (from > 0 ? size - utf8Bytes(text.slice(i)) : utf8Bytes(text.slice(0, i)))
-      if (last <= cut) {
-        offset = upTo(cut)
-        return changed
-      }
-      const r = logChat(text.slice(cut, last), [], undefined, cap)
-      items = r.items
-      open = r.open
-      offset = upTo(last)
-      return changed || items.length > 0
+      offset = from
+      skipping = from > 0
     }
     while (offset < size) {
       const count = Math.min(PART_BYTES, size - offset)
+      if (skipping) {
+        // read on from the end of the line `offset` is inside (its bytes counted by the shell: a cut inside a
+        // character decodes to marks whose length is not the cut bytes')
+        const line = await firstLine(offset, count)
+        if (!line) return changed
+        offset += line.bytes
+        if (line.ended) skipping = false
+        continue
+      }
       const text = await read(offset, count)
       if (text === null) return changed
       const last = text.lastIndexOf('\n') + 1
@@ -262,13 +277,9 @@ export function followLog($: Pick<Host, 'fs' | 'run'>, path: string, cap = CHAT_
         skipping = true
         continue
       }
-      let start = 0
-      if (skipping) {
-        start = text.indexOf('\n') + 1
-        skipping = false
-      }
       const before = items
-      const r = logChat(text.slice(start, last), items, open, cap)
+      // `offset` is always a line's start, so the text up to its last line end is whole characters
+      const r = logChat(text.slice(0, last), items, open, cap)
       items = r.items
       open = r.open
       if (items.length !== before.length || items.some((x, i) => x !== before[i])) changed = true
