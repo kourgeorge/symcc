@@ -297,6 +297,18 @@ export async function clockNow(): Promise<number> {
     return Date.now()
   }
 }
+/**
+ * T-1697: notes `command` as an open Bash call of worker `agentId` (key `key`), timed by clockNow() (T-1699).
+ * Returns the function that removes the note once the call is back; nothing is noted when `agentId` is no worker.
+ */
+export async function openCall(agentId: string, key: string, command: string): Promise<() => void> {
+  const w = workers.get(agentId)
+  if (!w) return () => {}
+  ;(w.calls ??= new Map()).set(key, { at: await clockNow(), label: command.replace(/\s+/g, ' ').trim().slice(0, 120) })
+  return () => {
+    w.calls?.delete(key)
+  }
+}
 /** The worker's oldest open call that has been open at least STUCK_CALL_MS at `nowMs`, if any. */
 export function stuckCallOf(w: Worker, nowMs: number): { at: number; label: string } | undefined {
   return [...(w.calls?.values() ?? [])].filter(c => nowMs - c.at >= STUCK_CALL_MS).sort((x, y) => x.at - y.at)[0]
