@@ -446,7 +446,7 @@ test("T-1988: /symcc-web bind with an editor extension too old to bind says to u
   expect(w.starts).toEqual([])
 })
 
-test('T-1988: /symcc-web bind from a client with no editor (Claude Code, OpenCode, Copilot CLI) says it works from VS Code/Cursor only for now', async () => {
+test('T-1988: /symcc-web bind from a client with no editor and no chat to bind (OpenCode, Copilot CLI) says it works from VS Code/Cursor only for now', async () => {
   const w = world()
   delete w.host.webBind
   const said = await web(w, 'bind')

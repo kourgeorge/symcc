@@ -1,9 +1,9 @@
-// T-2066: the Claude Code lead's chat read from its session log (src/hosts/claude/lead-chat.ts): owner, lead and note
+// T-2066: the Claude Code lead's chat read from its session log (src/hosts/web/lead-chat.ts): owner, lead and note
 // items in the web chat's shape; thinking, tool results and sidechains left out; a half line waits; a missing log gives
 // nothing; the history is capped.
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { followLog, logChat, sessionLogPath, utf8Bytes, PART_BYTES, type LogChatItem } from '../hosts/claude/lead-chat'
+import { followLog, logChat, sessionLogPath, utf8Bytes, webSaid, PART_BYTES, type LogChatItem } from '../hosts/web/lead-chat'
 
 let t = Date.parse('2026-12-27T09:00:00.000Z')
 const ts = () => new Date((t += 1000)).toISOString()
@@ -310,4 +310,18 @@ test('T-2066: the session log path is under CLAUDE_CONFIG_DIR or ~/.claude; none
   expect(await sessionLogPath(env({ HOME: '/h', CLAUDE_CONFIG_DIR: '/c' }) as never, '/my.repo', 's1')).toBe('/c/projects/-my-repo/s1.jsonl')
   expect(await sessionLogPath(env({}) as never, '/my/repo', 's1')).toBe('')
   expect(await sessionLogPath(env({ HOME: '/h' }) as never, '/my/repo', '')).toBe('')
+})
+
+test("T-2067: a message the owner sent from the bound web board (a plugin's prompt, as the user or framed, or queued in a turn) is the owner's, its words whole", () => {
+  const plugin = (text: string) => JSON.stringify({ ...base(), type: 'user', message: { role: 'user', content: text }, origin: { kind: 'plugin', name: 'symcc', asUser: true }, turnOrigin: 'plugin' })
+  const queued = (prompt: string) => JSON.stringify({ ...base(), type: 'attachment', attachment: { type: 'queued_command', prompt, commandMode: 'prompt', origin: { kind: 'plugin', name: 'symcc' } } })
+  const long = `${webSaid('Add a CSV export')}\nwith a second line`
+  const text = [plugin(long), said('a1', 'Added T-9.'), plugin('The symcc plugin sent a message: From the web board: and tests'), queued(webSaid('one more')), queued('Board update: T-9 done'), plugin('Board update: T-9 merged')].join('\n')
+  expect(brief(logChat(text).items)).toEqual([
+    'owner: Add a CSV export\nwith a second line',
+    'lead: Added T-9. [text]',
+    'owner: and tests',
+    'owner: one more (steered)',
+    'note: Board update: T-9 merged',
+  ])
 })

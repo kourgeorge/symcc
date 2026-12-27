@@ -167,6 +167,8 @@ let lastOnNew: ((m: { content: { type: string; text?: string }[]; attachments?: 
 let toWebview: ((m: Record<string, unknown>) => void) | undefined
 /** The folder the mocked bridge says this page is bound to (T-1987: a web board bound to VS Code's chat) */
 let boundFolder: string | undefined
+/** T-2067: whose chat the bound page is */
+let boundApp: 'vscode' | 'claude' = 'vscode'
 /** The message assistant-ui's mocked useAuiState hands a message part (T-2001: OneMessage) */
 let auiMessage: Record<string, unknown> = {}
 let loadedChat: Promise<ChatExports> | undefined
@@ -290,6 +292,7 @@ function loadChat(): Promise<ChatExports> {
       surface: 'panel' as const,
       webBoard: false,
       boundTo: () => boundFolder,
+      boundClient: () => boundApp,
     }
     const uiMock = {
       Badge: passthrough('span'),
@@ -5060,6 +5063,30 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
   })
 })
 
+test("T-2067: on a page bound to Claude Code the chat's own commands are hidden and answered 'not in Claude Code'; none is sent", async () => {
+  await loadChat()
+  const { chatCommands, runChatCommand } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/chat-commands.ts'))) as typeof import('../extension/webview/chat-commands')
+  const { notInClaude } = await import('../../web/web-words')
+  expect(chatCommands().map(c => c.name)).toEqual(['model', 'plan', 'agent', 'summarize', 'stop', 'clear'])
+  boundFolder = 'proj'
+  boundApp = 'claude'
+  try {
+    expect(chatCommands()).toEqual([])
+    askCalls.length = 0
+    tellCalls.length = 0
+    const said: [string, boolean | undefined][] = []
+    for (const c of ['model', 'plan', 'agent', 'summarize', 'stop', 'clear']) expect(runChatCommand(`/${c}`, { settings: { mode: 'agent' }, onSay: (t, bad) => void said.push([t, bad]) })).toBe(true)
+    expect(said).toEqual(['model', 'plan', 'agent', 'summarize', 'stop', 'clear'].map(c => [notInClaude(`/${c}`), true]))
+    expect(askCalls).toEqual([])
+    expect(tellCalls).toEqual([])
+    // a message that is no chat command is not taken here
+    expect(runChatCommand('/symcc-task T-1', { settings: { mode: 'agent' }, onSay: () => undefined })).toBe(false)
+  } finally {
+    boundFolder = undefined
+    boundApp = 'vscode'
+  }
+})
+
 test('T-1763: /clear is one of the chat commands and asks serve to chat-clear', async () => {
   await loadChat()
   const { CHAT_COMMANDS, runChatCommand } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/chat-commands.ts'))) as typeof import('../extension/webview/chat-commands')
@@ -5732,6 +5759,29 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     } finally {
       boundFolder = undefined
       bound.done()
+    }
+  })
+
+  test('T-2067: a page bound to Claude Code says it is the same chat as the terminal, that permission prompts stay there, and says Claude Code closed when its stream drops', async () => {
+    const { boundBadge, boundClosed, boundHelp } = await import('../../web/web-words')
+    boundFolder = 'proj'
+    boundApp = 'claude'
+    const { render, done } = await app()
+    try {
+      const html = renderToHtml(render())
+      expect(html).toContain('Bound to Claude Code · proj — the same chat as the terminal')
+      expect(html).toContain(boundBadge('proj', 'claude'))
+      expect(html).toContain(boundHelp('claude'))
+      expect(html).not.toContain('the same chat as VS Code')
+      toWebview!({ type: 'engine', engine: { state: 'stopped', text: boundClosed('claude') } })
+      const closed = renderToHtml(render())
+      expect(closed).toContain('Claude Code closed — this board was bound to its chat.')
+      expect(closed).not.toContain('Start symcc again')
+      expect(closed).not.toContain('bound-badge')
+    } finally {
+      boundFolder = undefined
+      boundApp = 'vscode'
+      done()
     }
   })
 
@@ -7943,5 +7993,32 @@ describe('T-2072: a multi-line board note (the /symcc-web reply) keeps one line 
     await loadChat()
     const { Markdown } = await import('../extension/webview/parts')
     expect(shown(markdownsOf(Markdown({ text: 'one\ntwo' }) as unknown as VNode)[0]!)).toEqual(['one two'])
+  })
+})
+describe("T-2079: the lead's live turn keeps long tool text inside the chat column", () => {
+  const long = `cd /tmp/drk && pdftoppm -r 300 -png f6.pdf h6 && for f in h6-*.png; do tesseract "$f" - -l heb+eng; done | grep -n -E 'שלום|${'a'.repeat(200)}' f6ocr.txt | head`
+  const rule = (css: string, sel: string) => new RegExp(`(?:^|\\n|\\})\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+  const unescape = (s: string) => s.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+
+  test('the running step line has the whole command in its title', async () => {
+    const { LiveTurn } = await loadChat()
+    const html = renderToHtml(LiveTurn({ steps: [{ atMs: Date.now(), kind: 'tool', tool: 'bash', callId: 'b1', status: 'running', text: long }] }))
+    expect(unescape(/class="fold-head"[^>]*title="([^"]*)"/.exec(html)?.[1] ?? '')).toBe(`bash: ${long}`)
+  })
+
+  test('the turn, its folds and the working line can shrink; one-line heads clip, expanded steps wrap', async () => {
+    const css = await webviewCss('chat.css')
+    const box = /\.msg\.live,\s*\.turn-work,\s*\.fold \{([^}]*)\}/.exec(css)?.[1] ?? ''
+    expect(box).toContain('min-width: 0')
+    expect(box).toContain('max-width: 100%')
+    const head = rule(css, '.fold-head')
+    for (const want of ['min-width: 0', 'max-width: 100%', 'overflow: hidden']) expect(`.fold-head: ${head}`).toContain(want)
+    const words = rule(css, '.fold-head > span:first-of-type')
+    for (const want of ['min-width: 0', 'overflow: hidden', 'text-overflow: ellipsis', 'white-space: nowrap', 'unicode-bidi: isolate']) expect(`head words: ${words}`).toContain(want)
+    expect(rule(css, '.tool-steps li')).not.toContain('nowrap')
+    const code = rule(css, '.tool-steps code')
+    for (const want of ['min-width: 0', 'white-space: pre-wrap', 'overflow-wrap: anywhere', 'unicode-bidi: isolate']) expect(`step code: ${code}`).toContain(want)
+    const working = rule(css, '.working')
+    for (const want of ['flex-wrap: wrap', 'min-width: 0']) expect(`.working: ${working}`).toContain(want)
   })
 })

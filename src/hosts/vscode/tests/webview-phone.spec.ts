@@ -343,7 +343,7 @@ async function loadWebview<T>(name: string): Promise<T> {
     pkg('react/jsx-dev-runtime', () => jsx)
     pkg('react-markdown', () => ({ default: ({ children }: { children?: Renderable }) => el('div', { className: 'md-content', children }) }))
     pkg('remark-gfm', () => ({ default: () => undefined }))
-    mock.module(join(webview, 'bridge.ts'), () => ({ ask: async () => undefined, tell: () => undefined, onMessage: () => () => undefined, getDraft: () => '', setDraft: () => undefined, getSelectedTask: () => null, setSelectedTask: () => undefined, getTimelineOpen: () => null, setTimelineOpen: () => undefined, getWebviewState: () => ({}), patchWebviewState: () => ({}), surface: 'panel', webBoard: false, boundTo: () => undefined }))
+    mock.module(join(webview, 'bridge.ts'), () => ({ ask: async () => undefined, tell: () => undefined, onMessage: () => () => undefined, getDraft: () => '', setDraft: () => undefined, getSelectedTask: () => null, setSelectedTask: () => undefined, getTimelineOpen: () => null, setTimelineOpen: () => undefined, getWebviewState: () => ({}), patchWebviewState: () => ({}), surface: 'panel', webBoard: false, boundTo: () => undefined, boundClient: () => 'vscode' }))
     mock.module(join(webview, 'ui.ts'), () => ({ Badge: tag('span'), Button: tag('button'), Collapsible: tag('section'), ProgressRing: tag('span'), TabHeader: tag('button'), TabPanel: tag('div'), Tabs: tag('div'), Textarea: tag('textarea'), Textfield: tag('input'), ToolbarButton: tag('button'), Checkbox: tag('input'), Option: tag('option'), SingleSelect: tag('select'), markCodicons: () => undefined, focusMe: () => undefined, valueOf: (e: { target: { value?: string } | null }) => e.target?.value ?? '' }))
   }
   return (await import(from)) as T

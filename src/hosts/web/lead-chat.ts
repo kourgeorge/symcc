@@ -1,4 +1,5 @@
-// T-2066: the Claude Code lead's chat, read from this session's log (~/.claude/projects/<folder>/<session>.jsonl), as
+// T-2066: the Claude Code lead's chat, read from this session's log (T-2067: here in src/hosts/web/, as both the Claude
+// Code host and the web board's helper for /symcc-web bind, src/hosts/vscode/claude-bind.ts, read it) (~/.claude/projects/<folder>/<session>.jsonl), as
 // the chat items the web board already draws: the shape is src/hosts/vscode/protocol.ts ChatItem (owner, lead and note
 // items; a lead item holds its turn's words and tool calls as steps, the way serve's chat gives them), only the fields
 // a log can fill (keep LogChatItem a subset of ChatItem, so the page draws it as it is).
@@ -77,6 +78,16 @@ function commandText(t: string): string | undefined {
 
 const PLUGIN_SENT = /^The (\S+) plugin sent a message:\s*/
 
+/** T-2067: how a message the owner sent from the web board bound to this chat starts (claude/host.ts chatBind.say). */
+export const WEB_SAID = 'From the web board: '
+/** The owner's message `text` from the web board, as it is submitted. */
+export const webSaid = (text: string) => `${WEB_SAID}${text}`
+/** The owner's own words of a prompt the web board submitted (a plugin's frame around it allowed), or undefined. */
+function fromWeb(t: string): string | undefined {
+  const rest = t.replace(PLUGIN_SENT, '')
+  return rest.startsWith(WEB_SAID) ? rest.slice(WEB_SAID.length) : undefined
+}
+
 /** The lead item at the end of `items` that this turn is still filling, if any. */
 type Fold = { items: LogChatItem[]; open?: string }
 
@@ -110,6 +121,9 @@ function addLine(f: Fold, line: string, n: number): void {
       const what = /<summary>([\s\S]*?)<\/summary>/.exec(t)?.[1]?.trim() || 'A background task finished'
       return void f.items.push({ key, who: 'note', text: oneLine(what, NOTE_MAX), atMs })
     }
+    // T-2067: the owner's message from the bound web board is the owner's, with its words whole
+    const web = fromWeb(t)
+    if (web !== undefined && web.trim()) return void f.items.push({ key, who: 'owner', text: web, atMs })
     const sent = PLUGIN_SENT.exec(t)
     if (sent) {
       const first = t.slice(sent[0].length).split('\n').find(l => l.trim()) ?? `${sent[1]} plugin`
@@ -124,8 +138,11 @@ function addLine(f: Fold, line: string, n: number): void {
     const a = obj(o.attachment)
     if (a?.type !== 'queued_command' || (a.commandMode !== undefined && a.commandMode !== 'prompt')) return
     const kind = obj(a.origin)?.kind
-    if (kind !== undefined && kind !== 'human') return
     const t = str(a.prompt)
+    // T-2067: one from the bound web board, sent while the lead worked
+    const web = kind === 'plugin' ? fromWeb(t) : undefined
+    if (web !== undefined && web.trim()) return void f.items.push({ key, who: 'owner', text: web, atMs, sent: 'steered' })
+    if (kind !== undefined && kind !== 'human') return
     if (t.trim()) f.items.push({ key, who: 'owner', text: t, atMs, sent: 'steered' })
     return
   }
