@@ -512,6 +512,8 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
 
   /** T-1985: the front's id of each request still waiting for serve's reply → the tab that asked and its own id */
   const asked = new Map<number, { client: string; id: number }>()
+  /** T-2077: serve's last status action (its `needs` titles each tab) */
+  let lastStatus: EditorAction | undefined
   let nextId = FRONT_IDS
   const toTab = (m: { type: string; id: number } & Record<string, unknown>) => {
     const to = asked.get(m.id)
@@ -546,6 +548,13 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     }
     // T-1845: a plain notice (a file that is not there, ...) is said in the page; one that only points at the board is not
     else if (a.do === 'notify' && !a.board) toAll(a, 'host')
+    // T-2077: the engine's toasts are said in the page too; the status (how many need you) titles the tab, and a tab
+    // that comes later is told the last one when it is ready
+    else if (a.do === 'toast') toAll(a, 'host')
+    else if (a.do === 'status') {
+      lastStatus = a
+      toAll(a, 'host')
+    }
     // T-2074: the chat's agent picker and the proxy's "Use and restart"; a board bound to VS Code's chat changes neither
     else if (a.do === 'setting') {
       if (o.bound) log(`setting ${a.key}: a board bound to the editor's chat changes none of its settings; ignored`)
@@ -562,6 +571,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
         if (backend.editorInfo) write(client, o.bound ? proxyBlank(backend.editorInfo()) : backend.editorInfo())
         // T-2032: and the whole view again (serve's answer to ready is mostly the same view, which goes to no tab)
         viewAgain(client)
+        if (lastStatus) write(client, lastStatus, 'host')
       }
     } else if (m.type === 'restart') return void backend.restart?.()
     else if (o.bound && BOUND_ONLY.has(m.type)) {

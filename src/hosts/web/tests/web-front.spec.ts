@@ -259,8 +259,53 @@ test("T-2074: serve's setting (chat agent picker, proxy's Use and restart) reach
   expect(bound.settings).toEqual([])
 })
 
+/** T-2077: a stand-in for the few DOM element parts page.html uses to draw its text panel and notice line. */
+class FakeEl {
+  className = ''
+  textContent = ''
+  value = ''
+  type = ''
+  selected = false
+  children: FakeEl[] = []
+  parent: FakeEl | undefined
+  attrs: Record<string, string> = {}
+  on: Record<string, () => void> = {}
+  constructor(public tag: string) {}
+  append(...kids: FakeEl[]) {
+    for (const k of kids) (k.parent = this), this.children.push(k)
+  }
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter(k => k !== this)
+    this.parent = undefined
+  }
+  setAttribute(k: string, v: string) {
+    this.attrs[k] = v
+  }
+  addEventListener(k: string, f: () => void) {
+    this.on[k] = f
+  }
+  select() {
+    this.selected = true
+  }
+  get text(): string {
+    return this.textContent + this.children.map(k => k.text).join('')
+  }
+  find(cls: string): FakeEl | undefined {
+    for (const k of this.children) {
+      if (k.className.split(' ').includes(cls)) return k
+      const deeper = k.find(cls)
+      if (deeper) return deeper
+    }
+    return undefined
+  }
+}
+
 /** page.html's own script, run on fakes of the browser bits it uses: what it tells the webview, its streams, polls and timers. */
-function runPageScript(html: string, search = '', o: { light?: boolean; store?: Map<string, string> } = {}) {
+function runPageScript(
+  html: string,
+  search = '',
+  o: { light?: boolean; store?: Map<string, string>; clipboard?: { writeText: (t: string) => Promise<void> }; execOk?: boolean } = {},
+) {
   const script = /<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(html)![1]!
   const told: unknown[] = []
   const posted: unknown[] = []
@@ -278,15 +323,34 @@ function runPageScript(html: string, search = '', o: { light?: boolean; store?: 
     media.matches = light
     for (const f of media.listeners) f()
   }
-  const win: Record<string, unknown> = { dispatchEvent: (e: { data: unknown }) => void told.push(e.data), matchMedia: () => media }
+  // T-2077: what the page pops up (none, it draws in the page) and copies with execCommand
+  const popped: string[] = []
+  const execs: { command: string; text: string }[] = []
+  const win: Record<string, unknown> = {
+    dispatchEvent: (e: { data: unknown }) => void told.push(e.data),
+    matchMedia: () => media,
+    open: (url: string) => (popped.push('open ' + url), null),
+    alert: (t: string) => void popped.push('alert ' + t),
+    getSelection: () => ({ removeAllRanges: () => undefined, addRange: () => undefined }),
+  }
   const classes = new Set<string>()
   const store = o.store ?? new Map<string, string>()
   const doc: Record<string, unknown> = {}
+  const bodyEl = Object.assign(new FakeEl('body'), { dataset, classList: { add: (c: string) => void classes.add(c), remove: (c: string) => void classes.delete(c) } })
   const document = {
-    body: { dataset, classList: { add: (c: string) => void classes.add(c), remove: (c: string) => void classes.delete(c) } },
+    body: bodyEl,
+    title: 'symcc',
     visibilityState: 'visible',
     addEventListener: (k: string, f: () => void) => void (doc[k] = f),
+    createElement: (tag: string) => new FakeEl(tag),
+    createRange: () => ({ selectNodeContents: () => undefined }),
+    execCommand: (command: string) => {
+      const box = bodyEl.children.find(k => k.tag === 'textarea' && k.selected)
+      execs.push({ command, text: box?.value ?? '' })
+      return o.execOk !== false
+    },
   }
+  const navigator: Record<string, unknown> = o.clipboard ? { clipboard: o.clipboard } : {}
   // one fake clock: the watchdog's and the polls' timers, run by `wait`
   let now = 0
   let timers: { id: number; at: number; f: () => void }[] = []
@@ -294,6 +358,7 @@ function runPageScript(html: string, search = '', o: { light?: boolean; store?: 
   const fakes = {
     window: win,
     document,
+    navigator,
     location: { port: '1', search },
     localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, String(v)), removeItem: (k: string) => void store.delete(k) },
     fetch: (url: string, init: { body?: string }) => {
@@ -343,8 +408,11 @@ function runPageScript(html: string, search = '', o: { light?: boolean; store?: 
   const send = (win.acquireVsCodeApi as () => { postMessage: (m: unknown) => void })().postMessage
   const appearance = win.symccAppearance as AppearanceApi
   const theme = () => [...classes].filter(c => c.startsWith('vscode-')).join(' ')
-  return { told, posted, streams, polls, get stream() { return streams.at(-1)! }, get poll() { return polls.at(-1)! }, wait, visible, send, appearance, theme, device, store }
+  return { told, posted, streams, polls, get stream() { return streams.at(-1)! }, get poll() { return polls.at(-1)! }, wait, visible, send, appearance, theme, device, store, body: bodyEl, document, navigator, popped, execs }
 }
+
+/** T-2077: serve's editor action `a` as the page gets it on its stream ('host') */
+const hostSays = (run: ReturnType<typeof runPageScript>, a: Record<string, unknown>) => run.stream.on.host!({ data: JSON.stringify(a) })
 
 test('T-2038: the page paints the Appearance picked (dark on a light device), System follows the device live, and the pick is kept across a reload', async () => {
   const page = await readFile(pageFile, 'utf8')
@@ -950,4 +1018,114 @@ test('T-2045: noticeOf takes only a whole notice', () => {
   expect(noticeOf(JSON.stringify({ ...good, needs_you: 'yes' }))).toBe(undefined)
   expect(noticeOf(JSON.stringify({ ...good, line: 'x'.repeat(5000) }))!.message.line.length).toBe(300)
   expect(noticeOf(JSON.stringify({ ...good, set: 99 }))!.message.set).toBe(1)
+})
+
+test('T-2077: show-text is drawn in the page as a read-only panel with Close (a diff coloured by line), never window.open or alert', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const own = await fake({ page })
+  const run = runPageScript(await (await fetch(`${own.base}/?token=${own.front.token}`)).text())
+  run.stream.onopen!()
+  const long = Array.from({ length: 5000 }, (_, i) => `line ${i} ${'x'.repeat(200)}`).join('\n')
+  hostSays(run, { do: 'show-text', name: 'session T-7.md', language: 'markdown', content: long })
+  const panel = run.body.find('web-text')!
+  expect(panel.attrs.role).toBe('dialog')
+  expect(panel.find('web-text-name')!.text).toBe('session T-7.md')
+  expect(panel.find('web-text-body')!.text).toBe(long)
+  // a second one takes the first one's place
+  const diff = ['diff --git a/x.ts b/x.ts', '--- a/x.ts', '+++ b/x.ts', '@@ -1,2 +1,2 @@', ' same', '-old', '+new'].join('\n')
+  hostSays(run, { do: 'show-text', name: 'x.ts', language: 'diff', content: diff })
+  expect(run.body.children.filter(k => k.className === 'web-text').length).toBe(1)
+  const body = run.body.find('web-text-body')!
+  expect(body.className).toBe('web-text-body diff')
+  expect(body.children.map(k => k.className)).toEqual(['', 'file', 'file', 'hunk', '', 'del', 'add'])
+  expect(body.text).toBe(diff + '\n')
+  // Close takes it away; the next one still opens
+  run.body.find('web-text-close')!.on.click!()
+  expect(run.body.find('web-text')).toBe(undefined)
+  hostSays(run, { do: 'show-text', name: 'empty.md', language: 'markdown', content: '' })
+  expect(run.body.find('web-text-name')!.text).toBe('empty.md')
+  expect(run.popped).toEqual([])
+})
+
+test('T-2077: notify and the engine toast are one line at the bottom of the page (tap closes it, it goes by itself), no alert', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const own = await fake({ page })
+  const run = runPageScript(await (await fetch(`${own.base}/?token=${own.front.token}`)).text())
+  run.stream.onopen!()
+  hostSays(run, { do: 'toast', text: 'old tasks were not archived: disk full' })
+  const lines = () => run.body.children.filter(k => k.className.startsWith('web-line'))
+  expect(lines().map(l => [l.className, l.text, l.attrs.role])).toEqual([['web-line warning', 'old tasks were not archived: disk full', 'status']])
+  // a newer one takes its place
+  hostSays(run, { do: 'notify', level: 'info', text: 'The link from anywhere changed' })
+  expect(lines().map(l => [l.className, l.text])).toEqual([['web-line', 'The link from anywhere changed']])
+  lines()[0]!.on.click!()
+  expect(lines()).toEqual([])
+  hostSays(run, { do: 'notify', level: 'warning', text: 'Could not open a.md here (no editor).' })
+  expect(lines().map(l => l.className)).toEqual(['web-line warning'])
+  run.wait(10_000)
+  expect(lines()).toEqual([])
+  expect(run.popped).toEqual([])
+})
+
+test('T-2077: with no navigator.clipboard (http on a phone) copy uses a hidden textarea and execCommand, or shows the text to copy by hand', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const own = await fake({ page })
+  const html = await (await fetch(`${own.base}/?token=${own.front.token}`)).text()
+  const run = runPageScript(html)
+  run.stream.onopen!()
+  hostSays(run, { do: 'copy', text: 'T-7 Fix the thing' })
+  expect(run.execs).toEqual([{ command: 'copy', text: 'T-7 Fix the thing' }])
+  expect(run.body.children.filter(k => k.tag === 'textarea')).toEqual([])
+  // the webview's own Copy buttons (navigator.clipboard.writeText) get the same fallback
+  const clip = run.navigator.clipboard as { writeText: (t: string) => Promise<void> }
+  await clip.writeText('/proj/.symcc/worktrees/T-7')
+  expect(run.execs.at(-1)).toEqual({ command: 'copy', text: '/proj/.symcc/worktrees/T-7' })
+  expect(run.body.find('web-text')).toBe(undefined)
+
+  // a browser that copies nothing: the text is drawn selected, to copy by hand; writeText says it failed
+  const refused = runPageScript(html, '', { execOk: false })
+  refused.stream.onopen!()
+  let failed = false
+  await (refused.navigator.clipboard as { writeText: (t: string) => Promise<void> }).writeText('http://192.168.1.5:7700/?token=abc').catch(() => (failed = true))
+  expect(failed).toBe(true)
+  expect(refused.body.find('web-text-name')!.text).toBe('Copy this by hand')
+  expect(refused.body.find('web-text-body')!.text).toBe('http://192.168.1.5:7700/?token=abc')
+
+  // a clipboard that is there is used; one that refuses (no tap just before) falls back too
+  const used: string[] = []
+  const secure = runPageScript(html, '', { clipboard: { writeText: t => (used.push(t), Promise.resolve()) } })
+  secure.stream.onopen!()
+  hostSays(secure, { do: 'copy', text: 'a' })
+  expect(used).toEqual(['a'])
+  expect(secure.execs).toEqual([])
+  const blocked = runPageScript(html, '', { clipboard: { writeText: () => Promise.reject(new Error('NotAllowedError')) } })
+  blocked.stream.onopen!()
+  hostSays(blocked, { do: 'copy', text: 'b' })
+  await pause(10)
+  expect(blocked.execs).toEqual([{ command: 'copy', text: 'b' }])
+  expect(run.popped.concat(refused.popped, secure.popped, blocked.popped)).toEqual([])
+})
+
+test('T-2077: the status titles the tab "(N) symcc" from its needs, "symcc" at 0; the front tells a tab that comes later the last one', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const own = await fake({ page })
+  const run = runPageScript(await (await fetch(`${own.base}/?token=${own.front.token}`)).text())
+  run.stream.onopen!()
+  hostSays(run, { do: 'status', text: '$(bell-dot) symcc: 2 need you', tooltip: '', tone: 'warning', needs: 2 })
+  expect(run.document.title).toBe('(2) symcc')
+  hostSays(run, { do: 'status', text: '$(pulse) symcc: 1 running', tooltip: '', needs: 0 })
+  expect(run.document.title).toBe('symcc')
+
+  // the front sends status and toast to the tabs as host actions, and the last status again to a tab that is ready later
+  const tab = await stream(own.base, own.front.token, 'a')
+  own.emit({ kind: 'editor', action: { do: 'toast', text: 'could not remove leftover temp files' } })
+  expect((await tab.waitFor(e => e.data.do === 'toast')).event).toBe('host')
+  own.emit({ kind: 'editor', action: { do: 'status', text: 'symcc: 3 need you', tooltip: '', needs: 3 } })
+  expect((await tab.waitFor(e => e.data.do === 'status')).event).toBe('host')
+  const late = await stream(own.base, own.front.token, 'b')
+  expect((await own.post('b', { type: 'ready' })).status).toBe(204)
+  const got = await late.waitFor(e => e.data.do === 'status')
+  expect([got.event, got.data.needs]).toEqual(['host', 3])
+  await tab.stop()
+  await late.stop()
 })

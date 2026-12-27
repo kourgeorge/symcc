@@ -267,7 +267,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
     webview: (message, surface) => emit({ kind: 'webview', message, ...(surface ? { surface } : {}) }),
     state: s => emit({ kind: 'state', state: s }),
     editor: a => {
-      if (a.do === 'show-text' || (a.do === 'notify' && !a.board)) emit({ kind: 'editor', action: a })
+      if (a.do === 'show-text' || a.do === 'toast' || a.do === 'status' || (a.do === 'notify' && !a.board)) emit({ kind: 'editor', action: a })
     },
     confirm: a => {
       if (closed || !front.tabs()) return undefined

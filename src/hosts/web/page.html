@@ -250,6 +250,42 @@
     --vscode-charts-purple: #652d90;
     --vscode-charts-orange: #d18616;
   }
+  /* T-2077: show-text as a read-only panel over the board, and notices as one line at the bottom (no pop-ups, no alerts) */
+  .web-text {
+    position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column;
+    background: var(--vscode-editor-background); color: var(--vscode-editor-foreground);
+  }
+  .web-text-head {
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+    border-bottom: 1px solid var(--vscode-panel-border); background: var(--vscode-sideBar-background);
+  }
+  .web-text-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .web-text-close {
+    flex: none; font: inherit; padding: 4px 12px; border-radius: 2px; cursor: pointer;
+    color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground);
+    border: 1px solid var(--vscode-button-border);
+  }
+  .web-text-close:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  .web-text-body {
+    flex: 1; min-height: 0; margin: 0; padding: 8px 12px; overflow: auto; box-sizing: border-box;
+    font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
+    white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; user-select: text;
+  }
+  /* a diff keeps its columns and scrolls sideways */
+  .web-text-body.diff { white-space: pre; overflow-wrap: normal; }
+  .web-text-body.diff .add { background: var(--vscode-diffEditor-insertedLineBackground); }
+  .web-text-body.diff .del { background: var(--vscode-diffEditor-removedLineBackground); }
+  .web-text-body.diff .hunk { color: var(--vscode-charts-blue); }
+  .web-text-body.diff .file { font-weight: 600; }
+  .web-line {
+    position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 1001; max-width: 640px; margin: 0 auto;
+    box-sizing: border-box; padding: 6px 10px; max-height: 4.5em; overflow: auto; overflow-wrap: anywhere; cursor: pointer;
+    color: var(--vscode-notifications-foreground); background: var(--vscode-notifications-background);
+    border: 1px solid var(--vscode-notifications-border); border-left: 3px solid var(--vscode-notificationsInfoIcon-foreground);
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+  }
+  .web-line.warning { border-left-color: var(--vscode-notificationsErrorIcon-foreground); }
+  .web-copy { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; }
   /* Firefox ignores ::-webkit-scrollbar and would draw the system's own scrollbars: give them the editor's slider colour */
   @supports (-moz-appearance: none) {
     :root:root { scrollbar-color: var(--vscode-scrollbarSlider-background) transparent; }
@@ -321,17 +357,104 @@
     clearTimeout(watchdog)
     watchdog = setTimeout(reopen, 35_000)
   }
+  // T-2077: text and notices are drawn in the page, never in a pop-up tab (a browser blocks one that is not right after
+  // a tap) or an alert
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag)
+    if (cls) e.className = cls
+    if (text !== undefined) e.textContent = text
+    return e
+  }
+  // a read-only text panel over the board, with a close button: one at a time; a diff's lines are coloured
+  let panel
+  const closeText = () => {
+    if (panel) panel.remove()
+    panel = undefined
+  }
+  const showText = (name, content, language, select) => {
+    closeText()
+    panel = el('div', 'web-text')
+    panel.setAttribute('role', 'dialog')
+    panel.setAttribute('aria-label', name)
+    const head = el('div', 'web-text-head')
+    const close = el('button', 'web-text-close', 'Close')
+    close.type = 'button'
+    close.addEventListener('click', closeText)
+    head.append(el('span', 'web-text-name', name), close)
+    const body = el('pre', language === 'diff' ? 'web-text-body diff' : 'web-text-body')
+    if (language === 'diff')
+      for (const line of String(content).split('\n')) {
+        const c = /^(\+\+\+|---)( |$)/.test(line) ? 'file' : line.startsWith('@@') ? 'hunk' : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : ''
+        body.append(el('span', c, line + '\n'))
+      }
+    else body.textContent = String(content)
+    panel.append(head, body)
+    document.body.append(panel)
+    if (select) {
+      const range = document.createRange?.()
+      const sel = window.getSelection?.()
+      if (range && sel) {
+        range.selectNodeContents(body)
+        sel.removeAllRanges()
+        sel.addRange(range)
+      }
+    }
+  }
+  // one short line at the bottom of the page: tap it to close, it goes by itself after a while
+  let line
+  let lineTimer
+  const hideLine = () => {
+    clearTimeout(lineTimer)
+    if (line) line.remove()
+    line = undefined
+  }
+  const say = (text, level) => {
+    hideLine()
+    line = el('div', 'web-line' + (level === 'warning' || level === 'error' ? ' warning' : ''), String(text))
+    line.setAttribute('role', 'status')
+    line.addEventListener('click', hideLine)
+    document.body.append(line)
+    lineTimer = setTimeout(hideLine, 10_000)
+  }
+  // copying with no clipboard (http on a phone is not a secure context): a hidden textarea and execCommand, else the
+  // text drawn selected, to copy by hand
+  const copyByHand = text => {
+    const t = el('textarea', 'web-copy')
+    t.value = text
+    t.setAttribute('readonly', '')
+    document.body.append(t)
+    t.select()
+    let ok = false
+    try {
+      ok = document.execCommand('copy') === true
+    } catch {}
+    t.remove()
+    if (!ok) showText('Copy this by hand', text, 'plaintext', true)
+    return ok
+  }
+  // the webview's own Copy buttons call navigator.clipboard too: where it is missing they get this one
+  if (!navigator.clipboard)
+    try {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: text => (copyByHand(String(text)) ? Promise.resolve() : Promise.reject(new Error('could not copy'))) },
+      })
+    } catch {}
+  const copy = text => {
+    const c = navigator.clipboard
+    if (!c || !c.writeText) return void copyByHand(text)
+    c.writeText(text).catch(() => copyByHand(text))
+  }
   // what serve asks of the editor that a browser tab can do
   const host = a => {
     if (a.do === 'confirm') return post({ type: 'web-confirmed', id: a.id, ok: window.confirm(a.detail ? a.text + '\n\n' + a.detail : a.text) })
-    if (a.do === 'show-text') {
-      const url = URL.createObjectURL(new Blob([a.content], { type: 'text/plain;charset=utf-8' }))
-      if (!window.open(url, '_blank')) window.alert(a.name + '\n\n' + a.content)
-      return
-    }
-    if (a.do === 'copy') return void navigator.clipboard?.writeText(a.text).catch(() => undefined)
+    if (a.do === 'show-text') return showText(a.name, a.content, a.language)
+    if (a.do === 'copy') return copy(a.text)
     // T-1845: what the board could not do here (a file with no editor to open it in) is said, never dropped
-    if (a.do === 'notify') return void window.alert(a.text)
+    if (a.do === 'notify') return say(a.text, a.level)
+    if (a.do === 'toast') return say(a.text, 'warning')
+    // T-2077: the tab's title says how many things need you, as the editor's status bar does
+    if (a.do === 'status') document.title = a.needs > 0 ? '(' + a.needs + ') symcc' : 'symcc'
   }
   const tell = m => window.dispatchEvent(new MessageEvent('message', { data: m }))
   // T-2032: the front sends the board's view whole once ({type:'view', view, vn}), then only what changed
