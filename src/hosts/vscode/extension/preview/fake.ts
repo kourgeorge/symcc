@@ -486,6 +486,14 @@ function busyView(): PanelView {
       ],
       reasonSep: ' — ',
     },
+    memory: {
+      title: 'Memory',
+      parts: [
+        { key: 'lead-rules', title: 'Lead rules', about: 'How the lead works with you', count: 3 },
+        { key: 'org-mem', title: 'Organizational memory', about: 'What every agent knows', count: 7 },
+      ],
+      summary: 'Memory: 3 rules · 7 notes',
+    },
     ...(state === 'follows' && !drives ? { follows: { parts: [{ text: 'this window follows (driver started Nov 26 09:12, active 2 min ago); ' }, { text: '/symcc-drive', command: true }, { text: ' to drive from here' }], button: 'Drive here', command: 'symcc-drive' } } : {}),
     dir: '.symcc',
     nowMs: Date.now(),

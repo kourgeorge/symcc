@@ -265,6 +265,16 @@ test.skipIf(!canDraw)('at 375px on a touch screen no page is wider than the scre
     const narrow = await layout('page=board')
     expect({ version: narrow.version, page: narrow.page, current: narrow.current }).toEqual({ version: true, page: 'board', current: 'board' })
     expect((await draw('page=board')).out).toEqual([])
+    // T-2084: at 320px Memory is under More, and it opens the page with Lead rules first, then Organizational memory
+    const narrowMore = await layout('page=now&click=.tabbar-tab%5Bdata-tab%3Dmore%5D')
+    expect(narrowMore.menu).toContain('Memory')
+    await draw('page=now')
+    await run(`(document.querySelector('.tabbar-tab[data-tab="more"]').click(), '{}')`)
+    await pause(300)
+    await run(`([...document.querySelectorAll('.tabbar-more [role="menuitem"]')].find(m => m.textContent.trim() === 'Memory').click(), '{}')`)
+    await pause(800)
+    const memory = await run<{ page: string; parts: string[]; titles: string[]; W: number; scrollW: number }>(`JSON.stringify({ page: document.querySelector('.page-panel')?.dataset.page, parts: [...document.querySelectorAll('[data-memory-part]')].map(e => e.dataset.memoryPart), titles: [...document.querySelectorAll('.memory-part-title')].map(e => e.textContent), W: innerWidth, scrollW: document.documentElement.scrollWidth })`)
+    expect(memory).toEqual({ page: 'memory', parts: ['lead-rules', 'org-mem'], titles: ['Lead rules', 'Organizational memory'], W: 320, scrollW: 320 })
     await cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 740, deviceScaleFactor: 1, mobile: false })
     // T-2019: the message box on a phone: 14px text, no Lead session chip, nothing past the screen; T-2043: no copy button on the lead's answers
     const box = `JSON.stringify({ font: getComputedStyle(document.querySelector('.composer-input')).fontSize, lead: getComputedStyle(document.querySelector('[data-action="lead-session"]')).display, right: Math.round(document.querySelector('.composer').getBoundingClientRect().right) <= innerWidth, answers: document.querySelectorAll('.msg.lead .msg-actions').length > 0, copies: [...document.querySelectorAll('.msg.lead .msg-actions')].filter(e => e.getClientRects().length).length })`

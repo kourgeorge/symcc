@@ -4,6 +4,9 @@ When a set of user-facing changes is ready to release, bump the version in both 
 
 ## Unreleased
 
+### Changed
+- VS Code/Cursor and the web board: lead rules and organizational memory are on one Memory page, in two parts: "Lead rules" (how the lead works with you: Decide on your own, Always ask, How to work and the latest 5 changes) first, then "Organizational memory" (the notes, topics and delete as before). The Now tab no longer has a Lead rules section; it has one line, e.g. "Memory: 12 rules · 58 notes", that opens the Memory page. On a phone the page is under More. The page's parts, their order and the line come from the engine (`memoryPage`), so the Claude Code and OpenCode panels can use them next (T-2084).
+
 ## 0.7.30 (2026-12-27)
 
 The board's data shape stays 4; nothing is migrated.

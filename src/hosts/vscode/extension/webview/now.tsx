@@ -8,7 +8,6 @@ import { latestStep, type SessionRequest } from './session'
 import { Badge, Collapsible } from './ui'
 import { TodayView } from './now-today'
 import { BranchesView } from './now-branches'
-import { LeadRulesView } from './now-lead-rules'
 import { NeedItem } from './now-needs'
 import { LaneHeader, LaneRow, UpNextList } from './now-lanes'
 import './now.css'
@@ -57,6 +56,7 @@ export function Now({
   onTask,
   onOpenSession,
   onScouts,
+  onMemory,
   todayRange,
   onTodayRange,
   only,
@@ -91,6 +91,8 @@ export function Now({
   onOpenSession?: (req: SessionRequest) => void
   /** opens the Scouts page (the Now line's scout part) */
   onScouts?: () => void
+  /** T-2084: opens the Memory page (the Now views' summary line) */
+  onMemory?: () => void
 }) {
   const stacked = useMedia(STACKED)
   const minWork = side ? MIN_SIDE_WIDTH : MIN_WORK_WIDTH
@@ -207,7 +209,7 @@ export function Now({
         </section>
       ) : only !== 'chat' && (
       <aside className="now-views" aria-label="Now" ref={viewsRef}>
-        <WorkViews view={view} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} stacked={stacked && !only} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
+        <WorkViews view={view} steps={steps} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} onScouts={onScouts} onMemory={onMemory} stacked={stacked && !only} {...(todayRange ? { todayRange } : {})} {...(onTodayRange ? { onTodayRange } : {})} />
         {/* T-1793: what the marks mean (no ✧ here: Cursor draws no agent mark); T-2035: outside the scrolling views, on the pane's bottom edge */}
         <p className="dim now-legend">{NOW_LEGEND}</p>
       </aside>
@@ -235,6 +237,7 @@ export function WorkViews({
   onTask,
   onOpenSession,
   onScouts,
+  onMemory,
   stacked = false,
   todayRange,
   onTodayRange,
@@ -247,6 +250,8 @@ export function WorkViews({
   onOpenSession?: (req: SessionRequest) => void
   /** opens the Scouts page (the Now line's scout part) */
   onScouts?: () => void
+  /** T-2084: opens the Memory page (the summary line) */
+  onMemory?: () => void
   stacked?: boolean
   /** T-1793: Today's chosen range, kept by App so it stays across tabs until a reload */
   todayRange?: PanelTodayRange
@@ -299,7 +304,12 @@ export function WorkViews({
       </Collapsible>
       <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
       <TodayView today={view.today} now={view.now} onScouts={onScouts} stacked={stacked} {...(todayRange ? { range: todayRange } : {})} {...(onTodayRange ? { onRange: onTodayRange } : {})} />
-      <LeadRulesView rules={view.leadRules} stacked={stacked} />
+      {/* T-2084: lead rules and org-mem are on the Memory page; here only core's one summary line that opens it */}
+      {view.memory && (
+        <button type="button" className="memory-summary dim" title="Open the Memory page" onClick={() => onMemory?.()} style={{ display: 'block', background: 'none', border: 0, padding: '6px 20px', color: 'inherit', font: 'inherit', fontSize: 12, textAlign: 'left', cursor: 'pointer' }}>
+          {view.memory.summary}
+        </button>
+      )}
     </div>
   )
 }

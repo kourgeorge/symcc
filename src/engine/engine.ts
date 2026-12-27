@@ -69,6 +69,7 @@ export { laneLines, laneRight, LIVE_AGENT_MARK, LIVE_IDLE, LIVE_RUN_MARK, LIVE_T
 export { liveBranchBlocks } from './core/live-branches'
 export { liveOrgMem } from './core/live-orgmem'
 export { liveLeadRulesOf } from './core/live-lead-rules'
+export { leadRulesCount, MEMORY_PAGE_TITLE, MEMORY_PARTS, type MemoryPage, memoryPage, type MemoryPartKey, memorySummary } from './core/memory-page'
 export { LIVE_INDENT, LIVE_SECTIONS, LIVE_TONE, liveHeading, liveIndented, liveInner, type LiveSeg, segText } from './core/live-seg'
 export { liveTodayLines, liveTodayRows, nextRange, TODAY_RANGES, todayHeading, type TodayRange } from './core/live-today'
 export { isDoubleClick, LOGO_FRAME_MS, type LogoFrame, singFrames } from './core/logo'

@@ -356,6 +356,7 @@ export function App() {
         onTask={openTask}
         onOpenSession={openSessionView}
         onScouts={() => go('scouts')}
+        onMemory={() => go('memory')}
         todayRange={todayRange}
         onTodayRange={setTodayRange}
         {...(extra.only ? { only: extra.only } : {})}
@@ -379,7 +380,7 @@ export function App() {
     ) : p === 'guide' ? (
       <GuidePage view={view} editor={editor} onSay={say} onPage={go} onSettings={openSettings} />
     ) : (
-      <Memory mem={view.orgMem} onSay={say} onTask={openTask} />
+      <Memory {...(view.memory ? { memory: view.memory } : {})} {...(view.leadRules ? { rules: view.leadRules } : {})} mem={view.orgMem} onSay={say} onTask={openTask} />
     )
 
   const bound = boundTo()

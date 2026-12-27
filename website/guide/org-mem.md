@@ -122,7 +122,7 @@ with details opens to show them (read-only).
 | --- | --- |
 | Claude Code panel | The **Organizational memory** section at the bottom of the [Live tab](board.md#live-tab): the count out of 60, the 3 newest notes and the topics. Enter on a topic opens its notes; `[all]` opens every note. On the page, x deletes the note under the cursor after a yes. |
 | OpenCode panel | The same section and page on its Live tab ([OpenCode](clients.md#the-board-panel-and-the-strip)). |
-| VS Code and Cursor extension, web board | The **Memory** page ([VS Code and Cursor](clients.md#using-it)): pick a topic or all, click a note to open it, delete one after a yes. |
+| VS Code and Cursor extension, web board | The **Memory** page ([VS Code and Cursor](clients.md#using-it); on a phone, under More), its second part after **Lead rules**: pick a topic or all, click a note to open it, delete one after a yes. The Now tab's line "Memory: N rules · M notes" opens it. |
 
 Commands and tools:
 

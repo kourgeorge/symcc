@@ -1,0 +1,51 @@
+// T-2084: the Memory page, the same on every board: what the organization learned, not what happens now. Two parts in
+// this order: "Lead rules" (how the lead works with you: the three parts of .<name>/lead.md and its latest changes, as
+// leadRulesLive builds them) and "Organizational memory" (what every agent knows: org-mem's notes, newest first, and
+// their topics). The Live tab keeps only what happens now plus one summary line (memorySummary) that opens this page.
+// Read-only apart from org-mem's delete. Worked out once here; boards only draw it.
+import { leadRulesLive, type LeadRulesLive } from './live-lead-rules'
+import { LIVE_SECTIONS } from './live-seg'
+import { ORG_MEM_ALL, ORG_MEM_EMPTY, orgMemNewest, orgMemTopicCounts, type OrgMemNote } from './org-mem'
+import { plural } from './text'
+
+/** The page's name (its tab on the boards). */
+export const MEMORY_PAGE_TITLE = 'Memory'
+
+/** The page's parts, in the order every board draws them: each one's key, title and one line on what it is. */
+export const MEMORY_PARTS = [
+  { key: 'lead-rules', title: LIVE_SECTIONS.leadRules, about: 'How the lead works with you' },
+  { key: 'org-mem', title: LIVE_SECTIONS.orgMem, about: 'What every agent knows' },
+] as const
+
+export type MemoryPartKey = (typeof MEMORY_PARTS)[number]['key']
+
+/** How many rules lead.md has, over its three parts. */
+export const leadRulesCount = (rules: LeadRulesLive | null | undefined) => (rules?.parts ?? []).reduce((n, p) => n + p.rules.length, 0)
+
+/** The Live tab's one line about the Memory page: "Memory: 12 rules · 58 notes". */
+export const memorySummary = (rules: number, notes: number) => `${MEMORY_PAGE_TITLE}: ${plural(rules, 'rule')} · ${plural(notes, 'note')}`
+
+/** The page's data: its title, its two parts in order (lead rules first) and the Live tab's summary line. */
+export type MemoryPage = {
+  title: string
+  parts: [
+    { key: 'lead-rules'; title: string; about: string; count: number; rules: LeadRulesLive },
+    { key: 'org-mem'; title: string; about: string; count: number; newest: OrgMemNote[]; topics: { topic: string; count: number }[]; all: string; empty: string },
+  ]
+  summary: string
+}
+
+/** The Memory page from the view's lead rules (missing: lead.md has none yet) and org-mem's notes (newest first). */
+export function memoryPage(rules: LeadRulesLive | null | undefined, notes: readonly OrgMemNote[]): MemoryPage {
+  const lead = rules ?? leadRulesLive(null, null)
+  const [l, o] = MEMORY_PARTS
+  const count = leadRulesCount(lead)
+  return {
+    title: MEMORY_PAGE_TITLE,
+    parts: [
+      { key: l.key, title: l.title, about: l.about, count, rules: lead },
+      { key: o.key, title: o.title, about: o.about, count: notes.length, newest: orgMemNewest(notes), topics: orgMemTopicCounts(notes), all: ORG_MEM_ALL, empty: ORG_MEM_EMPTY },
+    ],
+    summary: memorySummary(count, notes.length),
+  }
+}

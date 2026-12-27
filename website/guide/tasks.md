@@ -790,6 +790,11 @@ Every add, remove and replace appends one line to `.symcc/lead-rules-history.jso
 (`at`), the `action`, the `part` (and `from` when a rule moved), the `old` and `new` text, and
 the `reason` the lead gave, for example `from Q-468` or `org-reflection: +30 min in 21 of 21`.
 
+You can read the rules and their latest 5 changes on the board: in VS Code/Cursor and on the web
+board, the **Lead rules** part at the top of the Memory page (above Organizational memory; the Now
+tab's "Memory: N rules · M notes" line opens it); in Claude Code, OpenCode and `/symcc status`, the
+Live tab's Lead rules section for now.
+
 ### Messages between agents
 
 Every message on the way a task takes, in order. Each row says who sends it, who gets it, its form, and

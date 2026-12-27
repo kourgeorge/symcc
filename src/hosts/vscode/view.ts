@@ -2,6 +2,7 @@
 // (app/lead.ts publish -> ui.panel.updateView): what needs the owner, the running lanes, the tasks, today's news and
 // the scouts, in the board's own words. The webview only draws it; every rule about what a task needs lives in core/.
 import type { SymccTask, PaneView, Host, ScoutRuns } from '../../engine/engine'
+import { memoryPage } from '../../engine/engine'
 import { scoutListRows, scoutButtons, scoutSourceText, scoutSourceTone, type ViewScout, sortScouts, scoutRunLine, scoutRunTasks, scoutOutcomeTone, scoutLastRunProblem, loadScoutRunHistory, VIEW_RUNS_KEPT, S } from '../../engine/engine'
 import { type BoardTask, type DiffFile, isFinished, needsYou, newestFirst, liveLanes, liveFinishedLanes, onDemand, everyText, scoutFile, TIMELINE_KINDS, isTimelineKind, MODE_NAME, MODE_MEANING, driveNoticeParts, showsDriveButton, DRIVE_HERE_LABEL, DEFAULT_NAME, isMultiPick, isOpenQuestion, viewMarks, byRunOrder, liveTrains, type OrgMemNote, panelSections, localOffset, liveNowSegs, liveColumns, messageTasks, whereLine, BACK_ARROW, backText, type PageFrom, bandItems, bandNote } from '../../engine/engine'
 import type { PanelBandRow, PanelDoneDay, PanelFollows, PanelNeed, PanelNews, PanelScout, PanelScoutRun, PanelStation, PanelView, PanelPageNav, BoardPage } from './protocol'
@@ -247,7 +248,7 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     pageNav: PAGE_NAV,
     ...(branches.length ? { branches } : {}),
     today,
-    ...(v.lead_rules ? { leadRules: v.lead_rules } : {}),
+    ...memoryOf(v.lead_rules, o.orgMem?.notes ?? []),
     orgMem: panelOrgMem(o.orgMem?.notes ?? [], o.orgMem?.file ?? `${o.dir}/org-mem.md`),
     ...(v.branch_note ? { note: v.branch_note } : {}),
     taskIds,
@@ -255,4 +256,10 @@ export function panelView(v: PaneView, o: { project: string; dir: string; nowMs:
     dir: o.dir,
     nowMs,
   }
+}
+
+/** T-2084: the Memory page's frame and its Lead rules part (core's memoryPage); an empty lead.md says so on the page. */
+function memoryOf(rules: PaneView['lead_rules'], notes: readonly OrgMemNote[]): Pick<PanelView, 'leadRules' | 'memory'> {
+  const page = memoryPage(rules, notes)
+  return { leadRules: page.parts[0].rules, memory: { title: page.title, parts: page.parts.map(({ key, title, about, count }) => ({ key, title, about, count })), summary: page.summary } }
 }

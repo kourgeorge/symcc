@@ -467,6 +467,18 @@ export type PanelLeadRules = {
 }
 
 /**
+ * T-2084: the Memory page's frame, core's (src/engine/core/memory-page.ts memoryPage): its title, its two parts in the
+ * order they are drawn (Lead rules, then Organizational memory), each with its title, one line on what it is and how
+ * many rules or notes it has; and the Now tab's one summary line ("Memory: 12 rules · 58 notes") that opens the page.
+ * The parts' content is the view's `leadRules` and `orgMem`.
+ */
+export type PanelMemory = {
+  title: string
+  parts: { key: 'lead-rules' | 'org-mem'; title: string; about: string; count: number }[]
+  summary: string
+}
+
+/**
  * Another window drives the board (only the driver starts work): the notice's words in parts, with the slash command
  * marked (src/engine/core/banner.ts driveNoticeParts), and the button that makes this window drive: its label and the
  * command it runs ("symcc-drive").
@@ -521,9 +533,11 @@ export type PanelView = {
   branches?: PanelBranches[]
   /** the Today section for each range (today, yesterday, 7 days, all), in that order */
   today?: PanelToday[]
-  /** T-2053: the Lead rules section (core's leadRulesLive, the same words every board shows); absent from an older view */
+  /** T-2053: the Lead rules part of the Memory page (core's leadRulesLive, the same words every board shows); absent from an older view */
   leadRules?: PanelLeadRules
   orgMem: PanelOrgMem
+  /** T-2084: the Memory page's parts in order and the Now tab's summary line; absent from an older view */
+  memory?: PanelMemory
   /** a note about the board itself (git missing, a data file near its size limit) */
   note?: string
   /** T-1928: every task id on the board and in the archive, for serve's chat chips (board.ts); never sent to the webview */

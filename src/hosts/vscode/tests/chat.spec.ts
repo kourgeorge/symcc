@@ -4475,30 +4475,72 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(['workers 63%', 'checkers 20%', 'scouts 17%'].map(textColor)).toEqual(colors)
   })
 
-  test("T-2053: the Now pane's Lead rules section draws core's words: each part with its rules, the latest changes with date and reason; an empty lead.md its one line; none from an older view", async () => {
+  test("T-2053/T-2084: the Memory page draws Lead rules before Organizational memory, in core's words: each lead part with its rules, the latest changes with date and reason; an empty lead.md its one line", async () => {
     await loadChat()
-    const { LeadRulesView } = await import('../extension/webview/now-lead-rules')
+    const { Memory } = await import('../extension/webview/memory-page')
     const history = JSON.stringify({ at: '2026-12-05T12:00:00.000Z', action: 'add', part: 'Always ask', new: 'Releases <b>now</b>.', reason: 'you said so' }) + '\n'
     const lead_rules = leadRulesLive('## Decide on your own\n- Retry once on a test timeout.\n\n## Always ask\n- Releases <b>now</b>.\n', history)
     const v = panelView({ ...emptyBoard(), lead_rules } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() })
-    // the panel view carries core's section as it is (no words of its own)
+    // the panel view carries core's section as it is (no words of its own), and core's page: its parts in order and the Live line
     expect(v.leadRules).toEqual(lead_rules)
-    const html = renderToHtml(LeadRulesView({ rules: v.leadRules }))
+    expect(v.memory!.parts.map(p => [p.key, p.title, p.count])).toEqual([['lead-rules', 'Lead rules', 2], ['org-mem', 'Organizational memory', 0]])
+    expect(v.memory!.summary).toBe('Memory: 2 rules · 0 notes')
+    const draw = (view: typeof v) => {
+      hookSlots = []
+      hookIndex = 0
+      try {
+        return renderToHtml(Memory({ memory: view.memory!, rules: view.leadRules!, mem: view.orgMem, onSay: () => undefined, onTask: () => undefined }))
+      } finally {
+        hookSlots = null
+      }
+    }
+    const html = draw(v)
     const at = (s: string) => html.indexOf(s)
     expect(['data-lead-part="Decide on your own"', 'Retry once on a test timeout.', 'data-lead-part="Always ask"', 'Releases &lt;b&gt;now&lt;/b&gt;.', 'data-lead-part="How to work"', '(none yet)', 'Latest changes', '2026-12-05', 'added to Always ask: &quot;Releases &lt;b&gt;now&lt;/b&gt;.&quot;', ' — you said so'].map(s => at(s) >= 0)).toEqual(Array(10).fill(true))
     expect(at('data-lead-part="Always ask"') > at('data-lead-part="Decide on your own"')).toBe(true)
     expect(at('Latest changes') > at('data-lead-part="How to work"')).toBe(true)
     expect(html).not.toContain('lead-rules-empty')
-    // an empty lead.md: its one line, no parts
-    const empty = renderToHtml(LeadRulesView({ rules: panelView({ ...emptyBoard(), lead_rules: leadRulesLive(null, null) } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() }).leadRules }))
-    expect(empty).toContain('No rules yet: the lead adds them when you say so.')
-    expect(empty).not.toContain('data-lead-part')
-    // an older view: no section
-    expect(panelView(emptyBoard() as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() }).leadRules).toBe(undefined)
-    expect(LeadRulesView({})).toBe(null)
-    // WorkViews draws it under Today
-    const src = await readFile(join(dirname(fileURLToPath(import.meta.url)), '..', 'extension', 'webview', 'now.tsx'), 'utf8')
-    expect(src.indexOf('<LeadRulesView rules={view.leadRules}') > src.indexOf('<TodayView ')).toBe(true)
+    // the two parts, each with its title and its line, lead rules first and org-mem (with its notes and delete) after
+    expect(at('data-memory-part="lead-rules"') >= 0 && at('data-memory-part="org-mem"') > at('data-memory-part="lead-rules"')).toBe(true)
+    expect(at('How the lead works with you') > at('data-memory-part="lead-rules"') && at('What every agent knows') > at('data-memory-part="org-mem"')).toBe(true)
+    expect(at('Latest changes') < at('data-memory-part="org-mem"')).toBe(true)
+    // an empty lead.md (or an older engine with no lead rules): its one line, no parts
+    for (const rules of [leadRulesLive(null, null), undefined]) {
+      const empty = draw(panelView({ ...emptyBoard(), ...(rules ? { lead_rules: rules } : {}) } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() }))
+      expect(empty).toContain('No rules yet: the lead adds them when you say so.')
+      expect(empty).not.toContain('data-lead-part')
+      expect(empty.indexOf('data-memory-part="org-mem"') > empty.indexOf('data-memory-part="lead-rules"')).toBe(true)
+    }
+  })
+
+  test('T-2084: Now no longer draws the Lead rules or org-mem sections; its one Memory summary line opens the Memory tab', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const lead_rules = leadRulesLive('## Decide on your own\n- Retry once on a test timeout.\n', null)
+    const v = panelView({ ...emptyBoard(), lead_rules } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() })
+    const opened: string[] = []
+    hookSlots = []
+    hookIndex = 0
+    let tree: unknown
+    try {
+      tree = WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined, onMemory: () => opened.push('memory') })
+    } finally {
+      hookSlots = null
+    }
+    const html = renderToHtml(tree as VNode)
+    expect(html).not.toContain('data-lead-part')
+    expect(html).not.toContain('Retry once on a test timeout.')
+    expect(html).not.toContain('Lead rules')
+    expect(html).not.toContain('Organizational memory')
+    expect(html).not.toContain('mem-note')
+    const line = findVNode(tree as VNode, x => x.type === 'button' && x.props.className === 'memory-summary dim')!
+    expect(renderToHtml(line)).toContain('Memory: 1 rule · 0 notes')
+    ;(line.props.onClick as () => void)()
+    expect(opened).toEqual(['memory'])
+    // App's Now opens its Memory tab from that line, and the Memory tab hands the page core's parts and the lead rules
+    const app = await readFile(join(dirname(fileURLToPath(import.meta.url)), '..', 'extension', 'webview', 'App.tsx'), 'utf8')
+    expect(app).toContain("onMemory={() => go('memory')}")
+    expect(app).toContain('rules: view.leadRules')
   })
 })
 
@@ -5350,6 +5392,36 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       toWebview!({ type: 'go', page: 'now', task: 'T-2' })
       expect(current()).toEqual(['now'])
       expect(only()).toBe('now')
+    } finally {
+      done()
+    }
+  })
+
+  test('T-2084: on a phone the Memory page sits under More; choosing it shows Lead rules, then Organizational memory', async () => {
+    const lead_rules = leadRulesLive('## Always ask\n- Releases.\n', null)
+    const base = view()
+    const v = { ...base, ...panelView({ ...emptyBoard(), lead_rules } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() }), counts: base.counts, lanes: base.lanes, tasks: base.tasks } as PanelView
+    const { render, done } = await app(v, true)
+    try {
+      const tabBar = findVNode(render(), x => typeof x.type === 'function' && typeof x.props.onPage === 'function' && 'needs' in x.props)!
+      expect(renderToHtml(tabBar)).not.toContain('More pages')
+      // the TabBar on its own with its More menu open (its first hook)
+      const appSlots = hookSlots
+      let item: VNode | undefined
+      try {
+        hookSlots = [true]
+        hookIndex = 0
+        const bar = (tabBar.type as (p: Record<string, unknown>) => Renderable)(tabBar.props)
+        item = findVNode(bar, x => x.type === 'button' && x.props.role === 'menuitem' && renderToHtml(x).includes('<span>Memory</span>'))
+      } finally {
+        hookSlots = appSlots
+      }
+      expect(item).toBeTruthy()
+      ;(item!.props.onClick as () => void)()
+      const html = renderToHtml(render())
+      expect(html.indexOf('data-memory-part="lead-rules"') >= 0).toBe(true)
+      expect(html.indexOf('data-memory-part="org-mem"') > html.indexOf('data-memory-part="lead-rules"')).toBe(true)
+      expect(html).toContain('Releases.')
     } finally {
       done()
     }
