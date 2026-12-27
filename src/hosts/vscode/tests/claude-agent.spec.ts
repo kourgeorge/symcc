@@ -12,9 +12,10 @@ import { until } from './fake-sdk'
 type Script = (m: ClaudeUserMessage, out: (m: ClaudeMessage) => void, q: FakeQuery) => void | Promise<void>
 type FakeQuery = ClaudeQuery & { options: ClaudeOptions; got: ClaudeUserMessage[]; calls: string[] }
 
-function fakeClaude(script: Script) {
+function fakeClaude(script: Script, onDisk: string[] = []) {
   const queries: FakeQuery[] = []
   const mod: ClaudeModule = {
+    getSessionInfo: async (id, o) => (onDisk.includes(id) ? { sessionId: id, dir: o?.dir } : undefined),
     query({ prompt, options }) {
       const queue: ClaudeMessage[] = []
       let wake: (() => void) | undefined
@@ -246,4 +247,22 @@ test("Claude's tool calls in Copilot's words, as symcc's guard judges them", () 
   expect(claudeAsCopilot({ toolName: 'Grep', toolArgs: { pattern: 'x' } })).toEqual({ toolName: 'view', toolArgs: {} })
   expect(claudeAsCopilot({ toolName: 'mcp__symcc__ask_owner', toolArgs: { question: 'q' } })).toEqual({ toolName: 'ask_owner', toolArgs: { question: 'q' } })
   expect(claudeAsCopilot({ toolName: 'Skill', toolArgs: {} })).toEqual({ toolName: 'Skill', toolArgs: {} })
+})
+
+test('T-2065: an agent asked to resume a saved conversation on disk goes on with it (resume, no new session id); one not on disk is refused before the CLI starts', async () => {
+  const f = fakeClaude(() => {}, ['saved-1'])
+  const sdk = sdkWith(f)
+  const a = await sdk.create(worker({ resume: 'saved-1' }))
+  expect(a.id).toBe('saved-1')
+  expect(a.resumed).toBe(true)
+  expect(f.queries[0]!.options.resume).toBe('saved-1')
+  expect('sessionId' in f.queries[0]!.options).toBe(false)
+  expect(await sdk.create(worker({ resume: 'gone-2' })).then(() => '', (err: Error) => err.message)).toMatch('no saved Claude conversation gone-2')
+  expect(f.queries.length).toBe(1)
+  const fresh = await sdk.create(worker())
+  expect(fresh.resumed).toBe(undefined)
+  expect(f.queries[1]!.options.sessionId).toBe(fresh.id)
+  expect('resume' in f.queries[1]!.options).toBe(false)
+  await a.close()
+  await fresh.close()
 })

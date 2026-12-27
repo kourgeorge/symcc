@@ -56,7 +56,7 @@ export async function leadRulesNow(host: Host, nowMs = Date.now()): Promise<Lead
 
 /**
  * The lead's rules tool. list (the default): every rule numbered, under its part; add: `text` at the end of part
- * `part` (refused when it repeats a rule there); remove: the rule `which` names (its number or text); replace: `by`
+ * `part` (refused when it has the same words as a rule there); remove: the rule `which` names (its number or text); replace: `by`
  * in the place of the rule `which` names (with `part`, moved to the end of that part); history: the latest `limit`
  * changes, newest first. Each change writes one history line with the optional `reason`.
  */

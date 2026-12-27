@@ -57,8 +57,9 @@ export type SdkImage = { data: string; mimeType: string }
  */
 export type SdkSendOptions = { mode?: 'agent' | 'plan'; model?: SdkModel; images?: readonly SdkImage[]; onStep?: (s: SdkStep) => void; force?: boolean }
 
-/** `summarize` condenses the conversation to free context (a run, like a turn), where the SDK can. */
-export type SdkAgent = { id: string; send: (text: string, o?: SdkSendOptions) => Promise<SdkRun>; summarize?: () => Promise<SdkRun>; close: () => Promise<void> }
+/** `summarize` condenses the conversation to free context (a run, like a turn), where the SDK can; `resumed`: it goes on
+ *  with the saved conversation SdkAgentOptions.resume named (absent: a new one). */
+export type SdkAgent = { id: string; resumed?: boolean; send: (text: string, o?: SdkSendOptions) => Promise<SdkRun>; summarize?: () => Promise<SdkRun>; close: () => Promise<void> }
 
 /**
  * What an agent's send throws, before anything is sent, when its conversation can't go on on the turn's model (another
@@ -86,9 +87,11 @@ export type SdkToolGuard = (call: SdkToolCall) => Promise<SdkToolVerdict>
  * its own; `allowedTools`: the only built-in tools the agent gets, in the same names (disallowedTools still wins; "mcp"
  * keeps `tools`, symcc's own), used by the Cursor SDK only: Copilot's keeps its own set less disallowedTools;
  * `settings`: none when absent; `guard`: symcc's check before a call runs: Copilot's SDK asks it before each tool call,
- * Cursor's before each shell command and each file write (providerGuards).
+ * Cursor's before each shell command and each file write (providerGuards); `resume`: the id of a saved conversation
+ * (an earlier agent's SdkAgent.id) to go on with, where the SDK can (Copilot's, Claude's): create throws when it can't
+ * be resumed; an SDK that can't resume makes a new agent.
  */
-export type SdkAgentOptions = { model: string; cwd: string; tools: Record<string, SdkTool>; disallowedTools: readonly string[]; allowedTools?: readonly string[]; settings?: readonly SdkSettingSource[]; guard?: SdkToolGuard }
+export type SdkAgentOptions = { model: string; cwd: string; tools: Record<string, SdkTool>; disallowedTools: readonly string[]; allowedTools?: readonly string[]; settings?: readonly SdkSettingSource[]; guard?: SdkToolGuard; resume?: string }
 
 /**
  * `name`: whose agents these are, in the owner's words ("Cursor"); `defaultModel`: the model of an agent nothing names

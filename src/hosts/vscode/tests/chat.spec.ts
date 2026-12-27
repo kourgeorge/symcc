@@ -14,6 +14,7 @@ import { createWebviewStateStore, normalizeWebviewState } from '../extension/web
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory } from '../extension/webview/input-history'
 import { TURN_START, addStep, turnSteps } from '../steps'
 import { pageNav, panelView } from '../view'
+import { settingGroups } from '../settings'
 import type { PaneView, ScoutRuns } from '../../../engine/engine'
 import { nodeHost } from '../../node/host'
 import { bandItems, LANE_STAGES, S, STAGE_LABEL_SETS, detailRows, emptyBoard, liveBranchBlocks, load, rowCell, runTool, scoutListRows, sortScouts, taskActions, when } from '../../../engine/engine'
@@ -3030,14 +3031,9 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
   })
 
   describe("T-2050: the other clients' categories, one line per setting", () => {
-    const setting = (name: string, label: string, kind: string, value: string, choices?: { value: string; label: string }[]) => ({ name, label, kind, value, shown: value, about: `What ${label} does.`, default: value, range: '', ...(choices ? { choices } : {}) })
-    // the board's groups as the engine sends them (SETTING_GROUPS), Workers holding no setting of its own
-    const groups = [
-      { title: 'Work', hint: 'How work runs.', settings: [setting('mode', 'Mode', 'select', 'ask', [{ value: 'ask', label: 'Ask' }, { value: 'auto', label: 'Auto' }]), setting('max_parallel', 'Workers at once', 'number', '3')] },
-      { title: 'Checks before merging', hint: 'What a change passes.', settings: [setting('checker', 'Checker', 'onoff', 'true')] },
-      { title: 'Workers', hint: 'Who does the work.', settings: [] },
-      { title: 'Board and alerts', hint: 'What the board shows.', settings: [setting('notify', 'Notify', 'select', 'all', [{ value: 'all', label: 'All' }, { value: 'none', label: 'None' }]), setting('archive_days', 'Archive after', 'number', '7')] },
-    ]
+    // the board's groups as the engine sends them: the real settingGroups of a board view (Workers holds no setting of its own)
+    const boardView = { tasks: [], working: [], scouts: [], mode: 'auto', max_parallel: 3, max_minutes: 45, auto_retries: 2, archive_days: 14, open_on_start: true, notify_now: 'sound 2', notify_choices: ['sound 2', 'off'], on_here: true } as unknown as PaneView
+    const groups = settingGroups(boardView)
     const tree = async (section?: string) => {
       await loadChat()
       const { SettingsPage } = await import('../extension/webview/settings')
@@ -3067,11 +3063,23 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       ])
     })
 
+    test('T-2071: the Workers heading shows its line from the real settingGroups, and the page has no empty Workers settings section', async () => {
+      expect(groups.find(g => g.title === 'Workers')?.hint).toBe('The worker roles and the task types.')
+      const html = await page()
+      const at = html.indexOf('data-sec="workers"')
+      const end = html.indexOf('<section class="set-cat"', at + 1)
+      const workers = html.slice(at, end < 0 ? undefined : end)
+      expect(at > 0).toBe(true)
+      expect(workers).toMatch(/<h2 class="set-sec-title"[^>]*>Workers<\/h2><p class="set-hint">The worker roles and the task types\.<\/p>/)
+      expect(html).not.toContain('group-workers')
+      expect(html.split('>Workers<').length - 1).toBe(2) // once in the contents list, once as the heading
+    })
+
     test("a select row's control sits on its label's line, on the right; a list editor stays under its label", async () => {
       const html = await page()
       const row = html.match(/<div class="set-item[^"]*" id="settings-board-mode">([\s\S]*?)<\/div><\/div><\/div>/)?.[1] ?? ''
       // one line: the label (and its help) on the left, then the control, in the same row element
-      expect(row).toMatch(/^<div class="set-line"><div class="set-say">[\s\S]*Mode[\s\S]*What Mode does\.[\s\S]*<\/div><div class="set-ctl">[\s\S]*aria-label="Mode"/)
+      expect(row).toMatch(/^<div class="set-line"><div class="set-say">[\s\S]*Mode[\s\S]*Whether work runs, and whether finished work merges[\s\S]*<\/div><div class="set-ctl">[\s\S]*aria-label="Mode"/)
       for (const id of ['settings-board-checker', 'settings-board-notify', 'settings-machine-agents', 'settings-machine-safety-toolList']) expect(html).toMatch(new RegExp(`id="${id}"><div class="set-line"><div class="set-say">`))
       expect(html).toMatch(/id="settings-merge-checks"><div class="set-line wide">/)
       const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/settings.css'), 'utf8')
@@ -7894,5 +7902,50 @@ describe("T-2023: a board note with links (the web board's)", () => {
     expect(html.indexOf('note-open') > html.indexOf('note-link')).toBe(true)
     expect(html.indexOf('Anyone on your network') > html.indexOf('note-open')).toBe(true)
     expect(renderToHtml(ChatLine({ c: { key: 'p', who: 'note', text: 'plain', atMs: 1 } as ChatItem }))).not.toContain('note-links')
+  })
+})
+
+describe('T-2072: a multi-line board note (the /symcc-web reply) keeps one line per line', () => {
+  type Md = { type: string; value?: string; url?: string; children?: Md[] }
+  /** the props of each Markdown body ChatLine draws (react-markdown is mocked: its element keeps the plugins) */
+  const markdownsOf = (node: Renderable): Record<string, unknown>[] => {
+    if (node == null || typeof node !== 'object') return []
+    if (Array.isArray(node)) return node.flatMap(markdownsOf)
+    if ('remarkPlugins' in node.props) return [node.props]
+    if (typeof node.type === 'function') return markdownsOf((node.type as (p: Record<string, unknown>) => Renderable)(node.props))
+    return markdownsOf(node.props.children as Renderable)
+  }
+  /** one paragraph as remark (with GitHub's autolinks) parses it: text, with each bare URL a link */
+  const parse = (text: string): Md => ({
+    type: 'root',
+    children: [{ type: 'paragraph', children: text.split(/(https?:\/\/\S+)/).map((p, i): Md => (i % 2 ? { type: 'link', url: p, children: [{ type: 'text', value: p }] } : { type: 'text', value: p })).filter(n => n.type === 'link' || n.value) }],
+  })
+  /** what the owner sees: a break starts a new line; a plain newline is a space, as HTML draws it */
+  const seen = (n: Md): string => (n.type === 'break' ? '\n' : n.type === 'text' ? (n.value ?? '').replace(/\n/g, ' ') : (n.children ?? []).map(seen).join(''))
+  const shown = (props: Record<string, unknown>) => {
+    const tree = parse(props.children as string)
+    for (const plugin of props.remarkPlugins as (() => ((t: Md) => void) | undefined)[]) plugin()?.(tree)
+    return seen(tree).split('\n').map(l => l.trim())
+  }
+  const urls = ['http://127.0.0.1:4567/?token=abc', 'http://192.168.1.20:4567/?token=abc', 'http://10.0.0.7:4567/?token=abc', 'https://some-words-here.trycloudflare.com/?token=abc']
+  const replies = [
+    ['Started the web board for this project (pid 4242; its log is .symcc/web.log). Open one of:', ...urls.slice(0, 3).map(u => `  ${u}`), `  ${urls[3]} (anywhere, via Cloudflare)`, 'Anyone on your Wi-Fi with a link can use the board.', 'It stops when the session that started it ends; /symcc-web keep keeps it running.', 'Stop it with /symcc-web stop.'],
+    ['The web board is already running for this project (pid 4242):', `  ${urls[0]}`, 'It keeps running until /symcc-web stop.', 'Stop it with /symcc-web stop.'],
+    ["The web board is bound to VS Code for this project (pid 77): it shows that window's chat. Open one of:", 'Tunnel: none. This board started without one; symcc: Stop web board in VS Code, then /symcc-web --tunnel starts it with one.', ...urls.slice(0, 2).map(u => `  ${u}`), 'It stops when that VS Code window closes; stop it from VS Code: symcc: Stop web board.'],
+  ]
+  test('each link, the warning, the life line and the stop hint show on their own line, in the text and in after', async () => {
+    const { ChatLine } = await loadChat()
+    for (const lines of replies) {
+      const text = lines.join('\n')
+      const [body] = markdownsOf(ChatLine({ c: { key: 'w', who: 'note', text, atMs: 1 } as ChatItem }))
+      expect(shown(body!)).toEqual(lines.map(l => l.trim()))
+      const after = markdownsOf(ChatLine({ c: { key: 'a', who: 'note', text: 'On the web:', links: [urls[0]!], after: text, atMs: 1 } as ChatItem }))
+      expect(shown(after[1]!)).toEqual(lines.map(l => l.trim()))
+    }
+  })
+  test("the lead's Markdown keeps joining a paragraph's lines, as before", async () => {
+    await loadChat()
+    const { Markdown } = await import('../extension/webview/parts')
+    expect(shown(markdownsOf(Markdown({ text: 'one\ntwo' }) as unknown as VNode)[0]!)).toEqual(['one two'])
   })
 })
