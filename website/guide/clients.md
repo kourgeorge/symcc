@@ -799,7 +799,8 @@ What stays in the terminal:
 - **Permission prompts.** When Claude Code asks whether a tool may run, answer in the terminal. The page
   doesn't show the question.
 - **The chat's own commands.** `/model`, `/plan`, `/agent`, `/stop`, `/clear` and `/summarize` are not offered
-  on the page. If you type one, the page answers "… is not in Claude Code's web board: type it in the
+  on the page, and neither are the matching buttons (the Plan/Agent chip, the model picker and "Lead
+  session"). If you type one, the page answers "… is not in Claude Code's web board: type it in the
   terminal."
 - **Settings.** The Settings page shows them read-only, marked "set in Claude Code". Change them there, for
   example with `/symcc-settings`.

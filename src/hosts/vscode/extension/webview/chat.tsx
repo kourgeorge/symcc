@@ -26,7 +26,7 @@ import {
 import type { ChatImage, ChatItem, LeadSettings, ModelInfo, PanelBandRow, PanelChatAsk, PanelLane, PanelNews, PanelReportResult, PanelScout, PanelStep, SlashItem } from '../../protocol'
 import { AgentsStrip } from './agents-strip'
 import { LEAD_AGENT, turnSteps } from '../../steps'
-import { ask, tell } from './bridge'
+import { ask, boundClient, tell } from './bridge'
 import { chatCommands, runChatCommand, type Say } from './chat-commands'
 import { INITIAL_INPUT_HISTORY, ownerHistory, stepInputHistory, type InputHistoryState } from './input-history'
 import { Icon, Linked, Mark, Markdown, TaskId, clock, dayWord, duration, tokensWord, useNow } from './parts'
@@ -746,6 +746,7 @@ export function Composer({
       tell({ type: 'lead-stop' })
     }
   }
+  const inClaude = boundClient() === 'claude'
   return (
     <ComposerPrimitive.Root className="composer">
       <ComposerPrimitive.TriggerPopoverRoot>
@@ -770,21 +771,24 @@ export function Composer({
             placeholder={busy ? 'Add to what the lead is doing…' : settings.mode === 'plan' ? 'Ask the lead to plan something (it changes no files)' : 'Tell the lead what you want next, / for commands and skills'}
           />
           <div className="composer-bar">
-            <LeadMode settings={settings} />
-            <ModelPicker settings={settings} models={models} agents={agents} />
+            {/* T-2081: Claude Code's lead is steered in its terminal, so its page offers none of these (as chatCommands) */}
+            {!inClaude && <LeadMode settings={settings} />}
+            {!inClaude && <ModelPicker settings={settings} models={models} agents={agents} />}
             <ComposerPrimitive.AddAttachment className="icon-btn" aria-label="Add a picture" title="Add a picture (or paste one)">
               <Icon name="file-media" />
             </ComposerPrimitive.AddAttachment>
-            <button
-              type="button"
-              className="chip"
-              data-action="lead-session"
-              onClick={() => (onOpenSession ? onOpenSession(leadSessionRequest(busy)) : openLeadSession())}
-              title="Open the lead's full conversation and tool session"
-            >
-              <Icon name="comment-discussion" />
-              <span>Lead session</span>
-            </button>
+            {!inClaude && (
+              <button
+                type="button"
+                className="chip"
+                data-action="lead-session"
+                onClick={() => (onOpenSession ? onOpenSession(leadSessionRequest(busy)) : openLeadSession())}
+                title="Open the lead's full conversation and tool session"
+              >
+                <Icon name="comment-discussion" />
+                <span>Lead session</span>
+              </button>
+            )}
             <span className="gap" />
             <div className="composer-actions">
               {busy ? (

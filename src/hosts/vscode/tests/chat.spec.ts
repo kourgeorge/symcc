@@ -5087,6 +5087,56 @@ test("T-2067: on a page bound to Claude Code the chat's own commands are hidden 
   }
 })
 
+test("T-2081: on a page bound to Claude Code the composer has no Plan/Agent chip, model picker or Lead session button", async () => {
+  const { Composer } = await loadChat()
+  const draw = () =>
+    renderToHtml(
+      Composer({
+        ready: true,
+        busy: false,
+        settings: { mode: 'plan', modelLabel: 'Opus' },
+        models: [],
+        slash: [],
+        agents: { list: [], current: 'cursor' },
+        history: [],
+        queueNext: { current: false },
+        resetHistory: { current: null },
+        onSay: () => undefined,
+      }),
+    )
+  const MODE = 'title="How the lead&#x27;s turns run"'
+  const MODE_PLAIN = "title=\"How the lead's turns run\""
+  const MODEL_PLAIN = "title=\"The model the lead's turns run on\""
+  const MODEL = 'title="The model the lead&#x27;s turns run on"'
+  const has = (html: string, a: string, b: string) => html.includes(a) || html.includes(b)
+  composerText = ''
+  // unbound (or bound to VS Code): all three are there
+  const unbound = draw()
+  expect(has(unbound, MODE, MODE_PLAIN)).toBe(true)
+  expect(has(unbound, MODEL, MODEL_PLAIN)).toBe(true)
+  expect(unbound).toContain('data-action="lead-session"')
+  boundFolder = 'proj'
+  try {
+    boundApp = 'vscode'
+    const vscode = draw()
+    expect(has(vscode, MODE, MODE_PLAIN)).toBe(true)
+    expect(has(vscode, MODEL, MODEL_PLAIN)).toBe(true)
+    expect(vscode).toContain('data-action="lead-session"')
+    boundApp = 'claude'
+    const claude = draw()
+    expect(has(claude, MODE, MODE_PLAIN)).toBe(false)
+    expect(has(claude, MODEL, MODEL_PLAIN)).toBe(false)
+    expect(claude).not.toContain('data-action="lead-session"')
+    expect(claude).not.toContain('Lead session')
+    // the rest of the composer is still there
+    expect(claude).toContain('id="composer"')
+    expect(claude).toContain('data-action="send"')
+  } finally {
+    boundFolder = undefined
+    boundApp = 'vscode'
+  }
+})
+
 test('T-1763: /clear is one of the chat commands and asks serve to chat-clear', async () => {
   await loadChat()
   const { CHAT_COMMANDS, runChatCommand } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/chat-commands.ts'))) as typeof import('../extension/webview/chat-commands')
