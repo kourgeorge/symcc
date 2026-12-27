@@ -4,10 +4,14 @@ import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { withStarts } from './starts'
 import { startAgent } from '../engine/app/starts'
-import { useName } from '../engine/app/state'
+import { useName, toolName, S } from '../engine/app/state'
 import { NO_LOGIN_TEXT, stopContainerAgents } from '../engine/app/container-agents'
 import { containerWorld, claudeEnd } from './container-agents-world'
-import type { HostAgentStart } from '../engine/host'
+import { setupProblem, type HostAgentStart } from '../engine/host'
+import { ASK_LINE, ASK_TOOL } from '../engine/core/ask'
+import { NO_TOOLS_ASK } from '../engine/core/prompts'
+import { LEARNED_ASK } from '../engine/core/org-mem'
+import { learnedAsk } from '../engine/app/debrief'
 
 const start = (kind: HostAgentStart['kind'], name: string, cwd?: string): HostAgentStart => ({ kind, prompt: `do ${name}`, name, description: name, ...(cwd ? { cwd } : {}) })
 const until = async (f: () => boolean) => {
@@ -90,4 +94,37 @@ test('T-1521: with container empty the host starts the agent as before', async (
   expect(r.agentId).toBe('agent-1')
   expect(w.spawns.length).toBe(1)
   expect(w.runs.length).toBe(0)
+})
+
+test("T-1543: a container agent's prompt asks with words, not this host's ask tool, and the main prompt carries the Learned ask", async () => {
+  const w = containerWorld({ container: 'fake-image' })
+  useName(w.host)
+  const hostAsk = toolName(ASK_TOOL)
+  const prompt = `Do T-7.\n${ASK_LINE(hostAsk)}\n`
+  await withStarts(w.host, startAgent(w.host, { ...start('worker', 'symcc-worker-T-7', '/repo/.symcc/worktrees/T-7'), prompt }))
+  expect(w.runs.length).toBe(1)
+  expect(w.runs[0]!.prompt).not.toContain(hostAsk)
+  expect(w.runs[0]!.prompt).toContain(NO_TOOLS_ASK)
+  // claude -p can't be continued, so no debrief comes after the hand-back: the ask goes in the main prompt
+  w.host.agents.followUp ??= async () => undefined
+  expect(learnedAsk(w.host)).toBe(LEARNED_ASK)
+  S.container = ''
+  expect(learnedAsk(w.host)).toBe('')
+  await stopContainerAgents()
+})
+
+test('T-1543: the image check runs before the start fetches its commands, and a setup problem is marked as one', async () => {
+  const w = containerWorld({ container: 'fake-image' })
+  useName(w.host)
+  await withStarts(w.host, startAgent(w.host, start('worker', 'symcc-worker-T-8', '/repo/.symcc/worktrees/T-8')))
+  const at = (f: (c: string[]) => boolean) => w.calls.findIndex(f)
+  const checked = at(c => c.at(-2) === 'sh' && c.at(-1) === '-s')
+  expect(checked >= 0).toBe(true)
+  // the start's own git calls (its folder's .git) come after the check, so a slow check can't outlast their answers
+  expect(at(c => c[0] === 'git') > checked).toBe(true)
+  await stopContainerAgents()
+  const no = containerWorld({ container: 'fake-image', login: false })
+  useName(no.host)
+  const err = await withStarts(no.host, startAgent(no.host, start('worker', 'symcc-worker-T-9', '/repo/.symcc/worktrees/T-9'))).then(() => null, (e: Error) => e)
+  expect(setupProblem(err)).toBe(true)
 })

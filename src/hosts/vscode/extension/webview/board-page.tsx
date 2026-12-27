@@ -9,6 +9,7 @@ import { Icon, Linked, Markdown, Size } from './parts'
 import { TaskSession, type SessionRequest } from './session'
 import { DependenciesPanel, TaskDepChips } from './deps'
 import { TaskStageStepper, TaskTimelineList } from './timeline'
+import { useTaskOpen } from './open-parts'
 import { BranchGraph, DetailRows } from './task-branch'
 import { Badge, Button, Collapsible, type CollapsibleToggleEvent, Textarea, Textfield, focusMe, valueOf } from './ui'
 import './board.css'
@@ -235,6 +236,7 @@ const askCopy = (id: string) => ask({ type: 'copy-task', task: id })
 
 export function TaskPage({ id, task, order, nav, from = 'board', tasks, lane, stages, news, steps, onSay, onTask, onOpen, onBack, onOpenSession }: { id: string; task: PanelTask | undefined; order: readonly string[]; nav?: PanelPageNav; from?: BoardPage; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay: Say; onTask: (id: string) => void; onOpen: (id: string) => void; onBack: () => void; onOpenSession?: (req: SessionRequest) => void }) {
   const root = useRef<HTMLDivElement>(null)
+  useTaskOpen(task ? [task] : undefined, id)
   useEffect(() => afterDrawn(root.current, el => el.contains(document.activeElement) || el.focus({ preventScroll: true })), [id])
   const at = order.indexOf(id)
   const prev = at > 0 ? order[at - 1] : undefined

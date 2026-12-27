@@ -91,7 +91,7 @@ export function ScoutItem({ ctx, scout }: { ctx: Ctx; scout: PanelScout }) {
     ),
     prompt: (
       <>
-        <Textarea className="set-wide" aria-label={`${scout.name}'s instructions`} monospace rows={5} resize="vertical" value={body ?? scout.prompt ?? ''} onInput={e => setBody(valueOf(e))} />
+        <Textarea className="set-wide" aria-label={`${scout.name}'s instructions`} monospace rows={5} resize="vertical" disabled={!!ctx.view.out?.includes('scouts')} value={body ?? scout.prompt ?? ''} onInput={e => setBody(valueOf(e))} />
         {body !== null && body.trim() !== (scout.prompt ?? '').trim() && (
           <span className="set-check-row">
             <Button disabled={!!said?.busy} onClick={saveBody}>

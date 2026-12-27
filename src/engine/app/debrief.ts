@@ -10,7 +10,7 @@ import type { SymccTokens } from '../../types'
 import { withAgentExtra, find, patchTask, type Board, type BoardTask } from '../board'
 import { addSuggestions, suggestedText, DEBRIEF_MS, DEBRIEF_TEXT, LEARNED_ASK } from '../core/org-mem'
 import type { Host, HostTimer } from '../host'
-import { toolName } from './state'
+import { S, toolName } from './state'
 import { change } from './store'
 import { tellLead } from './tell'
 
@@ -26,16 +26,19 @@ export function resetDebriefs() {
   debriefs.clear()
 }
 
-/** What the main prompts end with: '' when the host can send the debrief, else the "Learned:" ask (the fallback). */
-export const learnedAsk = (host: Pick<Host, 'agents'>): string => (host.agents.followUp ? '' : LEARNED_ASK)
+/**
+ * What the main prompts end with: '' when the host can send the debrief, else the "Learned:" ask (the fallback). T-1543:
+ * an agent in a container (the board's `container` setting) is a `claude -p` process that can't be continued, so it gets the ask too.
+ */
+export const learnedAsk = (host: Pick<Host, 'agents'>): string => (host.agents.followUp && !S.container ? '' : LEARNED_ASK)
 
 /**
  * Sends agent `agentId` (it just handed back try `attempts` of task `task`, with `report`) the debrief, when the host
- * can continue it. Returns at once: nothing waits for the answer.
+ * can continue it (not an agent in a container, see learnedAsk). Returns at once: nothing waits for the answer.
  */
 export function startDebrief(host: Host, agentId: string, task: string, attempts: number, report = '') {
   const followUp = host.agents.followUp
-  if (!followUp || !agentId || debriefs.has(agentId)) return
+  if (!followUp || S.container || !agentId || debriefs.has(agentId)) return
   const d: Debrief = { task, attempts, timer: null, report: report.trim() }
   debriefs.set(agentId, d)
   try {

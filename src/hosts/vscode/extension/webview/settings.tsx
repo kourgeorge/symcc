@@ -307,7 +307,7 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
               {!view.settings && (
                 <p className="set-note-line">
                   <Icon name="info" />
-                  <span>symcc hasn't sent the board's settings. An older symcc doesn't: update it to change the board's settings, roles, task types and projects here.</span>
+                  <span>{view.out?.includes('settings') ? "Getting the board's settings…" : "symcc hasn't sent the board's settings. An older symcc doesn't: update it to change the board's settings, roles, task types and projects here."}</span>
                 </p>
               )}
               {cats.map(c =>

@@ -81,10 +81,10 @@ git --version >/dev/null 2>&1 || echo "bad git"
 echo done
 `
 
-/** The owner's words for what the check found, or undefined when the image can be used. `out` is the script's output. */
-export function imageProblem(image: string, out: string): string | undefined {
+/** The owner's words for what the check found, or undefined when the image can be used. `out` is the script's output, `err` the first line it wrote to stderr (or why it stopped). */
+export function imageProblem(image: string, out: string, err = ''): string | undefined {
   const lines = out.split('\n').map(l => l.trim())
-  if (!lines.includes('done')) return `the container image ${image} can't be checked: the check did not run`
+  if (!lines.includes('done')) return `the container image ${image} can't be checked: the check did not run${err ? ` (${err})` : ''}`
   const words = lines.flatMap(l => {
     if (l === 'bad claude') return ['claude is missing']
     if (l.startsWith('bad option ')) return [`claude --help lacks ${l.slice('bad option '.length)}`]
@@ -99,28 +99,50 @@ export function imageProblem(image: string, out: string): string | undefined {
 /**
  * T-1526: one check of an image before the first container starts. The answer (undefined: fine, else the message) is kept for the
  * image it was for, so it runs once for many starts and again when the image changes. A check that did not run is not kept.
+ * A check that takes longer than `limitMs` (a stuck container program, a pull that hangs) is stopped and counts as not run,
+ * so it can't hold up every start behind it.
  */
-export function imageChecker(sys: Pick<ProcessSystem, 'run' | 'spawn'>): (image: string) => Promise<string | undefined> {
+export const IMAGE_CHECK_MS = 120_000
+
+export function imageChecker(sys: Pick<ProcessSystem, 'run' | 'spawn' | 'sleep'>, limitMs = IMAGE_CHECK_MS): (image: string) => Promise<string | undefined> {
   let kept: { image: string; answer: Promise<string | undefined> } | undefined
   const run = (image: string): Promise<string | undefined> =>
     new Promise(resolve => {
       const prog = containerProgram(sys)
       let out = ''
+      let err = ''
+      let why = ''
       let done = false
+      let child: ReturnType<typeof sys.spawn> | undefined
       const end = () => {
         if (done) return
         done = true
-        const answer = imageProblem(image, out)
+        const first = why || err.split('\n').map(l => l.trim()).find(Boolean) || ''
+        const answer = imageProblem(image, out, first.slice(0, 300))
         if (answer?.includes('did not run') && kept?.image === image) kept = undefined
         resolve(answer)
       }
+      void sys.sleep(limitMs).then(() => {
+        if (done) return
+        const minutes = Math.max(1, Math.round(limitMs / 60_000))
+        why = `it took over ${minutes} minute${minutes > 1 ? 's' : ''}`
+        try {
+          child?.kill('SIGKILL')
+        } catch {}
+        end()
+      })
       try {
-        const child = sys.spawn(prog, ['run', '--rm', '-i', image, 'sh', '-s'], { stdin: true })
+        child = sys.spawn(prog, ['run', '--rm', '-i', image, 'sh', '-s'], { stdin: true })
         child.stdout.on('data', c => void (out += c.toString()))
+        child.stderr.on('data', c => void (err += c.toString()))
         child.on('close', end)
-        child.on('error', end)
+        child.on('error', e => {
+          why ||= e.message
+          end()
+        })
         child.stdin?.end(IMAGE_CHECK_SCRIPT)
-      } catch {
+      } catch (e) {
+        why ||= e instanceof Error ? e.message : String(e)
         end()
       }
     })

@@ -504,7 +504,10 @@ async function testContainer($: Host, prog: string, image: string, id: string, d
   const mounts: { path: string; mode: 'rw' | 'ro' }[] = [{ path: dir, mode: 'rw' }]
   if (gitDir.startsWith('/') && !gitDir.startsWith(`${dir}/`)) mounts.push({ path: gitDir, mode: 'ro' })
   const name = `symcc-test-${id}-${Date.now().toString(36)}`
-  return { name, argv: containerCommand({ prog, image, name, root: S.root, mounts, cwd: dir, env: [], run: ['/bin/sh', '-c', cmd] }) }
+  // T-1543: labelled with this session, like an agent's container, so the session's end removes one a quit left running
+  // (the Node CLI labels its containers with its own run's id, not session.id())
+  const session = $.agents.containerSession || (await $.session.id().catch(() => ''))
+  return { name, argv: containerCommand({ prog, image, name, root: S.root, ...(session ? { session } : {}), mounts, cwd: dir, env: [], run: ['/bin/sh', '-c', cmd] }) }
 }
 
 async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string, b: Board, mode: CheckMode, made: string[], stopped: () => CheckResult | undefined, retest: boolean, target: string, head: string, changed: string[], refresh: () => Promise<void>, noVerdict?: string): Promise<CheckResult> {
