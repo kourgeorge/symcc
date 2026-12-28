@@ -20,12 +20,24 @@ export const boundHelp = (client: BoundClient = 'vscode'): string => (client ===
 export const boundSet = (client: BoundClient = 'vscode'): string => `set in ${APP[client]}`
 export const BOUND_SET = boundSet('vscode')
 
-/** What a bound page says once its event stream drops: the client that served it closed. */
+/**
+ * What a bound page says once its event stream stayed down past BOUND_GRACE_MS (T-2118): it can't reach the client
+ * that served it, which may have closed. page.html reads it from data-closed; with engine state 'starting' (still
+ * trying, boundReconnecting) or 'stopped' (no connection) it tells the webview which of the two screens to draw.
+ */
 export const boundClosed = (client: BoundClient = 'vscode'): string =>
-  client === 'claude'
-    ? 'Claude Code closed — this board was bound to its chat. Run /symcc-web bind in Claude Code again, or start an own web board with /symcc-web.'
-    : 'VS Code closed — this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.'
+  `No connection to ${APP[client]}. It may be closed, or the network or link is down. ` +
+  (client === 'claude' ? 'Run /symcc-web bind in Claude Code again, or start an own web board with /symcc-web.' : 'Reopen VS Code, or start an own web board with /symcc-web.')
 export const BOUND_CLOSED = boundClosed('vscode')
+
+/** T-2118: what a bound page says while its stream is down and it is still trying to reach the client. */
+export const boundReconnecting = (client: BoundClient = 'vscode'): string => `Reconnecting to ${APP[client]}…`
+
+/** T-2118: the no-connection screen's button: reconnect now (page.html's window.symccReconnect); it keeps trying anyway. */
+export const BOUND_RETRY = 'Try again'
+
+/** T-2118: how long page.html shows "Reconnecting…" before it says there is no connection (page.html holds the same number). */
+export const BOUND_GRACE_MS = 10_000
 
 /** T-2067: what a page bound to Claude Code answers for the chat's own commands that steer an editor's lead (/model, /plan, ...). */
 export const notInClaude = (command: string): string => `${command} is not in Claude Code's web board: type it in the terminal.`

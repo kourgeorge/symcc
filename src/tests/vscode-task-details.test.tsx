@@ -88,13 +88,13 @@ for (const [name, t] of [['a bug in doing with a role, tries and a checker step'
       else if (e.label === 'After') expect(r.text, r.key).toBe(e.text.replace(' ', ''))
       else expect([r.text, r.colors], r.key).toEqual([e.text, e.colors])
     }
-    // T-751: no Status, Stage or Now row (the page header's state line says the state); the Steps row first when there is one
+    // T-751: no Status, Stage or Now row (the page header's state line says the state); the Stages row first when there is one
     expect(drawn.map(r => r.label).filter(l => ['Status', 'Stage', 'Now'].includes(l))).toEqual([])
-    expect(drawn[0]!.label).toBe(t.status === 'doing' ? 'Steps' : 'Added')
+    expect(drawn[0]!.label).toBe(t.status === 'doing' ? 'Stages' : 'Added')
     expect((await ui.find({ key: 'vs-state-status' }))?.text).toMatch(t.status === 'doing' ? /^▶ doing · checker · ⏱ \d+m$/ : /^○ to do$/)
     if (t === BUG) {
-      expect(drawn.map(r => r.label)).toEqual(['Steps', 'Added', 'Role', 'Type', 'From', 'Why', 'Request', 'Files', 'Into', 'After', 'Branch', 'Tries', 'Priority'])
-      expect(drawn.find(r => r.label === 'Steps')!.text).toContain('● checker')
+      expect(drawn.map(r => r.label)).toEqual(['Stages', 'Added', 'Role', 'Type', 'From', 'Why', 'Request', 'Files', 'Into', 'After', 'Branch', 'Tries', 'Priority'])
+      expect(drawn.find(r => r.label === 'Stages')!.text).toContain('● checker')
       // T-966: a doing task's Priority row is only its number
       expect(drawn.find(r => r.label === 'Priority')!.text).toBe('0')
       // the task it waits for opens by its link

@@ -57,6 +57,7 @@ import { archiveOld } from '../engine/app/archive'
 import { TEST_RERUN_GONE_NOTE, oldTimelineFacts, upgradeArchiveTask } from '../engine/core/old-data'
 import { readOld, stillOld } from './old-data-fixture'
 import { pause } from './fakes'
+import { debriefs, resetDebriefs } from '../engine/app/debrief'
 import { runCommand, agentFinished } from '../engine/app/symcc'
 import { register } from '../../hooks/register'
 // test() from ./reset starts each test with the plugin's memory empty, whatever ran before it (T-291)
@@ -3892,6 +3893,70 @@ test('T-1244: a worker that is not remembered (a reload) gets no message: a new 
   } finally {
     cleanUp()
   }
+})
+
+/** T-2111: askedWorld's T-1, but its worker (agent-ask) asked for `ask` (files or a git command) and its try ended so. */
+async function grantWorld(ask: BoardTask['ask'], note: string) {
+  const { w } = await askedWorld(false)
+  const runs = [runBy('agent-ask', ISO, { ended: ISO, ended_by: 'asked', ended_note: note })]
+  await change(w.$, x => patchTask(x, 'T-1', { ask, runs, note: 'waiting for you' } as Partial<BoardTask>, ISO))
+  return w
+}
+
+test('T-2111: after a granted file request or an allowed git command the new worker keeps try 1: attempts 1, one run', async () => {
+  const cases = [
+    { ask: makeAsk('symcc', 'T-1 needs to change files outside its list: README.md. Allow them?', ISO, { files: ['README.md'] }), note: 'files outside its list' },
+    { ask: makeAsk('symcc', 'T-1 wants to run git foo. Allow it?', ISO, { git: { command: 'git foo', reason: 'why' } }), note: 'a git command to allow' },
+  ]
+  for (const c of cases) {
+    try {
+      const w = await grantWorld(c.ask, c.note)
+      await allowAskedFiles(w.$, 'T-1', true)
+      const back = find(await load(w.$), 'T-1')!
+      expect(back.status).toBe('todo')
+      expect(selfRestart(back.runs!.at(-1))).toBe(true)
+      const { t } = await startedT1({ ...restartFields(back), files: back.files, git_allows: back.git_allows })
+      expect(t.status).toBe('doing')
+      expect(t.attempts).toBe(1)
+      expect(t.runs!.length).toBe(1)
+      expect(t.runs![0]!.ended).toBeUndefined()
+      expect(t.runs![0]!.restarts?.at(-1)?.why).toBe(c.note)
+      expect(workerIdOf(t)).toBe('ag1')
+      expect(stageTexts(t).at(-1)).toContain('try 1 ')
+      // a claim that never started is undone back to the asked end (T-743's undoGoOn)
+      const claimed = { ...back, status: 'doing' as const, live: { session: 'me', phase: 'claimed' as const }, runs: goOnRun(back.runs, ISO)! }
+      expect(unclaimed(claimed, ISO).runs).toEqual(back.runs)
+      expect(unclaimed(claimed, ISO).attempts).toBe(1)
+    } finally {
+      S.driving = false
+      workers.clear()
+      cleanUp()
+    }
+  }
+  // a question's try (answered with a new worker) and a send-back still start a new try
+  expect(selfRestart({ started: ISO, ended: ISO, ended_by: 'asked', ended_note: 'question' })).toBe(false)
+  expect(selfRestart({ started: ISO, ended: ISO, ended_by: 'asked', ended_note: 'checker stop' })).toBe(false)
+})
+
+test('T-2111: a hand-back that asks (a question, or files outside its list) starts no debrief; a plain one still does', async () => {
+  const follow = (w: ReturnType<typeof world>, to: string[]) => { w.$.agents.followUp = async id => void to.push(id) }
+  try {
+    for (const o of [{ ask: { question: 'Which name?' } }, { requested: ['README.md'] }]) {
+      const sent: string[] = []
+      const { t } = await workerAnswers('I asked.', { notify: 'off', ...o, before: w => follow(w, sent) })
+      expect(t.status).toBe('waiting')
+      expect(sent).toEqual([])
+      expect(debriefs.size).toBe(0)
+      askedWorkers.clear()
+    }
+  } finally {
+    askedWorkers.clear()
+    resetDebriefs()
+  }
+  const sent: string[] = []
+  await workerAnswers('made the change', { notify: 'off', before: w => follow(w, sent) })
+  expect(sent).toEqual(['ag1'])
+  resetDebriefs()
 })
 
 test('T-1244: a message that fails or is not delivered starts a new worker as before', async () => {

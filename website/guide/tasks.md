@@ -73,7 +73,7 @@ once you have cleared them and its merge runs.
 
 The board row shows the stage icon instead of `▶`, then the time. In Claude Code the band above
 the prompt shows the stage's icon, then the time in that stage: `⌕ T-740 8m`, or `⌕ T-740 8m ↺2` from the second try on (`↺` then the try number) (the icon says the stage, so no stage name is written: `⧗ T-741 10s`, not `queue 10s`). One space sits between the parts of a row, on the band and in the Tasks list (`T-740 ⌕ 8m Title`); the states are padded to one width so the titles still line up. A doing task's page names the stage on the state line of its header
-(see [The task page and the scout page](board.md#the-task-page-and-the-scout-page)) and has a **Steps** row in Details
+(see [The task page and the scout page](board.md#the-task-page-and-the-scout-page)) and has a **Stages** row in Details
 for the whole way, such as `worker ✓ → prep ✓ → ● checker → queue → test → merge` (see
 [What a task shows on its way to the merge](#what-a-task-shows-on-its-way-to-the-merge)). A task
 in review or waiting shows as `doing` while its approve or merge runs.
@@ -546,13 +546,13 @@ state, its step and the total work time on the state line of its header (see [th
 and the scout page](board.md#the-task-page-and-the-scout-page)): `▶ doing · worker · ⏱ 15m`,
 `▶ doing · prep`, `▶ doing · checker · ⏱ 5m`, `▶ doing · queue (2)`, `▶ doing · test · ⏱ 9m`,
 `▶ doing · merge`. Other tasks show their status (`○ to do`, `◆ ready for review`, ...). In
-Details, a **Steps** row shows the
+Details, a **Stages** row shows the
 whole way to the merge, the steps done marked ✓, the current one bold with ●, the later ones
 dim: `worker ✓ → prep ✓ → ● checker → queue → test → merge`. `checker` is there only when the
 checker setting is on (or a checker ran on this try); `review` comes after `test` when the task
 will wait for your review (any mode but auto, or the task's "needs review"). A task in review
 shows every step before review done (`… → test ✓ → ● review → merge`), a done task every step
-done. Investigations have no Steps row (nothing is merged).
+done. Investigations have no Stages row (nothing is merged).
 
 - `✎ prep`: symcc's own step before the queue (steps 1 and 2: commit, leave out secret-looking
   files, scope check). Its note says "preparing to merge: committing and checking files". No

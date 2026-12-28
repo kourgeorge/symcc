@@ -35,6 +35,8 @@
   --chat-owner-border: var(--vscode-contrastBorder, color-mix(in srgb, var(--focus) 38%, var(--vscode-chat-requestBorder, var(--input-line))));
   --chat-avatar-bg: var(--vscode-chat-avatarBackground, var(--side));
   --chat-avatar-fg: var(--vscode-chat-avatarForeground, var(--fg));
+  /* T-2114: the lead's answer edge, a theme chart colour unlike the owner's --focus edge */
+  --chat-lead: var(--vscode-charts-purple, #b180d7);
   --tool-hover: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.31));
   --mono: var(--vscode-editor-font-family, ui-monospace, monospace);
   --run: var(--vscode-progressBar-background, #0078d4);
