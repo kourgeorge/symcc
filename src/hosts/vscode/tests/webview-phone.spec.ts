@@ -36,7 +36,7 @@ const read = (file: string) => readFileSync(join(webview, file), 'utf8')
 
 test("each page's CSS has phone rules: no page wider than the screen, finger-sized taps, long rows wrap", () => {
   const wants: Record<string, string[]> = {
-    'styles.css': [':root', '--row: 40px', '.icon-btn', '.phone-head', '.tabbar', 'vscode-button'],
+    'styles.css': [':root', '--row: 40px', '.icon-btn', '.phone-head', '.tabbar', 'vscode-button', '.choice {', '.choice-own vscode-textfield'],
     'now.css': ['.row {', 'white-space: normal', '.row-sub', '.now-views'],
     'chat.css': ['.composer-input', 'font-size: 14px', '.send', '.chip', '.md-table'],
     'board.css': ['.fold-box > summary', '.task-body pre'],
@@ -695,3 +695,87 @@ test.skipIf(!canDraw)('T-2090: on a 390px touch phone every page and its main bl
     await page.close()
   }
 }, 180000)
+
+// T-2096: the pinned question dock, drawn as the webview draws it, in a chat as tall as a phone's screen
+type DockExports = { QuestionDock: (p: { asks: readonly unknown[]; pick: unknown; onPick: () => void; onSay: () => void; onTask: () => void }) => Renderable }
+test.skipIf(!existsSync(CHROME))('T-2096: on a phone the dock shows the whole question and the answer field, its choices a compact column that scrolls inside it', async () => {
+  // the dock's NeedBody shows a worker's report through the chat's module, which imports assistant-ui: stub that package
+  // (never chat.tsx itself, which chat.spec.ts loads for real in the same bun run)
+  const none = () => null
+  const parts = new Proxy({}, { get: () => none })
+  let at = '@assistant-ui/react'
+  try {
+    at = createRequire(join(webview, 'chat.tsx')).resolve(at)
+  } catch {
+    // not installed: the bare name
+  }
+  mock.module(at, () => ({ ActionBarPrimitive: parts, AssistantRuntimeProvider: none, ComposerPrimitive: parts, MessagePrimitive: parts, ThreadPrimitive: parts, useAui: none, useAuiState: none, useExternalStoreRuntime: none, useThreadViewportStore: none }))
+  const { QuestionDock } = await loadWebview<DockExports>('question-dock.tsx')
+  const nowMs = Date.now()
+  const question = `Which of these should the worker do first, now that the tests are slow and the docs are stale? ${'Here is more about why it matters. '.repeat(4)}`.trim()
+  const options = Array.from({ length: 12 }, (_, i) => `Option ${i + 1}: ${'a long choice that has to wrap on a phone '.repeat(i % 3 ? 1 : 4)}`.trim())
+  const asks = panelView({ ...emptyBoard(), tasks: [], questions: [{ id: 'Q-3', by: 'lead', text: question, options, asked_at: new Date(nowMs - 60_000).toISOString() }] } as never, { project: 'p', dir: '/tmp/p', nowMs }).asks ?? []
+  const dock = html(QuestionDock({ asks, pick: { key: '', index: 0 }, onPick: () => undefined, onSay: () => undefined, onTask: () => undefined }))
+  expect(dock).toContain('class="choices"')
+  const dir = mkdtempSync(join(tmpdir(), 'symcc-dock-'))
+  const file = join(dir, 'dock.html')
+  writeFileSync(file, `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${read('styles.css')}\n${read('now.css')}\n${read('chat.css')}\nhtml, body { height: 100%; margin: 0 } body { display: flex; flex-direction: column }</style></head><body><div class="thread"><div class="stream"><div class="stream-in">The chat</div></div>${dock}<div style="height: 120px; flex: none">composer</div></div></body></html>`)
+  const page = await chromePage()
+  const SEEN = `(() => {
+    const r = s => document.querySelector(s).getBoundingClientRect()
+    const d = r('.question-dock'), b = r('.dock-body'), t = document.querySelector('.ask-title'), list = document.querySelector('.choice-list'), field = r('.choice-own input'), first = r('.choice')
+    const rows = [...document.querySelectorAll('.choice')]
+    const gaps = rows.slice(1, 4).map((b, i) => Math.round(b.getBoundingClientRect().top - rows[i].getBoundingClientRect().bottom))
+    return JSON.stringify({
+      W: innerWidth, scrollW: document.documentElement.scrollWidth,
+      dockFits: d.height <= innerHeight / 2 + 1,
+      questionWhole: t.scrollHeight <= t.clientHeight + 1 && t.getBoundingClientRect().top >= d.top - 1,
+      fieldInDock: field.top >= d.top - 1 && field.bottom <= d.bottom + 1,
+      choicesScroll: list.scrollHeight > list.clientHeight,
+      indent: first.left - b.left <= 24, fullWidth: first.width >= Math.min(b.width, 520) - 24,
+      wrapped: rows.every(b => b.scrollWidth <= b.clientWidth + 1), rows: rows.length,
+      gaps: gaps.every(g => g >= 3 && g <= 8),
+      fingerTall: rows.every(b => b.getBoundingClientRect().height >= 39.5),
+    })
+  })()`
+  // on a touch phone every choice row is at least a finger's 40px tall, like the phone's buttons; with a mouse it is compact
+  const want = (W: number, touch: boolean) => JSON.stringify({ W, scrollW: W, dockFits: true, questionWhole: true, fieldInDock: true, choicesScroll: true, indent: true, fullWidth: true, wrapped: true, rows: 12, gaps: true, fingerTall: touch })
+  try {
+    for (const [width, touch] of [[320, true], [375, true], [1280, false]] as const) {
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: false })
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 })
+      await page.cdp('Page.navigate', { url: `file://${file}` })
+      await pause(500)
+      expect(`${width}px: ${JSON.stringify(await page.run<object>(SEEN))}`).toBe(`${width}px: ${want(width, touch)}`)
+    }
+    // a long question on a short screen (a phone on its side, a low window): the choices never shrink away; at least
+    // one row shows in the list, and every row and the answer field can be scrolled to inside the dock
+    const SHORT = `(() => {
+      const d = document.querySelector('.question-dock').getBoundingClientRect(), b = document.querySelector('.dock-body'), list = document.querySelector('.choice-list')
+      const rows = [...document.querySelectorAll('.choice')], last = rows[rows.length - 1]
+      const reach = el => { el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return r.height > 0 && r.top >= d.top - 1 && r.bottom <= d.bottom + 1 }
+      return JSON.stringify({ dockFits: d.height <= innerHeight / 2 + 1, aRowShows: list.clientHeight >= rows[0].offsetHeight, firstReached: reach(rows[0]), lastReached: reach(last), fieldReached: reach(document.querySelector('.choice-own input')), scrollW: document.documentElement.scrollWidth <= innerWidth })
+    })()`
+    const OK = JSON.stringify({ dockFits: true, aRowShows: true, firstReached: true, lastReached: true, fieldReached: true, scrollW: true })
+    for (const [width, height, words] of [[740, 375, 120], [667, 375, 120], [1280, 400, 600]] as const) {
+      const short = panelView({ ...emptyBoard(), tasks: [], questions: [{ id: 'Q-4', by: 'lead', text: 'word '.repeat(words).trim(), options: ['Yes', 'No', 'Later'], asked_at: new Date(nowMs - 60_000).toISOString() }] } as never, { project: 'p', dir: '/tmp/p', nowMs }).asks ?? []
+      writeFileSync(file, readFileSync(file, 'utf8').replace(/<section class="question-dock"[\s\S]*<\/section>/, html(QuestionDock({ asks: short, pick: { key: '', index: 0 }, onPick: () => undefined, onSay: () => undefined, onTask: () => undefined }))))
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: width < 1000, maxTouchPoints: width < 1000 ? 5 : 1 })
+      await page.cdp('Page.navigate', { url: `file://${file}` })
+      await pause(500)
+      expect(`${width}x${height}: ${JSON.stringify(await page.run<object>(SHORT))}`).toBe(`${width}x${height}: ${OK}`)
+    }
+    // a one-line question takes one line: no empty space between it and the choices
+    const oneLine = panelView({ ...emptyBoard(), tasks: [], questions: [{ id: 'Q-5', by: 'lead', text: 'Ship it?', options: ['Yes', 'No'], asked_at: new Date(nowMs - 60_000).toISOString() }] } as never, { project: 'p', dir: '/tmp/p', nowMs }).asks ?? []
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/<section class="question-dock"[\s\S]*<\/section>/, html(QuestionDock({ asks: oneLine, pick: { key: '', index: 0 }, onPick: () => undefined, onSay: () => undefined, onTask: () => undefined }))))
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 740, deviceScaleFactor: 1, mobile: false })
+    await page.cdp('Page.navigate', { url: `file://${file}` })
+    await pause(500)
+    const SNUG = `(() => { const t = document.querySelector('.ask-title'); return JSON.stringify({ text: t.textContent.includes('Ship it?'), oneLine: t.getBoundingClientRect().height <= parseFloat(getComputedStyle(t).lineHeight) * 1.5 }) })()`
+    expect(JSON.stringify(await page.run<object>(SNUG))).toBe(JSON.stringify({ text: true, oneLine: true }))
+  } finally {
+    await page.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 60000)
