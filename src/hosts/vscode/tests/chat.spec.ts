@@ -5852,12 +5852,16 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
         const html = renderToHtml(render())
         expect([...html.matchAll(/<button slot="header" panel aria-selected="(?:true|false)">([^<]*)/g)].map(m => m[1])).toEqual(['Now', 'Tasks', 'Worktrees', 'Scouts', 'Memory'])
         expect(html).toContain('<button slot="header" panel aria-selected="true">Now<span variant="tab-header-counter" title="2 need you">2</span>')
-        // the title (logo, version, project, counts, mode) sits in the right column above the tabs; its buttons at the tabs' right
+        // T-2128: one header row: the title (logo, version, project, counts, mode) over the chat column, the tabs start
+        // the right column with the buttons at their right; no title over the tabs
         const side = part(render(), 'now-side')
-        expect(side.startsWith('<section class="now-side" aria-label="symcc" ref="[object Object]"><div class="side-head"><div class="head">')).toBe(true)
-        expect(side.indexOf('class="head-counts dim"') < side.indexOf('class="pages"')).toBe(true)
+        expect(side).toMatch(/^<section class="now-side" aria-label="symcc" ref="\[object Object\]"><[\w-]+[^>]* class="pages"/)
+        expect(side).not.toContain('class="head"')
         expect(side).toMatch(/<div slot="addons" class="tab-addons"><span class="head-actions">/)
-        expect(part(render(), 'now-chat')).not.toContain('class="head')
+        const chat = part(render(), 'now-chat')
+        expect(chat.startsWith('<section class="now-chat" aria-label="The lead" ref="[object Object]"><div class="chat-head"><div class="head">')).toBe(true)
+        expect(chat.indexOf('class="head-counts dim"') < chat.indexOf('<form class="composer"')).toBe(true)
+        expect(chat).not.toContain('head-actions')
         expect(html.split('<div class="head">').length - 1).toBe(1)
         expect(html).toContain('aria-label="Resize the chat and the tabs"')
         for (const [i, word] of ['Now', 'Tasks', 'Worktrees', 'Scouts', 'Memory'].entries()) {
@@ -5894,14 +5898,18 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       }
     })
 
-    test('a narrow panel and a phone keep one column: a Chat tab with the chat, the title at the tabs\' right', async () => {
+    test('a narrow panel and a phone keep one column: a Chat tab with the chat, the title on the tabs\' row at their left', async () => {
       const narrow = await app(view(), q => q.includes('max-width') && !q.includes('480px'))
       try {
         const html = renderToHtml(narrow.render())
         expect(html).not.toContain('now-side')
         expect(html).not.toContain('now split')
+        expect(html).not.toContain('chat-head')
         expect(tabHeaders(html)).toEqual(['Chat:true', 'Tasks:false', 'Worktrees:false', 'Scouts:false', 'Memory:false'])
-        expect(html).toContain('<div slot="addons" class="tab-addons"><div class="head">')
+        expect(html).toContain('<div class="pages-row"><div class="head">')
+        expect(html).toMatch(/<div class="pages-row"><div class="head">[\s\S]*<\/div><[\w-]+[^>]* class="pages"/)
+        expect(html).toContain('<div slot="addons" class="tab-addons"><span class="head-actions">')
+        expect(html.split('<div class="head">').length - 1).toBe(1)
         const panel = renderToHtml(findVNode(narrow.render(), v => v.props['data-page'] === 'now')!)
         expect(panel).toContain('class="now-chat"')
         expect(panel).toContain('class="now-views"')
@@ -5920,6 +5928,21 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       } finally {
         phone.done()
       }
+    })
+
+    test('T-2128: the title\'s row is as tall as the tabs\' row, and a narrow panel puts the title and the tabs on one grid row', async () => {
+      const css = (await webviewCss('styles.css', 'now.css')).replace(/\/\*[\s\S]*?\*\//g, '')
+      const rule = (sel: string) => css.match(new RegExp(`(?:^|\\})\\s*${sel.replace(/[.>]/g, m => `\\${m}`)}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+      // 35px of tabs and a 1px line over their page; the title's 36px box ends with its own line, on the same pixel
+      expect(rule('.tab-addons')).toContain('min-height: 35px')
+      expect(rule('.chat-head')).toMatch(/box-sizing: border-box;[\s\S]*height: 36px;[\s\S]*overflow: hidden;[\s\S]*border-bottom: 1px solid var\(--line\)/)
+      expect(css).not.toContain('.side-head')
+      expect(rule('.pages-row')).toContain('display: grid')
+      expect(rule('.pages-row > vscode-tabs.pages')).toContain('display: contents')
+      expect(rule('.pages-row > .head')).toMatch(/grid-row: 1;\s*grid-column: 1;/)
+      expect(rule('.pages-row > vscode-tabs.pages > .page-panel')).toMatch(/grid-row: -2;\s*grid-column: 1 \/ -1;/)
+      // too narrow for both: the title gets the first row, the tabs the next
+      expect(css).toMatch(/@media \(max-width: 720px\) \{\s*\.pages-row \{\s*grid-template-columns: minmax\(0, 1fr\);\s*grid-template-rows: auto auto minmax\(0, 1fr\);/)
     })
   })
 

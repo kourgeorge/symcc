@@ -61,7 +61,10 @@ export function Now({
   onTodayRange,
   only,
   side,
+  head,
 }: {
+  /** T-2128: the title over the chat column, on one row with the tabs that start `side` */
+  head?: ReactNode
   /** T-2058: what the right column shows instead of the Now views (App's title, tabs and page); the chat stays on the left */
   side?: ReactNode
   /** T-2043: on a phone, Chat and Now are two tabs: only the chat, or only the Now views filling the page */
@@ -134,6 +137,7 @@ export function Now({
     <div className={`now${side ? ' split' : ''}${resizing ? ' is-resizing' : ''}`} ref={nowRef} style={workWidth === null ? undefined : { '--now-views-width': `${workWidth}px` } as CSSProperties}>
       {only !== 'now' && (
       <section className="now-chat" aria-label="The lead" ref={chatRef}>
+        {head && <div className="chat-head">{head}</div>}
         <LeadChat
           chat={chat}
           news={view.news}
