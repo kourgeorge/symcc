@@ -214,6 +214,13 @@ kbd {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* T-2134: a file the web board can't reach (FileButton) */
+.link:disabled,
+.md-file:disabled {
+  color: var(--dim);
+  cursor: default;
+  text-decoration: none;
+}
 .link .codicon {
   font-size: 14px;
 }

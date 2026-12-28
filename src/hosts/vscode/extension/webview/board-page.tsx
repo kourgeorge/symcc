@@ -5,7 +5,7 @@ import type { Focus, Say, Steps } from './App'
 import type { BackTo } from './back-to'
 import { ask, tell, webBoard } from './bridge'
 import { WorkerReport } from './chat'
-import { BackButton, Icon, Linked, Markdown, Size } from './parts'
+import { BackButton, FileButton, Icon, Linked, Markdown, Size } from './parts'
 import { TaskSession, type SessionRequest } from './session'
 import { DependenciesPanel, TaskDepChips } from './deps'
 import { TaskStageStepper, TaskTimelineList } from './timeline'
@@ -648,9 +648,7 @@ function CheckerReport({ checker, onTask }: { checker: PanelChecker; onTask: (id
       {checker.text === null ? <p className="empty">Could not read the checker report file.</p> : <Markdown text={checker.text} onTask={onTask} />}
       <p className="dim">
         {checker.cut ? 'The rest is in ' : ''}
-        <button type="button" className="link" onClick={() => tell({ type: 'open-file', path: checker.file })}>
-          {checker.file}
-        </button>
+        <FileButton path={checker.file}>{checker.file}</FileButton>
       </p>
     </details>
   )

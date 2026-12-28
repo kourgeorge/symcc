@@ -2,8 +2,8 @@
 
 import { useContext, useEffect, useState, type ReactNode } from 'react'
 import type { DefFields, PanelKind, PanelRole } from '../../protocol'
-import { ask, tell } from './bridge'
-import { Icon } from './parts'
+import { ask } from './bridge'
+import { FileButton, Icon } from './parts'
 import { Button, Textarea, Textfield, focusMe, valueOf } from './ui'
 import { CHECKER, same, words, domId, Ctx, Dir, useSaid, SaidLine, Confirm, place, Select, Check, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels } from './settings-controls'
 import { Warning } from './settings-projects'
@@ -80,14 +80,14 @@ export function DefHead({ def, open, icon, end, dirty, onToggle }: { def: Def; o
 }
 
 /** Where a role's or task type's file is and what saving does with it. */
-export function DefSource({ noun, def }: { noun: 'role' | 'kind'; def: Def }) {
+export function DefSource({ noun, def, root }: { noun: 'role' | 'kind'; def: Def; root?: string }) {
   const dir = useContext(Dir)
   const word = noun === 'role' ? 'role' : 'task type'
   const own = `${dir}/${noun === 'role' ? 'roles' : 'kinds'}/${def.name}.md`
   const file = (
-    <button type="button" className="link set-file" onClick={() => tell({ type: 'open-file', path: def.path })}>
+    <FileButton className="link set-file" path={def.path} root={root}>
       {def.file}
-    </button>
+    </FileButton>
   )
   return (
     <p className="set-edit-about">
@@ -108,7 +108,7 @@ export function DefSource({ noun, def }: { noun: 'role' | 'kind'; def: Def }) {
  * The buttons under a role's or task type's editor: Save and Cancel for the fields; Turn off or on, Use symcc's (for a
  * project's file in place of symcc's) and Remove (for the project's own) act at once, the last two after asking.
  */
-export function DefActions({ noun, def, dirty, valid, busy, canToggle, act, onSave, onCancel }: { noun: 'role' | 'kind'; def: Def; dirty: boolean; valid: boolean; busy: boolean; canToggle: boolean; act: (action: 'on' | 'off' | 'reset' | 'remove') => void; onSave: () => void; onCancel: () => void }) {
+export function DefActions({ noun, def, root, dirty, valid, busy, canToggle, act, onSave, onCancel }: { noun: 'role' | 'kind'; def: Def; root?: string; dirty: boolean; valid: boolean; busy: boolean; canToggle: boolean; act: (action: 'on' | 'off' | 'reset' | 'remove') => void; onSave: () => void; onCancel: () => void }) {
   const [asking, setAsking] = useState<'reset' | 'remove' | null>(null)
   const word = noun === 'role' ? 'role' : 'task type'
   return (
@@ -136,9 +136,7 @@ export function DefActions({ noun, def, dirty, valid, busy, canToggle, act, onSa
             Remove
           </Button>
         )}
-        <Button secondary icon="go-to-file" onClick={() => tell({ type: 'open-file', path: def.path })}>
-          Open file
-        </Button>
+        <FileButton button icon="go-to-file" path={def.path} root={root} words="file" />
       </div>
       {asking === 'reset' && <Confirm text={`Use symcc's ${word} ${def.name} again? This deletes ${def.file}, and the changes made in it.`} yes="Use symcc's" onYes={() => (setAsking(null), act('reset'))} onNo={() => setAsking(null)} />}
       {asking === 'remove' && <Confirm text={`Remove the ${word} ${def.name}? This deletes ${def.file}.`} yes={`Remove the ${word}`} onYes={() => (setAsking(null), act('remove'))} onNo={() => setAsking(null)} />}
@@ -185,7 +183,7 @@ export function RoleRow({ ctx, role, made }: { ctx: Ctx; role: PanelRole; made: 
       <DefHead def={role} open={open} icon="person" dirty={dirty} onToggle={() => setOpen(o => !o)} end={end} />
       {open && (
         <div className="set-edit">
-          <DefSource noun="role" def={role} />
+          <DefSource noun="role" def={role} root={ctx.view.settings?.root} />
           {role.warning && <Warning text={role.warning} />}
           {checker && (
             <p className="set-edit-about">
@@ -235,7 +233,7 @@ export function RoleRow({ ctx, role, made }: { ctx: Ctx; role: PanelRole; made: 
               <Textarea className="set-wide" aria-label="Checklist" monospace rows={7} resize="vertical" value={d.prompt} onInput={e => set({ prompt: valueOf(e) })} />
             </dd>
           </dl>
-          <DefActions noun="role" def={role} dirty={dirty} valid={!!d.description.trim()} busy={!!said?.busy} canToggle={!checker && !ALWAYS_ON.role.includes(role.name)} act={a => void send(a)} onSave={save} onCancel={() => (setDraft(null), setOpen(false))} />
+          <DefActions noun="role" def={role} root={ctx.view.settings?.root} dirty={dirty} valid={!!d.description.trim()} busy={!!said?.busy} canToggle={!checker && !ALWAYS_ON.role.includes(role.name)} act={a => void send(a)} onSave={save} onCancel={() => (setDraft(null), setOpen(false))} />
           <SaidLine said={said} />
         </div>
       )}
@@ -261,7 +259,7 @@ export function KindRow({ ctx, kind, made }: { ctx: Ctx; kind: PanelKind; made: 
       <DefHead def={kind} open={open} icon={WORKFLOW_ICON[flow] ?? 'git-merge'} dirty={dirty} onToggle={() => setOpen(o => !o)} end={flow !== 'code' && flow !== kind.name && <span className="set-end">{flow}</span>} />
       {open && (
         <div className="set-edit">
-          <DefSource noun="kind" def={kind} />
+          <DefSource noun="kind" def={kind} root={ctx.view.settings?.root} />
           {kind.warning && <Warning text={kind.warning} />}
           {ALWAYS_ON.kind.includes(kind.name) && <p className="set-edit-about">It is one of the two ways a task runs, so it is always on.</p>}
           <dl className="set-form">
@@ -281,7 +279,7 @@ export function KindRow({ ctx, kind, made }: { ctx: Ctx; kind: PanelKind; made: 
               <span className="set-note">What a worker on such a task is told, besides the task itself.</span>
             </dd>
           </dl>
-          <DefActions noun="kind" def={kind} dirty={dirty} valid={!!d.description.trim()} busy={!!said?.busy} canToggle={!ALWAYS_ON.kind.includes(kind.name)} act={a => void send(a)} onSave={save} onCancel={() => (setDraft(null), setOpen(false))} />
+          <DefActions noun="kind" def={kind} root={ctx.view.settings?.root} dirty={dirty} valid={!!d.description.trim()} busy={!!said?.busy} canToggle={!ALWAYS_ON.kind.includes(kind.name)} act={a => void send(a)} onSave={save} onCancel={() => (setDraft(null), setOpen(false))} />
           <SaidLine said={said} />
         </div>
       )}

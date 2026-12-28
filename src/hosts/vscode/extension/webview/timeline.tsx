@@ -3,9 +3,8 @@
 // as the durable source of truth.
 import { useState } from 'react'
 import type { ChatItem, PanelLane, PanelNews, PanelStage, PanelStation, PanelStep, PanelTask, PanelTimeline, PanelView } from '../../protocol'
-import { tell } from './bridge'
 import { useTaskOpen } from './open-parts'
-import { Icon, Linked, Markdown, Size, ago, clock, duration, stageWord, tokensWord, useNow } from './parts'
+import { FileButton, Icon, Linked, Markdown, Size, ago, clock, duration, stageWord, tokensWord, useNow } from './parts'
 import { latestStep, openSession, stepIcon, stepWords, taskSessionRequest, type SessionRequest } from './session'
 import { Badge, Collapsible } from './ui'
 import './timeline.css'
@@ -508,9 +507,7 @@ export function TaskTimelinePanel({
             <span className="timeline-checker-title">
               <Linked text={task.checker.title} onTask={onOpenBoard} />
             </span>
-            <button type="button" className="link" onClick={() => tell({ type: 'open-file', path: task.checker!.file })}>
-              Report
-            </button>
+            <FileButton path={task.checker.file}>Report</FileButton>
           </div>
         )}
 

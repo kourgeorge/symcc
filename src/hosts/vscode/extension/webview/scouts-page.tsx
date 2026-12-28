@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { PanelScout, PanelScoutRun } from '../../protocol'
 import type { Say } from './App'
-import { ask, tell } from './bridge'
-import { BackButton, Icon, Linked, Markdown, ago, duration, useNow } from './parts'
+import { ask } from './bridge'
+import { BackButton, FileButton, Icon, Linked, Markdown, ago, duration, useNow } from './parts'
 import { Button } from './ui'
 import { Confirm } from './settings-controls'
 import './scouts.css'
@@ -106,9 +106,9 @@ function ScoutPage({ s, now, busy, onRun, onReset, onBack, onTask }: { s: PanelS
         {s.agents && <span>agents {s.agents}</span>}
         {s.projects?.length ? <span>projects {s.projects.join(', ')}</span> : null}
         {s.file && (
-          <button type="button" className="link" onClick={() => tell({ type: 'open-file', path: s.file! })}>
+          <FileButton path={s.file}>
             <Icon name="go-to-file" /> {s.file}
-          </button>
+          </FileButton>
         )}
       </p>
       {s.warning && (
@@ -173,9 +173,9 @@ function RunRow({ r, now, onTask }: { r: PanelScoutRun; now: number; onTask: (id
         <span className="dim">no tasks</span>
       )}
       {r.report && (
-        <button type="button" className="link" title={r.report} onClick={() => tell({ type: 'open-file', path: r.report! })}>
+        <FileButton path={r.report}>
           <Icon name="go-to-file" /> Report
-        </button>
+        </FileButton>
       )}
       {r.why && <span className="dim scout-run-why"><Linked text={r.why} onTask={onTask} /></span>}
     </li>

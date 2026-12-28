@@ -1,10 +1,12 @@
 // Small pieces every page uses: the mark, icons, time words, a task's stages in one line and the lead's Markdown,
 // drawn as elements (never as HTML).
-import { memo, useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { fileLinkWords } from '../../../../engine/core/file-view'
 import type { PanelIdle, PanelLane, PanelSize, PanelStage, PanelStation } from '../../protocol'
-import { tell } from './bridge'
+import { tell, webBoard } from './bridge'
+import { Button } from './ui'
 
 /** The G clef outline from Bravura, SIL Open Font License 1.1: a filled shape, its box from 0,0 and 100 units tall. */
 const CLEF =
@@ -312,11 +314,33 @@ export const Markdown = memo(function Markdown({ text, onTask, breaks }: { text:
   )
 })
 
-/** A file path the owner can open in the editor (relative to the project). */
-export function FileLink({ file, children }: { file: { path: string; line?: number }; children: ReactNode }) {
+/**
+ * T-2134: every "open file" button or link. In an editor it opens the file ("Open"); on the web board, with no editor,
+ * it shows a read-only copy ("View"), and shows disabled for what the board can't reach (fileLinkWords). `words` makes
+ * its text "Open <words>" / "View <words>"; without it the children are the text. `button` draws a secondary Button.
+ */
+export function FileButton({ path, line, folder, root, words, button, icon, className = 'link', style, children, web = webBoard }: { path: string; line?: number; folder?: boolean; root?: string; words?: string; button?: boolean; icon?: string; className?: string; style?: CSSProperties; children?: ReactNode; web?: boolean }) {
+  const f = fileLinkWords(path, { web, folder, root, line })
+  const open = () => tell({ type: 'open-file', path, ...(line ? { line } : {}) })
+  const text = words === undefined ? children : `${f.word} ${words}`
+  if (button)
+    return (
+      <Button secondary icon={icon} title={f.title} disabled={f.disabled} onClick={open}>
+        {text}
+      </Button>
+    )
   return (
-    <button type="button" className="md-file" title={`Open ${file.path}${file.line ? ` at line ${file.line}` : ''}`} onClick={() => tell({ type: 'open-file', path: file.path, ...(file.line ? { line: file.line } : {}) })}>
-      {children}
+    <button type="button" className={className} style={style} title={f.title} disabled={f.disabled} onClick={open}>
+      {text}
     </button>
+  )
+}
+
+/** A file path the owner can open in the editor (relative to the project). */
+export function FileLink({ file, children, web }: { file: { path: string; line?: number }; children: ReactNode; web?: boolean }) {
+  return (
+    <FileButton path={file.path} line={file.line} className="md-file" web={web}>
+      {children}
+    </FileButton>
   )
 }

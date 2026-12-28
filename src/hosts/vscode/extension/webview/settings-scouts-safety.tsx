@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { SCOUT_PAUSE_LABEL, scoutCronError, scoutCronOf, scoutSettingLabel, scoutSettingValue, scoutSettingsFor, type ScoutSettingId } from '../../../../engine/core/scout-settings'
 import type { PanelScout, PanelSettingGroup, PanelView } from '../../protocol'
 import { ask, tell } from './bridge'
-import { Icon } from './parts'
+import { FileButton, Icon } from './parts'
 import { Button, Textarea, valueOf } from './ui'
 import { MACHINE, SOURCES, SAFETY, same, plural, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, updateWords, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editable, editorSettings } from './settings-controls'
 import { Warning } from './settings-projects'
@@ -126,9 +126,7 @@ export function ScoutItem({ ctx, scout }: { ctx: Ctx; scout: PanelScout }) {
       <SaidLine said={said} />
       {scout.file && (
         <p className="set-links">
-          <button type="button" className="link" onClick={() => tell({ type: 'open-file', path: scout.file! })}>
-            Open {scout.file}
-          </button>
+          <FileButton path={scout.file} words={scout.file} />
         </p>
       )}
     </div>

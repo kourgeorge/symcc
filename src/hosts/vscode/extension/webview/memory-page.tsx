@@ -1,9 +1,8 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import type { PanelLeadRules, PanelMemory, PanelOrgMem } from '../../protocol'
 import type { Say } from './App'
-import { ask, tell } from './bridge'
-import { Icon, Linked } from './parts'
-import { Button } from './ui'
+import { ask } from './bridge'
+import { FileButton, Icon, Linked } from './parts'
 import './scouts.css'
 
 /* ---------- Memory: Lead rules, then Organizational memory ---------- */
@@ -123,9 +122,7 @@ function OrgMem({ part, mem, onSay, onTask }: { part: Part; mem: PanelOrgMem; on
   return (
     <section className="memory-part" data-memory-part={part.key} aria-label={part.title}>
       <PartHead part={part} count={topic ? `${notes.length} of ${mem.notes.length}` : `${mem.notes.length} / ${mem.max}`}>
-        <Button secondary icon="go-to-file" onClick={() => tell({ type: 'open-file', path: mem.file })}>
-          Open {mem.file}
-        </Button>
+        <FileButton button icon="go-to-file" path={mem.file} words={mem.file} />
       </PartHead>
       <p className="page-about dim">{mem.about}</p>
       {mem.topics.length > 1 && (

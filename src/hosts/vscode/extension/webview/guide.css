@@ -148,7 +148,11 @@
 button.places-row {
   cursor: pointer;
 }
-button.places-row:hover {
+button.places-row:disabled {
+  cursor: default;
+  color: var(--dim);
+}
+button.places-row:hover:not(:disabled) {
   color: var(--hover-fg);
   background: var(--hover);
 }

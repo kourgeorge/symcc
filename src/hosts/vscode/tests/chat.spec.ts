@@ -7397,7 +7397,7 @@ describe("T-1803, T-1892: the Scouts page as Claude Code's: aligned columns per 
     const items = html.match(/<li class="scout-run"[\s\S]*?<\/li>/g) ?? []
     expect(items.length).toBe(2)
     expect(plain(items[0]!)).toBe('1h ago found 2 findings T-7 T-9 Report')
-    expect(items[0]!).toContain('title=".symcc/reports/scouts/missing-tests-1.md"')
+    expect(items[0]!).toContain('title="Open .symcc/reports/scouts/missing-tests-1.md"')
     expect(items[0]!).toContain('class="tone-warning"')
     expect(plain(items[1]!)).toContain('API error 0 findings no tasks')
     expect(plain(items[1]!)).toContain('HTTP 529')
@@ -8734,5 +8734,53 @@ describe("T-2079: the lead's live turn keeps long tool text inside the chat colu
     for (const want of ['min-width: 0', 'white-space: pre-wrap', 'overflow-wrap: anywhere', 'unicode-bidi: isolate']) expect(`step code: ${code}`).toContain(want)
     const working = rule(css, '.working')
     for (const want of ['flex-wrap: wrap', 'min-width: 0']) expect(`.working: ${working}`).toContain(want)
+  })
+})
+
+describe('T-2134: file links say View on the web board, and show disabled where it cannot reach the file', () => {
+  type Parts = typeof import('../extension/webview/parts')
+  const parts = async () => {
+    await loadChat()
+    return (await import('../extension/webview/parts')) as Parts
+  }
+  const root = '/Users/me/proj'
+
+  test('on the web board a project file reads View and opens; a folder or a file outside the project is disabled with why', async () => {
+    const { FileButton, FileLink } = await parts()
+    const view = renderToHtml(FileButton({ path: '.symcc/org-mem.md', words: '.symcc/org-mem.md', web: true }) as unknown as Renderable)
+    expect(view).toBe('<button type="button" class="link" title="View .symcc/org-mem.md">View .symcc/org-mem.md</button>')
+    const asButton = renderToHtml(FileButton({ path: `${root}/.symcc/roles/x.md`, root, words: 'file', button: true, icon: 'go-to-file', web: true }) as unknown as Renderable)
+    expect(asButton).toContain('>View file</button>')
+    expect(asButton).not.toContain('disabled')
+    tellCalls.length = 0
+    ;((FileButton({ path: '.symcc/org-mem.md', web: true, children: 'x' }) as unknown as VNode).props.onClick as () => void)()
+    expect(tellCalls).toEqual([{ type: 'open-file', path: '.symcc/org-mem.md' }])
+    const cases: [Record<string, unknown>, string][] = [
+      [{ path: '.symcc/sessions', folder: true }, 'a folder'],
+      [{ path: '/opt/plugin/roles/general.md', root }, 'outside the project'],
+      [{ path: '~/.claude/x.md' }, 'outside the project'],
+    ]
+    for (const [p, why] of cases) {
+      const html = renderToHtml(FileButton({ ...(p as { path: string }), words: 'file', web: true }) as unknown as Renderable)
+      expect(html).toContain(' disabled')
+      expect(html).toContain('>View file<')
+      expect(html).toContain(why)
+    }
+    const md = renderToHtml(FileLink({ file: { path: 'src/a.ts', line: 4 }, children: 'src/a.ts:4', web: true }) as unknown as Renderable)
+    expect(md).toBe('<button type="button" class="md-file" title="View src/a.ts">src/a.ts:4</button>')
+    expect(renderToHtml(FileLink({ file: { path: '../x.ts' }, children: '../x.ts', web: true }) as unknown as Renderable)).toContain(' disabled')
+  })
+
+  test('in VS Code (the default) the same links still read Open and are never disabled', async () => {
+    const { FileButton, FileLink } = await parts()
+    expect(renderToHtml(FileButton({ path: '.symcc/org-mem.md', words: '.symcc/org-mem.md' }) as unknown as Renderable)).toBe('<button type="button" class="link" title="Open .symcc/org-mem.md">Open .symcc/org-mem.md</button>')
+    const outside = renderToHtml(FileButton({ path: '/opt/plugin/roles/general.md', root, words: 'file', button: true }) as unknown as Renderable)
+    expect(outside).toContain('>Open file</button>')
+    expect(outside).not.toContain('disabled')
+    expect(renderToHtml(FileButton({ path: '.symcc/sessions', folder: true, children: 'sessions' }) as unknown as Renderable)).not.toContain('disabled')
+    expect(renderToHtml(FileLink({ file: { path: 'src/a.ts', line: 4 }, children: 'src/a.ts:4' }) as unknown as Renderable)).toContain('title="Open src/a.ts at line 4"')
+    tellCalls.length = 0
+    ;((FileButton({ path: 'src/a.ts', line: 4, children: 'x' }) as unknown as VNode).props.onClick as () => void)()
+    expect(tellCalls).toEqual([{ type: 'open-file', path: 'src/a.ts', line: 4 }])
   })
 })

@@ -5,8 +5,7 @@
 import { useId, type CSSProperties, type ReactNode } from 'react'
 import type { BoardPage, PanelSetting, PanelView } from '../../protocol'
 import type { EditorInfo, Say } from './App'
-import { tell } from './bridge'
-import { Icon, TaskId } from './parts'
+import { FileButton, Icon, TaskId } from './parts'
 import { Collapsible } from './ui'
 import './guide.css'
 
@@ -630,9 +629,9 @@ function Places({ view }: { view: PanelView }) {
           return (
             <li key={`${r.depth}-${r.name}`}>
               {r.open ? (
-                <button type="button" className="places-row" style={depth} title={`Open ${r.open}`} onClick={() => tell({ type: 'open-file', path: r.open! })}>
+                <FileButton className="places-row" style={depth} path={r.open} folder={r.icon.startsWith('folder')}>
                   {inner}
-                </button>
+                </FileButton>
               ) : (
                 <div className="places-row" style={depth}>
                   {inner}
