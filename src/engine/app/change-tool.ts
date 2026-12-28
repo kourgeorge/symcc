@@ -1,6 +1,6 @@
 // The lead's change and drop tools (runTool in tools.ts dispatches to them) and the helpers they share with add and ask.
 import type { SymccTask } from '../../types'
-import { markFromBoard, priorityError, allowFiles, refuseFiles, filesRefusedText, filesAllowedText, gitAllowedText, gitRefusedText, askedGit, type BoardTask, STATUS_WORD, find, checkRole, badAfter, badAfterText, stashTask, failedOnClash, patchTask, promoteTask, changeLines, withTimeline, type TimelineAdd, parseGoneBranch, saysMergeInstead, type Board, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, kindFor, checkKind, modeOf, isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS, waitsForLead } from '../board'
+import { markFromBoard, priorityError, allowFiles, refuseFiles, filesRefusedText, filesAllowedText, gitAllowedText, gitRefusedText, askedGit, type BoardTask, STATUS_WORD, find, checkRole, badAfter, badAfterText, stashTask, failedOnClash, patchTask, putTask, promoteTask, changeLines, withTimeline, type TimelineAdd, parseGoneBranch, saysMergeInstead, type Board, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, FILES_ALLOWED_TEXT, GIT_ALLOWED_TEXT, ALLOWED_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, kindFor, checkKind, modeOf, isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS, waitsForLead } from '../board'
 import { plainTask, changeNeedsProject, repoOf, branchExists, branchList, homeBranch, projectNames, projectGone, projectRefusal } from './git'
 import { taskBranch, removeWorktree, worktreeDir, taskWork, resetScratch } from './worktree'
 import { loadRoles } from './roles'
@@ -41,6 +41,79 @@ function fromBoard(next: Board, prev: Board, id: string, onBoard: boolean): Boar
   return patchTask(next, id, { timeline: markFromBoard(cur.timeline, (find(prev, id)?.timeline ?? []).length) }, now(), S.N.dir)
 }
 
+/** T-2112: how resumeAsked sends a waiting task back to the worker that asked. */
+type Resume = {
+  /** what the worker is sent */
+  text: string
+  /** why the try went on (its restart's why) */
+  why: string
+  /** the rest of the board change (the answer, the allowed files or command), made in the same change; it may throw (nothing is sent) */
+  apply: (x: Board, cur: BoardTask) => Board
+  /** the timeline lines of the change */
+  lines: (cur: BoardTask) => TimelineAdd[]
+}
+
+/**
+ * T-1244, T-2112: waiting task `t` goes back to the worker that asked (a question, files outside its list, a git
+ * command), when it can still be reached: its agent is known from this session (askedWorkers), it is not running or
+ * stopped, the host can message a finished agent with a turn in which it can work (not followUpReadsOnly), and the
+ * board runs work here. The same try goes on, and true is answered. T-1253: the board change is written first, then
+ * `r.text` is sent; a send that fails, or one the host says was not delivered, undoes the change (so there is never
+ * more than one worker on the task) and false is answered: the caller then takes its old path (a new worker).
+ */
+async function resumeAsked($: Host, t: BoardTask, r: Resume): Promise<boolean> {
+  const askedBy = askedWorkers.get(t.id)
+  const follow = $.agents.followUp
+  if (!askedBy || !follow || $.agents.followUpReadsOnly || t.status !== 'waiting') return false
+  if (askedBy.attempts !== (Number(t.attempts) || 0) || stopped.has(askedBy.agentId) || debriefing(askedBy.agentId) || hasWorker(askedBy.agentId)) return false
+  // A paused board, or symcc turned off here, starts no work: the old path (task back to todo).
+  const boardNow = await load($)
+  if (modeOf(boardNow) === 'paused' || !onHere(boardNow)) return false
+  askedWorkers.delete(t.id)
+  let before: BoardTask | null = null
+  let resumed = false
+  try {
+    const at = now()
+    resumed = await change($, x => {
+      const cur = find(x, t.id)
+      const runs = cur?.status === 'waiting' ? reopenAsked(cur.runs, askedBy.agentId, at) : null
+      if (!cur || !runs) return [x, false] as [Board, boolean]
+      const y = r.apply(x, cur)
+      before = cur
+      const last = runs.at(-1)!
+      const restarts = (last.restarts ?? []).map((s, i, all) => (i === all.length - 1 ? { ...s, why: r.why } : s))
+      // the owner's added minutes and an open "more time?" question stay (liveFor drops them on a status change)
+      const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker', ...sameTryTime(cur.timeline, cur.attempts, at) }, runs: [...runs.slice(0, -1), { ...last, restarts }] }
+      return [patchTask(y, t.id, { ...p, timeline: withTimeline((find(y, t.id) ?? cur).timeline, at, ...r.lines(cur)) }, at, S.N.dir), true] as [Board, boolean]
+    })
+  } catch {
+    resumed = false // nothing was sent: the old path
+  }
+  if (!resumed) return false
+  workers.set(askedBy.agentId, { task: t.id, worktree: askedBy.worktree, branch: askedBy.branch, since: Date.now() })
+  try {
+    const sent = await follow(askedBy.agentId, r.text)
+    if ((sent as { isDelivered?: unknown } | null | undefined)?.isDelivered === false) throw new Error('the host did not deliver it')
+    return true
+  } catch {
+    // undo: the worker is not running this task, the board goes back to how it was, the old path starts a new worker
+    workers.delete(askedBy.agentId)
+    const prev = before as BoardTask | null
+    if (prev) {
+      try {
+        // the task exactly as it waited (its ask and live too, which a patch back to waiting would drop), so the old path finds the request
+        await change($, x => {
+          const cur = find(x, t.id)
+          return cur && cur.status === 'doing' && cur.attempts === prev.attempts ? putTask(x, { ...prev, updated_at: now() }) : x
+        })
+      } catch {
+        // the old path still rewrites the task
+      }
+    }
+    return false
+  }
+}
+
 /**
  * The owner pressed Allow on a waiting task's file request: its files grow and it goes back to work, in one change.
  * From the board (`onBoard`), the lead hears of it now (T-968: it may be waiting on it): as the answer of its open
@@ -48,7 +121,23 @@ function fromBoard(next: Board, prev: Board, id: string, onBoard: boolean): Boar
  * else as a board update. From the lead's own pop-up, its tool result already says so, so nothing more is sent.
  */
 export async function allowAskedFiles($: Host, id: string, onBoard: boolean): Promise<string> {
-  const git = askedGit(find(await load($), id))
+  const t = find(await load($), id) as BoardTask | undefined
+  const git = askedGit(t)
+  // T-2112: the worker that asked carries on when it can (resumeAsked); else a new worker on the same try (T-2111)
+  const asked = t?.ask?.files ?? []
+  const same = t && (await resumeAsked($, t, {
+    text: git ? GIT_ALLOWED_TEXT(git) : FILES_ALLOWED_TEXT(asked),
+    why: git ? 'git command allowed' : 'files allowed',
+    apply: x => fromBoard(allowFiles(x, id, now(), S.N.dir), x, id, onBoard),
+    lines: cur => [tryEntry(cur, 'stage', ALLOWED_SAME_WORKER_LINE)],
+  }))
+  if (same) {
+    void pump($)
+    const say = git ? gitAllowedText(id, git.trim()) : filesAllowedText(id, asked)
+    if (onBoard) tellOnce(id, 'Allow', () => tellLead($, say))
+    return `${id}: ${git ? `git command allowed (${git.trim()})` : `files allowed (${asked.join(', ')})`}; the same worker carries on (no new worker)`
+  }
+  askedWorkers.delete(id)
   const files = await change($, x => [fromBoard(allowFiles(x, id, now(), S.N.dir), x, id, onBoard), (find(x, id) as BoardTask | undefined)?.ask?.files ?? []] as [Board, string[]])
   void pump($)
   if (git) {
@@ -311,52 +400,30 @@ export async function changeTool($: Host, id: string, a: In): Promise<string> {
     }
   }
   // T-1244: the owner's answer to a question a worker asked goes back to that same worker when it can still be reached
-  // (its agent is known from this session, the host can message a finished agent): the same try goes on. A send that
-  // fails, or one the host says was not delivered, starts a new worker as before.
-  const askedBy = askedWorkers.get(t.id)
+  // (see resumeAsked): the same try goes on. Otherwise a new worker starts as before.
   const answerOnly = str(a.answer)?.trim()
-  const boardNow = answerOnly && askedBy ? await load($) : null
-  // A paused board, or symcc turned off here, starts no work: the answer then takes the old path (task back to todo).
-  if (boardNow && modeOf(boardNow) !== 'paused' && onHere(boardNow) && answerOnly && askedBy && $.agents.followUp && t.status === 'waiting' && t.ask?.by === 'worker' && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ['answer'])) {
+  if (answerOnly && t.ask?.by === 'worker' && givenOnly(a, ['answer'])) {
+    const resumed = await resumeAsked($, t, {
+      text: ANSWER_TEXT(answerOnly),
+      why: 'the owner answered',
+      apply: (x, cur) => patchTask(x, t.id, { details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text, askedLead(t)) }, now(), S.N.dir),
+      lines: cur => [...leadLines(changeLines(t, {}, false, answerOnly), t.id), tryEntry(cur, 'stage', ANSWER_SAME_WORKER_LINE)],
+    })
+    if (resumed) return `${t.id} answered; the answer went to the same worker, which carries on (no new worker)`
+  }
+  // T-2112: the lead widens the files of a task that waits on its worker's file request (all the files it asked for):
+  // as the owner's Allow, the same worker carries on when it can.
+  const widened = list(a.files)
+  const askedFiles = t.status === 'waiting' && !askedGit(t) ? (t.ask?.files ?? []) : []
+  if (widened && askedFiles.length && askedFiles.every(f => widened.includes(f)) && givenOnly(a, ['files'])) {
+    const resumed = await resumeAsked($, t, {
+      text: FILES_ALLOWED_TEXT(askedFiles),
+      why: 'files allowed',
+      apply: x => patchTask(x, t.id, { files: widened, test_tries: 0 }, now(), S.N.dir),
+      lines: cur => [...leadLines(changeLines(t, { files: widened }, false), t.id), tryEntry(cur, 'stage', ALLOWED_SAME_WORKER_LINE)],
+    })
+    if (resumed) return `${t.id} updated; the files went to the same worker, which carries on (no new worker)`
     askedWorkers.delete(t.id)
-    // T-1253: the board change is written first, then the answer is sent; if the send fails the change is undone,
-    // so there is never more than one worker on the task.
-    let before: BoardTask | null = null
-    let resumed = false
-    try {
-      const at = now()
-      resumed = await change($, x => {
-        const cur = find(x, t.id)
-        const runs = cur?.status === 'waiting' ? reopenAsked(cur.runs, askedBy.agentId, at) : null
-        if (!cur || !runs) return [x, false] as [Board, boolean]
-        before = cur
-        // the owner's added minutes and an open "more time?" question stay (liveFor drops them on a status change)
-        const p: Partial<BoardTask> = { status: 'doing', note: 'worker on it', live: { session: S.me, phase: 'worker', ...sameTryTime(cur.timeline, cur.attempts, at) }, runs, details: withOwnerAnswer(cur.details, answerOnly, t.ask?.text, askedLead(t)) }
-        const lines = [...leadLines(changeLines(t, {}, false, answerOnly), t.id), tryEntry(cur, 'stage', ANSWER_SAME_WORKER_LINE)]
-        return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur.timeline, at, ...lines) }, at, S.N.dir), true] as [Board, boolean]
-      })
-    } catch {
-      resumed = false // nothing was sent: the old path below
-    }
-    if (resumed) {
-      workers.set(askedBy.agentId, { task: t.id, worktree: askedBy.worktree, branch: askedBy.branch, since: Date.now() })
-      try {
-        const sent = await $.agents.followUp(askedBy.agentId, ANSWER_TEXT(answerOnly))
-        if ((sent as { isDelivered?: unknown } | null | undefined)?.isDelivered === false) throw new Error('the host did not deliver it')
-        return `${t.id} answered; the answer went to the same worker, which carries on (no new worker)`
-      } catch {
-        // undo: the worker is not running this task, the board goes back to how it was, the old path starts a new worker
-        workers.delete(askedBy.agentId)
-        const prev = before as BoardTask | null
-        if (prev) {
-          try {
-            await change($, x => patchTask(x, t.id, { status: prev.status, note: prev.note, live: prev.live, runs: prev.runs, details: prev.details, timeline: prev.timeline }, now(), S.N.dir))
-          } catch {
-            // the old path below still rewrites the task
-          }
-        }
-      }
-    }
   }
   const wasDoing = t.status === 'doing'
   // T-678: a try that only just started (e.g. the retry after a checker send-back) starts again on the same try

@@ -325,6 +325,11 @@ export interface Host {
      */
     followUp?: (agentId: string, text: string) => Promise<unknown>
     /**
+     * T-2112: true when followUp's turn may only read (a `claude -p` process's `--resume`): a worker that asked can't
+     * carry on its work in it, so symcc starts a new worker on the same try instead.
+     */
+    followUpReadsOnly?: boolean
+    /**
      * T-831: only Claude Code: starts a tiny hidden agent whose turn.complete is a hook where symcc may start agents
      * (like a turn of the lead, without reading the lead's whole context). Rejects when it can't start.
      */

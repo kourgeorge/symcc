@@ -11,6 +11,7 @@ import type { EditorSettingKey } from '../../contract'
 import type { BoardPage, PanelSettingGroup, PanelView } from '../../protocol'
 import type { EditorInfo, Lead, Say } from './App'
 import { Icon } from './parts'
+import { Section } from './section'
 import { Textfield, valueOf } from './ui'
 import { MACHINE, SOURCES, SAFETY, RESTART_WAIT_MS, plural, words, samePath, baseName, domId, Ctx, Dir, Entry, Part, useEngine, Select, BoardItem, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editorSettings } from './settings-controls'
 import { DefsPart } from './settings-defs'
@@ -70,6 +71,9 @@ export function categoriesOf(parts: Part[]): Category[] {
   }
   return out
 }
+
+/** How many settings `parts` hold (a search's matches when cut by one): the entries that are settings, not the page's own extras. */
+const settingsIn = (parts: Part[]) => parts.reduce((n, p) => n + p.entries.filter(e => !e.extra).length, 0)
 
 /** A category drawn as one section: a single part with the category's own id. */
 const flat = (c: Category) => c.parts.length === 1 && c.parts[0]!.id === c.id
@@ -169,6 +173,15 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
   const list = useRef<HTMLDivElement>(null)
   const pinned = useRef<string | null>(null)
   const going = useRef<{ section: string } | { key: string } | null>(null)
+  // T-2107: each category is a fold. `folds` is the owner's open and close, kept while the page is open (a board refresh
+  // too); a category the owner never touched is open only when it is the first. A search opens every category it
+  // leaves (each holds a match); a fold closed during a search is that search's own, gone when the search changes.
+  const [folds, setFolds] = useState<Record<string, boolean>>({})
+  const [searchFolds, setSearchFolds] = useState<{ query: string; folds: Record<string, boolean> }>({ query: '', folds: {} })
+  const opening = useRef<{ section: string } | { key: string } | null>(null)
+  const openNow = useRef<(cat: string) => boolean>(() => true)
+  const openCat = useRef<(cat: string, open: boolean) => void>(() => undefined)
+  const catOf = useRef<(x: string) => string | undefined>(() => undefined)
 
   // a change that restarts serve is done once serve is back, or after a while when it never went
   useEffect(() => {
@@ -186,6 +199,24 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
   const show = (key: string) => !terms.length || found.has(key)
   const cats = categoriesOf(parts)
   const at = cats.some(c => c.id === current || c.parts.some(p => p.id === current)) ? current : (cats[0]?.id ?? '')
+  const first = categoriesOf(all.filter(p => p.entries.length))[0]?.id
+  const asked = terms.length && searchFolds.query === query ? searchFolds.folds : {}
+  const isOpen = (cat: string) => asked[cat] ?? (terms.length ? true : (folds[cat] ?? cat === first))
+  const setOpen = (cat: string, open: boolean) => {
+    if (terms.length) setSearchFolds(s => ({ query, folds: { ...(s.query === query ? s.folds : {}), [cat]: open } }))
+    else setFolds(f => ({ ...f, [cat]: open }))
+  }
+  openNow.current = isOpen
+  openCat.current = setOpen
+  catOf.current = x => cats.find(c => c.id === x || c.parts.some(p => p.id === x || p.entries.some(e => e.key === x)))?.id
+
+  /** Opens the category part or setting `x` is in when it is closed, and says so: the caller goes to it once it is drawn open. */
+  const opened = (x: string) => {
+    const cat = catOf.current(x)
+    if (!cat || openNow.current(cat)) return false
+    openCat.current(cat, true)
+    return true
+  }
 
   /** Picks the section the top of the list is in for the table of contents; one just picked there stays while the list can't scroll to it. */
   const spy = useCallback(() => {
@@ -195,6 +226,7 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
     const top = box.getBoundingClientRect().top
     let here: string | null = null
     for (const el of box.querySelectorAll<HTMLElement>('[data-sec]')) {
+      if (!el.getClientRects().length) continue // a part in a closed fold
       if (el.getBoundingClientRect().top - top > 40) break
       here = el.dataset.sec ?? here
     }
@@ -206,6 +238,12 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
   }, [])
 
   const jump = useCallback((id: string) => {
+    if (opened(id)) {
+      opening.current = { section: id }
+      pinned.current = id
+      setCurrent(id)
+      return true
+    }
     const box = list.current
     const el = box?.querySelector<HTMLElement>(`[data-sec="${id}"]`)
     if (!box || !el) return false
@@ -217,6 +255,10 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
 
   /** Shows `key` and puts the focus in it; when the search hides it, the search is cleared and it is shown after (`again`). */
   const goTo = useCallback((key: string, again = true) => {
+    if (opened(key)) {
+      opening.current = { key }
+      return
+    }
     const box = list.current
     const el = document.getElementById(domId(key))
     if (!box || !el) {
@@ -252,6 +294,14 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
     if (!go || query) return
     going.current = null
     requestAnimationFrame(() => ('key' in go ? goTo(go.key, false) : jump(go.section)))
+  })
+  // a category opened to go to a part or a setting in it: gone to once it is drawn open
+  useEffect(() => {
+    const go = opening.current
+    if (!go) return
+    opening.current = null
+    if ('key' in go) goTo(go.key, false)
+    else jump(go.section)
   })
   // a new search starts at the top
   const searched = useRef(query)
@@ -310,21 +360,25 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
                   <span>{view.out?.includes('settings') ? "Getting the board's settings…" : "symcc hasn't sent the board's settings. An older symcc doesn't: update it to change the board's settings, roles, task types and projects here."}</span>
                 </p>
               )}
-              {cats.map(c =>
-                flat(c) ? (
-                  <PartSection key={c.id} ctx={ctx} part={c.parts[0]!} />
-                ) : (
-                  <section key={c.id} className="set-cat" data-sec={c.id} id={domId(c.id)} aria-labelledby={domId(`${c.id}-title`)}>
-                    <h2 className="set-sec-title" id={domId(`${c.id}-title`)}>
-                      {c.title}
-                    </h2>
-                    <CatHint ctx={ctx} id={c.id} />
-                    {c.parts.map(p => (
-                      <PartSection key={p.id} ctx={ctx} part={p} sub />
-                    ))}
-                  </section>
-                ),
-              )}
+              {cats.map(c => (
+                <div key={c.id} className="set-cat" data-cat={c.id} data-sec={c.id} id={domId(c.id)}>
+                  <Section heading={c.title} count={settingsIn(c.parts)} open={isOpen(c.id)} className="set-fold" onOpenChange={open => setOpen(c.id, open)}>
+                    {flat(c) ? (
+                      <>
+                        <Hint ctx={ctx} part={c.parts[0]!} />
+                        <PartBody ctx={ctx} part={c.parts[0]!} />
+                      </>
+                    ) : (
+                      <>
+                        <CatHint ctx={ctx} id={c.id} />
+                        {c.parts.map(p => (
+                          <PartSection key={p.id} ctx={ctx} part={p} />
+                        ))}
+                      </>
+                    )}
+                  </Section>
+                </div>
+              ))}
               {!!terms.length && !parts.length && (
                 <div className="set-none">
                   <p>No setting matches “{query.trim()}”.</p>
@@ -341,14 +395,13 @@ export function SettingsPage({ view, editor, lead, onSay, onPage, section }: { v
   )
 }
 
-/** A part of the page: its title (a category's sub-part, `sub`, a smaller one), the line under it and its settings. */
-function PartSection({ ctx, part, sub = false }: { ctx: Ctx; part: Part; sub?: boolean }) {
-  const Title = sub ? 'h3' : 'h2'
+/** A part of a category of more parts, in its fold: its title, the line under it and its settings. */
+function PartSection({ ctx, part }: { ctx: Ctx; part: Part }) {
   return (
-    <section className={`set-sec${sub ? ' set-part' : ''}`} data-sec={part.id} id={domId(part.id)} aria-labelledby={domId(`${part.id}-title`)}>
-      <Title className={`set-sec-title${sub ? ' set-part-title' : ''}`} id={domId(`${part.id}-title`)}>
+    <section className="set-sec set-part" data-sec={part.id} id={domId(part.id)} aria-labelledby={domId(`${part.id}-title`)}>
+      <h3 className="set-sec-title set-part-title" id={domId(`${part.id}-title`)}>
         {part.title}
-      </Title>
+      </h3>
       <Hint ctx={ctx} part={part} />
       <PartBody ctx={ctx} part={part} />
     </section>
@@ -367,7 +420,7 @@ function CatHint({ ctx, id }: { ctx: Ctx; id: string }) {
  */
 function Toc({ cats, current, counts, onPick }: { cats: Category[]; current: string; counts: boolean; onPick: (id: string) => void }) {
   const box = useRef<HTMLUListElement>(null)
-  const count = (ps: Part[]) => ps.reduce((n, p) => n + p.entries.filter(e => !e.extra).length, 0)
+  const count = settingsIn
   const rows = cats.flatMap(c => [
     { id: c.id, title: c.title, n: count(c.parts), sub: false, in: !flat(c) && c.parts.some(p => p.id === current) },
     ...(flat(c) ? [] : c.parts.map(p => ({ id: p.id, title: p.title, n: count([p]), sub: true, in: false }))),

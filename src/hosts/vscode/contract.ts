@@ -226,6 +226,11 @@ export type WebviewToExtension =
   | { type: 'editor-setting'; key: EditorSettingKey; value: string | boolean | string[] }
   /** ask the owner for a folder: the extension answers with a reply whose text is its full path ('' when cancelled) */
   | { type: 'pick-folder'; id: number; title: string }
+  /**
+   * T-2103, the web board only: a new token for the board's link (the port kept); every tab on the old one is closed.
+   * The reply's text is the asking tab's new link. The editor's own panel never sends it.
+   */
+  | { type: 'new-link'; id: number }
   /** open the editor's own Settings at symcc.<key> (at all of symcc's without a key) */
   | { type: 'open-settings'; key?: EditorSettingKey }
   /** ask the owner which symcc to use, in the editor's own picker; an extension from before ignores it */

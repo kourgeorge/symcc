@@ -18,7 +18,7 @@ import { YOUR_EDITS, isGitName } from '../engine/core/review'
 import { inMergeLine, MERGE_LINE_POLL_MS, resetMergeLine } from '../engine/app/merge-line'
 import { joinedText } from '../engine/core/board-parts'
 import { mergeLineText, parseMergeLine, inLineNote, mergeLineStaleMs, type LineEntry, testMinutesOf, testTimeoutMs, lineEntryStale, readBoard, DEFAULT_TEST_MINUTES, failedTestNames, FAILED_TESTS_KEPT, FAILED_TEST_CHARS } from '../engine/board'
-import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, type BoardTask, workerGitWriteText, gitAskedText, gitUnreadableText, GIT_PENDING_TEXT, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf, ready, isKeepNoteTask } from '../engine/board'
+import { PREP_NOTE, STEP_NOTE, shownNote, type Board, type Notify, type BoardTask, workerGitWriteText, gitAskedText, gitUnreadableText, GIT_PENDING_TEXT, addTask, emptyBoard, patchTask, lockText, parseBoard, outOfScopeText, blockedText, mergeBlockers, find, spokenLine, statText, REPORT_MAX_CHARS, startRun, withEnd, fmtRun, backToTodo, finishedNote, leadText, resetDoing, commitMessage, finishLimitMs, mergeTestCount, TEST_TIMEOUT_MS, statusCell, WRAP_UP_TEXT, parseOvertimeAnswer, ANSWER_MAX_CHARS, kindOf, askMoreTask, rowExtra, keepNoteTask, noteFilesInUse, noteFile, untestedChange, isTestFile, isPlainRelPath, type WorkerQuestion, isAnswered, boardText, taskMatches, withAgentStart, workerIdOf, tryTokens, tryCost, onTask, namedReports, latestReportOf, ready, isKeepNoteTask, FILES_ALLOWED_TEXT, GIT_ALLOWED_TEXT } from '../engine/board'
 import { usedRun, runBy } from './agent-fixture'
 import { removeWorktree, cleanupMerged, deleteMergedBranch, copyReports } from '../engine/app/worktree'
 import { addPassedTree, parsePassedTrees, passedTreesText, treePassed, PASSED_TREES_MAX } from '../engine/core/passed-trees'
@@ -3937,6 +3937,158 @@ test('T-2111: after a granted file request or an allowed git command the new wor
   // a question's try (answered with a new worker) and a send-back still start a new try
   expect(selfRestart({ started: ISO, ended: ISO, ended_by: 'asked', ended_note: 'question' })).toBe(false)
   expect(selfRestart({ started: ISO, ended: ISO, ended_by: 'asked', ended_note: 'checker stop' })).toBe(false)
+})
+
+/** T-2112: what a host's followUp was sent: [agent id, text] */
+function followedInto(w: ReturnType<typeof world>, to: [string, string][]) {
+  w.$.agents.followUp = async (id, text) => void to.push([id, text])
+}
+
+/** T-2112: the task after a grant that the same worker carried on: same try, its one run open again. */
+function expectSameWorker(t: BoardTask, sent: [string, string][], id: string, text: string) {
+  expect(sent).toEqual([[id, text]])
+  expect(t.status).toBe('doing')
+  expect(t.attempts).toBe(1)
+  expect(t.runs!.length).toBe(1)
+  expect(t.runs![0]!.ended).toBeUndefined()
+  expect(workerIdOf(t)).toBe(id)
+  expect(workers.get(id)?.task).toBe('T-1')
+  expect(t.timeline.at(-1)?.text).toMatch(/→ worker  · you allowed the (files|git command)/)
+}
+
+test('T-2112: a granted file request and an allowed git command each send one follow-up to the same worker: try 1 goes on', async () => {
+  // files: the worker (ag1) hands back with files outside its list; the owner allows them
+  try {
+    const sent: [string, string][] = []
+    const { w } = await workerAnswers('I need README.md.', { notify: 'off', requested: ['README.md'], task: { runs: [runBy('ag1', ISO)] }, before: x => followedInto(x, sent) })
+    expect(askedWorkers.get('T-1')?.agentId).toBe('ag1')
+    workers.clear()
+    const said = await allowAskedFiles(w.$, 'T-1', true)
+    expect(said).toMatch(/same worker carries on/)
+    const t = find(await load(w.$), 'T-1')!
+    expectSameWorker(t, sent, 'ag1', FILES_ALLOWED_TEXT(['README.md']))
+    expect(t.files).toContain('README.md')
+    expect(t.ask).toBeUndefined()
+    expect(askedWorkers.has('T-1')).toBe(false)
+  } finally {
+    askedWorkers.clear()
+    workers.clear()
+    cleanUp()
+  }
+  // git: the worker's refused git push becomes a request; the owner allows it
+  try {
+    const sent: [string, string][] = []
+    const { f } = await gitRequested('git push origin main', async () => undefined, x => followedInto(x, sent))
+    expect(askedWorkers.get('T-1')?.agentId).toBe('ag1')
+    const said = await allowAskedFiles(f.$, 'T-1', true)
+    expect(said).toMatch(/same worker carries on/)
+    const t = find(await load(f.$), 'T-1')!
+    expectSameWorker(t, sent, 'ag1', GIT_ALLOWED_TEXT('git push origin main'))
+    expect(t.git_allows).toEqual([{ command: 'git push origin main' }])
+    expect(leadQueue.join('\n')).toContain('The owner allowed the git command `git push origin main` for T-1')
+    // the same worker's next identical command passes now
+    expect(await checkEdit(f.$, 'ag1', { command: 'git push origin main' })).toBeUndefined()
+  } finally {
+    askedWorkers.clear()
+    workers.clear()
+    cleanUp()
+  }
+})
+
+test('T-2112: the lead widening the files of a waiting file request sends the same worker on; files that leave one out do not', async () => {
+  const ask = makeAsk('symcc', 'T-1 needs to change files outside its list: README.md. Allow them?', ISO, { files: ['README.md'] })
+  try {
+    const w = await grantWorld(ask, 'files outside its list')
+    askedWorkers.set('T-1', { agentId: 'agent-ask', attempts: 1, worktree: '/wt', branch: 'symcc/T-1' })
+    const sent: [string, string][] = []
+    followedInto(w, sent)
+    const said = String(await runTool(w.$, 'change', { task: 'T-1', files: ['src/a.ts', 'README.md'] }))
+    expect(said).toMatch(/same worker/)
+    const t = find(await load(w.$), 'T-1')!
+    expectSameWorker(t, sent, 'agent-ask', FILES_ALLOWED_TEXT(['README.md']))
+    expect(t.files).toEqual(['src/a.ts', 'README.md'])
+  } finally {
+    askedWorkers.clear()
+    workers.clear()
+    cleanUp()
+  }
+  try {
+    const w = await grantWorld(ask, 'files outside its list')
+    askedWorkers.set('T-1', { agentId: 'agent-ask', attempts: 1, worktree: '/wt', branch: 'symcc/T-1' })
+    const sent: [string, string][] = []
+    followedInto(w, sent)
+    await runTool(w.$, 'change', { task: 'T-1', files: ['src/a.ts'] })
+    expect(sent).toEqual([])
+    expect(workers.size).toBe(0)
+  } finally {
+    askedWorkers.clear()
+    workers.clear()
+    cleanUp()
+  }
+})
+
+test('T-2112: a follow-up that throws or is not delivered still grants: the old path saves the files or command, back to todo', async () => {
+  try {
+    const { w } = await workerAnswers('I need README.md.', {
+      notify: 'off', requested: ['README.md'], task: { runs: [runBy('ag1', ISO)] },
+      before: x => { x.$.agents.followUp = async () => { throw new Error('session closed') } },
+    })
+    workers.clear()
+    const said = await allowAskedFiles(w.$, 'T-1', true)
+    expect(said).toMatch(/files allowed \(README\.md\); back to work/)
+    const t = find(await load(w.$), 'T-1')!
+    expect(t.status).toBe('todo')
+    expect(t.files).toContain('README.md')
+    expect(workers.size).toBe(0)
+  } finally {
+    askedWorkers.clear()
+    workers.clear()
+    cleanUp()
+  }
+  try {
+    const { f } = await gitRequested('git push origin main', async () => undefined, x => { x.$.agents.followUp = async () => ({ isDelivered: false }) })
+    const said = await allowAskedFiles(f.$, 'T-1', true)
+    expect(said).toMatch(/git command allowed \(git push origin main\); back to work/)
+    const t = find(await load(f.$), 'T-1')!
+    expect(t.status).toBe('todo')
+    expect(t.git_allows).toEqual([{ command: 'git push origin main' }])
+  } finally {
+    askedWorkers.clear()
+    workers.clear()
+    cleanUp()
+  }
+})
+
+test('T-2112: on a host whose follow-up only reads (Node) a grant sends nothing: a new worker starts on try 1', async () => {
+  const cases = [
+    { ask: makeAsk('symcc', 'T-1 needs to change files outside its list: README.md. Allow them?', ISO, { files: ['README.md'] }), note: 'files outside its list' },
+    { ask: makeAsk('symcc', 'T-1 wants to run git foo. Allow it?', ISO, { git: { command: 'git foo', reason: 'why' } }), note: 'a git command to allow' },
+  ]
+  for (const c of cases) {
+    try {
+      const w = await grantWorld(c.ask, c.note)
+      askedWorkers.set('T-1', { agentId: 'agent-ask', attempts: 1, worktree: '/wt', branch: 'symcc/T-1' })
+      const sent: [string, string][] = []
+      followedInto(w, sent)
+      w.$.agents.followUpReadsOnly = true
+      const said = await allowAskedFiles(w.$, 'T-1', true)
+      expect(said).not.toMatch(/same worker/)
+      expect(sent).toEqual([])
+      expect(workers.size).toBe(0)
+      expect(askedWorkers.has('T-1')).toBe(false)
+      const back = find(await load(w.$), 'T-1')!
+      expect(back.status).toBe('todo')
+      const { t } = await startedT1({ ...restartFields(back), files: back.files, git_allows: back.git_allows })
+      expect(t.attempts).toBe(1)
+      expect(t.runs!.length).toBe(1)
+      expect(workerIdOf(t)).toBe('ag1')
+    } finally {
+      S.driving = false
+      askedWorkers.clear()
+      workers.clear()
+      cleanUp()
+    }
+  }
 })
 
 test('T-2111: a hand-back that asks (a question, or files outside its list) starts no debrief; a plain one still does', async () => {

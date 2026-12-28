@@ -26,16 +26,22 @@
 //       most 20 s for it; with no cloudflared it starts anyway and says how to install it. --local keeps it off.
 //       T-2078: --open opens the 127.0.0.1 link (never a LAN or tunnel one) in the default browser once it is up;
 //       bin/symcc (`symcc web [folder]`) passes it unless --no-open.
+//       T-2103: the link stays the same from start to start: with no --port (or token) given, the project's saved ones in
+//       <project>/.symcc/web-link.json ({"token","port"}, mode 0600; made on the first start) are used. A busy saved
+//       port gives a free one, saved, and one log line saying the link changed. The board's New link (or --new-link,
+//       which prints the new link and exits; a running board takes it within a second) makes a new token on the same
+//       port and closes every tab on the old one.
 
 import { spawn } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
-import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
+import { chmod, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
+import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EditorAction, EditorSettings, ExtensionToWebview } from '../vscode/contract'
 import { Engine } from '../vscode/extension/src/engine'
-import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebEvent } from './web-front'
+import { LAN_WARNING, newToken, reportPageIn, startWebFront, type Network, type WebBackend, type WebEvent } from './web-front'
 import { missingLine, readTunnelSetting, setTunnelSetting, startTunnel, TUNNEL_MARK, TUNNEL_NOTE, TUNNEL_WAIT_MS, TUNNEL_WARNING, tunnelOn, type Tunnel } from './web-tunnel'
 import { agentsNote, optionOf, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue, type WebSettings } from './web-settings'
 
@@ -84,6 +90,10 @@ export type WebOptions = {
   open?: boolean
   /** T-2078: what opens a link (default: openInBrowser; tests: a fake) */
   opener?: (url: string, log: (line: string) => void) => void
+  /** T-2103, the command line only: give the project's board a new token (its port kept), print the link, and exit (--new-link) */
+  newLink?: boolean
+  /** T-2103: how often the running board reads web-link.json for a new token (default 1 s; tests) */
+  linkCheckMs?: number
 }
 
 /** T-2078: the command that opens a link in the default browser on this platform: open, start or xdg-open. */
@@ -125,13 +135,72 @@ export async function writeWebSettings(file: string, set: WebSettings): Promise<
 }
 /** What a running server keeps in its --info file (/symcc-web reads it): who it is, where, and the URLs it printed. */
 export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number }
+
+/** T-2103: a project's web board link, kept between starts in <project>/.symcc/web-link.json so a saved phone link keeps working. */
+export type WebLink = { token?: string; port?: number }
+export const webLinkFile = (root: string) => join(root, '.symcc', 'web-link.json')
+const goodToken = (t: unknown): t is string => typeof t === 'string' && /^[A-Za-z0-9_-]{16,256}$/.test(t)
+const goodPort = (p: unknown): p is number => typeof p === 'number' && Number.isInteger(p) && p > 0 && p < 65536
+
+/** T-2103: the saved link of the project at `root` (a missing, unreadable or wrong file, or field, is none). */
+export async function readWebLink(root: string): Promise<WebLink> {
+  try {
+    const j = JSON.parse(await readFile(webLinkFile(root), 'utf8')) as Record<string, unknown>
+    return { ...(goodToken(j.token) ? { token: j.token } : {}), ...(goodPort(j.port) ? { port: j.port } : {}) }
+  } catch {
+    return {}
+  }
+}
+
+/** T-2103: saves `link` whole for the project at `root`: a temp file (only its owner may read it) renamed over the file. */
+export async function writeWebLink(root: string, link: WebLink): Promise<void> {
+  const file = webLinkFile(root)
+  mkdirSync(dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+  try {
+    await writeFile(tmp, `${JSON.stringify(link)}\n`, { mode: 0o600 })
+    await chmod(tmp, 0o600)
+    await rename(tmp, file)
+  } catch (e) {
+    await unlink(tmp).catch(() => {})
+    throw e
+  }
+}
+
+/** T-2103: `serve-web --new-link`: a new token for the project (its port kept); a running board takes it within a second. */
+export async function newWebLink(root: string): Promise<WebLink> {
+  const real = await realpath(resolve(root))
+  const link = { ...(await readWebLink(real)), token: newToken() }
+  await writeWebLink(real, link)
+  return link
+}
+
+/** T-2103: whether some program already answers on 127.0.0.1:`port` (or ::1): then the saved port is busy, even where a listen on :: would work */
+export async function portAnswers(port: number): Promise<boolean> {
+  const at = (host: string) =>
+    new Promise<boolean>(done => {
+      const s = connect({ host, port })
+      const end = (yes: boolean) => {
+        clearTimeout(timer)
+        s.destroy()
+        done(yes)
+      }
+      const timer = setTimeout(() => end(false), 500)
+      s.once('connect', () => end(true))
+      s.once('error', () => end(false))
+    })
+  return (await Promise.all([at('127.0.0.1'), at('::1')])).some(Boolean)
+}
+
+/** T-2103: how often a running board reads web-link.json for a token `--new-link` wrote */
+const LINK_CHECK_MS = 1000
 export type WebServer = {
-  /** the 127.0.0.1 URL, with the token */
-  url: string
+  /** the 127.0.0.1 URL, with the token (T-2103: the token now, after a New link) */
+  readonly url: string
   /** every URL that reaches the board, with the token: 127.0.0.1 first, then one per LAN address (IPv4 before IPv6) */
   urls: () => string[]
   port: number
-  token: string
+  readonly token: string
   /** the address listened on: 127.0.0.1 with local, else :: (or 0.0.0.0 where there is no IPv6) */
   address: string
   /** T-2027: the lines under the URLs: the LAN warning when other devices can reach it, and the tunnel's */
@@ -286,30 +355,78 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     },
   )
 
-  const front = await startWebFront(
-    {
-      state: () => engine.state,
-      send: line => engine.send(line),
-      onEvent: on => void listeners.add(on),
-      editorInfo,
-      restart: () => engine.restart(),
-      setting: changeSetting,
-      openFile,
-      readFile: projectText,
-      reportPage: reportPageIn(root),
+  const backend: WebBackend = {
+    state: () => engine.state,
+    send: line => engine.send(line),
+    onEvent: (on: (e: WebEvent) => void) => void listeners.add(on),
+    editorInfo,
+    restart: () => engine.restart(),
+    setting: changeSetting,
+    openFile,
+    readFile: projectText,
+    reportPage: reportPageIn(root),
+    // T-2103: the page's New link: saved first (a failure keeps the old one), then the front closes every tab
+    newLink: async (t: string) => {
+      gone.add(known)
+      known = t
+      await writeWebLink(root, { ...(await readWebLink(root)), token: t, port: front.port })
+      log(`a new link was made on the board; phones with the old link lose access: ${linkAt(t)}`)
+      setTimeout(() => o.onLinks?.(), 0)
     },
-    {
-      page,
-      webview,
-      ...(o.port !== undefined ? { port: o.port } : {}),
-      ...(o.local !== undefined ? { local: o.local } : {}),
-      ...(o.network ? { network: o.network } : {}),
-      ...(o.token !== undefined ? { token: o.token } : {}),
-      // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
-      notified: join(root, '.symcc', 'notified.json'),
-      log,
-    },
-  )
+  }
+  const frontOptions = (port: number | undefined, token: string | undefined) => ({
+    page,
+    webview,
+    ...(port !== undefined ? { port } : {}),
+    ...(o.local !== undefined ? { local: o.local } : {}),
+    ...(o.network ? { network: o.network } : {}),
+    ...(token !== undefined ? { token } : {}),
+    // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
+    notified: join(root, '.symcc', 'notified.json'),
+    log,
+  })
+  // T-2103: with no --port or token given, this project's saved ones, so its link stays the same from start to start
+  const saved = o.port === undefined || o.token === undefined ? await readWebLink(root) : {}
+  const token = o.token ?? saved.token ?? newToken()
+  let known = token
+  // tokens this board left behind: a file read that started before a New link never brings one back
+  const gone = new Set<string>()
+  const linkAt = (t: string) => `http://127.0.0.1:${front.port}/?token=${t}`
+  const savedPort = o.port === undefined ? saved.port : undefined
+  let front: Awaited<ReturnType<typeof startWebFront>>
+  const heard = new Set(listeners)
+  try {
+    // a program on 127.0.0.1 alone doesn't stop a listen on :: (macOS), yet would get the 127.0.0.1 link and its token
+    if (savedPort !== undefined && (await portAnswers(savedPort))) throw Object.assign(new Error(`port ${savedPort} is in use`), { code: 'EADDRINUSE' })
+    front = await startWebFront(backend, frontOptions(o.port ?? savedPort, token))
+  } catch (e) {
+    if (savedPort === undefined || (e as { code?: unknown })?.code !== 'EADDRINUSE') throw e
+    // the front that couldn't listen hears nothing more
+    for (const l of [...listeners]) if (!heard.has(l)) listeners.delete(l)
+    front = await startWebFront(backend, frontOptions(0, token))
+    log(`port ${savedPort} (this project's saved one) is busy, so the link changed: ${front.url}`)
+  }
+  if (o.token === undefined || o.port === undefined) {
+    const keep: WebLink = { ...saved, ...(o.token === undefined ? { token } : {}), ...(o.port === undefined ? { port: front.port } : {}) }
+    if (keep.token !== saved.token || keep.port !== saved.port)
+      await writeWebLink(root, keep).catch((e: Error) => log(`couldn't save the link in ${webLinkFile(root)}: ${e.message}`))
+  }
+  let closed: Promise<void> | undefined
+  // T-2103: a token `serve-web --new-link` wrote is taken here, with the board running
+  const linkCheck =
+    o.token === undefined
+      ? setInterval(() => {
+          void readWebLink(root).then(l => {
+            if (!l.token || l.token === known || gone.has(l.token) || closed) return
+            gone.add(known)
+            known = l.token
+            front.setToken(l.token)
+            log(`the link was changed (serve-web --new-link); phones with the old link lose access: ${front.url}`)
+            o.onLinks?.()
+          })
+        }, o.linkCheckMs ?? LINK_CHECK_MS)
+      : undefined
+  ;(linkCheck as unknown as { unref?: () => void } | undefined)?.unref?.()
   engine.start()
 
   // T-2027: the link from anywhere, when the setting or --tunnel asks for it
@@ -341,15 +458,28 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
   // T-2078: the link for this computer only: a LAN or tunnel link would leave the token on another address
   if (o.open) (o.opener ?? openInBrowser)(front.url, log)
 
-  let closed: Promise<void> | undefined
   const close = () =>
     (closed ??= (async () => {
+      if (linkCheck) clearInterval(linkCheck)
       await tunnel?.stop()
       await front.close()
       await engine.stop()
       await saving
     })())
-  return { url: front.url, urls: front.urls, port: front.port, token: front.token, address: front.address, warning, ...(tunnel ? { tunnel } : {}), close }
+  return {
+    get url() {
+      return front.url
+    },
+    urls: front.urls,
+    port: front.port,
+    get token() {
+      return front.token
+    },
+    address: front.address,
+    warning,
+    ...(tunnel ? { tunnel } : {}),
+    close,
+  }
 }
 
 /** A startWebServer failure as the one line the command prints: what to fix, no stack trace. */
@@ -361,7 +491,7 @@ export function startupError(e: unknown, o: WebOptions): string {
   return `symcc web: ${typeof err.message === 'string' ? err.message : String(e)}`
 }
 
-export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--tunnel] [--open] [--set-tunnel on|off] [--background] [serve options]'
+export const USAGE = 'usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--tunnel] [--open] [--set-tunnel on|off] [--new-link] [--background] [serve options]'
 
 /** The command line as WebOptions, or the line to print instead; --root defaults to `cwd` (the current folder). */
 export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptions | string {
@@ -386,6 +516,7 @@ export function parseArgs(argv: string[], cwd: string = process.cwd()): WebOptio
     else if (a === '--owner-check-ms') o.ownerCheckMs = Number(value())
     else if (a === '--tunnel') o.tunnel = true
     else if (a === '--open') o.open = true
+    else if (a === '--new-link') o.newLink = true
     else if (a === '--set-tunnel') {
       const v = value()
       if (v !== 'on' && v !== 'off') return 'symcc web: --set-tunnel takes on or off'
@@ -543,6 +674,17 @@ if (isMain()) {
     }
     process.stdout.write(`${said}\n`)
     process.exit(0)
+  }
+  if (o.newLink) {
+    try {
+      const link = await newWebLink(o.root)
+      const where = link.port ? `http://127.0.0.1:${link.port}/?token=${link.token}` : `?token=${link.token} (the port comes at the board's first start)`
+      process.stdout.write(`symcc web: a new link: ${where}\nPhones with the old link lose access; a running board takes it within a second.\n`)
+      process.exit(0)
+    } catch (e) {
+      process.stderr.write(`${startupError(e, o)}\n`)
+      process.exit(2)
+    }
   }
   if (o.background) {
     let r: { lines: string[]; code: number }

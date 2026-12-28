@@ -456,6 +456,17 @@ test('T-690, T-2110: the tab row has Live (l), Tasks, Scouts, Memory (y) and Set
   expect(listKeys().map(h => h.key)).toContain('l t s y c')
 })
 
+test('T-2115: a tab row too narrow for any form with words shows only the keys; wider widths keep their words', () => {
+  const tabs = LIVE_TABS.map(t => ({ key: t.key, label: t.label, short: t.short, count: t.key === 't' ? 120 : t.key === 's' ? 3 : undefined }))
+  for (const w of [39, 30, 19, 5, 1]) {
+    const r = tabRow(tabs, w)
+    expect([w, r.labels, r.gap]).toEqual([w, ['[l]', '[t]', '[s]', '[y]', '[c]'], '│'])
+  }
+  expect(tabRow(tabs, 40).labels).toEqual(['[l]Live', '[t]Tasks', '[s]Scouts', '[y]Mem', '[c]Set'])
+  expect(tabRow(tabs, 49).labels).toEqual(['[l]Live', '[t]Tasks', '[s]Scouts', '[y]Memory', '[c]Settings'])
+  expect(tabRow(tabs, 80).labels).toEqual(['[l]: Live', '[t]: Tasks (120)', '[s]: Scouts (3)', '[y]: Memory', '[c]: Settings'])
+})
+
 const liveView = (tasks: unknown[], checker = true) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['npm test'] }], driving: true, checker, max_parallel: 3 } })
 
 /** T-786: the tasks that wait for nobody (▍Needs you has its own tests, src/tests/live-needs.test.tsx). */

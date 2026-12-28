@@ -157,6 +157,15 @@ export const ANSWER_TEXT = (answer: string) => `The owner answered your question
 /** T-1244: the timeline line of a try that went on with the same worker after the owner's answer. */
 export const ANSWER_SAME_WORKER_LINE = "the owner's answer went to the same worker"
 
+/** T-2112: what a worker that asked for files outside its list is sent once they are allowed. */
+export const FILES_ALLOWED_TEXT = (files: readonly string[]) => `The files you asked for are allowed now: ${files.join(', ')}. Carry on from where you stopped.`
+
+/** T-2112: what a worker whose git command was refused is sent once the owner allows that command. */
+export const GIT_ALLOWED_TEXT = (command: string) => `The git command you asked for is allowed now: \`${command.trim()}\`. Carry on from where you stopped.`
+
+/** T-2112: the timeline line of a try that went on with the same worker after its file or git request was allowed. */
+export const ALLOWED_SAME_WORKER_LINE = 'allowed; the same worker carries on'
+
 /** The line of a note sent to a running worker. */
 export const noteSteeredLine = (_note: string) => NOTE_LINE
 
