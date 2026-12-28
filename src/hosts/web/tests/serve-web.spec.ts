@@ -2,13 +2,14 @@
 // webview's ready posted in gets the board's view back on the event stream.
 import { afterAll, expect, test } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { emptyBoard } from '../../../engine/engine'
 import { agentsNote, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue } from '../web-settings'
-import { LAN_WARNING, machineNetwork, parseArgs, parseWebInfo, startLines, startupError, startWebServer, type WebOptions, type WebServer } from '../serve-web'
+import { LAN_WARNING, machineNetwork, newWebLink, parseArgs, parseWebInfo, startLines, startupError, startWebServer, webLinkFile, type WebOptions, type WebServer } from '../serve-web'
 
 // Bun's fetch and TextDecoder, typed here only: a global declaration would reach the engine's own code too
 type WebResponse = {
@@ -18,7 +19,7 @@ type WebResponse = {
   body: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> } } | null
 }
 const { fetch, TextDecoder, AbortSignal } = globalThis as unknown as {
-  fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: unknown }) => Promise<WebResponse>
+  fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; signal?: unknown; keepalive?: boolean }) => Promise<WebResponse>
   TextDecoder: new () => { decode(bytes?: Uint8Array, options?: { stream: boolean }): string }
   AbortSignal: { timeout(ms: number): unknown }
 }
@@ -60,7 +61,8 @@ async function start(more: Partial<WebOptions> = {}): Promise<WebServer> {
 type Event = { event: string; data: Record<string, unknown> }
 /** The event stream as a list that fills as events come, and a wait for the first event that fits. */
 async function stream(base: string, token: string, client: string) {
-  const res = await fetch(`${base}/events?token=${token}&client=${client}`)
+  // T-2103: a connection of its own: a board started again keeps its port, and a pooled one could still be the old board's
+  const res = await fetch(`${base}/events?token=${token}&client=${client}`, { keepalive: false })
   expect(res.status).toBe(200)
   const events: Event[] = []
   // T-2032: the front sends the view whole once, then patches; rebuild each into the whole view, as the page does
@@ -644,3 +646,155 @@ test("T-1976: /report-page serves a formatted report page from the project's rep
   // and the next page is served as ever
   expect((await page('.symcc/reports/T-7-try-2.html')).status).toBe(200)
 }, 120_000)
+
+// ---------------- T-2103: the same link and token per project, and a New link ----------------
+
+/** A board for `root` with no serve behind it (the link is all these tests look at), closed by the test. */
+async function linkBoard(root: string, state: string, more: Partial<WebOptions> = {}): Promise<WebServer> {
+  const web = await startWebServer({ root, node: join(state, 'no-such-node'), args: ['--state-dir', state], settings: join(state, 'web-settings.json'), log: () => undefined, ...more })
+  servers.push(web)
+  return web
+}
+const savedLink = async (root: string) => JSON.parse(await readFile(webLinkFile(root), 'utf8')) as { token?: string; port?: number }
+
+test('T-2103: two starts on the same project give the same token and port, kept in .symcc/web-link.json (only its owner may read it); two projects get different tokens', async () => {
+  const a = await project()
+  const first = await linkBoard(a.root, a.state)
+  const [token, port] = [first.token, first.port]
+  expect(await savedLink(a.root)).toEqual({ token, port })
+  expect((await stat(webLinkFile(a.root))).mode & 0o777).toBe(0o600)
+  await first.close()
+  const again = await linkBoard(a.root, a.state)
+  expect([again.token, again.port, again.url]).toEqual([token, port, `http://127.0.0.1:${port}/?token=${token}`])
+  expect((await fetch(again.url)).status).toBe(200)
+  const b = await project()
+  const other = await linkBoard(b.root, b.state)
+  expect(other.token === token).toBe(false)
+  expect(other.port === port).toBe(false)
+  // a given --port or token is used as ever, and leaves the saved one of that kind alone
+  await again.close()
+  const given = await linkBoard(a.root, a.state, { port: 0 })
+  expect(given.token).toBe(token)
+  expect(await savedLink(a.root)).toEqual({ token, port })
+  // a broken file is no link: a new one is made and saved over it
+  await given.close()
+  await writeFile(webLinkFile(a.root), '{nope')
+  const fresh = await linkBoard(a.root, a.state)
+  expect(fresh.token === token).toBe(false)
+  expect(await savedLink(a.root)).toEqual({ token: fresh.token, port: fresh.port })
+}, 60_000)
+
+test('T-2103: a busy saved port gives a free one, saved, with one plain line that the link changed', async () => {
+  const holder = await project()
+  const busy = await linkBoard(holder.root, holder.state)
+  const { root, state } = await project()
+  await mkdir(join(root, '.symcc'), { recursive: true })
+  const token = 'a'.repeat(48)
+  await writeFile(webLinkFile(root), JSON.stringify({ token, port: busy.port }))
+  const lines: string[] = []
+  const web = await linkBoard(root, state, { log: l => void lines.push(l) })
+  expect(web.port === busy.port).toBe(false)
+  expect(web.token).toBe(token)
+  expect(await savedLink(root)).toEqual({ token, port: web.port })
+  expect(lines.filter(l => l.includes('busy'))).toEqual([`port ${busy.port} (this project's saved one) is busy, so the link changed: http://127.0.0.1:${web.port}/?token=${token}`])
+  // the holder still answers, and the next start takes the new saved port
+  expect((await fetch(busy.url)).status).toBe(200)
+  const port = web.port
+  await web.close()
+  expect((await linkBoard(root, state)).port).toBe(port)
+}, 60_000)
+
+test('T-2103: a saved port another program holds on 127.0.0.1 alone is busy too (its link and token never reach that program)', async () => {
+  const other = createServer((_q, r) => void r.end('OTHER'))
+  await new Promise<void>(done => other.listen(0, '127.0.0.1', done))
+  const held = (other.address() as { port: number }).port
+  try {
+    const { root, state } = await project()
+    await mkdir(join(root, '.symcc'), { recursive: true })
+    await writeFile(webLinkFile(root), JSON.stringify({ token: 'b'.repeat(48), port: held }))
+    const lines: string[] = []
+    const web = await linkBoard(root, state, { log: l => void lines.push(l) })
+    expect(web.port === held).toBe(false)
+    expect(await (await fetch(web.url)).text() === 'OTHER').toBe(false)
+    expect(lines.filter(l => l.includes('busy')).length).toBe(1)
+    expect((await savedLink(root)).port).toBe(web.port)
+  } finally {
+    await new Promise<void>(done => other.close(() => done()))
+  }
+}, 60_000)
+
+test('T-2103: two New link asks at once share one new token: both askers are told it, and it works', async () => {
+  const { root, state } = await project()
+  const lines: string[] = []
+  const web = await linkBoard(root, state, { linkCheckMs: 50, log: l => void lines.push(l) })
+  const [old, port] = [web.token, web.port]
+  const base = `http://127.0.0.1:${port}`
+  const a = await stream(base, old, 'tabA')
+  const b = await stream(base, old, 'tabB')
+  await Promise.all([post(web, 'tabA', { type: 'new-link', id: 1 }), post(web, 'tabB', { type: 'new-link', id: 1 })])
+  const said = await Promise.all([a, b].map(async s => (await s.waitFor(e => e.data.type === 'reply' && e.data.id === 1)).data))
+  expect(said.map(r => r.ok)).toEqual([true, true])
+  expect(said[0]!.text).toBe(said[1]!.text)
+  for (let until = Date.now() + 5000; web.token === old && Date.now() < until; ) await new Promise<void>(done => setTimeout(done, 50))
+  expect(String(said[0]!.text)).toBe(web.url)
+  expect((await fetch(String(said[0]!.text))).status).toBe(200)
+  expect((await savedLink(root)).token).toBe(web.token)
+  await new Promise<void>(done => setTimeout(done, 300))
+  expect(lines.filter(l => l.includes('--new-link')).length).toBe(0)
+  await a.stop()
+  await b.stop()
+}, 60_000)
+
+test('T-2103: New link makes a new token on the same port, saved; the old token is refused and its tabs are closed; the next start keeps it', async () => {
+  const { root, state } = await project()
+  const web = await linkBoard(root, state)
+  const [old, port] = [web.token, web.port]
+  const base = `http://127.0.0.1:${port}`
+  const s = await stream(base, old, 'tab1')
+  const other = await stream(base, old, 'tab2')
+  // a third tab's own stream, read to its end: the New link closes it
+  const raw = (await fetch(`${base}/events?token=${old}&client=tab5`)).body!.getReader()
+  const ended = (async () => {
+    for (;;) if ((await raw.read().catch(() => ({ done: true }))).done) return true
+  })()
+  expect((await post(web, 'tab1', { type: 'new-link', id: 1 })).status).toBe(204)
+  const reply = (await s.waitFor(e => e.data.type === 'reply' && e.data.id === 1)).data
+  expect(reply.ok).toBe(true)
+  const next = String(reply.text).replace(`${base}/?token=`, '')
+  expect(String(reply.text)).toBe(`${base}/?token=${next}`)
+  expect(next === old).toBe(false)
+  expect(other.events.some(e => e.data.type === 'reply')).toBe(false)
+  for (let until = Date.now() + 5000; web.token === old && Date.now() < until; ) await new Promise<void>(done => setTimeout(done, 50))
+  expect([web.token, web.port, web.url]).toEqual([next, port, `${base}/?token=${next}`])
+  expect(await Promise.race([ended, new Promise<boolean>(done => setTimeout(() => done(false), 5000))])).toBe(true)
+  expect((await fetch(`${base}/?token=${old}`)).status).toBe(403)
+  expect((await fetch(`${base}/events?token=${old}&client=tab3`)).status).toBe(403)
+  expect((await fetch(`${base}/?token=${next}`)).status).toBe(200)
+  expect(await savedLink(root)).toEqual({ token: next, port })
+  await s.stop()
+  await other.stop()
+  // the next ask on the new link is answered as ever
+  const after = await stream(base, next, 'tab4')
+  expect((await post(web, 'tab4', { type: 'read-file', id: 2, path: 'gone.md' })).status).toBe(204)
+  expect((await after.waitFor(e => e.data.type === 'reply' && e.data.id === 2)).data.ok).toBe(false)
+  await after.stop()
+  await web.close()
+  const again = await linkBoard(root, state)
+  expect([again.token, again.port]).toEqual([next, port])
+}, 60_000)
+
+test('T-2103: serve-web --new-link saves a new token (port kept); a running board takes it and refuses the old one', async () => {
+  expect((parseArgs(['--new-link']) as WebOptions).newLink).toBe(true)
+  const { root, state } = await project()
+  const lines: string[] = []
+  const web = await linkBoard(root, state, { linkCheckMs: 50, log: l => void lines.push(l) })
+  const [old, port] = [web.token, web.port]
+  const link = await newWebLink(root)
+  expect(link.port).toBe(port)
+  expect(link.token === old).toBe(false)
+  for (let until = Date.now() + 5000; web.token === old && Date.now() < until; ) await new Promise<void>(done => setTimeout(done, 50))
+  expect([web.token, web.port]).toEqual([link.token!, port])
+  expect((await fetch(`http://127.0.0.1:${port}/?token=${old}`)).status).toBe(403)
+  expect((await fetch(web.url)).status).toBe(200)
+  expect(lines.filter(l => l.includes('--new-link')).length).toBe(1)
+}, 60_000)

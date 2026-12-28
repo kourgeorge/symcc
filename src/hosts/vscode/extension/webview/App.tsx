@@ -721,6 +721,7 @@ function PhoneHead({
               ))}
             </ul>
             {webBoard && <DeviceSoundMenu />}
+            {webBoard && !boundTo() && <NewLink onSay={onSay} />}
             <UpdateButton update={update} editor={editor} running={view.counts.running} asking={updateAsking} onAsking={onUpdateAsking} />
           </div>
         )}
@@ -960,7 +961,38 @@ export function NetworkCard({ problem, onSay, web = webBoard }: { problem: Netwo
             The log is in <code>&lt;project&gt;/.symcc/web.log</code> on the board's machine.
           </p>
         )}
+        {web && !boundTo() && <NewLink onSay={onSay} />}
       </div>
+    </div>
+  )
+}
+
+/** T-2103: the web board's words for New link */
+export const NEW_LINK_CONFIRM = 'Phones with the old link lose access'
+
+/**
+ * T-2103: the web board's "New link" (its own board only, never one bound to an editor's chat): after a short confirm,
+ * a new token on the same port; this tab goes on at its new link, every other tab must open the new link.
+ */
+export function NewLink({ onSay, go = to => globalThis.location?.replace(to) }: { onSay: Say; go?: (url: string) => void }) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const make = () => {
+    setAsking(false)
+    setBusy(true)
+    ask({ type: 'new-link' })
+      .then(to => go(to), (err: Error) => onSay(err.message, true))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div className="new-link">
+      {asking ? (
+        <Confirm text={`${NEW_LINK_CONFIRM}.`} yes="New link" onYes={make} onNo={() => setAsking(false)} />
+      ) : (
+        <Button secondary disabled={busy} onClick={() => setAsking(true)} {...(busy ? { icon: 'loading', iconSpin: true } : {})}>
+          New link
+        </Button>
+      )}
     </div>
   )
 }

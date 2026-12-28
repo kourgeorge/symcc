@@ -92,6 +92,14 @@ declare module 'node:http' {
   export function createServer(fn: (req: IncomingMessage, res: ServerResponse) => void): Server
 }
 
+declare module 'node:net' {
+  export function connect(options: { host: string; port: number }): {
+    once(event: 'connect', fn: () => void): void
+    once(event: 'error', fn: (err: Error) => void): void
+    destroy(): void
+  }
+}
+
 declare module 'node:crypto' {
   export function randomBytes(n: number): { toString(encoding: 'hex' | 'base64'): string }
 }
@@ -99,7 +107,9 @@ declare module 'node:crypto' {
 declare module 'node:fs/promises' {
   export function readFile(path: string): Promise<Uint8Array>
   export function readFile(path: string, encoding: 'utf8'): Promise<string>
-  export function writeFile(path: string, text: string, encoding?: 'utf8'): Promise<void>
+  export function writeFile(path: string, text: string, encoding?: 'utf8' | { mode?: number }): Promise<void>
+  export function chmod(path: string, mode: number): Promise<void>
+  export function stat(path: string): Promise<{ mode: number }>
   export function realpath(path: string): Promise<string>
   export function rename(from: string, to: string): Promise<void>
   export function unlink(path: string): Promise<void>
