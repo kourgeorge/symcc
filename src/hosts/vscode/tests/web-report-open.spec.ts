@@ -3,7 +3,7 @@
 // writes the page but opens nothing on this machine (the tab opens its own, maybe on a phone), and its reply has no
 // "opened in your browser". The editor's own webview asks the same and the engine still opens it.
 import { afterAll, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +14,7 @@ import type { ToWebview } from '../protocol'
 import { CURSOR_FEATURES, openCursorSession, type CursorSession } from '../session'
 import { fakeSdk } from './fake-sdk'
 import { load, locked, saveBoard } from '../../../engine/app/store'
-import { startWebFront, type WebEvent, type WebFront } from '../../web/web-front'
+import { reportPageIn, startWebFront, type WebEvent, type WebFront } from '../../web/web-front'
 
 type WebResponse = {
   status: number
@@ -170,7 +170,7 @@ test("T-1999: a web tab's \"Open formatted\" (and /symcc-task T-n report N typed
   await tab.stop()
 }, 60_000)
 
-test('T-2003: /symcc-stats html with opens: false (a web tab) writes stats.html and answers its path only, opening nothing here; without it, it still opens', async () => {
+test('T-2003, T-2138: /symcc-stats html with opens: false (a web tab) writes stats.html and answers a link to it, opening nothing here; without it, it still opens', async () => {
   const repo = await mkdtemp(join(tmpdir(), 'symcc-stats-open-'))
   dirs.push(repo)
   await git(repo, 'init', '-q', '-b', 'main')
@@ -190,9 +190,10 @@ test('T-2003: /symcc-stats html with opens: false (a web tab) writes stats.html 
   await s.command('symcc-init')
   await s.tool('add', { title: 'Count me', details: 'Done when: x.', why: 'a test', origin_by: 'owner' })
 
-  // from a web tab: the page is written, its path answered, nothing opens on this machine
+  // from a web tab: the page is written, the answer links to it as the web board serves it (no path here), nothing opens
   const web = await s.command('symcc-stats', 'html', { opens: false })
-  expect(web).toContain('/.symcc/stats.html')
+  expect(decodeURIComponent(/\]\(\/report-page\?file=([^)]+)\)/.exec(web)?.[1] ?? '').endsWith('/.symcc/stats.html')).toBe(true)
+  expect(web).not.toContain('written to')
   expect(web).not.toContain('opened in your browser')
   expect(web).not.toContain('open it in your browser')
   expect(opened).toEqual([])
@@ -206,4 +207,81 @@ test('T-2003: /symcc-stats html with opens: false (a web tab) writes stats.html 
   // and a web tab's next ask still opens nothing
   expect(await s.command('symcc-stats', 'html', { opens: false })).not.toContain('opened in your browser')
   expect(opened.length).toBe(1)
+}, 60_000)
+
+test("T-2138: /symcc html and /symcc-stats html typed in a web tab answer an Open link (no path here) that the web board serves; the editor's own webview still opens the file", async () => {
+  const repo = await realpath(await mkdtemp(join(tmpdir(), 'symcc-page-open-')))
+  const webview = await mkdtemp(join(tmpdir(), 'symcc-page-open-view-'))
+  dirs.push(repo, webview)
+  await writeFile(join(webview, 'webview.js'), '')
+  await git(repo, 'init', '-q', '-b', 'main')
+  await writeFile(join(repo, '.gitignore'), '.symcc/\n')
+  await git(repo, 'add', '.')
+  await git(repo, 'commit', '--no-verify', '-qm', 'init')
+  const s = await openCursorSession({ root: repo, sdk: fakeSdk(async () => ({ status: 'finished', result: 'ok' })), pluginRoot: PLUGIN_ROOT, sessionId: 'page-open', features: CURSOR_FEATURES })
+  sessions.push(s)
+  const opened: string[][] = []
+  const run = s.host.run.bind(s.host)
+  Object.assign(s.host, {
+    run: async (argv: readonly string[], init?: Parameters<typeof run>[1]) => {
+      if (opensBrowser(argv)) return (opened.push([...argv]), { exitCode: 0, stdout: '', stderr: '' })
+      return run(argv, init)
+    },
+  })
+  await s.command('symcc-init')
+  await s.tool('add', { title: 'Show me on the phone', details: 'Done when: x.', why: 'a test', origin_by: 'owner' })
+  let on: (e: WebEvent) => void = () => undefined
+  const panel: ToWebview[] = []
+  const b = openBoard({
+    session: () => s,
+    root: repo,
+    agents: 'cursor',
+    choices: [],
+    proxy: '',
+    toWebview: m => {
+      panel.push(m)
+      on({ kind: 'webview', message: m })
+    },
+    editor: () => undefined,
+  })
+  await b.start()
+  const state: EngineState = { state: 'ready' }
+  const send = (line: ExtensionLine) => {
+    if (line.op === 'webview') void b.fromWebview(line.message as never, line.surface, { web: line.web === true })
+  }
+  const front = await startWebFront({ state: () => state, send, onEvent: l => void (on = l), reportPage: reportPageIn(repo) }, { page: '<html>{{NONCE}}</html>', webview, local: true, log: () => undefined })
+  fronts.push(front)
+  const base = `http://127.0.0.1:${front.port}`
+  const post = (m: unknown) => fetch(`${base}/post?token=${front.token}&client=tab1`, { method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify(m) })
+  const tab = await stream(base, front.token, 'tab1')
+  const replyOf = async (id: number) => (await tab.waitFor(e => e.data.type === 'reply' && e.data.id === id)).data as { ok: boolean; text: string }
+  const get = (href: string) => fetch(`${base}${href}&token=${front.token}`) as Promise<WebResponse & { headers: { get(n: string): string | null }; text(): Promise<string> }>
+
+  for (const [id, text, file, words] of [[1, '/symcc html', 'board.html', 'Show me on the phone'], [2, '/symcc-stats html', 'stats.html', '<svg']] as const) {
+    expect((await post({ type: 'send', id, text })).status).toBe(204)
+    const said = (await replyOf(id)).text
+    const href = /\[Open\]\((\/report-page\?file=[^)]+)\)/.exec(said)?.[1]
+    expect([text, href]).toEqual([text, `/report-page?file=${encodeURIComponent(join(repo, '.symcc', file))}`])
+    expect(said).not.toContain(`${repo}/`)
+    expect(said).not.toContain('in your browser')
+    const page = await get(href!)
+    expect([text, page.status]).toEqual([text, 200])
+    expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    expect(page.headers.get('content-security-policy')).toContain("default-src 'none'")
+    expect(await page.text()).toContain(words)
+  }
+  expect(opened).toEqual([])
+  // only those pages under .symcc/: its other files and anything outside are still not found
+  await writeFile(join(repo, 'page.html'), 'not a page')
+  for (const f of [join(repo, '.symcc', 'board.json'), join(repo, 'page.html'), join(repo, '.symcc', 'other.html'), '.symcc/reports/../board.json'])
+    expect([f, (await get(`/report-page?file=${encodeURIComponent(f)}`)).status]).toEqual([f, 404])
+
+  // the editor's own webview (no web mark): the engine opens the file on this machine and names its path, as before
+  await b.fromWebview({ type: 'send', id: 3, text: '/symcc html' }, 'panel')
+  for (let i = 0; i < 200 && !panel.some(m => m.type === 'reply' && m.id === 3); i++) await pause(20)
+  const editor = panel.find(m => m.type === 'reply' && m.id === 3) as { text: string } | undefined
+  expect(editor?.text.split('\n')[0]).toBe(join(repo, '.symcc', 'board.html'))
+  expect(editor?.text).toContain('opened in your browser')
+  expect(opened.length).toBe(1)
+  await tab.stop()
 }, 60_000)

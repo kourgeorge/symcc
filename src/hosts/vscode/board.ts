@@ -89,6 +89,9 @@ export type BoardOptions = {
   checkProvider?: (p: Provider, what: 'models' | 'test', model?: string) => Promise<ProviderCheck>
 }
 
+/** T-2138: how a command from a web board's tab runs: the engine's plain `web` flag (and `opens: false`, as before) */
+const FROM_WEB = { opens: false, web: true }
+
 export type Board = {
   /** loads what was kept, then tells the session the lead's settings and lists the models and the slash commands */
   start: () => Promise<void>
@@ -224,7 +227,7 @@ export function openBoard(o: BoardOptions): Board {
    */
   const sendLead = async (text: string, images: readonly ChatImage[] = [], queue = false, web = false) => {
     const key = addChat('owner', text, images.length ? { images: images.map(i => `data:${i.mimeType};base64,${i.data}`) } : {})
-    const a = await s().message(text, images, queue, web ? { opens: false } : {})
+    const a = await s().message(text, images, queue, web ? FROM_WEB : {})
     if (a.sent === 'steered' || a.sent === 'queued') markChat(key, { sent: a.sent })
     if (typeof a.said === 'string') addChat('note', a.said)
     return a.said ?? ''
@@ -486,7 +489,7 @@ export function openBoard(o: BoardOptions): Board {
       if (!note) throw new Error(`Note ${m.n} is gone from organizational memory.`)
       return (await confirm(note.ask, 'Delete', note.text)) ? s().forget(note.n, note.key) : ''
     }
-    if (m.type === 'command') return s().command(m.name, m.args ?? '', web ? { opens: false } : {})
+    if (m.type === 'command') return s().command(m.name, m.args ?? '', web ? FROM_WEB : {})
     // T-1976: a report's View in the editor too: a project file's text, read-only (never one outside the project)
     if (m.type === 'read-file') {
       const text = await projectText(m.path)

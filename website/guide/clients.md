@@ -546,7 +546,7 @@ the same mode):
 - **The board as a picture.** Ask for the board as a picture and the lead makes one web page
   (`.symcc/board.html`, no scripts or outside files, fine on a phone, light and dark) with the board tool's
   `view: "html"` and sends the file with the chat's reply tool (Telegram's reply takes files). On the
-  computer, `/symcc html` writes the same page and opens it.
+  computer, `/symcc html` writes the same page and opens it (on the web board, it answers a link that opens it in the browser).
 - **Back at the terminal.** When you next type at the terminal, chat mode goes off.
 
 ## From your phone
@@ -726,6 +726,12 @@ as before. A browser plays sound only after you touch the page, so the first tap
 only while the page is on screen, not while its tab is hidden or the phone is locked, and what it missed is not
 played later. **Sound on this device** (on/off, in the ⋯ menu on a phone and under Settings → Board and alerts;
 on by default, kept in that browser) mutes one browser, e.g. a board open on the computer that already plays.
+
+Pages symcc writes as files open in the browser too, on the device you're using: a task's formatted
+report (**Open formatted**), and `/symcc html` (the board as one page) and `/symcc-stats html` (the stats
+with charts) typed in the board's chat. Those answer an **Open** link instead of a path on the computer, and
+it opens the page in a new tab. Only those pages are served (`.symcc/board.html`, `.symcc/stats.html` and
+`.symcc/reports/`), with no scripts allowed; they don't need any.
 
 #### A host of its own
 

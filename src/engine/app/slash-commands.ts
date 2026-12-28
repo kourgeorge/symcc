@@ -109,16 +109,19 @@ function taskDoLine(id: string, c: TaskDo): string {
 /** What a slash command answers: its text, and whether it is only shown to the owner (not given to the lead). */
 export type CommandAnswer = { text: string; isTextDisplayOnly?: true }
 
-/** How a slash command runs. `opens: false` (T-1999): it came from a web board's tab, which opens pages itself (maybe on
- *  another device), so a page it writes is not opened on this machine and its answer has no "opened" note. */
-export type CommandRun = { opens?: boolean }
+/** How a slash command runs. `web: true` (T-2138): it came from a web board's tab (maybe on a phone), so a page it
+ *  writes is not opened on this machine and its answer links to the page as the web board serves it, not a path here.
+ *  `opens: false` (T-1999): a page it writes is not opened on this machine; alone it still means a web tab. */
+export type CommandRun = { opens?: boolean; web?: boolean }
 
 /**
  * A slash command runs (`command` without the slash, and its arguments). Every one of symcc's starts with its name
  * (see parseCommand): /<name> opens the panel, /<name>-<word> does one thing. null: not symcc's, the host runs it.
  */
 export async function runCommand(host: Host, command: string, args: string, how: CommandRun = {}): Promise<CommandAnswer | null> {
-  const opens = how.opens !== false
+  // T-2138: decided once here: a web tab never opens a page on this machine
+  const web = how.web ?? how.opens === false
+  const opens = !web && how.opens !== false
   if (!commandNames(S.N.name).includes(command)) return null
   const cmd = parseCommand(command, args, S.N.name)
   if (!cmd) return null
@@ -141,7 +144,7 @@ export async function runCommand(host: Host, command: string, args: string, how:
     // /<name>-web (T-1829): starts the web board for this project (or answers the running one's URLs); stop stops it
     if (cmd.kind === 'web') return say(await webBoardCommand(host, cmd.args).catch((err: Error) => `Could not run the web board: ${err.message}`))
     // /<name>-stats: a read-only text report (see statsText); it changes nothing on the board.
-    if (cmd.kind === 'stats') return say(await statsText(host, cmd.args, undefined, false, opens).catch((err: Error) => `Could not build the stats: ${err.message}`))
+    if (cmd.kind === 'stats') return say(await statsText(host, cmd.args, undefined, false, opens, web).catch((err: Error) => `Could not build the stats: ${err.message}`))
     // /<name>-doctor (T-676): checks .<name>/ and git; cleans up only with "fix" (all) or "fix <id> ..." (those)
     return say(await doctor(host, cmd.args).catch((err: Error) => `${S.N.name} doctor failed: ${err.message}`))
   }
@@ -171,7 +174,7 @@ export async function runCommand(host: Host, command: string, args: string, how:
       // T-902: the Live tab's picture as text in the chat, in every client; no panel opens
       return say(await viewText(host, b, 'status'))
     case 'board':
-      return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, opens).catch((err: Error) => `Could not build the board page: ${err.message}`))
+      return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, opens, web).catch((err: Error) => `Could not build the board page: ${err.message}`))
     case 'open':
       // a host with no panel: the text board, as the board tool answers it (or why the board can't be read)
       if (!host.features.panel) return say(loaded.board ? boardText(b, Date.now(), shortHome(S.root, S.home), S.N.name, undefined, { driving: S.driving, chat: !!S.chat }, S.version) : `${loaded.broken} Then try again.`)

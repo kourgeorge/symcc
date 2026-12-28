@@ -652,6 +652,30 @@ test("T-1976: /report-page serves a formatted report page from the project's rep
   expect((await page('.symcc/reports/T-7-try-2.html')).status).toBe(200)
 }, 120_000)
 
+test('T-2138: /report-page also serves the board page and the stats page under .symcc/ (no script allowed), and no other file there', async () => {
+  const { root, state } = await project()
+  await mkdir(join(root, '.symcc'), { recursive: true })
+  await writeFile(join(root, '.symcc', 'board.html'), '<!doctype html><html><body>The board</body></html>\n')
+  await writeFile(join(root, '.symcc', 'stats.html'), '<!doctype html><html><body><svg></svg>The stats</body></html>\n')
+  await writeFile(join(root, '.symcc', 'other.html'), 'not a page')
+  await writeFile(join(root, '.symcc', 'board.json'), '{}')
+  await writeFile(join(root, 'board.html'), 'not the board page')
+  const web = await start({ root, args: ['--state-dir', state] })
+  const base = `http://127.0.0.1:${web.port}`
+  const page = (file: string, token = web.token) => fetch(`${base}/report-page?token=${token}&file=${encodeURIComponent(file)}`)
+  for (const [file, words] of [[join(root, '.symcc', 'board.html'), 'The board'], ['.symcc/stats.html', 'The stats'], ['.symcc/reports/../board.html', 'The board']] as const) {
+    const ok = await page(file)
+    expect([file, ok.status]).toEqual([file, 200])
+    expect(ok.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    expect(ok.headers.get('content-security-policy')).toContain("default-src 'none'")
+    expect(await ok.text()).toContain(words)
+  }
+  for (const file of ['.symcc/other.html', '.symcc/board.json', 'board.html', '.symcc/Board.HTML.md', join(dirname(root), 'board.html')])
+    expect([file, (await page(file)).status]).toEqual([file, 404])
+  expect((await page('.symcc/board.html', 'nope')).status).toBe(403)
+  expect((await page('.symcc/stats.html')).status).toBe(200)
+}, 120_000)
+
 test("T-2127: the page links the tab's icon, and that link gives the website's favicon.svg; it needs the token like the page's other files", async () => {
   const { root, state } = await project()
   const web = await startWebServer({ root, node: join(state, 'no-such-node'), args: ['--state-dir', state], settings: join(state, 'web-settings.json'), log: () => undefined })
