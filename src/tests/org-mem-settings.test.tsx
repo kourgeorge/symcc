@@ -2,8 +2,9 @@
 // at the bottom of the Live tab (no longer from Settings), and its Back returns to the Live tab. It lists org-mem's
 // notes newest first (number, date, text; no task id since T-632); a note can be deleted there (x, then y), on the terminal and in
 // VS Code; /symcc-settings orgmem delete N does the same from the prompt (OpenCode's page sends it). T-2085: on the
-// terminal the Live tab has only a Memory line; m (or Enter on it) opens the Memory page (Lead rules, then the
-// Organizational memory part with "newest [all]", the newest notes, the topics), and the org-mem page opens from there.
+// terminal the Memory page (Lead rules, then the Organizational memory part with "newest [all]", the newest notes, the
+// topics) is the board's Memory tab (T-2110: key y, from any tab; the Live tab has no Memory line), and the org-mem page
+// opens from there.
 import { expect, mock, type Engine } from 'claude-code/testing'
 import { test } from './reset'
 import type { On } from 'claude-code'
@@ -90,8 +91,11 @@ const pageLines = (n: unknown): string[] => {
   }
   return [textOf(x)]
 }
-/** T-2085: m on the terminal Live tab opens the Memory page (its hidden Button). */
-const openMemory = (ui: { press: (k: { key: string }) => Promise<unknown> }) => ui.press({ key: 'live-memory-key' })
+/** T-2110: y opens the terminal Memory tab (the tab row's hidden key Button). */
+const openMemory = (ui: { press: (k: { key: string }) => Promise<unknown> }) => ui.press({ key: 'tab-key-memory' })
+/** T-2110: the terminal tab row's active tab (the bold one). */
+const activeTab = async (ui: { findAll: (q: { type: string }) => Promise<{ key?: unknown; props: Record<string, unknown>; children?: unknown[] }[]> }) =>
+  (await ui.findAll({ type: 'Text' })).filter(t => t.props.bold && /^\[[a-z]\]: /.test(textOf(t))).map(t => textOf(t).replace(/ \(\d+\)$/, ''))
 /** The Memory page's org-mem part's header line (terminal). */
 const omHead = async (ui: { drawn: () => Promise<unknown> }) => pageLines(await ui.drawn()).find(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))
 
@@ -119,11 +123,11 @@ test('T-687: Settings no longer lists org-mem (terminal and VS Code); the Worker
   await vs.unmount()
 })
 
-test('T-687, T-718, T-866, T-2085: the Live tab ends with the Memory line (no org-mem section), m opens the Memory page whose org-mem part has the count and "newest [all]"; [all] opens the page, Back returns to the Memory page, b to the Live tab', async ($, on) => {
+test('T-687, T-718, T-866, T-2085, T-2110: the Live tab has no Memory line and no memory key hint, y opens the Memory tab whose org-mem part has the count and "newest [all]"; [all] opens the page, Back returns to the Memory tab, b to the Tasks tab', async ($, on) => {
   stateOf(on, VIEW)
   fakeOrgMem(on, NOTES)
   const ui = await settings($)
-  // T-866: no "m org-mem" in the footer, no "↑↓ move · Enter open topic" line; T-2085: no org-mem section, one Memory line
+  // T-866: no "m org-mem" in the footer, no "↑↓ move · Enter open topic" line; T-2085: no org-mem section; T-2110: no Memory line
   expect(await ui.find({ key: 'live-orgmem' })).toBeUndefined()
   expect(await ui.find({ key: 'live-om-all' })).toBeUndefined()
   expect(await omHead(ui)).toBeUndefined()
@@ -131,18 +135,16 @@ test('T-687, T-718, T-866, T-2085: the Live tab ends with the Memory line (no or
   expect(lines.some(l => l.includes('Enter open topic'))).toBe(false)
   expect(lines.some(l => l.includes('m org-mem') || l.includes('m all notes'))).toBe(false)
   expect(lines.some(l => l.includes('newest [all]'))).toBe(false)
-  expect(lines).toContain(' Memory: 0 rules · 3 notes  m opens')
-  expect(lines.some(l => l.includes('m memory'))).toBe(true)
-  // the Memory line at the bottom: after the Today section
-  let nodes = await ui.findAll({})
-  const line = nodes.findIndex(n => n.key === 'live-memory')
-  expect(line).toBeGreaterThan(nodes.findIndex(n => String(n.text ?? '').includes('sent back')))
-  expect([(await ui.find({ key: 'live-memory' }))?.props.plain, (await ui.find({ key: 'live-memory-key' }))?.props.hotkey]).toEqual([true, 'm'])
+  expect(lines.some(l => l.startsWith(' Memory:') || l.includes('m opens'))).toBe(false)
+  expect(lines.some(l => / [my] memory/.test(l))).toBe(false)
+  expect([await ui.find({ key: 'live-memory' }), await ui.find({ key: 'live-memory-key' })]).toEqual([undefined, undefined])
+  expect(await activeTab(ui)).toEqual(['[l]: Live'])
   await openMemory(ui)
+  expect(await activeTab(ui)).toEqual(['[y]: Memory'])
   lines = pageLines(await ui.drawn())
   expect(lines).toContain(' newest [all]')
   expect((await omHead(ui))).toContain('3 / 60')
-  nodes = await ui.findAll({})
+  const nodes = await ui.findAll({})
   const at = nodes.findIndex(n => n.key === 'live-om-all')
   expect(at).toBeGreaterThan(nodes.findIndex(n => n.key === 'memory-rules-head'))
   // [all] is a plain ↑↓ row Button drawn "[all]"
@@ -156,7 +158,7 @@ test('T-687, T-718, T-866, T-2085: the Live tab ends with the Memory line (no or
   expect(await ui.find({ type: 'Text', text: /agents \d+\/\d+ busy/ })).toBeUndefined()
   await ui.press({ key: 'memory-back' })
   expect(await omHead(ui)).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: /agents \d+\/\d+ busy/ })).toBeDefined()
+  expect(await activeTab(ui)).toEqual(['[t]: Tasks'])
   await ui.unmount()
 })
 
@@ -175,7 +177,7 @@ async function headerWalk($: Engine, on: On, surface: 'terminal' | 'vscode') {
     vs ? (await ui.find({ key: 'vs-header' })) !== undefined
       : (await ui.find({ type: 'Text', text: /^\[t\]: Tasks/ })) !== undefined && (await ui.find({ type: 'Text', text: /^━+$/ })) !== undefined
   const check = async (page: BoardPage) => expect([page, await drawn()]).toEqual([page, showsHeader(page)])
-  const tab = (t: 'tasks' | 'live' | 'scouts' | 'settings') => (vs ? ui.press({ key: `tab-${t}` }) : ui.press({ key: `tab-key-${t}` }))
+  const tab = (t: 'tasks' | 'live' | 'scouts' | 'memory' | 'settings') => (vs ? ui.press({ key: `tab-${t}` }) : ui.press({ key: `tab-key-${t}` }))
   await check('tasks')
   await (vs ? ui.press({ key: 'T-1', link: { href: vsHref('task', 'T-1') } }) : ui.press({ key: 'T-1' }))
   expect(await ui.find({ key: 'back' })).toBeDefined()
@@ -201,13 +203,18 @@ async function headerWalk($: Engine, on: On, surface: 'terminal' | 'vscode') {
   expect(await ui.find({ key: 'live-om-all' })).toBeDefined()
   if (!vs) {
     await check('memory')
+    // T-2110: the Memory tab's b goes to the Tasks tab, like the other tabs' back
     await ui.press({ key: 'memory-back' })
-  }
-  await check('live')
+    await check('tasks')
+    // y opens the Memory tab from the Scouts tab too
+    await tab('scouts')
+    await tab('memory')
+    await check('memory')
+  } else await check('live')
   await ui.unmount()
 }
 
-test('T-704: the terminal panel draws the board header exactly where showsHeader says: the lists yes, a task page and the org-mem page (opened from Live) no', async ($, on) => {
+test('T-704, T-2110: the terminal panel draws the board header exactly where showsHeader says: the lists and the Memory tab yes, a task page and the org-mem page no', async ($, on) => {
   await headerWalk($, on, 'terminal')
 })
 
@@ -253,20 +260,24 @@ test('T-619: the Organizational memory page lists the notes newest first with th
   await ui.unmount()
 })
 
-test('T-2085: m on the terminal Live tab opens the Memory page: Lead rules (from lead.md) above Organizational memory; [all] there, x then y deletes a note; b back to Memory, b back to Live; Enter on the Memory line opens it too', async ($, on) => {
+test('T-2085, T-2110: y opens the terminal Memory tab from Live, Tasks and Scouts: Lead rules (from lead.md) above Organizational memory; [all] there, x then y deletes a note; b back to Memory, b to the Tasks tab', async ($, on) => {
   stateOf(on, VIEW)
   const files = fakeOrgMem(on, NOTES)
   files['/proj/.symcc/lead.md'] = '# Lead rules\n\n## Decide on your own\n- Give a worker +30 min when it asks.\n\n## Always ask\n- Releases.\n\n## How to work\n- Short answers.\n'
   const ui = await settings($)
-  // the Live tab: one summary line, no Lead rules and no Organizational memory sections
+  // the Live tab: no Memory line, no Lead rules and no Organizational memory sections
   let lines = pageLines(await ui.drawn())
-  expect(lines).toContain(' Memory: 3 rules · 3 notes  m opens')
+  expect(lines.some(l => l.startsWith(' Memory:'))).toBe(false)
   expect(lines.some(l => l.startsWith('─── ❯ LEAD RULES') || l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))).toBe(false)
   expect(lines.some(l => l.includes('Releases.') || l.includes('the type check is separate'))).toBe(false)
   await openMemory(ui)
   lines = pageLines(await ui.drawn())
-  const top = lines.findIndex(l => l.startsWith('‹ [Live]'))
-  expect([top >= 0, lines[top]?.endsWith('3 rules · 3 notes'), lines[top + 1]]).toEqual([true, true, 'Memory'])
+  // T-2110: a board tab: the tab row on top (Memory active), then the title row with the counts
+  const row = lines.find(l => l.includes('[y]: Memory')) ?? ''
+  expect(row.indexOf('[s]: Scouts') < row.indexOf('[y]: Memory') && row.indexOf('[y]: Memory') < row.indexOf('[c]: Settings')).toBe(true)
+  expect(row.indexOf('[l]: Live') < row.indexOf('[t]: Tasks') && row.indexOf('[t]: Tasks') < row.indexOf('[s]: Scouts')).toBe(true)
+  const top = lines.findIndex(l => /^Memory +3 rules · 3 notes$/.test(l))
+  expect(top).toBeGreaterThan(0)
   const rules = lines.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))
   const om = lines.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY   3 / 60'))
   expect([rules > top, om > rules]).toEqual([true, true])
@@ -274,8 +285,9 @@ test('T-2085: m on the terminal Live tab opens the Memory page: Lead rules (from
   expect(lines.slice(om + 1, om + 4)).toEqual([' What every agent knows', ' ', ' newest [all]'])
   expect(lines[om + 4]).toContain('the type check is separate')
   expect(lines.some(l => l.endsWith('↑↓ move · Enter open notes · b back · Esc close'))).toBe(true)
-  // no board header on it (an opened page), no hidden m or tab keys
-  expect(await ui.find({ type: 'Text', text: /^\[t\]: Tasks/ })).toBeUndefined()
+  // T-2110: the board header is on it (a tab), with the tabs' hidden keys
+  expect(await ui.find({ type: 'Text', text: /^\[t\]: Tasks/ })).toBeDefined()
+  expect(await activeTab(ui)).toEqual(['[y]: Memory'])
   // [all] opens the notes; x then y deletes exactly that note
   await ui.press({ key: 'live-om-all' })
   expect(await ui.find({ type: 'Text', text: /^Organizational memory \(org-mem\)$/ })).toBeDefined()
@@ -283,18 +295,27 @@ test('T-2085: m on the terminal Live tab opens the Memory page: Lead rules (from
   expect(await ui.find({ type: 'Text', text: /^Delete note #3 · 2026-11-20/ })).toBeDefined()
   await ui.press({ key: 'orgmem-delete-yes' })
   expect(files[FILE]).toBe('- 2026-11-18: run one test file with scripts/test-files.sh\n\n- written by hand, no date\n')
-  // b: the Memory page with the new count; b again: the Live tab with the new summary
+  // b: the Memory tab with the new count; b again: the Tasks tab
   await ui.press({ key: 'orgmem-back-key' })
   expect(await omHead(ui)).toContain('2 / 60')
-  expect(pageLines(await ui.drawn()).some(l => l.includes('the type check is separate'))).toBe(false)
+  expect(await activeTab(ui)).toEqual(['[y]: Memory'])
+  expect(pageLines(await ui.drawn()).some(l => /^Memory +3 rules · 2 notes$/.test(l))).toBe(true)
   await ui.press({ key: 'memory-back' })
-  lines = pageLines(await ui.drawn())
-  expect(lines).toContain(' Memory: 3 rules · 2 notes  m opens')
   expect(await omHead(ui)).toBeUndefined()
-  // Enter on the Memory line (an ↑↓ row) opens the page too
-  await ui.press({ key: 'live-memory' })
+  expect(await activeTab(ui)).toEqual(['[t]: Tasks'])
+  // y on the Tasks tab opens the Memory tab
+  await openMemory(ui)
+  expect(await activeTab(ui)).toEqual(['[y]: Memory'])
   expect(pageLines(await ui.drawn()).some(l => l.startsWith('─── ❯ LEAD RULES'))).toBe(true)
-  await ui.press({ key: 'memory-back' })
+  // and on the Scouts tab
+  await ui.press({ key: 'tab-key-scouts' })
+  expect([await activeTab(ui), await omHead(ui)]).toEqual([['[s]: Scouts'], undefined])
+  await openMemory(ui)
+  expect(await activeTab(ui)).toEqual(['[y]: Memory'])
+  expect(await omHead(ui)).toContain('2 / 60')
+  // and back on the Live tab: still no Memory line
+  await ui.press({ key: 'tab-key-live' })
+  expect(pageLines(await ui.drawn()).some(l => l.startsWith(' Memory:'))).toBe(false)
   await ui.unmount()
 })
 
@@ -396,8 +417,8 @@ test('T-619: with no org-mem file the section says 0 / 60 and "No notes yet.", a
   stateOf(on, VIEW)
   fakeOrgMem(on, null)
   const ui = await settings($)
-  expect(pageLines(await ui.drawn())).toContain(' Memory: 0 rules · 0 notes  m opens')
   await openMemory(ui)
+  expect(pageLines(await ui.drawn()).some(l => /^Memory +0 rules · 0 notes$/.test(l))).toBe(true)
   expect((await omHead(ui))).toContain('0 / 60')
   expect(pageLines(await ui.drawn()).find(l => l.includes('No notes'))).toBe('   No notes yet.')
   await ui.press({ key: 'live-om-all' })

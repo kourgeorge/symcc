@@ -113,7 +113,7 @@ test('Settings has a Task types row next to Roles; its page lists the task types
   expect((await ui.find({ key: 'kind-new' }))?.text).toBe('  + New task type (n)')
   // no "Enter opens" line and no Back button: the key line says them
   expect(await ui.find({ type: 'Text', text: /Enter opens a kind/ })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: /Enter open · n new type · ↑↓ move · l t s c views · b back/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Enter open · n new type · ↑↓ move · l t s y c views · b back/ })).toBeDefined()
   await ui.press({ key: 'kindRow:chore' })
   await ui.press({ key: 'kind-back' })
   // T-1067: the Task types page draws the shared header's Back button, and b is its hidden key

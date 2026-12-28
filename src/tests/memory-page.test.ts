@@ -1,6 +1,6 @@
 // T-2084: the Memory page (core/memory-page.ts), worked out once in core for every board: "Lead rules" first (the three
 // parts of lead.md and the latest changes, as T-2053 builds them), then "Organizational memory" (org-mem's newest notes,
-// topics and [all]); and the Live tab's one summary line, "Memory: 12 rules · 58 notes", that opens the page.
+// topics and [all]); and the old Live tab summary line, "Memory: 12 rules · 58 notes" (T-2110: no board draws it now).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
 import { leadRulesLive } from '../engine/core/live-lead-rules'
@@ -64,10 +64,10 @@ test('T-2084: no lead.md and no notes: the lead part says there are no rules yet
   expect(big.summary).toBe('Memory: 3 rules · 60 notes')
 })
 
-test('T-2085: the Live tab Memory line keeps the dim "m opens" when it fits and drops it whole (never cut) when it does not', () => {
+test('T-2085: the old Live tab Memory line (T-2110: no board draws it now) keeps the dim "y opens" when it fits and drops it whole (never cut) when it does not', () => {
   const s = memorySummary(12, 58)
-  expect(liveMemorySegs(s).map(x => x.text).join('')).toBe('Memory: 12 rules · 58 notes  m opens')
-  expect(liveMemorySegs(s, 36).map(x => x.text).join('')).toBe('Memory: 12 rules · 58 notes  m opens')
+  expect(liveMemorySegs(s).map(x => x.text).join('')).toBe('Memory: 12 rules · 58 notes  y opens')
+  expect(liveMemorySegs(s, 36).map(x => x.text).join('')).toBe('Memory: 12 rules · 58 notes  y opens')
   expect(liveMemorySegs(s, 35).map(x => x.text)).toEqual([s])
   expect(liveMemorySegs(s, 29).map(x => x.text)).toEqual([s])
 })
