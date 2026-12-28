@@ -5,7 +5,7 @@ import type { Focus, Say, Steps } from './App'
 import type { BackTo } from './back-to'
 import { ask, tell, webBoard } from './bridge'
 import { WorkerReport } from './chat'
-import { Icon, Linked, Markdown, Size } from './parts'
+import { BackButton, Icon, Linked, Markdown, Size } from './parts'
 import { TaskSession, type SessionRequest } from './session'
 import { DependenciesPanel, TaskDepChips } from './deps'
 import { TaskStageStepper, TaskTimelineList } from './timeline'
@@ -257,9 +257,9 @@ export function TaskPage({ id, task, order, nav, from = 'board', tasks, lane, st
   return (
     <div ref={root} className="page board task-page" data-task={id} tabIndex={-1} onKeyDown={keys}>
       <div className="item-head task-page-head">
-        <button type="button" className="link" data-action="tasks-back" title={`Back to ${backWord} (b)`} onClick={onBack}>
-          {backLabel}
-        </button>
+        <BackButton data-action="tasks-back" title={`Back to ${backWord} (b)`} onClick={onBack}>
+          {backWord}
+        </BackButton>
         <span className="gap" />
         {at >= 0 && nav && (
           <>
@@ -309,9 +309,9 @@ export function TaskPage({ id, task, order, nav, from = 'board', tasks, lane, st
       ) : (
         <p className="empty task-gone">
           <span className="task-ref">{id}</span> is no longer on the board (it was archived).{' '}
-          <button type="button" className="link" onClick={onBack}>
+          <BackButton title={`Back to ${backWord} (b)`} onClick={onBack}>
             {`Back to ${backWord}`}
-          </button>
+          </BackButton>
         </p>
       )}
     </div>

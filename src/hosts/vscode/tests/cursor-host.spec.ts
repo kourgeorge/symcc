@@ -227,6 +227,65 @@ test("the owner's answer to a worker's question goes on in the same worker, in a
   }
 }, SLOW_TEST_MS)
 
+test('T-2112: a Cursor worker whose edit outside its files was refused gets Allow in the same worker, in a turn in which it writes the file; no second worker starts', async () => {
+  const repo = await scratchRepo()
+  const refusals: string[] = []
+  const sdk = fakeSdk(async t => {
+    if (isLead(t)) return { status: 'finished', result: 'Noted.' }
+    if (!isWorker(t)) return { status: 'finished', result: 'Looks fine.' }
+    if (t.mode === 'plan') return { status: 'finished', result: 'none' }
+    const dir = t.agent.options.cwd!
+    const edit = () => t.agent.options.guard!({ toolName: 'edit', toolArgs: { path: `${dir}/notes.txt` } })
+    // its first turn's edit of notes.txt (not in its files) is refused; the turn after Allow writes it
+    if (!t.text.includes('The files you asked for are allowed now')) {
+      const v = await edit()
+      refusals.push(v && 'deny' in v ? v.deny : '')
+      return { status: 'finished', result: 'I need notes.txt too; the guard refused it.' }
+    }
+    const v = await edit()
+    refusals.push(v && 'deny' in v ? v.deny : '')
+    await writeFile(`${dir}/hello.txt`, 'hello from the fake worker\n')
+    await writeFile(`${dir}/notes.txt`, 'notes\n')
+    return { status: 'finished', result: 'Wrote hello.txt and notes.txt.' }
+  })
+  sdk.guard = cursorGuard
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-allow-files' })
+  try {
+    await s.command('symcc-init')
+    await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), SLOW_MS, 'T-1 to wait with the file request')
+    expect(refusals[0]).toContain("notes.txt is outside this task's files")
+    expect((await board(repo)).tasks[0]?.ask?.files).toEqual(['notes.txt'])
+    const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
+    expect(worker.turns.length).toBe(1)
+    let sent = ''
+    await until(async () => {
+      try {
+        sent = await s.tool('change', { task: 'T-1', answer: 'Allow' })
+        return !String(sent).includes('try again in a moment')
+      } catch (e) {
+        if (!String(e).includes('try again in a moment')) throw e
+        return false
+      }
+    }, SLOW_MS, 'the Allow to be taken')
+    expect(sent).toContain('the same worker carries on')
+    await until(async () => (await board(repo)).tasks[0]?.status === 'done', SLOW_MS, 'T-1 to be done')
+
+    // one worker, one try: its second turn is a working one, its edit passes, and the file is merged
+    expect(sdk.agents.filter(a => 'ask_owner' in a.tools).length).toBe(1)
+    expect(worker.turns.slice(0, 2).map(t => t.mode)).toEqual(['agent', 'agent'])
+    expect(worker.turns[1]!.text).toContain('The files you asked for are allowed now: notes.txt')
+    expect(refusals[1]).toBe('')
+    const t = (await board(repo)).tasks[0]!
+    expect(t.attempts).toBe(1)
+    expect((await git(repo, 'show', 'main:notes.txt')).stdout).toBe('notes\n')
+  } finally {
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, SLOW_TEST_MS)
+
 test('a finished SDK agent gets a follow-up that only reads, but one the engine holds as a running worker again gets a working turn, which says so and ends with the check of its files', async () => {
   const sdk = fakeSdk(async t => ({ status: 'finished', result: `${t.mode}: ${t.text.slice(0, 40)}` }))
   const ends: [string, AgentRunEnd][] = []

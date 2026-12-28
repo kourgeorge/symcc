@@ -146,6 +146,10 @@ let hookIndex = 0
 const setTextCalls: string[] = []
 const sendCalls: string[] = []
 const askCalls: Record<string, unknown>[] = []
+/** T-2120: what the mocked bridge's draft store holds, what was written to it, and how many state setters ran */
+let storedDraft = ''
+const setDraftCalls: string[] = []
+let stateSets = 0
 const tellCalls: Record<string, unknown>[] = []
 /** What the mocked bridge's ask resolves with (a test may set it; T-1845) */
 let askReply: (m: Record<string, unknown>) => unknown = () => undefined
@@ -195,6 +199,7 @@ function loadChat(): Promise<ChatExports> {
         if (!(idx in hookSlots)) hookSlots[idx] = typeof init === 'function' ? (init as () => T)() : init
         const slots = hookSlots
         const set = (next: T | ((prev: T) => T)) => {
+          stateSets++
           slots[idx] = typeof next === 'function' ? (next as (prev: T) => T)(slots[idx] as T) : next
         }
         return [slots[idx] as T, set] as const
@@ -270,8 +275,11 @@ function loadChat(): Promise<ChatExports> {
         toWebview = fn
         return () => undefined
       },
-      getDraft: () => '',
-      setDraft: () => undefined,
+      getDraft: () => storedDraft,
+      setDraft: (text: string) => {
+        setDraftCalls.push(text)
+        storedDraft = text
+      },
       getSelectedTask: () => null,
       setSelectedTask: () => undefined,
       getTimelineOpen: () => null,
@@ -1348,6 +1356,86 @@ describe('extension chat draft persistence across tab switches and webview recre
     expect(errHtml).toContain('data-chat-key="err-40"')
     expect(errHtml).toContain('class="task-ref"')
     expect(errHtml).toContain('T-40')
+  })
+
+  test('T-2120: typing in the composer sets no App state (so App and the chat log are not drawn again) and writes the draft store once, after the last key; a chat drawn again, a tab switch and a hidden page get the latest text', async () => {
+    const { pages } = await loadViews()
+    const { App, DRAFT_SAVE_MS } = await import('../extension/webview/App')
+    const view = panelView({ ...emptyBoard(), tasks: [] } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() })
+    const g = globalThis as Record<string, unknown>
+    const had = (['window', 'document', 'matchMedia'] as const).map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const)
+    const on: Record<string, ((e?: unknown) => void)[]> = {}
+    const listen = (type: string, fn: (e?: unknown) => void) => void (on[type] ??= []).push(fn)
+    const unlisten = (type: string, fn: (e?: unknown) => void) => void (on[type] = (on[type] ?? []).filter(f => f !== fn))
+    const doc = { visibilityState: 'visible', body: { dataset: {} }, addEventListener: listen, removeEventListener: unlisten, querySelector: () => null }
+    for (const [k, v] of [
+      ['window', { addEventListener: listen, removeEventListener: unlisten }],
+      ['document', doc],
+      ['matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })],
+    ] as const)
+      Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v })
+    const slots: unknown[] = []
+    let cleanups: (() => void)[] = []
+    const render = (effects = false) => {
+      hookSlots = slots
+      hookIndex = 0
+      deferredEffects = effects ? [] : null
+      try {
+        const tree = App()
+        for (const fx of deferredEffects ?? []) {
+          const undo = (fx as () => unknown)()
+          if (typeof undo === 'function') cleanups.push(undo as () => void)
+        }
+        return tree
+      } finally {
+        hookSlots = null
+        deferredEffects = null
+      }
+    }
+    const nowOf = (tree: Renderable) => findVNode(tree, v => v.type === pages.Now)!.props as { draft: string; onDraftChange: (text: string) => void }
+    try {
+      storedDraft = 'saved before'
+      render(true)
+      toWebview?.({ type: 'engine', engine: { state: 'ready' } })
+      toWebview?.({ type: 'view', view })
+      const first = nowOf(render())
+      expect(first.draft).toBe('saved before')
+
+      stateSets = 0
+      setDraftCalls.length = 0
+      for (const text of ['h', 'he', 'hel', 'hell', 'hello']) first.onDraftChange(text)
+      expect(stateSets).toBe(0)
+      expect(setDraftCalls).toEqual([])
+      // the chat drawn again (a tab switch, a wide panel turning narrow) gets the text not yet written
+      expect(nowOf(render()).draft).toBe('hello')
+      await new Promise(r => setTimeout(r, DRAFT_SAVE_MS + 100))
+      expect(setDraftCalls).toEqual(['hello'])
+      expect(storedDraft).toBe('hello')
+
+      // a hidden page, a closing page and App's own end write a waiting draft at once
+      first.onDraftChange('hello w')
+      doc.visibilityState = 'hidden'
+      for (const fn of on.visibilitychange ?? []) fn()
+      expect(setDraftCalls).toEqual(['hello', 'hello w'])
+      first.onDraftChange('hello wo')
+      for (const fn of on.pagehide ?? []) fn()
+      expect(setDraftCalls).toEqual(['hello', 'hello w', 'hello wo'])
+      first.onDraftChange('')
+      for (const undo of cleanups) undo()
+      cleanups = []
+      expect(setDraftCalls.at(-1)).toBe('')
+      expect(on.pagehide ?? []).toEqual([])
+      await new Promise(r => setTimeout(r, DRAFT_SAVE_MS + 100))
+      expect(setDraftCalls).toEqual(['hello', 'hello w', 'hello wo', ''])
+      expect(stateSets).toBe(0)
+    } finally {
+      for (const undo of cleanups) undo()
+      for (const [k, d] of had) {
+        if (d) Object.defineProperty(globalThis, k, d)
+        else Reflect.deleteProperty(g, k)
+      }
+      storedDraft = ''
+    }
   })
 })
 
@@ -5199,6 +5287,10 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     expect(taskHtml).toContain('Raw Markdown')
     expect(taskHtml).toContain('Try 1')
     expect(taskHtml).toContain('Try 2')
+    // T-2119: the Back every page now shares, and its style in styles.css (no longer the session's own)
+    expect(taskHtml).toMatch(/<button type="button" class="back-btn" data-action="session-back" title="Back \(Esc\)"><span class="codicon codicon-arrow-left" aria-hidden="true"><\/span><span>Back<\/span><\/button>/)
+    expect(await webviewCss('styles.css')).toMatch(/\n\.back-btn \{[^}]*border: 1px solid[^}]*border-radius: 4px/)
+    expect(await webviewCss('session.css')).not.toContain('.session-back')
 
     const headerTaskRef = findVNode(taskViewerTree, v => v.type === 'button' && v.props.className === 'task-ref')
     expect(headerTaskRef).toBeDefined()
@@ -5591,6 +5683,18 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     }
   })
 
+  test('T-2106: the phone tab bar\'s Tasks tab shows the checklist icon, not the project icon', async () => {
+    const { render, done } = await app(view(), true)
+    try {
+      const bar = findVNode(render(), v => v.type === 'nav' && v.props.className === 'tabbar')!
+      const tasks = renderToHtml(findVNode(bar, v => v.type === 'button' && v.props['data-tab'] === 'board')!)
+      expect(tasks).toContain('codicon-checklist')
+      expect(tasks.includes('codicon-project')).toBe(false)
+    } finally {
+      done()
+    }
+  })
+
   test('T-2084: on a phone the Memory page sits under More; choosing it shows Lead rules, then Organizational memory', async () => {
     const lead_rules = leadRulesLive('## Always ask\n- Releases.\n', null)
     const base = view()
@@ -5919,8 +6023,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       const page = renderToHtml(render())
       expect(tabHeaders(page)).toContain('Tasks:true')
       const back = findVNode(render(), v => v.props['data-action'] === 'tasks-back')!
-      expect(back.props.children).toBe(`${BACK_ARROW}${backText('chat')}`)
-      expect(back.props.children).toBe('‹ Chat')
+      expect(back.props.children).toBe(backText('chat'))
       expect(back.props.title).toBe('Back to Chat (b)')
       ;(back.props.onClick as () => void)()
       const html = renderToHtml(render())
@@ -6535,7 +6638,8 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     expect(html).not.toMatch(/<li [^>]*class="task /)
     expect(html).not.toContain('Filter tasks')
     const head = renderToHtml(findVNode(tree, v => String(v.props.className).includes('task-page-head'))!)
-    expect(head).toMatch(/data-action="tasks-back"[^>]*>‹ Tasks<\/button>/)
+    // T-2119: the session page's Back, the icon in place of the ‹
+    expect(head).toMatch(/<button type="button" class="back-btn" data-action="tasks-back"[^>]*><span class="codicon codicon-arrow-left" aria-hidden="true"><\/span><span>Tasks<\/span><\/button>/)
     expect(head).toContain('2 of 6')
     // T-1937: core's ‹ and › on either side of the place, as Claude Code's "‹ 2 of 6 ›"; no [ ] labels
     expect(head).toMatch(/data-action="task-prev"[^>]*>‹<\/button><span class="dim">2 of 6<\/span><button[^>]*data-action="task-next"[^>]*>›<\/button>/)
@@ -6695,23 +6799,23 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     const b = await boardFrom({ page: 'now', id: 'T-6' })
     let tree = b.draw({ id: 'T-6', seq: 1 })
     expect(b.pageOf(tree)).toBe('T-6')
-    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.backOf(tree).children).toBe('Chat')
     expect(b.backOf(tree).title).toBe('Back to Chat (b)')
     b.press(tree, 'task-next')
     tree = b.draw({ id: 'T-6', seq: 1 })
     expect(b.pageOf(tree)).toBe('T-8')
-    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.backOf(tree).children).toBe('Chat')
     b.press(tree, 'task-prev')
     b.press((tree = b.draw({ id: 'T-6', seq: 1 })), 'task-prev')
     tree = b.draw({ id: 'T-6', seq: 1 })
     expect(b.pageOf(tree)).toBe('T-3')
-    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.backOf(tree).children).toBe('Chat')
     expect(b.listed()).toBe(0)
     // a task link on the page (a dependency) opens that task here, Back still going to Chat
     ;((tree as VNode).props.onTask as (id: string) => void)('T-5')
     tree = b.draw({ id: 'T-6', seq: 1 })
     expect(b.pageOf(tree)).toBe('T-5')
-    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.backOf(tree).children).toBe('Chat')
     // b and Escape are Back too
     const key = (k: string) => (findVNode(tree, v => typeof v.props.onKeyDown === 'function' && String(v.props.className).includes('task-page'))!.props.onKeyDown as (e: unknown) => void)({ key: k, target: { tagName: 'DIV' }, preventDefault: () => undefined })
     key('b')
@@ -6725,10 +6829,10 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     ;(findVNode(b.draw(), v => v.type === 'button' && v.props.title === 'Open T-7')!.props.onClick as () => void)()
     expect(b.listed()).toBe(1)
     let tree = b.draw()
-    expect(b.backOf(tree).children).toBe('‹ Tasks')
+    expect(b.backOf(tree).children).toBe('Tasks')
     b.press(tree, 'task-next')
     tree = b.draw()
-    expect(b.backOf(tree).children).toBe('‹ Tasks')
+    expect(b.backOf(tree).children).toBe('Tasks')
     ;(b.backOf(tree).onClick as () => void)()
     const list = renderToHtml(b.draw())
     expect(b.backs).toEqual([])
@@ -6736,7 +6840,7 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     // from the Tasks tab itself (App's from page 'board') it is the list's Back too
     const c = await boardFrom({ page: 'board', id: 'T-6' })
     tree = c.draw({ id: 'T-6', seq: 1 })
-    expect(c.backOf(tree).children).toBe('‹ Tasks')
+    expect(c.backOf(tree).children).toBe('Tasks')
     ;(c.backOf(tree).onClick as () => void)()
     expect(c.backs).toEqual([])
   })
@@ -6810,7 +6914,9 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     html = renderToHtml(tree)
     expect(html).toContain('<span class="task-ref">T-6</span> is no longer on the board (it was archived).')
     expect(html).not.toContain('task-body')
-    b.press(tree, v => v.type === 'button' && v.props.children === 'Back to Tasks')
+    // T-2119: the archived note's Back is the session page's button too
+    expect(html).toMatch(/<button type="button" class="back-btn" title="Back to Tasks \(b\)"><span class="codicon codicon-arrow-left" aria-hidden="true"><\/span><span>Back to Tasks<\/span><\/button>/)
+    b.press(tree, v => v.props.children === 'Back to Tasks')
     expect(b.pageOf(renderToHtml(b.draw()))).toBeUndefined()
   })
 })
@@ -7153,6 +7259,8 @@ describe("T-1803, T-1892: the Scouts page as Claude Code's: aligned columns per 
   test("a scout's page draws its runs: when, outcome, findings, the tasks made from it and its report file", async () => {
     const html = await draw(view(runs).scouts, 'missing-tests')
     expect(html).toContain('data-action="scouts-back"')
+    // T-2119: the session page's Back: the shared class, the arrow-left icon and where it goes
+    expect(html).toMatch(/<button type="button" class="back-btn" data-action="scouts-back" title="Back to Scouts"><span class="codicon codicon-arrow-left" aria-hidden="true"><\/span><span>Scouts<\/span><\/button>/)
     expect(html).toContain('Look for code without tests.')
     const items = html.match(/<li class="scout-run"[\s\S]*?<\/li>/g) ?? []
     expect(items.length).toBe(2)

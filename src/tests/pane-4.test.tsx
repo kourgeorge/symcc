@@ -265,7 +265,7 @@ test('the Tasks page ends with a footer: the light rule, the mode line with [m],
   stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-5', 'review', 'Blue button')], working: [], scouts: [], mode: 'review' } } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const foot = await footerOf(ui, listKeys())
-  expect(foot).toBe('⏸ approve merge [m] auto merge  [f] search' + 'Enter open · ↑↓ move · l t s c views')
+  expect(foot).toBe('⏸ approve merge [m] auto merge  [f] search' + 'Enter open · ↑↓ move · l t s y c views')
   expect((await ui.findAll({ type: 'Text', text: /^⏸ approve merge $/ })).length).toBe(1)
   expect((await ui.findAll({ key: 'mode' })).length).toBe(1)
   // the mode line comes after the list, not under the banner
@@ -296,7 +296,7 @@ test('the banner text is in the unselected tabs\' color, not bold; warnings keep
     expect(t?.props.bold).toBeFalsy()
   }
   // the tabs that aren't selected use the same color
-  expect((await ui.find({ type: 'Text', text: /^\[s\] Scouts \(/ }))?.props.color).toBe('inactive')
+  expect((await ui.find({ type: 'Text', text: /^\[s\]Scouts \(/ }))?.props.color).toBe('inactive')
   expect((await ui.find({ type: 'Text', text: /^no test command$/ }))?.props.color).toBe('warning')
   await ui.unmount()
 })
@@ -355,11 +355,11 @@ test('every list page says "↑↓ move" in its key line; a task page says "↑�
   stateOf(on, { view: { shape: 'view-1', value: { tasks: [task('T-1', 'todo', 'One')], working: [], scouts: [scout('a')], mode: 'auto' } } })
   on('ui.toast', () => ({ value: undefined }))
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /^Enter open · ↑↓ move · l t s c views$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Enter open · ↑↓ move · l t s y c views$/ })).toBeDefined()
   await ui.press({ key: 'tab-scouts' })
-  expect(await ui.find({ type: 'Text', text: /^Enter open · ↑↓ move · l t s c views · b back$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Enter open · ↑↓ move · l t s y c views · b back$/ })).toBeDefined()
   await ui.press({ key: 'tab-settings' })
-  expect(await ui.find({ type: 'Text', text: /^Enter change · ↑↓ move · l t s c views · b back$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Enter change · ↑↓ move · l t s y c views · b back$/ })).toBeDefined()
   await ui.press({ key: 'tab-tasks' })
   await ui.press({ key: 'T-1' })
   expect(await ui.find({ type: 'Text', text: /↑↓ scroll/ })).toBeDefined()

@@ -166,12 +166,13 @@ export function liveColumns(lanes: readonly Pick<LiveLane, 'stations'>[], checke
   return LIVE_STATIONS.filter(s => lanes.some(l => l.stations.includes(s)))
 }
 
-/** The terminal panel's tabs in order, with their keys: Live, Tasks, Scouts, Settings. */
+/** The terminal panel's tabs in order, with their keys: Live, Tasks, Scouts, (T-2110) Memory, Settings; `short` is the word tabRow draws in the narrowest panel. */
 export const LIVE_TABS = [
-  { tab: 'live', label: 'Live', key: 'l' },
-  { tab: 'tasks', label: 'Tasks', key: 't' },
-  { tab: 'scouts', label: 'Scouts', key: 's' },
-  { tab: 'settings', label: 'Settings', key: 'c' },
+  { tab: 'live', label: 'Live', short: 'Live', key: 'l' },
+  { tab: 'tasks', label: 'Tasks', short: 'Tasks', key: 't' },
+  { tab: 'scouts', label: 'Scouts', short: 'Scouts', key: 's' },
+  { tab: 'memory', label: 'Memory', short: 'Mem', key: MEMORY_KEY },
+  { tab: 'settings', label: 'Settings', short: 'Set', key: 'c' },
 ] as const
 /** The keys under the Live tab. */
 export const liveKeys = (): KeyHint[] => [
@@ -179,24 +180,29 @@ export const liveKeys = (): KeyHint[] => [
   { key: 'Enter', word: 'open task' },
   { key: 'w', word: 'watch worker' },
   { key: 'r', word: 'range' },
-  { key: MEMORY_KEY, word: 'memory' },
   { key: LIVE_VIEW_KEYS, word: 'views' },
   { key: 'Esc', word: 'close' },
 ]
 
 /**
  * The tab row's words for `width` columns: "[l]: Live │ [t]: Tasks (20)" with " │ " between; when that is too wide, "[t] Tasks (20)",
- * then with "│" alone between, then "[t]Tasks (20)", then with no counts. `tabs` are the tabs' key, label and count (none: no count).
+ * then with "│" alone between, then "[t]Tasks (20)", then (T-2110) with each tab's `short` word ("[y]Mem"), then with full words but no counts, then short words and no counts.
+ * `tabs` are the tabs' key, label, short word (none: the label) and count (none: no count).
  */
-export function tabRow(tabs: readonly { key: string; label: string; count?: number }[], width: number): { labels: string[]; gap: string } {
+export function tabRow(tabs: readonly { key: string; label: string; short?: string; count?: number }[], width: number): { labels: string[]; gap: string } {
   const forms = [
     { mark: (k: string) => `[${k}]: `, gap: ' │ ' },
     { mark: (k: string) => `[${k}] `, gap: ' │ ' },
     { mark: (k: string) => `[${k}] `, gap: '│' },
     { mark: (k: string) => `[${k}]`, gap: '│' },
+    { mark: (k: string) => `[${k}]`, gap: '│', short: true },
     { mark: (k: string) => `[${k}]`, gap: '│', bare: true },
+    { mark: (k: string) => `[${k}]`, gap: '│', bare: true, short: true },
   ]
-  const build = (f: (typeof forms)[number]) => ({ labels: tabs.map(t => `${f.mark(t.key)}${t.label}${t.count === undefined || ('bare' in f && f.bare) ? '' : ` (${t.count})`}`), gap: f.gap })
+  const build = (f: (typeof forms)[number]) => ({
+    labels: tabs.map(t => `${f.mark(t.key)}${'short' in f && f.short ? (t.short ?? t.label) : t.label}${t.count === undefined || ('bare' in f && f.bare) ? '' : ` (${t.count})`}`),
+    gap: f.gap,
+  })
   for (const f of forms) {
     const r = build(f)
     if (textWidth(r.labels.join(r.gap)) <= width) return r

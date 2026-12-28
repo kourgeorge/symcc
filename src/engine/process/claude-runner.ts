@@ -157,6 +157,7 @@ export function claudeRunner(sys: Pick<ProcessSystem, 'run' | 'env'>, o: ClaudeR
       ? {}
       : {
           session: claudeSession,
+          followUpReadsOnly: true,
           followUp(session: string, text: string, a: HostAgentStart) {
             const model = a.model ?? o.model
             const argv = [o.bin ?? sys.env('SYMCC_CLAUDE') ?? 'claude', '-p', '--resume', session, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'dontAsk', ...(model ? ['--model', model] : []), '--allowedTools', ...FOLLOW_UP_ALLOWED, '--disallowedTools', ...FOLLOW_UP_DENIED]

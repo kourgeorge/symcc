@@ -443,12 +443,17 @@ test('T-757: the terminal and VS Code Live tabs show the whole task\'s tokens ×
   await narrow.unmount()
 })
 
-test('T-690: the tab row has a Live tab with key l, and the views hint says "l t s c"', () => {
-  expect(LIVE_TABS.map(t => t.key)).toEqual(['l', 't', 's', 'c'])
-  expect(tabRow(LIVE_TABS.map(t => ({ key: t.key, label: t.label })), 80).labels).toEqual(['[l]: Live', '[t]: Tasks', '[s]: Scouts', '[c]: Settings'])
+test('T-690, T-2110: the tab row has Live (l), Tasks, Scouts, Memory (y) and Settings, fits 40 columns with short words, and the views hint says "l t s y c"', () => {
+  expect(LIVE_TABS.map(t => t.key)).toEqual(['l', 't', 's', 'y', 'c'])
+  expect(tabRow(LIVE_TABS.map(t => ({ key: t.key, label: t.label })), 80).labels).toEqual(['[l]: Live', '[t]: Tasks', '[s]: Scouts', '[y]: Memory', '[c]: Settings'])
+  const tight = tabRow(LIVE_TABS.map(t => ({ key: t.key, label: t.label, short: t.short, count: t.key === 't' ? 120 : undefined })), 40)
+  expect(tight.labels.join(tight.gap)).toBe('[l]Live│[t]Tasks│[s]Scouts│[y]Mem│[c]Set')
+  expect(textWidth(tight.labels.join(tight.gap))).toBeLessThanOrEqual(40)
+  const roomy = tabRow(LIVE_TABS.map(t => ({ key: t.key, label: t.label, short: t.short })), 48)
+  expect(roomy.labels).toContain('[y]Memory')
   const narrow = tabRow(LIVE_TABS.map(t => ({ key: t.key, label: t.label, count: t.key === 't' ? 20 : t.key === 's' ? 1 : undefined })), 50)
   expect(textWidth(narrow.labels.join(narrow.gap))).toBeLessThanOrEqual(50)
-  expect(listKeys().map(h => h.key)).toContain('l t s c')
+  expect(listKeys().map(h => h.key)).toContain('l t s y c')
 })
 
 const liveView = (tasks: unknown[], checker = true) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['npm test'] }], driving: true, checker, max_parallel: 3 } })
@@ -515,12 +520,12 @@ test('T-690: the Live tab draws at a normal and a narrow width with nothing cut,
     const legendAt = lines.findIndex(l => l.trimStart().startsWith('✧ = an agent works here'))
     const footAt = lines.indexOf('─'.repeat(bodyColumns))
     expect(footAt).toBeGreaterThan(lines.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY')))
-    expect(legendAt).toBeGreaterThan(lines.findIndex(l => l.includes('l t s c views')))
+    expect(legendAt).toBeGreaterThan(lines.findIndex(l => l.includes('l t s y c views')))
     expect(lines.slice(legendAt)).toEqual(liveLegend(liveInner(bodyColumns)).map(x => LIVE_INDENT + x))
     // T-962: no divider: the legend comes right under the keys line
     expect(lines[legendAt - 1]).toContain('Esc close')
     expect(lines.includes(LIVE_INDENT + '─'.repeat(12))).toBe(false)
-    expect(lines.some(l => l.includes('l t s c views'))).toBe(true)
+    expect(lines.some(l => l.includes('l t s y c views'))).toBe(true)
     // T-760: the lane header ends the agent stations in ✧ (over their marks, as liveLabelLine), each ✧ in the heading's color
     const tree = (await ui.drawn()) as Node
     const nodes = (n: unknown): Node[] => (!n || typeof n !== 'object' ? [] : [n as Node, ...((n as Node).children ?? []).flatMap(nodes)])
@@ -675,7 +680,7 @@ test('T-930, T-933: the legend is the very last lines of the page, below the foo
     expect(page.props?.minHeight).toBe(placement === 'dock' ? 40 : undefined)
     // the legend's Box is the page's last child, right after the footer's key line
     expect(at).toBe(kids.length - 1)
-    // T-2085: "m memory" wraps the key line at 80 columns; its end is right before the legend
+    // the key line's end is right before the legend
     expect(textOf(before)).toContain('Esc close')
     expect(nodes(key).filter(n => n.type === 'Text').map(textOf)).toEqual([LIVE_INDENT + LIVE_LEGEND])
     // the room left goes above the footer: a growing Box right before the footer rule
@@ -1115,12 +1120,12 @@ function seedRules(on: On, lead_rules: unknown) {
   on('ui.toast', () => ({ value: undefined }))
 }
 
-/** T-2053, T-2085: the terminal Memory page's lines (m from the Live tab) at 80 columns, each checked to fit. */
+/** T-2053, T-2085: the terminal Memory tab's lines (T-2110: y, here from the Live tab) at 80 columns, each checked to fit. */
 async function rulesLines(ui: { press: (k: { key: string }) => Promise<unknown>; drawn: () => Promise<unknown>; unmount: () => Promise<unknown> }): Promise<string[]> {
   await ui.press({ key: 'tab-live' })
   const live = await liveLines(ui)
   expect(live.some(l => l.startsWith('─── ❯ LEAD RULES') || l.startsWith('─── ❯ ORGANIZATIONAL MEMORY'))).toBe(false)
-  await ui.press({ key: 'live-memory-key' })
+  await ui.press({ key: 'tab-key-memory' })
   const lines = pageLines(await ui.drawn())
   await ui.press({ key: 'memory-back' })
   for (const l of lines) expect(textWidth(l)).toBeLessThanOrEqual(80)
@@ -1135,7 +1140,8 @@ test("T-2053, T-2085: the terminal Memory page draws core's Lead rules part abov
   seedRules(on, leadRulesLive('## Always ask\n- Releases.\n', history))
   const lines = await rulesLines(await $.ui.mount(RULES_PANE))
   const at = lines.findIndex(l => l.startsWith('─── ❯ LEAD RULES'))
-  expect(at > lines.findIndex(l => l.startsWith('‹ [Live]'))).toBe(true)
+  expect(at > lines.findIndex(l => /^Memory +\d+ rules? · \d+ notes?$/.test(l))).toBe(true)
+  expect(lines.some(l => l.startsWith('‹ [Live]'))).toBe(false)
   expect(lines.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY')) > at).toBe(true)
   expect(lines.slice(at + 3, at + 10)).toEqual([' Decide on your own', '   (none yet)', ' Always ask', '   • Releases.', ' How to work', '   (none yet)', ' Latest changes'])
   expect(lines[at + 10]!.endsWith('added to Always ask: "Releases." — you said so')).toBe(true)

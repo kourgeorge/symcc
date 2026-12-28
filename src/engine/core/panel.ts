@@ -21,17 +21,17 @@ import { type PhaseStage, type PhaseTask, stageStep, taskPhase } from './phase'
 export * from './failure'
 
 /** The pages of the board panel (every board: the terminal panel, VS Code's side panel, OpenCode's panel): the four
- *  tabs' lists, the lists under Settings (Roles, Kinds, Test sets), the Memory page (T-2085: opened from the Live tab, m) and the
- *  Organizational memory page (opened from the Memory page), and the pages of one thing. */
+ *  tabs' lists, the lists under Settings (Roles, Kinds, Test sets), the Memory page (T-2085; T-2110: the terminal boards'
+ *  Memory tab, y) and the Organizational memory page (opened from the Memory page), and the pages of one thing. */
 export type BoardPage =
   | 'tasks' | 'live' | 'scouts' | 'settings' | 'roles' | 'kinds' | 'testsets' | 'memory' | 'orgmem'
   | 'task' | 'question' | 'scout' | 'scout-run' | 'scout-edit' | 'role' | 'role-edit' | 'role-prompt' | 'kind' | 'kind-edit'
 
 /** The pages that list things, and so show the board header. */
-const HEADER_PAGES: ReadonlySet<BoardPage> = new Set(['tasks', 'live', 'scouts', 'settings', 'roles', 'kinds', 'testsets'])
+const HEADER_PAGES: ReadonlySet<BoardPage> = new Set(['tasks', 'live', 'scouts', 'memory', 'settings', 'roles', 'kinds', 'testsets'])
 
 /** Whether page `p` shows the board header (the banner with its tests/limits line and drive warning, then the tabs
- *  row), on every board (the terminal panel, VS Code, OpenCode): only the lists show it (Live, Tasks, Scouts, Settings,
+ *  row), on every board (the terminal panel, VS Code, OpenCode): only the lists show it (Live, Tasks, Scouts, Memory, Settings,
  *  and Settings' Roles and Task types lists). A page you open (a task, a question, a scout, a scout's run or edit, a role,
  *  a kind, a role's prompt, and since T-704 the Organizational memory page opened from the Live tab) starts with its
  *  own title instead; its footer and buttons stay. */
@@ -401,8 +401,8 @@ export const boxHint = (enter: string, empty: 'cancels' | 'goes back' = 'cancels
 /** The hint under a pick list: Enter picks, `key` (its Cancel button's hotkey) cancels. */
 export const pickHint = (key: string): string => `Enter picks · ${key} cancels`
 
-/** The views hint: the keys of the Live, Tasks, Scouts and Settings tabs. */
-export const LIVE_VIEW_KEYS = 'l t s c'
+/** The views hint: the keys of the Live, Tasks, Scouts, Memory (T-2110) and Settings tabs. */
+export const LIVE_VIEW_KEYS = 'l t s y c'
 
 /** The keys under the board list: only keys that work in the list (a and x work only on a task's own page). */
 export const listKeys = (): KeyHint[] => [
