@@ -636,7 +636,7 @@ test.skipIf(!canDraw)('T-2044: sending a message scrolls the chat to its bottom,
 
 // T-2090: each page's main blocks at a phone's width: where each one starts and ends, and whether anything scrolls sideways
 const MAIN_BLOCKS = `.stream .msg, .stream .news, .agents-strip > li, .composer-box,
-  .now-views .views > .view, .now-views .views > .view > .rows > li,
+  .now-views .views > .view, .now-views .views > .view > .section-body > .rows > li,
   .board:not(.task-page) > *, .dep-toolbar, .dep-viewport,
   .task-page > *, .task-body > *,
   .trees > *, .scouts > *, .scout-row, .memory > *, .lead-rules > section,

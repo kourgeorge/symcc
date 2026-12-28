@@ -57,7 +57,7 @@ test('styles.css keeps only the shared parts; each section sits in its page file
   }
 })
 
-test('the Now views are spaced apart and their headers take the theme’s section header colours (T-1823)', async () => {
+test('the Now sections have light titles and sit in soft theme cards, 12px apart (T-2098; was T-1823)', async () => {
   const css = await readFile(join(webview, 'now.css'), 'utf8')
   // every top-level rule for the selector, joined (the media query's are indented, so they are left out)
   const rule = (selector: string) => {
@@ -65,28 +65,40 @@ test('the Now views are spaced apart and their headers take the theme’s sectio
     expect(`${selector}: ${bodies.length > 0}`).toBe(`${selector}: true`)
     return bodies.join('\n')
   }
-  expect(rule('.now-views vscode-collapsible.view::part(body)')).toContain('padding-top: 4px;')
-  const between = rule('.now-views vscode-collapsible.view + vscode-collapsible.view')
-  expect(between).toContain('margin-top: 6px;')
-  expect(rule('vscode-collapsible.view + vscode-collapsible.view')).toContain('border-top: 1px solid')
   // T-1931: the pane has no "Now" title any more, so its CSS is gone too
   expect(css).not.toContain('.now-title')
   const views = rule('.now-views')
   expect(views).toContain('--row: 24px;')
-  expect(views).toContain('var(--vscode-sideBarSectionHeader-background')
-  expect(views).toContain('var(--vscode-sideBarSectionHeader-foreground')
-  const view = rule('.now-views vscode-collapsible.view')
-  expect(view).toContain('--vscode-sideBarSectionHeader-background: var(--now-head-bg);')
-  expect(view).toContain('--vscode-sideBarTitle-foreground: var(--now-head-fg);')
+  // no heavy header bar: the old section header colours and the Now-only collapsible rules are gone
+  expect(css).not.toContain('--now-head')
+  expect(css).not.toContain('.now-views vscode-collapsible')
+  const list = rule('.now-views > .views')
+  expect(list).toContain('flex-direction: column;')
+  expect(list).toContain('gap: 12px;')
+  const toggle = rule('.section-toggle')
+  expect(toggle).toContain('font-weight: 600;')
+  expect(toggle).toContain('color: var(--vscode-foreground);')
+  expect(toggle).toContain('background: none;')
+  expect(toggle).not.toContain('text-transform')
+  // the focus ring is on the title only, never a full-width box round the header row
+  expect(rule('.section-toggle:focus-visible')).toContain('outline: 1px solid var(--focus);')
+  expect(css).not.toMatch(/\.section-head:focus/)
+  const count = rule('.section-count')
+  expect(count).toContain('color: var(--dim);')
+  expect(count).not.toContain('border-radius')
+  expect(rule('.now-section.is-needs .section-title')).toContain('color: var(--ask);')
+  expect(rule('.now-section.is-open .section-chevron')).toContain('rotate(90deg)')
+  const card = rule('.section-body')
+  expect(card).toContain('border: 1px solid var(--vscode-widget-border')
+  expect(card).toContain('border-radius: 8px;')
+  expect(card).toContain('background: color-mix(in srgb, var(--side), var(--vscode-foreground) 4%);')
+  expect(rule('.section-body[hidden]')).toContain('display: none;')
   // the Board, Dependencies and Guide pages share the class and now.css: unscoped rules keep main's look
-  const shared = `${rule('vscode-collapsible.view')}\n${rule('vscode-collapsible.view + vscode-collapsible.view')}`
-  expect(shared).not.toContain('--now-head')
-  expect(shared).not.toContain('margin-top')
-  expect(css).not.toMatch(/(^|\n)\s*vscode-collapsible\.view::part\(body\)/)
+  expect(rule('vscode-collapsible.view')).toContain('--vscode-sideBar-background: transparent;')
+  expect(rule('vscode-collapsible.view + vscode-collapsible.view')).toContain('border-top: 1px solid')
   const narrow = css.slice(css.indexOf('/* the stacked layout'))
   expect(narrow).toContain('--row: 22px;')
-  expect(narrow).toContain('margin-top: 2px;')
-  for (const part of [views, view, between]) expect(part).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
+  for (const part of [views, list, toggle, count, card, rule('.section-chevron'), rule('.section-head')]) expect(part).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i)
 })
 
 test('a Memory note is one line, its text cut with an ellipsis, and wraps whole once opened (T-1839)', async () => {
