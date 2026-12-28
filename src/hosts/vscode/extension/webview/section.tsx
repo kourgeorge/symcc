@@ -8,7 +8,12 @@ import { useState, type ReactNode } from 'react'
  */
 export function Section({ heading, count, open, className, aside, children }: { heading: string; count?: number; open: boolean; className?: string; aside?: ReactNode; children?: ReactNode }) {
   const [own, setOwn] = useState(() => ({ given: open, open }))
-  const shown = own.given === open ? own.open : open
+  let shown = own.open
+  if (own.given !== open) {
+    // the caller's `open` changed: it wins over the owner's earlier fold, and is remembered so a later change back wins too
+    setOwn({ given: open, open })
+    shown = open
+  }
   return (
     <section data-heading={heading} className={`view now-section${className ? ` ${className}` : ''}${shown ? ' is-open' : ''}`}>
       <div className="section-head">

@@ -4133,6 +4133,16 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(findVNode(unfolded, x => x.props.className === 'section-body')!.props.hidden).toBe(false)
     // a new starting state (the page turned narrow) wins over an earlier tap
     expect(renderToHtml(draw(false))).toContain('aria-expanded="false"')
+    // and a change back (narrow, then wide again) wins too: the earlier fold does not come back
+    tap(draw(true))
+    expect(renderToHtml(draw(true))).toContain('aria-expanded="false"')
+    expect(renderToHtml(draw(false))).toContain('aria-expanded="false"')
+    expect(renderToHtml(draw(true))).toContain('aria-expanded="true"')
+    // the reverse: unfolded on a narrow page, then wide, then narrow again, it is folded
+    tap(draw(false))
+    expect(renderToHtml(draw(false))).toContain('aria-expanded="true"')
+    expect(renderToHtml(draw(true))).toContain('aria-expanded="true"')
+    expect(renderToHtml(draw(false))).toContain('aria-expanded="false"')
   })
 
   test('T-1793/T-2035: the Now pane ends with one dim line saying what ⌀ and ⌕ mean, outside the views that scroll', async () => {
