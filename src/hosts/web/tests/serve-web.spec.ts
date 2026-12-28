@@ -808,6 +808,23 @@ test('T-2103: New link makes a new token on the same port, saved; the old token 
   expect([again.token, again.port]).toEqual([next, port])
 }, 60_000)
 
+test('T-2135: New link on a board started with --port keeps the saved port and saves the new token', async () => {
+  const { root, state } = await project()
+  const first = await linkBoard(root, state)
+  const saved = first.port
+  await first.close()
+  const web = await linkBoard(root, state, { port: 0 })
+  expect(web.port === saved).toBe(false)
+  const old = web.token
+  const s = await stream(`http://127.0.0.1:${web.port}`, old, 'tab1')
+  expect((await post(web, 'tab1', { type: 'new-link', id: 1 })).status).toBe(204)
+  expect((await s.waitFor(e => e.data.type === 'reply' && e.data.id === 1)).data.ok).toBe(true)
+  for (let until = Date.now() + 5000; web.token === old && Date.now() < until; ) await new Promise<void>(done => setTimeout(done, 50))
+  expect(web.token === old).toBe(false)
+  expect(await savedLink(root)).toEqual({ token: web.token, port: saved })
+  await s.stop()
+}, 60_000)
+
 test('T-2103: serve-web --new-link saves a new token (port kept); a running board takes it and refuses the old one', async () => {
   expect((parseArgs(['--new-link']) as WebOptions).newLink).toBe(true)
   const { root, state } = await project()
