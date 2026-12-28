@@ -11,7 +11,7 @@ import { runScout, scoutFinished, scheduleScouts } from '../engine/app/scouts'
 import { orgMemTool } from '../engine/app/org-mem'
 import { orgMemDetailsFile, ORG_MEM_MAX_LINES } from '../engine/core/org-mem'
 import { type TurnEnd } from '../engine/app/limits'
-import { parseOrgMemChanges } from '../engine/core/scouts'
+import { parseOrgMemChanges, readOrgMemChanges } from '../engine/core/scouts'
 import { S, scoutState, scoutRuns, timers, leadQueue } from '../engine/app/state'
 import { fakeHost } from './fake-host'
 
@@ -209,6 +209,18 @@ test('a list line the block cannot read is not applied, and the lead hears it wa
   expect(line).toContain('"replace #45 with new text", "wipe x')
   expect(line).not.toContain('x'.repeat(100))
   expect(line.length < 400).toBe(true)
+})
+
+test('a remove line takes a short list of numbers or one number with a reason; any other remove line is not understood', () => {
+  const rm = (...ns: number[]) => ns.map(n => ({ action: 'remove', n }))
+  const read = (line: string) => readOrgMemChanges(`org-mem changes:\n${line}\n`)
+  for (const line of ['- remove #12, #13', '- remove #12 and #13', '- remove #12 #13', '- remove 12, 13', '- remove 12 and 13', '- remove notes #12, #13 — both stale'])
+    expect(read(line)).toEqual({ found: true, changes: rm(12, 13), unread: [] })
+  for (const line of ['- remove #12 — same as #32', '- remove 12', '- remove #12 (stale)', '- remove #12: stale', '- remove #12 - stale', '- remove #12 – stale'])
+    expect(read(line)).toEqual({ found: true, changes: rm(12), unread: [] })
+  for (const line of ['- remove 3 stale notes', '- remove #12 because old', '- remove #12, stale', '- remove #0, #3'])
+    expect(read(line)).toEqual({ found: true, changes: [], unread: [line.slice(2)] })
+  expect(read('- remove #1, #2, #1, #3').changes).toEqual(rm(1, 2, 3))
 })
 
 // T-2146: undo refuses rather than overwrite or duplicate a note, and a run that did not end with an answer changes nothing

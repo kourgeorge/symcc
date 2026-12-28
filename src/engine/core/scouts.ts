@@ -660,12 +660,13 @@ export type ScoutOrgMemChange = { action: 'remove'; n: number } | { action: 'rep
 export const SCOUT_ORG_MEM_CHANGES_MAX = 10
 
 const CHANGES_HEAD = /^\s*(?:#+\s*)?\**\s*org-mem changes\s*:?\s*\**\s*:?\s*$/i
-const REMOVE_LINE = /^remove\s+(?:note\s+)?#?(\d+)\b/i
+// T-2148: one number or a short list ("#12, #13", "#12 and #13", "#12 #13"), then the end or a reason after — – ( : or " - "
+const REMOVE_LINE = /^remove\s+(?:notes?\s+)?(#?\d+(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s+)#?\d+)*)(?:\s*[—–(:].*|\s+-(?:\s.*)?)?$/i
 const REPLACE_LINE = /^replace\s+(?:note\s+)?#?(\d+)\s+with\s+["“](.+?)["”]\s*(?:[—–(:-].*)?$/i
 
 /**
  * The report's last "org-mem changes:" block: `found` when the heading is there, the `changes` read from the list
- * lines right under it (`- remove #12`, `- remove 12`, `- replace #45 with "new text"`), up to the first line that is
+ * lines right under it (`- remove #12`, `- remove 12`, `- remove #12, #13`, `- replace #45 with "new text"`), up to the first line that is
  * neither a list line nor a code fence (```), and the list lines it could not read (`unread`, as written). Line ends
  * may be \r\n. Only remove and replace; the first change per note number wins.
  */
@@ -684,12 +685,14 @@ export function readOrgMemChanges(answer: string | undefined): { found: boolean;
     const body = item[1]!.trim().replace(/^`(.*)`$/, '$1')
     const rm = REMOVE_LINE.exec(body)
     const rp = rm ? null : REPLACE_LINE.exec(body)
-    const n = Number((rm ?? rp)?.[1])
+    const ns = rm ? rm[1]!.match(/\d+/g)!.map(Number) : [Number(rp?.[1])]
     const text = rp?.[2]?.trim()
-    if (!(n > 0) || (rp && !text)) { unread.push(body); continue }
-    if (seen.has(n) || out.length >= SCOUT_ORG_MEM_CHANGES_MAX) continue
-    seen.add(n)
-    out.push(rp ? { action: 'replace', n, text: text! } : { action: 'remove', n })
+    if (!ns.every(n => n > 0) || (rp && !text)) { unread.push(body); continue }
+    for (const n of ns) {
+      if (seen.has(n) || out.length >= SCOUT_ORG_MEM_CHANGES_MAX) continue
+      seen.add(n)
+      out.push(rp ? { action: 'replace', n, text: text! } : { action: 'remove', n })
+    }
   }
   return { found: true, changes: out, unread }
 }
