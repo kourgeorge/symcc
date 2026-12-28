@@ -595,9 +595,9 @@ describe('extension chat visual distinction', () => {
     expect(css).toMatch(/\.bubble\s*\{[^}]*background:\s*var\(--chat-owner-bg\);[^}]*border:\s*1px solid var\(--chat-owner-border\);[^}]*border-left:\s*3px solid var\(--focus\);/s)
     expect(css).toMatch(/\.msg\.owner \.msg-avatar\s*\{[^}]*background:\s*var\(--vscode-button-background,/s)
     expect(css).toMatch(/\.msg\.lead \.msg-avatar\s*\{[^}]*background:\s*var\(--chat-avatar-bg\);/s)
-    expect(css).toMatch(/\.note-line\s*\{[^}]*background:\s*var\(--side\);[^}]*border-left:\s*2px solid var\(--dim\);/s)
+    expect(css).toMatch(/\.note-line\s*\{[^}]*background:\s*var\(--side\);[^}]*border-left:\s*1px dashed var\(--vscode-contrastBorder,\s*var\(--dim\)\);/s)
     expect(css).toMatch(/\.msg\.error \.note-line\s*\{[^}]*border-left-color:\s*var\(--bad\);/s)
-    expect(css).toMatch(/\.news\s*\{[^}]*background:\s*var\(--side\);[^}]*border-left:\s*2px solid var\(--vscode-contrastBorder,\s*var\(--line\)\);/s)
+    expect(css).toMatch(/\.news\s*\{[^}]*background:\s*var\(--side\);[^}]*border-left:\s*1px dashed var\(--vscode-contrastBorder,\s*var\(--line\)\);/s)
   })
 
   test('preview fixture shows all message kinds and editor bundle is in sync', async () => {
