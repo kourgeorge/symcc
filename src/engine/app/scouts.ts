@@ -1,5 +1,6 @@
 import type { SymccScout, SymccTask, SymccTokens } from '../../types'
-import type { ViewScout } from '../core/scouts'
+import { type ViewScout, orgMemEditPart, parseOrgMemChanges } from '../core/scouts'
+import type { OrgMemNote } from '../core/org-mem'
 import { type ScoutDef, BUILT_IN_SCOUTS_DIR, mergeScouts, parseScout, modeOf, OPEN, scoutPrompt, recentClosed, scoutAgentName, scoutDescription, parseScoutMemory, lastRunOf, scoutMemoryText, scoutPausedText, everyText, SCOUT_REPORT_CHARS, scoutLeadMessage, scoutWhyNot, scoutFile, scoutProjectsError, scoutProjectTable, onDemand, onNotReady, SCOUT_RETRY_MS, inPlan, addScoutRun, keepScoutUsage, safeScoutFile, SCOUT_FILE_NAME, scoutFileNameError, type ScoutRunRecord, parseScoutRuns, scoutRunsText, addScoutRunRecord, scoutRunsFile, scoutRunReportFile, isScoutRunReport, scoutRunOutcome, scoutRunTasks, linkScoutRunTask, countFindings, reportText, parseScoutUsage, scoutResultsLine } from '../board'
 import { publish, refreshStatus, drivesHere } from './lead'
 import { S, onHere, scoutState, scoutRuns, heard, timers, stopped, movedAgents, movedRefused, DRIVING_MOVED } from './state'
@@ -10,7 +11,7 @@ import type { TurnEnd } from './limits'
 import { path, load, now, oneAtATime, safeWrite } from './store'
 import { tellLead } from './tell'
 import { archivedTasksCached, forgetArchiveCache } from './archive'
-import { orgMemText } from './org-mem'
+import { applyScoutOrgMemChanges, orgMemForScout, orgMemText, scoutOrgMemNews } from './org-mem'
 import { addTokens } from '../core/runs'
 import { namedModel } from '../core/model-pick'
 import { cronAfterRun, cronDue, parseCron } from '../core/cron'
@@ -323,7 +324,10 @@ async function queueScout(host: Host, s: ScoutDef, misses = 0, byHand = false): 
   st.running = true
   await publish(host, b)
   const open = b.tasks.filter(t => OPEN.includes(t.status) || t.status === 'backlog').map(t => `${t.id} ${t.title}${t.status === 'backlog' ? ' (backlog)' : ''}`)
-  const prompt = scoutPrompt({ scout: s.name, root: S.root, instructions: s.prompt, open, closed: recentClosed(b.tasks), lastReport, lastRun, name: S.N.name, guide: await orgMemText(host, s.projects), projects: scoutProjectTable(s.projects, S.projects) })
+  // T-2143: a scout with `orgmem: edit` sees org-mem numbered (and its notes are kept to check its changes against)
+  const mem = s.orgmem === 'edit' ? await orgMemForScout(host).catch(() => null) : null
+  const instructions = mem ? `${s.prompt.trimEnd()}\n\n${orgMemEditPart(mem.list)}` : s.prompt
+  const prompt = scoutPrompt({ scout: s.name, root: S.root, instructions, open, closed: recentClosed(b.tasks), lastReport, lastRun, name: S.N.name, guide: await orgMemText(host, s.projects), projects: scoutProjectTable(s.projects, S.projects) })
   // T-759: driving may have moved to another session while the prompt was made (a hand-over stops the scouts first,
   // and a start queued after that would never be stopped): a session that no longer drives starts no scout run
   if (!(await drivesHere(host))) {
@@ -333,11 +337,14 @@ async function queueScout(host: Host, s: ScoutDef, misses = 0, byHand = false): 
   }
   // and asked again right before it starts (it waits in the start queue until a turn starts or ends)
   const spawn = startAgent(host, { kind: 'scout', prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...(s.agents ? { agents: s.agents } : {}), ...(namedModel(s.model) ? { model: namedModel(s.model) } : {}) }, () => drivesHere(host))
-  return { started: scoutStarted(host, s, st, spawn, lastRun, misses, byHand) }
+  return { started: scoutStarted(host, s, st, spawn, lastRun, misses, byHand, mem?.notes) }
 }
 
+/** T-2143: the org-mem notes an `orgmem: edit` scout's run saw at its start, by agent id (its changes are checked against them). */
+const orgMemAtStart = new Map<string, OrgMemNote[]>()
+
 /** Scout `s`'s queued run (`spawn`) started, or didn't (see runScout): '' or why not. */
-async function scoutStarted(host: Host, s: ScoutDef, st: SymccScout, spawn: Promise<HostAgentStarted>, lastRun: string | null, misses: number, byHand: boolean): Promise<string> {
+async function scoutStarted(host: Host, s: ScoutDef, st: SymccScout, spawn: Promise<HostAgentStarted>, lastRun: string | null, misses: number, byHand: boolean, memNotes?: OrgMemNote[]): Promise<string> {
   let agentId: string
   try {
     const spawned = await spawn
@@ -378,6 +385,7 @@ async function scoutStarted(host: Host, s: ScoutDef, st: SymccScout, spawn: Prom
   runBefore.set(agentId, lastRun)
   runStarted.set(agentId, Date.now())
   scoutRuns.set(agentId, s.name)
+  if (memNotes) orgMemAtStart.set(agentId, memNotes)
   await load(host).then(b => publish(host, b)).catch(() => undefined)
   return ''
 }
@@ -517,6 +525,8 @@ export async function scoutFinished(host: Host, agentId: string, answer: string,
   const reason = stoppedRun || end === true ? 'aborted' : end === false ? 'answer' : end.reason
   const name = scoutRuns.get(agentId)!
   scoutRuns.delete(agentId)
+  const memAtStart = orgMemAtStart.get(agentId)
+  orgMemAtStart.delete(agentId)
   const started = runStarted.get(agentId)
   runStarted.delete(agentId)
   // A stopped run still used tokens: count it too.
@@ -552,7 +562,11 @@ export async function scoutFinished(host: Host, agentId: string, answer: string,
   }
   // a broken board.json must not lose the report: telling the lead still happens
   await load(host).then(b => publish(host, b)).catch(() => undefined)
-  const msg = scoutLeadMessage(name, answer, st?.paused === true, reportFile)
+  // T-2143: an `orgmem: edit` scout's own org-mem changes (its report's "org-mem changes:" block) are applied now
+  const changes = memAtStart ? parseOrgMemChanges(answer) : []
+  const memNews = changes.length ? scoutOrgMemNews(name, await applyScoutOrgMemChanges(host, name, memAtStart!, changes).catch(e => ({ applied: [], skipped: [`all (${String((e as Error)?.message ?? e).slice(0, 200)})`] }))) : null
+  const report = scoutLeadMessage(name, answer, st?.paused === true, reportFile)
+  const msg = report && memNews ? `${memNews}\n\n${report}` : report ?? memNews
   if (msg) {
     const at = now()
     heard.scouts[name] = at

@@ -2,9 +2,11 @@
 // Every new worker, checker and scout gets org-mem in its prompt (orgMemText). The debrief's answer (app/debrief.ts,
 // T-656) and a report's "Learned:" lines (a host with no debrief) are only suggestions: they are kept on the task (keepSuggestions) and listed in the lead's board update when the task is
 // done (a dropped task's are thrown away; see the task event listener below). Only the lead changes org-mem, with its
-// orgmem tool (orgMemTool); the owner may delete notes on the org-mem page (its button is at the bottom of the Live tab) or edit the file by hand.
+// orgmem tool (orgMemTool), and (T-2143) a scout with `orgmem: edit`, which removes and replaces notes through its report's
+// "org-mem changes:" block (applyScoutOrgMemChanges; the lead can undo each one); the owner may delete notes on the org-mem page (its button is at the bottom of the Live tab) or edit the file by hand.
 import { orgMemForFiles, orgMemMoveFiles, orgMemSetFiles, orgMemTopicsFile, orgMemTopicsProblem, orgMemTopicsText, parseOrgMemTopics } from '../core/org-mem-topics'
-import { addSuggestions, cleanDetails, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemDetailsDir, orgMemDetailsFile, orgMemFile, orgMemForProjects, orgMemList, orgMemNotes, orgMemRemove, orgMemReplace, orgMemSection, orgMemSetTopic, orgMemStrayDetails, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote, type OrgMemStrayDetails, type OrgMemTopicFiles } from '../core/org-mem'
+import { addSuggestions, cleanDetails, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemDetailsDir, orgMemDetailsFile, orgMemFile, orgMemForProjects, orgMemInsertLine, orgMemLines, orgMemList, orgMemNotes, orgMemPutLine, orgMemRemove, orgMemReplace, orgMemSection, orgMemSetTopic, orgMemStrayDetails, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote, type OrgMemStrayDetails, type OrgMemTopicFiles } from '../core/org-mem'
+import type { ScoutOrgMemChange } from '../core/scouts'
 import { find, isFinished, type Board, type BoardTask } from '../core/board-file'
 import { patchTask } from '../core/task'
 import type { Host } from '../host'
@@ -184,7 +186,8 @@ const whenOf = (w: unknown): string[] | undefined => (Array.isArray(w) ? w.filte
  * counts; add: `notes` (one or more, each with a topic, T-717) at the end, refused past ORG_MEM_MAX_LINES lines or as
  * a near repeat (sameLesson); remove: the note `which` names (its number or text); replace: the note `which` names by
  * `by`, in its place (its topic kept unless `topic` is given); topic (T-717): sets `topic` on the notes `which` names
- * ("3,7,12") and on every note of topic `from`. Writes org-mem one save at a time with the other writers. Answers what
+ * ("3,7,12") and on every note of topic `from`; undo (T-2143): puts back the scout change `which` names (its id, from
+ * the board update; none: lists them). Writes org-mem one save at a time with the other writers. Answers what
  * happened, in short lines.
  */
 export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
@@ -270,29 +273,183 @@ export async function orgMemTool(host: Host, a: OrgMemInput): Promise<string> {
       if (r.changed.length) await save(r.text)
       return [...said, r.changed.length ? `Set topic "${t}" on ${r.changed.length === 1 ? 'note' : 'notes'} ${r.changed.map(x => x.n).join(', ')} in ${file}.${missing}` : `Those notes already have topic "${t}": nothing changed.${missing}`].join('\n')
     }
+    if (action === 'undo') return undoChange(host, old, which, save)
     if (which === undefined) throw new Error(`${action} needs which: the note's number (see action list) or its text`)
     if (action === 'remove') {
-      const r = orgMemRemove(old, which)
+      const r = await removeNote(host, old, which, save)
       if (!r.removed) return `No note ${JSON.stringify(which)} in ${file} (a number from action list, or the note's text): nothing removed.`
-      await save(r.text)
-      await dropDetails(host, r.removed.text)
       return `Removed note ${r.removed.n} from ${file}: "${r.removed.text}".`
     }
     if (action === 'replace') {
       const by = typeof a.by === 'string' ? a.by : typeof a.note === 'string' ? a.note : ''
-      const r = orgMemReplace(old, which, by, date, typeof a.topic === 'string' ? a.topic : undefined)
+      const r = await replaceNote(host, old, which, by, date, save, typeof a.topic === 'string' ? a.topic : undefined, a.details)
       if (r.why) return `Not replaced: ${r.why}.`
-      // T-1850: details given: they become the note's ('' takes them off); left out: the old details follow the new headline
-      const before = await readDetails(host, r.old!.text)
-      const details = typeof a.details === 'string' ? cleanDetails(a.details) : before
-      if (details && (details !== before || r.now !== r.old!.text)) await writeDetails(host, r.now, details)
-      await save(r.text)
-      if (r.now !== r.old!.text || !details) await dropDetails(host, r.old!.text)
-      const d = details ? ` (details in ${orgMemDetailsFile(S.N.dir, r.now)})` : before ? ' (its details were taken off)' : ''
+      const d = r.details ? ` (details in ${orgMemDetailsFile(S.N.dir, r.now)})` : r.before ? ' (its details were taken off)' : ''
       return `Replaced note ${r.old!.n} in ${file}: "${r.old!.text}" is now "${r.now}" [${r.topic}]${d}.`
     }
-    throw new Error(`action must be list, add, remove, replace or topic (got ${JSON.stringify(a.action)})`)
+    throw new Error(`action must be list, add, remove, replace, topic or undo (got ${JSON.stringify(a.action)})`)
   })
+}
+
+/** Org-mem `old` without the note `which` names, saved with `save`, its details file deleted; `details`: what that file held. Shared by the lead's remove and a scout's (T-2143). */
+async function removeNote(host: Host, old: string | null, which: string | number, save: (text: string) => Promise<unknown>): Promise<{ text: string; removed: OrgMemNote | null; details: string }> {
+  const r = orgMemRemove(old, which)
+  if (!r.removed) return { ...r, details: '' }
+  const details = await readDetails(host, r.removed.text)
+  await save(r.text)
+  await dropDetails(host, r.removed.text)
+  return { ...r, details }
+}
+
+/**
+ * Org-mem `old` with the note `which` names replaced by `by` (see orgMemReplace: the 100-character limit, no repeats),
+ * saved with `save`. T-1850: `details` given: they become the note's ('' takes them off); left out: the old details
+ * (`before`) follow the new headline. Shared by the lead's replace and a scout's (T-2143).
+ */
+async function replaceNote(host: Host, old: string | null, which: string | number, by: string, date: string, save: (text: string) => Promise<unknown>, topic?: string, given?: unknown): Promise<ReturnType<typeof orgMemReplace> & { before: string; details: string }> {
+  const r = orgMemReplace(old, which, by, date, topic)
+  if (r.why) return { ...r, before: '', details: '' }
+  const before = await readDetails(host, r.old!.text)
+  const details = typeof given === 'string' ? cleanDetails(given) : before
+  if (details && (details !== before || r.now !== r.old!.text)) await writeDetails(host, r.now, details)
+  await save(r.text)
+  if (r.now !== r.old!.text || !details) await dropDetails(host, r.old!.text)
+  return { ...r, before, details }
+}
+
+// ---------------- T-2143: org-mem changes an `orgmem: edit` scout makes itself, and their undo ----------------
+
+/** One change a scout made to org-mem, kept so the lead can undo it: the old line as written (`line`), its text and details; `now`: a replace's new text. */
+export type OrgMemUndo = { id: string; at: string; by: string; action: 'remove' | 'replace'; n: number; line: string; text: string; details?: string; now?: string; undone?: true }
+
+/** How many changes the undo log keeps (the oldest go first). */
+const UNDO_KEEP = 100
+const undoFile = () => `${S.N.dir}/org-mem-undo.json`
+
+async function readUndo(host: Host): Promise<OrgMemUndo[]> {
+  try {
+    const x = JSON.parse(await host.fs.read(path(undoFile()))) as unknown
+    return Array.isArray(x) ? x.filter((e): e is OrgMemUndo => !!e && typeof e === 'object' && typeof (e as OrgMemUndo).id === 'string' && typeof (e as OrgMemUndo).line === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+const saveUndo = (host: Host, list: readonly OrgMemUndo[]) => safeWrite(host, path(undoFile()), `${JSON.stringify(list.slice(-UNDO_KEEP), null, 1)}\n`, "org-mem's undo log")
+
+/** A short quote of note text `t`. */
+const quote = (t: string) => `"${t.length > 100 ? `${t.slice(0, 99)}…` : t}"`
+
+/** The lead's orgmem action undo: puts back the change `which` (its id, e.g. "u3") names; without which, lists the changes it can undo. */
+async function undoChange(host: Host, guide: string | null, which: string | number | undefined, save: (text: string) => Promise<unknown>): Promise<string> {
+  const log = await readUndo(host)
+  const open = log.filter(e => !e.undone)
+  const said = (e: OrgMemUndo) => `${e.id} (${e.by}, ${e.at.slice(0, 16).replace('T', ' ')}): ${e.action === 'remove' ? `removed ${quote(e.text)}` : `replaced ${quote(e.text)} → ${quote(e.now ?? '')}`}`
+  if (which === undefined || !String(which).trim()) return open.length ? `Changes you can undo (orgmem action "undo" which "<id>"):\n${open.slice(-20).map(said).join('\n')}` : 'No org-mem changes to undo.'
+  const id = String(which).trim().toLowerCase()
+  const e = log.find(x => x.id.toLowerCase() === id)
+  if (!e) return `No change ${JSON.stringify(which)} to undo (action "undo" without which lists them).`
+  if (e.undone) return `Change ${e.id} was already undone.`
+  const notes = orgMemNotes(guide)
+  let text: string
+  let drop: string | undefined
+  if (e.action === 'remove') {
+    if (notes.some(x => x.text === e.text)) return `Not undone: "${e.text}" is already in org-mem.`
+    if (notes.length >= ORG_MEM_MAX_LINES) return `Not undone: org-mem is full (${ORG_MEM_MAX_LINES} notes). Remove a note first.`
+    text = orgMemInsertLine(guide, e.n, e.line)
+  } else {
+    const cur = notes.find(x => x.text === e.now)
+    if (!cur) return `Not undone: the new note ${quote(e.now ?? '')} is no longer in org-mem (changed or removed since).`
+    if (notes.some(x => x.n !== cur.n && x.text === e.text)) return `Not undone: "${e.text}" is already in org-mem.`
+    text = orgMemPutLine(guide, cur.n, e.line)
+    if (e.now !== e.text) drop = e.now
+  }
+  if (e.details) await writeDetails(host, e.text, e.details)
+  await save(text)
+  if (drop) await dropDetails(host, drop)
+  await saveUndo(host, log.map(x => (x.id === e.id ? { ...x, undone: true as const } : x)))
+  return `Undid ${said(e)}: the old note is back in ${orgMemFile(S.N.dir)}.`
+}
+
+/** What an `orgmem: edit` scout sees of org-mem at its start: its notes (to check its changes against later) and the numbered list; null when org-mem can't be read. */
+export async function orgMemForScout(host: Host): Promise<{ notes: OrgMemNote[]; list: string } | null> {
+  if (!S.root) return null
+  const { text, problem } = await readGuideFile(host)
+  if (problem) return null
+  return { notes: orgMemNotes(text), list: orgMemList(text, orgMemFile(S.N.dir)) }
+}
+
+/**
+ * T-2143: applies the org-mem changes scout `by` asked for (parseOrgMemChanges) with the lead's remove and replace code.
+ * Each change's number names the note as it was at the scout's start (`atStart`); one whose text is no longer in org-mem
+ * is skipped. Every applied change goes to the undo log. Answers what was done and skipped, in short parts.
+ */
+export async function applyScoutOrgMemChanges(host: Host, by: string, atStart: readonly OrgMemNote[], changes: readonly ScoutOrgMemChange[]): Promise<{ applied: string[]; skipped: string[] }> {
+  const applied: string[] = []
+  const skipped: string[] = []
+  if (!S.root || !changes.length) return { applied, skipped }
+  const file = orgMemFile(S.N.dir)
+  const save = (text: string) => safeWrite(host, path(file), text, 'the organizational memory (org-mem)')
+  await oneAtATime(file, async () => {
+    const read = await readGuideFile(host)
+    const problem = read.problem
+    let guide = read.text
+    if (problem) {
+      skipped.push(`all ${changes.length} (${file} can't be read: ${problem})`)
+      return
+    }
+    const log = await readUndo(host)
+    let next = log.reduce((m, e) => Math.max(m, Number(/^u(\d+)$/.exec(e.id)?.[1] ?? 0)), 0)
+    const date = now().slice(0, 10)
+    const made: OrgMemUndo[] = []
+    for (const c of changes) {
+      const was = atStart.find(x => x.n === c.n)
+      if (!was) {
+        skipped.push(`#${c.n} (no such note when it started)`)
+        continue
+      }
+      const cur = orgMemNotes(guide).find(x => x.text === was.text)
+      if (!cur) {
+        skipped.push(`#${c.n} ${quote(was.text)} (changed since it started)`)
+        continue
+      }
+      const line = orgMemLines(guide)[cur.n - 1] ?? ''
+      if (c.action === 'remove') {
+        const r = await removeNote(host, guide, cur.n, save)
+        if (!r.removed) {
+          skipped.push(`#${c.n} ${quote(was.text)} (not found)`)
+          continue
+        }
+        guide = r.text
+        made.push({ id: `u${++next}`, at: now(), by, action: 'remove', n: cur.n, line, text: cur.text, ...(r.details ? { details: r.details } : {}) })
+        applied.push(`removed #${c.n} ${quote(cur.text)} [undo u${next}]`)
+      } else {
+        if (c.text.trim() === cur.text) {
+          skipped.push(`#${c.n} (the new text is the same)`)
+          continue
+        }
+        const r = await replaceNote(host, guide, cur.n, c.text, date, save)
+        if (r.why) {
+          skipped.push(`#${c.n} ${quote(was.text)} (${r.why})`)
+          continue
+        }
+        guide = r.text
+        made.push({ id: `u${++next}`, at: now(), by, action: 'replace', n: cur.n, line, text: cur.text, now: r.now, ...(r.before ? { details: r.before } : {}) })
+        applied.push(`replaced #${c.n} ${quote(cur.text)} → ${quote(r.now)} [undo u${next}]`)
+      }
+    }
+    if (made.length) await saveUndo(host, [...log, ...made])
+  })
+  return { applied, skipped }
+}
+
+/** T-2143: the line the lead's board update gets about scout `by`'s own org-mem changes (null when it asked for none). */
+export function scoutOrgMemNews(by: string, r: { applied: readonly string[]; skipped: readonly string[] }): string | null {
+  if (!r.applied.length && !r.skipped.length) return null
+  const done = r.applied.length ? `${by} ${r.applied.join(', ')}` : `${by} changed nothing in org-mem`
+  const skip = r.skipped.length ? `; skipped: ${r.skipped.join(', ')}` : ''
+  const undo = r.applied.length ? ` To put one back: ${toolName('orgmem')} action "undo" which "<id>".` : ''
+  return `Org-mem: ${done}${skip}.${undo}`
 }
 
 /**

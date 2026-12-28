@@ -49,6 +49,8 @@ export type ScoutDef = { name: string; every_minutes: number; agents?: string; m
   bad_cron_every?: number
   /** T-1200: front matter `projects: api, web`: the board's projects this scout looks at (none named: every project) */
   projects?: string[]
+  /** T-2143: front matter `orgmem: edit`: the scout may remove and replace org-mem notes itself, with an "org-mem changes:" block at the end of its report (see parseOrgMemChanges) */
+  orgmem?: 'edit'
   /** T-2014: where it comes from (built-in in the plugin, replaced by the project's file of that name, or added by the project); set by loadScouts */
   source?: ScoutSource }
 
@@ -138,8 +140,9 @@ export function parseScout(name: string, text: string, table?: Readonly<Record<s
   if (!prompt) return null
   const raw = (meta.every_minutes ?? '').trim()
   const agents = cleanAgents(meta.agents)
-  const base: Pick<ScoutDef, 'name' | 'agents' | 'model' | 'summary' | 'prompt' | 'projects' | 'warning'> = { name: meta.name || name, ...(agents ? { agents } : {}), model: meta.model || undefined, prompt }
+  const base: Pick<ScoutDef, 'name' | 'agents' | 'model' | 'summary' | 'prompt' | 'projects' | 'warning' | 'orgmem'> = { name: meta.name || name, ...(agents ? { agents } : {}), model: meta.model || undefined, prompt }
   if (meta.summary?.trim()) base.summary = meta.summary.trim()
+  if ((meta.orgmem ?? '').trim().toLowerCase() === 'edit') base.orgmem = 'edit'
   const projects = scoutProjectNames(meta.projects)
   if (projects.length) base.projects = projects
   const badProjects = table ? scoutProjectsError(projects, table) : ''
@@ -646,6 +649,67 @@ export function scoutLeadMessage(scout: string, answer: string | undefined, paus
     ? reportFile ? `Its report (cut; the full report is in ${reportFile}: read it before you add a task from it)` : 'Its report (cut)'
     : reportFile ? `Its report (full report: ${reportFile})` : 'Its report'
   return `Scout "${scout}" ${found}. ${head}:\n${reportPart(answer)}\n\nA scout's finding is a rough idea, not a ready task. Before you add a task from it, write it properly: the files it may change, a "Done when" line that names the test, the role and kind; read the code it points at to check the scout is right. If you cannot, put it in the backlog and say it needs a design, or add an investigation. Then tell the owner what matters, or ignore it.${note}`
+}
+
+// ---------------- T-2143: a scout's own org-mem changes ----------------
+
+/** One change an `orgmem: edit` scout asks for: remove note #n, or replace its text with `text`. */
+export type ScoutOrgMemChange = { action: 'remove'; n: number } | { action: 'replace'; n: number; text: string }
+
+/** At most this many changes from one report; the rest are ignored. */
+export const SCOUT_ORG_MEM_CHANGES_MAX = 10
+
+const CHANGES_HEAD = /^\s*(?:#+\s*)?\**\s*org-mem changes\s*:?\s*\**\s*:?\s*$/i
+const REMOVE_LINE = /^remove\s+(?:note\s+)?#(\d+)\b/i
+const REPLACE_LINE = /^replace\s+(?:note\s+)?#(\d+)\s+with\s+["“](.+?)["”]\s*(?:[—–(:-].*)?$/i
+
+/**
+ * The changes in the report's last "org-mem changes:" block: the list lines right under that heading
+ * (`- remove #12`, `- replace #45 with "new text"`), up to the first line that is not a list line. Only remove and
+ * replace; the first change per note number wins; anything else is ignored.
+ */
+export function parseOrgMemChanges(answer: string | undefined): ScoutOrgMemChange[] {
+  const lines = (answer ?? '').split('\n')
+  let at = -1
+  for (let i = lines.length - 1; i >= 0; i--) if (CHANGES_HEAD.test(lines[i]!)) { at = i; break }
+  if (at < 0) return []
+  const out: ScoutOrgMemChange[] = []
+  const seen = new Set<number>()
+  for (const raw of lines.slice(at + 1)) {
+    if (!raw.trim()) continue
+    const item = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(raw)
+    if (!item) break
+    const body = item[1]!.trim().replace(/^`(.*)`$/, '$1')
+    const rm = REMOVE_LINE.exec(body)
+    const rp = rm ? null : REPLACE_LINE.exec(body)
+    const n = Number((rm ?? rp)?.[1])
+    if (!(n > 0) || seen.has(n)) continue
+    const text = rp?.[2]?.trim()
+    if (rp && !text) continue
+    seen.add(n)
+    out.push(rp ? { action: 'replace', n, text: text! } : { action: 'remove', n })
+    if (out.length >= SCOUT_ORG_MEM_CHANGES_MAX) break
+  }
+  return out
+}
+
+/**
+ * What an `orgmem: edit` scout reads after its own instructions: the whole org-mem, numbered as at its start (`list`,
+ * as orgmem list shows it), and how to write the block the engine applies after the run.
+ */
+export function orgMemEditPart(list: string): string {
+  return [
+    'You may change org-mem yourself (this scout has `orgmem: edit`): remove a note, or replace its text. To do it, end your report with this block, one change per line (only remove and replace):',
+    '',
+    'org-mem changes:',
+    '- remove #12',
+    '- replace #45 with "the new text, at most 100 characters"',
+    '',
+    'The numbers are the ones in the list below (org-mem as it is now). After your run symcc applies each change with the same checks as the lead\'s orgmem tool (100 characters, no duplicates); a note that changed in the meantime is skipped. Every change can be undone by the lead. New notes and topic changes stay suggestions for the lead: write them in your report, not in the block. No changes: leave the block out.',
+    '',
+    'Org-mem now:',
+    list.trim() || '(empty)',
+  ].join('\n')
 }
 
 /** The how-to shown when there are no scouts. */

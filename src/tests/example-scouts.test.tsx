@@ -7,6 +7,7 @@ import { SCOUT_SOON_MS, SCOUT_SPREAD_MS, PAUSED_RECHECK_MS } from '../engine/app
 import { ran, entry, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
 import { parseScout } from '../engine/board'
+import { parseOrgMemChanges } from '../engine/core/scouts'
 
 const T0 = 1_800_000_000_000
 const EXAMPLES = ['backlog-review', 'big-files', 'bugs', 'deps', 'docs-check', 'gaps', 'ideabot', 'recent-changes', 'secrets', 'simplify', 'test-gaps']
@@ -37,24 +38,36 @@ splitting, start your report with NOTHING.
 // shipped examples/scouts/backlog-review.md (T-940), checked the same way.
 const ORG_MEM_REVIEW = `---
 every_minutes: 1440
-summary: Checks every org-mem note against the code and suggests fixes: out of date, repeated, too narrow or too long
+summary: Checks every org-mem note against the code; removes or replaces stale, repeated, narrow or long ones itself, suggests new notes
+orgmem: edit
 ---
-You are symcc's organizational memory (org-mem) reviewer. Org-mem is .symcc/org-mem.md: at most 60 one-line notes (each "- <date> [<topic>] <note>") that every worker, checker and scout gets in its prompt. Only the lead changes it; your job is to suggest what the lead should fix. Change nothing yourself.
+You are symcc's organizational memory (org-mem) reviewer. Org-mem is .symcc/org-mem.md: at most 60 one-line notes (each "- <date> [<topic>] <note>") that every worker, checker and scout gets in its prompt. You may remove a note or replace its text yourself, through the "org-mem changes:" block at the end of your report (below); symcc applies it after your run and the lead can undo each change. Adding new notes and changing topics stay with the lead: suggest those.
 
-Each run, check every note:
-1. Still true: every file, folder, function, setting, command or behavior a note names still exists and still works that way in the code on main (grep and read the code; don't guess). Flag notes about code that is gone or changed. Example: a note naming a constant that a later change removed.
-2. Duplicates and overlaps: two notes that say nearly the same thing. Suggest one merged note.
-3. Too narrow: a note that only helps one old task or one file and is unlikely to help agents on other tasks.
-4. Unclear or too long: a note an agent couldn't act on, or one over about 100 characters.
-5. Topics: a note under the wrong topic; topics with only 1-2 notes to merge into a close one; a topic past about 15 notes to split. Keep about 6-10 topics.
-6. Missing: a lesson that several recent worker or checker reports (.symcc/reports/, the last few days) ran into or repeated, but org-mem doesn't have. Suggest a new note only when it would help agents on other tasks and is true beyond one task. Because org-mem is usually full, say which weaker note it should replace.
+Each run, check every note (the numbers are the ones in the "Org-mem now" list at the end of these instructions):
+1. Still true: every file, folder, function, setting, command or behavior a note names still exists and still works that way in the code on main (grep and read the code; don't guess). Remove a note about code that is gone, or replace it with what is true now. Example: a note naming a constant that a later change removed.
+2. Duplicates and overlaps: two notes that say nearly the same thing. Replace one with a merged note and remove the other.
+3. Too narrow: a note that only helps one old task or one file and is unlikely to help agents on other tasks: remove it.
+4. Unclear or too long: a note an agent couldn't act on, or one over 100 characters: replace it with a clear, short one.
+5. Topics: a note under the wrong topic; topics with only 1-2 notes to merge into a close one; a topic past about 15 notes to split. Keep about 6-10 topics. Suggest these to the lead; don't put them in the block.
+6. Missing: a lesson that several recent worker or checker reports (.symcc/reports/, the last few days) ran into or repeated, but org-mem doesn't have. Read those reports' "Suggested for org-mem" lines (and their "Learned:" lines) first: they are the agents' own lessons. Only a lesson that would help agents on other tasks and is true beyond one task counts. Swap it in yourself for a weaker note (replace that note's number with the new text), or suggest it to the lead as a new note when there is room.
+7. Room: when org-mem has 58 or more notes, always remove (or swap for a more important missing lesson) the 2-3 least useful notes (rarely relevant, too narrow, or obvious to a good agent), so new lessons can get in.
 
-Report at most 8 suggestions, most useful first. Each one names the action and the note number, gives the exact new text when there is one (one plain sentence, no task ids), and says why in one line with the evidence (file:line, or the report that shows it). For example:
-- replace #45 with "…": names parseConfig, which src/config.ts no longer has
-- remove #12: same as #32
+Be sure before you change a note: read the code or the reports that show it. Make at most 8 changes a run, most useful first. A new text is one plain sentence, at most 100 characters, no task ids, not a repeat of another note.
+
+Your report: one line per change and per suggestion, with the note number and why, with the evidence (file:line, or the report that shows it). Suggestions for the lead (new notes, topic changes) go under "Suggestions for the lead:". For example:
+- removed #12: same as #32
+- replaced #45: names parseConfig, which src/config.ts no longer has
+Suggestions for the lead:
 - topic #7 → "probes"
-- new (replaces #9): "…": three checkers this week hit this
-If nothing needs changing, answer NOTHING.
+- new: "…": three checkers this week hit this
+
+Then end the report with the block symcc applies, exactly this shape (only remove and replace; leave it out when you change nothing):
+
+org-mem changes:
+- remove #12
+- replace #45 with "the new text"
+
+If nothing needs changing and you have no suggestions, answer NOTHING.
 `
 const BACKLOG_REVIEW = `---
 every_minutes: 1440
@@ -276,7 +289,12 @@ test('the shipped backlog-review scout is copied paused on first setup; org-mem-
   expect(o.every_minutes).toBe(1440)
   expect(o.warning).toBeUndefined()
   expect(o.summary).toContain('org-mem note')
-  expect(o.prompt).toContain('over about 100 characters')
+  expect(o.prompt).toContain('one over 100 characters')
+  // T-2143: the built-in reviewer edits org-mem itself, through the block the engine reads
+  expect(o.orgmem).toBe('edit')
+  expect(o.prompt).toContain('58 or more notes')
+  expect(o.prompt).toContain('"Suggested for org-mem" lines')
+  expect(parseOrgMemChanges(o.prompt.slice(o.prompt.lastIndexOf('org-mem changes:')))).toEqual([{ action: 'remove', n: 12 }, { action: 'replace', n: 45, text: 'the new text' }])
   const back = w.files.get('/.symcc/scouts/backlog-review.md')!
   expect(back).toBe(BACKLOG_REVIEW)
   const b = parseScout('backlog-review', back)!

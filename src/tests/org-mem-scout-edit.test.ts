@@ -1,0 +1,174 @@
+// T-2143: a scout whose file says `orgmem: edit` removes and replaces org-mem notes itself, through the
+// "org-mem changes:" block at the end of its report; the engine applies it with the lead's checks, skips notes changed
+// since the run started, tells the lead what it did, and the lead's orgmem action "undo" puts a change back.
+// A scout without `orgmem: edit` changes nothing, whatever its report says.
+import { expect } from 'claude-code/testing'
+import { test } from './reset'
+import { pause, entry } from './fakes'
+import { withStarts } from './starts'
+import { emptyBoard, leadText, parseScout } from '../engine/board'
+import { runScout, scoutFinished, scheduleScouts } from '../engine/app/scouts'
+import { orgMemTool } from '../engine/app/org-mem'
+import { orgMemDetailsFile } from '../engine/core/org-mem'
+import { parseOrgMemChanges } from '../engine/core/scouts'
+import { S, scoutState, scoutRuns, timers, leadQueue } from '../engine/app/state'
+import { fakeHost } from './fake-host'
+
+const ROOT = '/repo'
+const MEM = `${ROOT}/.symcc/org-mem.md`
+const UNDO = `${ROOT}/.symcc/org-mem-undo.json`
+const N1 = '- 2026-12-01 [tests] Run the old webview spec before every release, by hand.'
+const N2 = '- 2026-12-02 [probes] Bun probes import worktree src/ by path.'
+const N3 = '- 2026-12-03 [tests] Test repos commit with --no-verify.'
+const N4 = '- 2026-12-04 [shell] Never pkill: stop only the pid you started.'
+const NOTES = [N1, N2, N3, N4]
+const text = (line: string) => line.replace(/^- \S+ \[[^\]]*\] /, '')
+const details = (line: string) => `${ROOT}/${orgMemDetailsFile('.symcc', text(line))}`
+const EDITOR = '---\nevery_minutes: 0\norgmem: edit\n---\nReview org-mem.\n'
+const PLAIN = '---\nevery_minutes: 0\n---\nReview org-mem.\n'
+const REPORT = [
+  'Note #1 names a spec that is gone; #2 is vague; #3 is fine but I would drop it.',
+  '',
+  'org-mem changes:',
+  '- remove #1',
+  '- replace #2 with "Bun probes in /tmp import worktree src/ by path; import app/workers.ts first."',
+  '- remove #3',
+  '',
+].join('\n')
+
+function world(scouts: Record<string, string>) {
+  const files = new Map<string, string>()
+  files.set(`${ROOT}/.symcc/board.json`, JSON.stringify({ ...emptyBoard(), mode: 'auto' }))
+  files.set(`${ROOT}/.symcc/lead.json`, leadText('a', Date.now()))
+  files.set(MEM, `${NOTES.join('\n')}\n`)
+  files.set(details(N1), 'The spec was src/hosts/vscode/old.spec.ts.\n')
+  files.set(details(N2), 'See src/engine/app/workers.ts.\n')
+  for (const [name, t] of Object.entries(scouts)) files.set(`${ROOT}/.symcc/scouts/${name}.md`, t)
+  const later: (() => void)[] = []
+  const w = fakeHost({
+    session: { id: async () => S.me },
+    fs: {
+      exists: async (p: string) => files.has(p) || [...files.keys()].some(k => k.startsWith(`${p}/`)),
+      read: async (p: string) => {
+        if (!files.has(p)) throw new Error(`no file ${p}`)
+        return files.get(p)!
+      },
+      write: async (p: string, t: string) => void files.set(p, t),
+      list: async (d: string) => [...files.keys()].filter(k => k.startsWith(`${d}/`)).map(k => entry(k.slice(d.length + 1))),
+    },
+    run: async argv => {
+      const args = argv.slice(1).filter(a => !a.startsWith('-'))
+      if (argv[0] === 'mv') {
+        files.set(args[1]!, files.get(args[0]!)!)
+        files.delete(args[0]!)
+      }
+      if (argv[0] === 'rm') for (const a of args) files.delete(a)
+      return { exitCode: 0, stdout: argv[0] === 'git' ? 'main' : '', stderr: '' }
+    },
+    agents: { list: async () => [] },
+    ui: { toast: () => undefined },
+    clock: { after: (_ms, f) => (later.push(f), { cancel() {} }) },
+    lead: { send: async () => undefined },
+  })
+  S.root = ROOT
+  S.me = 'a'
+  S.driving = true
+  S.gitState = 'ok'
+  S.enabledNow = true
+  S.leadTimer = null
+  scoutState.clear()
+  scoutRuns.clear()
+  timers.splice(0)
+  leadQueue.splice(0)
+  return { ...w, files, later }
+}
+
+/** Starts scout `name` (its file in the world) and ends it with `answer`; answers what the lead was told and the scout's prompt. */
+async function runToEnd(w: ReturnType<typeof world>, name: string, answer: string, meanwhile?: () => Promise<unknown>) {
+  await scheduleScouts(w.host)
+  const def = parseScout(name, w.files.get(`${ROOT}/.symcc/scouts/${name}.md`)!)!
+  expect(await withStarts(w.host, runScout(w.host, def))).toBe('')
+  const spawn = w.spawns.at(-1)!
+  const id = `agent-${w.spawns.length}`
+  if (meanwhile) await meanwhile()
+  await scoutFinished(w.host, id, answer)
+  const queued = [...leadQueue]
+  for (const f of w.later.splice(0)) f()
+  await pause(0)
+  return { told: [...queued, ...w.toLead].join('\n'), prompt: JSON.stringify(spawn) }
+}
+
+const memLines = (w: ReturnType<typeof world>) => w.files.get(MEM)!.split('\n').filter(l => l.trim())
+
+test('an `orgmem: edit` scout removes and replaces notes itself, the lead hears what changed, and undo puts each back', async () => {
+  const w = world({ keeper: EDITOR })
+  expect(parseScout('keeper', EDITOR)!.orgmem).toBe('edit')
+  const { told, prompt } = await runToEnd(w, 'keeper', REPORT)
+  // it saw org-mem numbered, and how to write the block
+  expect(prompt).toContain('org-mem changes:')
+  expect(prompt).toContain('#4 ')
+  const lines = memLines(w)
+  expect(lines.length).toBe(2)
+  expect(lines.some(l => l.includes('Run the old webview spec'))).toBe(false)
+  expect(lines.some(l => l.includes('[probes] Bun probes in /tmp import worktree src/ by path; import app/workers.ts first.'))).toBe(true)
+  expect(lines.some(l => l === N3)).toBe(false)
+  expect(lines.at(-1)).toBe(N4)
+  // the removed note's details file is gone; the replaced one's details follow the new text
+  expect(w.files.has(details(N1))).toBe(false)
+  expect(w.files.has(details(N2))).toBe(false)
+  expect(w.files.get(`${ROOT}/${orgMemDetailsFile('.symcc', 'Bun probes in /tmp import worktree src/ by path; import app/workers.ts first.')}`)).toBe('See src/engine/app/workers.ts.\n')
+  expect(told).toContain('Org-mem: keeper removed #1 "Run the old webview spec before every release, by hand." [undo u1]')
+  expect(told).toContain('replaced #2 "Bun probes import worktree src/ by path." → "Bun probes in /tmp import worktree src/ by path; import app/workers.ts first." [undo u2]')
+  expect(told).toContain('removed #3 "Test repos commit with --no-verify." [undo u3]')
+  expect(told).toContain('action "undo"')
+  // undo, newest first: each old line comes back as it was, in its place, with its details
+  expect(await orgMemTool(w.host, { action: 'undo' })).toContain('u3 (keeper')
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u3' })).toContain('Undid u3')
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u2' })).toContain('Undid u2')
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u1' })).toContain('Undid u1')
+  expect(memLines(w)).toEqual(NOTES)
+  expect(w.files.get(details(N1))).toBe('The spec was src/hosts/vscode/old.spec.ts.\n')
+  expect(w.files.get(details(N2))).toBe('See src/engine/app/workers.ts.\n')
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u1' })).toContain('already undone')
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u9' })).toContain('No change')
+})
+
+test('a scout without `orgmem: edit` changes nothing in org-mem, whatever its report says', async () => {
+  const w = world({ plain: PLAIN })
+  expect(parseScout('plain', PLAIN)!.orgmem).toBeUndefined()
+  const { told, prompt } = await runToEnd(w, 'plain', REPORT)
+  expect(prompt).not.toContain('org-mem changes:')
+  expect(memLines(w)).toEqual(NOTES)
+  expect(w.files.has(UNDO)).toBe(false)
+  expect(told).not.toContain('Org-mem:')
+})
+
+test('a note changed after the scout started is skipped and reported; the others still apply by their text', async () => {
+  const w = world({ keeper: EDITOR })
+  // meanwhile the lead removes note #1 and changes note #3: the scout's #2 is now the first line, its #3 is gone
+  const { told } = await runToEnd(w, 'keeper', REPORT, async () => {
+    await orgMemTool(w.host, { action: 'remove', which: 1 })
+    await orgMemTool(w.host, { action: 'replace', which: 2, note: 'Test repos commit with git commit --no-verify: the hook is slow.' })
+  })
+  const lines = memLines(w)
+  expect(lines.length).toBe(3)
+  expect(lines[0]).toContain('Bun probes in /tmp import worktree src/ by path; import app/workers.ts first.')
+  expect(lines[1]).toContain('Test repos commit with git commit --no-verify: the hook is slow.')
+  expect(lines[2]).toBe(N4)
+  expect(told).toContain('skipped: #1 "Run the old webview spec before every release, by hand." (changed since it started), #3 "Test repos commit with --no-verify." (changed since it started)')
+  expect(told).toContain('replaced #2 "Bun probes import worktree src/ by path."')
+})
+
+test("a scout's block is read only from its last heading, with the lead's limits still applied", async () => {
+  expect(parseOrgMemChanges('org-mem changes:\n- remove #1\n\nMore text.\n\n**Org-mem changes:**\n- remove #4\n- replace #2 with “x y”\n- add "new"\nafter')).toEqual([
+    { action: 'remove', n: 4 },
+    { action: 'replace', n: 2, text: 'x y' },
+  ])
+  const w = world({ keeper: EDITOR })
+  const long = `- replace #2 with "${'x'.repeat(140)}"`
+  const { told } = await runToEnd(w, 'keeper', `Long one.\n\norg-mem changes:\n${long}\n- replace #3 with "Never pkill: stop only the pid you started."\n`)
+  expect(memLines(w)).toEqual(NOTES)
+  expect(told).toContain('skipped: #2')
+  expect(told).toContain('#3')
+  expect(told).toContain('changed nothing in org-mem')
+})
