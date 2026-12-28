@@ -30,12 +30,12 @@ export const memoryCounts = (rules: number, notes: number) => `${plural(rules, '
 /** The Live tab's one line about the Memory page: "Memory: 12 rules · 58 notes". */
 export const memorySummary = (rules: number, notes: number) => `${MEMORY_PAGE_TITLE}: ${memoryCounts(rules, notes)}`
 
-/** T-2085: the key that opens the Memory page from the Live tab on the terminal boards (Claude Code's panel, OpenCode's
- *  panel): m, free there (it changes the board mode only on the Tasks list; j and k move on OpenCode). */
-export const MEMORY_KEY = 'm'
+/** T-2110: the key of the Memory tab on the terminal boards (Claude Code's panel, OpenCode's panel), from any tab: y
+ *  (m is the board mode on the Tasks list; y is only "yes" inside a confirm box, on pages without the tab row). */
+export const MEMORY_KEY = 'y'
 
-/** T-2085: the Memory page's key hints on the terminal boards: ↑↓ between [all], the newest notes and the topics, Enter
- *  opens the Organizational memory page there (where x deletes a note), b back to the Live tab. */
+/** T-2085: the Memory tab's key hints on the terminal boards: ↑↓ between [all], the newest notes and the topics, Enter
+ *  opens the Organizational memory page there (where x deletes a note), b back to the Tasks tab (as Scouts' b). */
 export const memoryKeys = (): KeyHint[] => [
   { key: '↑↓', word: 'move' },
   { key: 'Enter', word: 'open notes' },

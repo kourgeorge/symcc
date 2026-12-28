@@ -117,7 +117,7 @@ test('Settings shows one Roles row (count and off count), not the roles; it open
   await ui.press({ key: 'settings-roles' })
   expect(await ui.find({ key: 'roleRow:general' })).toBeDefined()
   expect(await ui.find({ key: 'setting:mode' })).toBeUndefined()
-  expect(await ui.find({ type: 'Text', text: /Enter open · n new role · ↑↓ move · l t s c views · b back/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Enter open · n new role · ↑↓ move · l t s y c views · b back/ })).toBeDefined()
   // a role's Back returns to the Roles page; the Roles page's Back to Settings
   await ui.press({ key: 'roleRow:tester' })
   await ui.press({ key: 'role-back' })
@@ -454,7 +454,7 @@ test('T-918: the Roles page is a table: the heading with its count, the column h
   expect((await ui.find({ key: 'role-new' }))?.text).toBe('  + New role (n)')
   expect(await ui.find({ type: 'Text', text: /Enter opens a role/ })).toBeUndefined()
   expect((await ui.findAll({ type: 'Button' })).map(x => x.props.label)).not.toContain('Back (b)')
-  expect(await ui.find({ type: 'Text', text: /Enter open · n new role · ↑↓ move · l t s c views · b back/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Enter open · n new role · ↑↓ move · l t s y c views · b back/ })).toBeDefined()
   // n and b still work, through hidden Buttons
   expect((await ui.find({ key: 'role-new-key' }))?.props.hotkey).toBe('n')
   expect((await ui.find({ key: 'roles-back-key' }))?.props.hotkey).toBe('b')

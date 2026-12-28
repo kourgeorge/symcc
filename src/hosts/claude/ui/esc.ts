@@ -40,8 +40,9 @@ export function escStep(at: PanePlace, s: Pick<typeof S, 'settingEdit' | 'settin
     return 'board list'
   }
   // the Live tab has no search: one left over from the Tasks tab is not on screen, so Esc closes the panel; from the
-  // Memory page opened there (T-2085) it goes back to the Live tab, and from the Organizational memory page opened on
-  // the Memory page back to the Memory page (VS Code opens that page from the Live tab: back to the tab)
+  // Memory tab (T-2110: the Memory page drawn over the Live tab) it goes to the Tasks tab, as from Scouts, and from the
+  // Organizational memory page opened on the Memory page back to the Memory page (VS Code opens that page from the Live
+  // tab: back to the tab)
   if (at.tab === 'live') return at.orgMem && at.memory ? 'memory page' : at.orgMem || at.memory ? 'board list' : null
   return s.search ? 'clear search' : null
 }
@@ -54,8 +55,8 @@ export async function escBack($: $): Promise<boolean> {
   if (!step) return false
   if (step === 'cancel scout edit') cancelScoutEdit(claudeHost($))
   else if (step === 'scouts list') await resetPane(claudeHost($), 'scouts')
-  // from a task opened on the Live tab, back to the Live tab
-  else if (step === 'board list') await resetPane(claudeHost($), (await panelValues($).readTab()) === 'live' ? 'live' : 'tasks')
+  // from a task opened on the Live tab, back to the Live tab; from the Memory tab (T-2110) to the Tasks tab
+  else if (step === 'board list') await resetPane(claudeHost($), (await panelValues($).readTab()) === 'live' && !(orgMemView.memory && !orgMemView.open) ? 'live' : 'tasks')
   else if (step === 'close run') await panelValues($).updateScoutOpen(v => scoutPlace(v).scout)
   else {
     if (step === 'cancel setting') (S.settingEdit = null), (S.settingPick = null)

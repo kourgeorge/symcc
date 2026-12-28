@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import type { PanelBranches } from '../../protocol'
 import { Segs, segsText } from './now-segs'
 import { Linked } from './parts'
-import { Badge, Collapsible } from './ui'
+import { Section } from './section'
 
 /**
  * Claude Code's Branches section (core's liveBranchBlocks), drawn as a graph: per repo its main line (the branch tasks
@@ -17,12 +17,7 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
   if (!blocks?.length) return null
   const open = blocks.reduce((n, b) => n + b.rows.filter(r => r.kind === 'branch').length, 0)
   return (
-    <Collapsible heading="Branches" open={!stacked} className="view is-branches">
-      {!!open && (
-        <Badge slot="decorations" variant="counter">
-          {open}
-        </Badge>
-      )}
+    <Section heading="Branches" count={open} open={!stacked} className="is-branches">
       {blocks.map((full, bi) => {
         const b = (phone && full.phone) || full
         const words = new Map(full.rows.flatMap(r => (r.id ? [[r.id, segsText(r.segs)] as const] : [])))
@@ -81,7 +76,7 @@ export function BranchesView({ blocks, stacked = false, onTask }: { blocks?: rea
           </ul>
         )
       })}
-    </Collapsible>
+    </Section>
   )
 }
 

@@ -56,18 +56,30 @@ test('T-643: the terminal panel shows the yellow "another session drives" line w
   expect(await warn()).toBeUndefined()
 })
 
-test('T-773: a freshly opened board shows the Live tab; the tab row is Live, Tasks, Scouts, Settings; t, l, s and c go to their tabs', async ($, on) => {
+test('T-773: a freshly opened board shows the Live tab; the tab row is Live, Tasks, Scouts, Memory, Settings (T-2110); t, l, s, y and c go to their tabs', async ($, on) => {
   inProject(on)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ key: 'live-keys' })).toBeDefined()
-  const keys = (await ui.findAll({})).map(n => String(n.key ?? '')).filter(k => /^tab-(live|tasks|scouts|settings)$/.test(k))
-  expect(keys).toEqual(['tab-live', 'tab-tasks', 'tab-scouts', 'tab-settings'])
+  const keys = (await ui.findAll({})).map(n => String(n.key ?? '')).filter(k => /^tab-(live|tasks|scouts|memory|settings)$/.test(k))
+  expect(keys).toEqual(['tab-live', 'tab-tasks', 'tab-scouts', 'tab-memory', 'tab-settings'])
   const hotkeys = (await ui.findAll({})).filter(n => /^tab-key-/.test(String(n.key ?? ''))).map(n => n.props.hotkey)
-  expect(hotkeys).toEqual(['l', 't', 's', 'c'])
+  expect(hotkeys).toEqual(['l', 't', 's', 'y', 'c'])
   await ui.press({ key: 'tab-key-tasks' })
   expect(await ui.find({ key: 'live-keys' })).toBeUndefined()
+  // T-2110: y opens the Memory tab from Tasks and from Scouts, not only from Live
+  for (const from of ['tab-key-tasks', 'tab-key-scouts']) {
+    await ui.press({ key: from })
+    expect(await ui.find({ key: 'memory-title-row' })).toBeUndefined()
+    await ui.press({ key: 'tab-key-memory' })
+    expect(await ui.find({ key: 'memory-title-row' })).toBeDefined()
+    expect((await ui.findAll({ type: 'Text', text: /^\[y\]Mem$/ })).some(x => x.props.bold)).toBe(true)
+  }
   await ui.press({ key: 'tab-key-live' })
   expect(await ui.find({ key: 'live-keys' })).toBeDefined()
+  expect(await ui.find({ key: 'memory-title-row' })).toBeUndefined()
+  // no Memory line and no y hint on the Live tab
+  expect(await ui.find({ type: 'Text', text: /^Memory: / })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /\by memory\b/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -412,7 +424,7 @@ test('backlog tasks are a section folded by default under a short header; Enter 
   expect(texts.findIndex(t => /Write it up/.test(t))).toBeLessThan(at)
   expect(texts[at - 1]).toBe(' ')
   expect(texts.some(t => /┄/.test(t))).toBe(false)
-  expect(texts.some(t => /^Enter open · ↑↓ move · l t s c views$/.test(t))).toBe(true)
+  expect(texts.some(t => /^Enter open · ↑↓ move · l t s y c views$/.test(t))).toBe(true)
   expect((await ui.find({ type: 'Text', text: /^━+$/ }))?.props.color).toBe('ide')
   // folded by default: the items are hidden
   expect(await ui.find({ key: 'T-2' })).toBeUndefined()
@@ -491,7 +503,7 @@ test('the list goes: NEEDS YOU, then doing and to do as one untitled list, then 
   expect((await ui.find({ type: 'Text', text: /^ ✗ failed\s*$/ }))?.props.color).toBe('error')
   expect((await ui.find({ type: 'Text', text: /^ ‖ paused\s*$/ }))).toBeDefined()
   // even with a task in review the hint offers only keys that work in the list: no a or x
-  expect(texts.some(t => /^Enter open · ↑↓ move · l t s c views$/.test(t))).toBe(true)
+  expect(texts.some(t => /^Enter open · ↑↓ move · l t s y c views$/.test(t))).toBe(true)
   expect(texts.some(t => /a\/x|a approve|x reject/.test(t))).toBe(false)
   // folded by default: no done, dropped or backlog tasks shown
   for (const k of ['T-1', 'T-2', 'T-7']) expect(await ui.find({ key: k })).toBeUndefined()
