@@ -1,6 +1,6 @@
 // The lead's change and drop tools (runTool in tools.ts dispatches to them) and the helpers they share with add and ask.
 import type { SymccTask } from '../../types'
-import { markFromBoard, priorityError, allowFiles, refuseFiles, filesRefusedText, filesAllowedText, gitAllowedText, gitRefusedText, askedGit, type BoardTask, STATUS_WORD, find, checkRole, badAfter, badAfterText, stashTask, failedOnClash, patchTask, promoteTask, changeLines, withTimeline, type TimelineAdd, parseGoneBranch, saysMergeInstead, type Board, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, FILES_ALLOWED_TEXT, GIT_ALLOWED_TEXT, ALLOWED_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, kindFor, checkKind, modeOf, isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS, waitsForLead } from '../board'
+import { markFromBoard, priorityError, allowFiles, refuseFiles, filesRefusedText, filesAllowedText, gitAllowedText, gitRefusedText, askedGit, type BoardTask, STATUS_WORD, find, checkRole, badAfter, badAfterText, stashTask, failedOnClash, patchTask, putTask, promoteTask, changeLines, withTimeline, type TimelineAdd, parseGoneBranch, saysMergeInstead, type Board, localOffset, endedBy, freshTry, withoutOpenRun, stopEnd, changeRestartWhy, changedFields, addDetailsText, noteAddedLine, STEER_TEXT, noteSteeredLine, ANSWER_TEXT, ANSWER_SAME_WORKER_LINE, FILES_ALLOWED_TEXT, GIT_ALLOWED_TEXT, ALLOWED_SAME_WORKER_LINE, reopenAsked, tryEntry, handedBack, detailsBothRefusal, detailsTooLong, dayOf, kindFor, checkKind, modeOf, isCheckerAsk, parseCheckerAnswer, CHECKER_ASK_OPTIONS, waitsForLead } from '../board'
 import { plainTask, changeNeedsProject, repoOf, branchExists, branchList, homeBranch, projectNames, projectGone, projectRefusal } from './git'
 import { taskBranch, removeWorktree, worktreeDir, taskWork, resetScratch } from './worktree'
 import { loadRoles } from './roles'
@@ -101,7 +101,11 @@ async function resumeAsked($: Host, t: BoardTask, r: Resume): Promise<boolean> {
     const prev = before as BoardTask | null
     if (prev) {
       try {
-        await change($, x => patchTask(x, t.id, { status: prev.status, note: prev.note, live: prev.live, runs: prev.runs, details: prev.details, files: prev.files, git_allows: prev.git_allows, test_tries: prev.test_tries, timeline: prev.timeline }, now(), S.N.dir))
+        // the task exactly as it waited (its ask and live too, which a patch back to waiting would drop), so the old path finds the request
+        await change($, x => {
+          const cur = find(x, t.id)
+          return cur && cur.status === 'doing' && cur.attempts === prev.attempts ? putTask(x, { ...prev, updated_at: now() }) : x
+        })
       } catch {
         // the old path still rewrites the task
       }
