@@ -49,6 +49,8 @@ export interface AgentRunner {
    */
   session?(out: ProcessOutput): string | undefined
   followUp?(session: string, text: string, a: HostAgentStart): { argv: string[]; stdin?: string; env?: Record<string, string> }
+  /** T-2112: followUp's turn may only read (see Host['agents'].followUpReadsOnly) */
+  followUpReadsOnly?: boolean
   /** T-1515: removes what a stopped or killed process leaves behind (containerRunner: its containers); called after stopAll (this session's own) and, with `all`, when this session takes over driving (every container of the board) */
   cleanup?(all?: boolean): void
   /** T-1526: before a start: a message when nothing may start (containerRunner: the image can't be used), else undefined */
@@ -129,6 +131,7 @@ export function processAgents(runner: AgentRunner, onEnd: (agentId: string, end:
             const { argv, stdin, env } = runner.followUp!(r.session, text, r.start)
             launch(agentId, r.start, argv, stdin, env)
           },
+          ...(runner.followUpReadsOnly ? { followUpReadsOnly: true } : {}),
         }
       : {}),
     async stop(agentId) {

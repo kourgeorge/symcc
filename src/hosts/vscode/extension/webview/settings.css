@@ -150,12 +150,16 @@
 .set-note-line + .set-cat {
   padding-top: 16px;
 }
-/* T-2050: a category of more parts (Workers, Projects and scouts, This editor), its parts under it */
+/* T-2050: a category of more parts (Workers, Projects and scouts, This editor), its parts under it. T-2107: each
+   category is a fold, the Now tab's section frame (section.tsx, now.css): its title row over its settings in a soft card */
 .set-cat {
-  padding-top: 18px;
+  padding-top: 10px;
 }
 .set-cat:first-child {
   padding-top: 4px;
+}
+.set-fold > .section-body {
+  padding: 4px 0 10px;
 }
 .set-sec.set-part {
   padding-top: 10px;
