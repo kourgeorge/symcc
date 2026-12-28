@@ -11,11 +11,12 @@ import { APPEARANCE_KEY, APPEARANCES, BOUND_CLOSED, BOUND_SET, type AppearanceAp
 
 type WebResponse = {
   status: number
+  headers: { get(name: string): string | null }
   text(): Promise<string>
   body: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> } } | null
 }
 const { fetch, TextDecoder } = globalThis as unknown as {
-  fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<WebResponse>
+  fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; redirect?: 'manual' | 'follow' }) => Promise<WebResponse>
   TextDecoder: new () => { decode(bytes?: Uint8Array, options?: { stream: boolean }): string }
 }
 // the times below are real time, which another test's setSystemTime in the same bun run can't stop, as it does Date.now() (T-2040)
