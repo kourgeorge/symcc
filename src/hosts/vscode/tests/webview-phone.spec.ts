@@ -764,6 +764,14 @@ test.skipIf(!existsSync(CHROME))('T-2096: on a phone the dock shows the whole qu
       await pause(500)
       expect(`${width}x${height}: ${JSON.stringify(await page.run<object>(SHORT))}`).toBe(`${width}x${height}: ${OK}`)
     }
+    // a one-line question takes one line: no empty space between it and the choices
+    const oneLine = panelView({ ...emptyBoard(), tasks: [], questions: [{ id: 'Q-5', by: 'lead', text: 'Ship it?', options: ['Yes', 'No'], asked_at: new Date(nowMs - 60_000).toISOString() }] } as never, { project: 'p', dir: '/tmp/p', nowMs }).asks ?? []
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/<section class="question-dock"[\s\S]*<\/section>/, html(QuestionDock({ asks: oneLine, pick: { key: '', index: 0 }, onPick: () => undefined, onSay: () => undefined, onTask: () => undefined }))))
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width: 375, height: 740, deviceScaleFactor: 1, mobile: false })
+    await page.cdp('Page.navigate', { url: `file://${file}` })
+    await pause(500)
+    const SNUG = `(() => { const t = document.querySelector('.ask-title'); return JSON.stringify({ text: t.textContent.includes('Ship it?'), oneLine: t.getBoundingClientRect().height <= parseFloat(getComputedStyle(t).lineHeight) * 1.5 }) })()`
+    expect(JSON.stringify(await page.run<object>(SNUG))).toBe(JSON.stringify({ text: true, oneLine: true }))
   } finally {
     await page.close()
     rmSync(dir, { recursive: true, force: true })

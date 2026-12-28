@@ -368,8 +368,7 @@
 /* T-2096: the dock grows to fit its question up to its cap; then only the choices scroll, the question stays on top
    (a very long one scrolls in its own box) and the own-answer field stays at the bottom. Rows are full width. */
 .dock-body > .ask-title {
-  flex: 0 0.01 auto;
-  min-height: min(3lh, 25vh);
+  flex: none;
   max-height: 25vh;
   overflow-y: auto;
   padding-left: 0;
