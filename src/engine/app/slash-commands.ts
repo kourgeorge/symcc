@@ -173,10 +173,10 @@ export async function runCommand(host: Host, command: string, args: string, how:
       return say(manual(cmd.topic, host.features, web))
     case 'tasks':
       // T-901: every client prints the open tasks as a short list in the chat; no panel opens. T-2141: a web tab gets the chat shape
-      return say(await viewText(host, b, 'tasks', 1, web || !!S.chat))
+      return say(await viewText(host, b, 'tasks', 1, web))
     case 'status':
       // T-902: the Live tab's picture as text in the chat, in every client; no panel opens. T-2141: a web tab gets the chat shape
-      return say(await viewText(host, b, 'status', 1, web || !!S.chat))
+      return say(await viewText(host, b, 'status', 1, web))
     case 'board':
       return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, opens, web).catch((err: Error) => `Could not build the board page: ${err.message}`))
     case 'open':

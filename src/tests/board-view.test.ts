@@ -10,6 +10,7 @@ import { runTool } from '../engine/app/tools'
 import { leadGuide } from '../engine/app/manual'
 import { taskListBoard } from './task-list-fixture'
 import { CHAT_LINE_MAX } from '../engine/core/chat-text'
+import { addTask } from '../engine/core/task'
 
 const ROOT = '/repo'
 
@@ -57,14 +58,42 @@ test('T-2141: typed on a web tab, /symcc tasks and /symcc status answer the chat
   expect(chatTasks).not.toBe(plainTasks)
   expect(chatStatus).not.toBe(plainStatus)
   for (const how of [{ web: true }, { opens: false }]) {
-    expect(await say('tasks', how)).toBe(chatTasks)
-    expect(await say('status', how)).toBe(chatStatus)
+    // the chat shape, less its "Say: …" line (a web tab has nobody to say it to)
+    expect(await say('tasks', how)).toBe(chatTasks.replace(/\nSay: [^\n]*$/, ''))
+    expect(await say('status', how)).toBe(chatStatus.replace(/\nSay: [^\n]*$/, ''))
   }
   expect((chatTasks + '\n' + chatStatus).split('\n').every(l => l.length <= CHAT_LINE_MAX)).toBe(true)
   // the next call without the flag is the terminal text again, and the lead's board views stay terminal ones too
   expect(await say('tasks')).toBe(plainTasks)
   expect(await say('status')).toBe(plainStatus)
   expect(await runTool(host, 'board', { view: 'tasks' })).toBe(plainTasks)
+})
+
+test('T-2141: on a web tab a big board\'s /symcc tasks and /symcc status show every task on one page, with no "more" to say', async () => {
+  const host = world()
+  const at = new Date().toISOString()
+  let b = taskListBoard(Date.now())
+  for (let i = 0; i < 120; i++) b = addTask(b, { origin: { why: 'a test' }, title: `Task number ${i} with a fairly long title so the list runs past one chat page ${'x'.repeat(i * 40)}` }, at)[0]
+  b = { ...b, tasks: b.tasks.map((t, i) => (i % 2 ? { ...t, status: 'doing' as const, started_at: at } : t)) }
+  await host.fs.write(`${ROOT}/${S.N.boardFile}`, JSON.stringify(b, null, 2) + '\n')
+  const open = b.tasks.filter(t => t.status === 'todo' || t.status === 'doing')
+  const running = b.tasks.filter(t => t.status === 'doing')
+  const plainTasks = (await runCommand(host, S.N.name, 'tasks'))!.text
+  for (const [view, ids] of [['tasks', open], ['status', running]] as const) {
+    const text = (await runCommand(host, S.N.name, view, { web: true }))!.text
+    expect(ids.length > 40).toBe(true)
+    expect(ids.filter(t => !text.includes(`\n${t.id} `)).map(t => t.id)).toEqual([])
+    expect(/more|Say: /.test(text)).toBe(false)
+    expect(text.split('\n').filter(l => l.length > CHAT_LINE_MAX)).toEqual([])
+  }
+  // chat clients still page it, and the next call without the flag is the terminal list again
+  S.chat = 'telegram'
+  try {
+    expect((await runCommand(host, S.N.name, 'tasks'))!.text).toMatch(/\n\+\d+ more: say 'more tasks'$/)
+  } finally {
+    S.chat = ''
+  }
+  expect((await runCommand(host, S.N.name, 'tasks'))!.text).toBe(plainTasks)
 })
 
 test('T-1102: the lead guide names the board views only in chat mode', () => {

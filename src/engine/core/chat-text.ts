@@ -43,6 +43,9 @@ export const cut = (s: string, n: number): string => {
   return ellipsis(p, n)
 }
 
+/** T-2141: `lines` as fitChat shapes them (no indent, a long line cut with …), all of them: no pages, no "+N more". */
+const wholeChat = (lines: readonly string[]): string => lines.map(l => ellipsis(l.trimStart(), CHAT_LINE_MAX)).join('\n')
+
 /** Page `page` of `lines`: each page fits CHAT_MAX characters (cut at a line end), then "+N more: <more>" when lines are left for later pages. */
 export function fitChat(lines: readonly string[], more: string, page = 1): string {
   const room = CHAT_LINE_MAX
@@ -234,11 +237,13 @@ function groupLines(view: TaskView, nowMs: number, offsetMin: number): { groups:
   return { groups, lines, backlog: s.backlog.length, doneToday: s.today.filter(t => t.status === 'done').length }
 }
 
-/** The open tasks as chat text (the tasks list and, with `mode`, the no-panel board). */
-export function chatTasksText(view: TaskView, nowMs: number, offsetMin: number = localOffset(nowMs), mode = '', page = 1): string {
+/** The open tasks as chat text (the tasks list and, with `mode`, the no-panel board).
+ *  T-2141: `whole` (a web tab, which can't say "more tasks") gives every task on one page and no "Say:" line. */
+export function chatTasksText(view: TaskView, nowMs: number, offsetMin: number = localOffset(nowMs), mode = '', page = 1, whole = false): string {
   const g = groupLines(view, nowMs, offsetMin)
   const lines = g.lines.length ? g.lines : ['No open tasks.']
   const tail = ['', ...(mode ? [`Mode: ${plain(mode)}`] : []), `Backlog: ${g.backlog} ideas`, `Done today: ${g.doneToday}`, "Say: status, show T-5, more tasks"]
+  if (whole) return wholeChat([...lines, ...tail.slice(0, -1)]).replace(/\n{3,}/g, '\n\n')
   const out = fitChat([...lines, ...tail], "say 'more tasks'", page)
   // "more tasks" is offered only while a later page exists
   return (/\n\+\d+ more: say 'more tasks'$/.test(out) ? out : out.replace(/((?:^|\n)Say: [^\n]*), more tasks$/, '$1')).replace(/\n{3,}/g, '\n\n')
@@ -252,14 +257,17 @@ export function chatRowsText(tasks: readonly SymccTask[], all: readonly SymccTas
   return out.replace(/\n\+(\d+) more: narrow the search$/, '\n+$1 more match: narrow the search')
 }
 
-/** The Live status as chat text: Needs you, each running task, one Today line and one Org-mem line. */
-export function chatStatusText(view: TaskView & { today_team?: TodayTeam }, notes: readonly OrgMemNote[], nowMs: number, offsetMin: number = localOffset(nowMs), page = 1): string {
+/** The Live status as chat text: Needs you, each running task, one Today line and one Org-mem line.
+ *  T-2141: `whole` (a web tab) gives it all on one page and no "Say:" line. */
+export function chatStatusText(view: TaskView & { today_team?: TodayTeam }, notes: readonly OrgMemNote[], nowMs: number, offsetMin: number = localOffset(nowMs), page = 1, whole = false): string {
   const g = groupLines(view, nowMs, offsetMin)
   const lines = g.groups.filter(x => x.label === 'Needs you' || x.label === 'Running').flatMap((x, i) => [...(i ? [''] : []), x.label, ...x.lines])
   const d = liveToday(view.tasks, nowMs, offsetMin)
   const work = todayMore(view.tasks, view.today_team, nowMs, offsetMin).workMs
   const today = `Today: ${d.merged} merged, ${fmtTokens(d.tokens)} tokens, ${fmtDuration(work)} work`
-  return fitChat([...(lines.length ? lines : ['Nothing needs you or runs now.']), '', today, `Org-mem: ${notes.length} notes`, 'Say: tasks, show T-5'], "say 'more status'", page)
+  const body = [...(lines.length ? lines : ['Nothing needs you or runs now.']), '', today, `Org-mem: ${notes.length} notes`]
+  if (whole) return wholeChat(body)
+  return fitChat([...body, 'Say: tasks, show T-5'], "say 'more status'", page)
 }
 
 /** What a task page reads of the latest saved report. */

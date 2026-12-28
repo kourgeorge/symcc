@@ -263,13 +263,15 @@ async function defChanged($: Host, a: In, said: string): Promise<string> {
   return said
 }
 
-/** The text /symcc tasks (view "tasks") or /symcc status (view "status") prints: the chat shape while S.chat is set,
- *  or when `chat` says so (T-2141: typed on a web tab, maybe a phone, where the terminal's wide picture wraps badly). */
-export async function viewText($: Host, b: Awaited<ReturnType<typeof load>>, view: 'tasks' | 'status', page = 1, chat = !!S.chat): Promise<string> {
-  if (view === 'tasks') return chat ? chatTasksText(b, Date.now(), undefined, '', page) : tasksListText(b, Date.now(), S.N.name)
+/** The text /symcc tasks (view "tasks") or /symcc status (view "status") prints: the chat shape while S.chat is set.
+ *  T-2141: `web` (typed on a web tab, maybe a phone, where the terminal's wide picture wraps badly) gives the chat
+ *  shape too, all on one page: a web tab has no "more tasks" to page with. */
+export async function viewText($: Host, b: Awaited<ReturnType<typeof load>>, view: 'tasks' | 'status', page = 1, web = false): Promise<string> {
+  const chat = web || !!S.chat
+  if (view === 'tasks') return chat ? chatTasksText(b, Date.now(), undefined, '', page, web) : tasksListText(b, Date.now(), S.N.name)
   const sv = await statusView($, b)
   const notes = (await orgMemNow($)).notes
-  return chat ? chatStatusText(sv, notes, Date.now(), undefined, page) : liveStatusText(sv, notes, Date.now(), S.N.name)
+  return chat ? chatStatusText(sv, notes, Date.now(), undefined, page, web) : liveStatusText(sv, notes, Date.now(), S.N.name)
 }
 
 /** T-2138: a web board's address of a page symcc wrote under .<name>/ (the web server serves it at /report-page). */
