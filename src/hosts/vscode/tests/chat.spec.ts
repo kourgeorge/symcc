@@ -2974,6 +2974,41 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
     expect(card).toContain('&lt;project&gt;/.symcc/web.log')
   })
 
+  test('T-2103: the web board\'s network card has New link; after its confirm ("Phones with the old link lose access") it sends new-link and goes to the new link', async () => {
+    await loadChat()
+    const { NetworkCard, NewLink } = await import('../extension/webview/App')
+    const problem = { text: 'It timed out.', proxy: '', service: 'Cursor' }
+    expect(renderToHtml(NetworkCard({ problem, onSay: () => undefined, web: true }))).toContain('New link')
+    expect(renderToHtml(NetworkCard({ problem, onSay: () => undefined, web: false }))).not.toContain('New link')
+    const went: string[] = []
+    const said: string[] = []
+    const was = askReply
+    askReply = m => (m.type === 'new-link' ? 'http://127.0.0.1:51234/?token=new' : undefined)
+    hookSlots = []
+    const render = () => {
+      hookIndex = 0
+      return NewLink({ onSay: t => void said.push(t), go: to => void went.push(to) })
+    }
+    try {
+      askCalls.length = 0
+      const first = render()
+      expect(renderToHtml(first)).not.toContain('lose access')
+      ;(findVNode(first, v => v.props.children === 'New link')!.props.onClick as () => void)()
+      // the button alone sends nothing: it asks first
+      expect(askCalls).toEqual([])
+      const asking = render()
+      expect(renderToHtml(asking)).toContain('Phones with the old link lose access')
+      ;(findVNode(asking, v => v.props.children === 'New link')!.props.onClick as () => void)()
+      expect(askCalls).toEqual([{ type: 'new-link' }])
+      await new Promise(done => setTimeout(done, 0))
+      expect(went).toEqual(['http://127.0.0.1:51234/?token=new'])
+      expect(said).toEqual([])
+    } finally {
+      hookSlots = null
+      askReply = was
+    }
+  })
+
   test('T-2045: the web board has "Sound on this device" (on/off, kept in this browser, on by default) in Settings and the ⋯ menu; VS Code has none', async () => {
     await loadChat()
     const { AlertsPart } = await import('../extension/webview/settings-scouts-safety')

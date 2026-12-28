@@ -44,6 +44,8 @@ export type WebBackend = {
   readFile?: (path: string) => Promise<string | null>
   /** T-1976: a formatted report page's HTML for /report-page (null, or none: not found) */
   reportPage?: (path: string) => Promise<string | null>
+  /** T-2103: the page's New link: keep `token` as the board's new one (none: this board can't make one) */
+  newLink?: (token: string) => Promise<void>
 }
 
 export type WebFrontOptions = {
@@ -98,7 +100,10 @@ export type WebFront = {
    */
   setTunnel: (host: string | undefined) => void
   port: number
-  token: string
+  /** the token now (T-2103: setToken changes it) */
+  readonly token: string
+  /** T-2103: the board's new token: every tab (on the old one) is closed, and the old token is refused from now on */
+  setToken: (token: string) => void
   /** the address listened on: 127.0.0.1 with local, else :: (or 0.0.0.0 where there is no IPv6) */
   address: string
   /** how many tabs are connected now (T-1986: a bound board sends confirms to them only then) */
@@ -355,9 +360,12 @@ function cookie(req: IncomingMessage, name: string): string | undefined {
   return undefined
 }
 
+/** A new random token for a board's link. */
+export const newToken = () => randomBytes(24).toString('hex')
+
 export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Promise<WebFront> {
   const webview = resolve(o.webview)
-  const token = o.token ?? randomBytes(24).toString('hex')
+  let token = o.token ?? newToken()
   const log = o.log ?? (line => process.stderr.write(`symcc web: ${line}\n`))
 
   /** T-2026: one of the front's messages, numbered; `event` is the stream's event name (none: a plain message) */
@@ -562,7 +570,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     }
   })
 
-  const fromPage = (clientId: string, client: Client | undefined, m: { type: string } & Record<string, unknown>) => {
+  const fromPage = (clientId: string, client: Client | undefined, m: { type: string } & Record<string, unknown>, base: string) => {
     if (m.type === 'ready') {
       if (client) {
         // T-2032: a polling tab gets it with the engine's state, in the same answer
@@ -598,6 +606,26 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     } else if (m.type === 'web-confirmed') {
       if (typeof m.id === 'number') backend.send({ op: 'confirmed', id: m.id, ok: m.ok === true })
       return
+    } else if (m.type === 'new-link') {
+      // T-2103: the asking tab is told its own new link (the address it came by) just before every tab is closed
+      const id = typeof m.id === 'number' ? m.id : undefined
+      const reply = (ok: boolean, text: string) => client && id !== undefined && write(client, { type: 'reply', id, ok, text })
+      if (!backend.newLink) return void reply(false, 'This board has no New link: its link is the one its editor gave.')
+      const next = newToken()
+      return void backend.newLink(next).then(
+        async () => {
+          const seen = client?.poll?.seenMs
+          reply(true, `${base}/?token=${next}`)
+          // a polling tab between two polls gets the reply in its next one (at most 3 s), then the old token goes
+          for (let until = Date.now() + 3000; client?.poll && client.poll.seenMs === seen && clients.get(clientId) === client && Date.now() < until; )
+            await new Promise<void>(done => setTimeout(done, 50))
+          setToken(next)
+        },
+        (e: Error) => {
+          log(`new-link: ${e.message}`)
+          reply(false, `Could not make a new link: ${e.message}`)
+        },
+      )
     } else if (EDITOR_ONLY.has(m.type)) return log(`${m.type}: only an editor can do that; ignored`)
     // T-2037: serve keeps what each tab has open apart (a tab's page that closes takes back only its own)
     if (m.type === 'get-task' || m.type === 'get-part') return backend.send({ op: 'webview', surface: 'panel', message: { ...m, tab: clientId }, web: true })
@@ -817,7 +845,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
         return send(res, 400, 'not JSON\n')
       }
       if (!m || typeof m !== 'object' || Array.isArray(m) || typeof (m as { type?: unknown }).type !== 'string') return send(res, 400, 'not a message\n')
-      fromPage(clientId, clients.get(clientId), m as { type: string } & Record<string, unknown>)
+      fromPage(clientId, clients.get(clientId), m as { type: string } & Record<string, unknown>, tunneled ? `https://${tunnel}` : `http://${(header(req, 'host') ?? '').toLowerCase()}`)
       return send(res, 204, '')
     }
     if (req.method === 'GET' && url.pathname === '/report-page') {
@@ -913,5 +941,26 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   const setTunnel = (host: string | undefined) => {
     tunnel = host?.toLowerCase()
   }
-  return { url: url('127.0.0.1'), urls, setTunnel, port, token, address, tabs: () => clients.size, close }
+  const setToken = (next: string) => {
+    if (next === token) return
+    token = next
+    for (const c of clients.values()) end(c)
+    clients.clear()
+    tabsChanged()
+  }
+  return {
+    get url() {
+      return url('127.0.0.1')
+    },
+    urls,
+    setTunnel,
+    port,
+    get token() {
+      return token
+    },
+    setToken,
+    address,
+    tabs: () => clients.size,
+    close,
+  }
 }
