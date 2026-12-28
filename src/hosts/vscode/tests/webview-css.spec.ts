@@ -247,3 +247,19 @@ test('T-1997: a board news row wraps; a long title shrinks and wraps, never draw
   expect(title).not.toContain('white-space: nowrap;')
   expect(title).not.toContain('position:')
 })
+
+test('T-2114: a lead answer has a 3px lead-colour rule on its body; symcc notes and news rows are quieter, with no solid colour bar', async () => {
+  const { top, wide } = await chatCss()
+  const shared = await readFile(join(webview, 'styles.css'), 'utf8')
+  expect(shared).toMatch(/--chat-lead:\s*var\(--vscode-charts-purple,/)
+  const lead = rulesOf(top, '.msg.lead .msg-body')
+  expect(lead).toContain('border-left: 3px solid var(--chat-lead);')
+  expect(lead).not.toContain('--focus')
+  for (const row of ['.note-line', '.news']) {
+    const body = rulesOf(top, row) + rulesOf(wide, row)
+    expect(`${row}: ${body}`).toContain('border-left: 1px dashed')
+    expect(`${row}: ${body}`).not.toMatch(/border-left(-color)?:\s*(\d+px\s+)?solid|border-left-color:/)
+    expect(`${row}: ${body}`).toContain('font-size: 11.5px;')
+  }
+  for (const before of ['.news + .msg.lead', '.msg.note + .msg.lead']) expect(`${before}: ${rulesOf(top, before)}`).toContain('margin-top: 18px;')
+})

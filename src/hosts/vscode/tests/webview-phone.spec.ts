@@ -544,6 +544,35 @@ test.skipIf(!existsSync(CHROME))('T-2048: on a touch phone a running lane shows 
   }
 }, 60000)
 
+test.skipIf(!existsSync(CHROME))("T-2116: on a touch phone the task page's Waits on / Blocks chips are compact, at most 30px tall, and still wrap inside the screen", async () => {
+  // the markup TaskDeps (deps.tsx) draws: a done chip with its state word, a static missing one, many Blocks chips
+  const chip = (id: string, status: string, extra = '') => `<button type="button" class="dep-chip is-status-${status}"><i class="codicon codicon-circle-large-outline"></i><span class="task-ref">${id}</span>${extra}</button>`
+  const markup = `<div class="task-deps"><div class="task-dep-row"><span class="task-dep-label">Waits on</span><span class="task-dep-chips">${chip('T-2103', 'todo')}${chip('T-2104', 'done', '<span class="dep-chip-state">done</span>')}<span class="dep-chip is-status-missing is-static"><i class="codicon"></i><span class="task-ref">T-9999</span></span></span></div><div class="task-dep-row"><span class="task-dep-label">Blocks</span><span class="task-dep-chips">${Array.from({ length: 14 }, (_, i) => chip(`T-${2110 + i}`, 'doing')).join('')}</span></div></div>`
+  const dir = mkdtempSync(join(tmpdir(), 'symcc-depchips-'))
+  const file = join(dir, 'deps.html')
+  writeFileSync(file, `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${read('styles.css')}\n${read('now.css')}\n${read('deps.css')}\n${read('chat.css')}</style></head><body><div class="board task-page">${markup}</div></body></html>`)
+  const page = await chromePage()
+  const SEEN = `JSON.stringify({ W: innerWidth, scrollW: document.documentElement.scrollWidth, tallest: Math.max(...[...document.querySelectorAll('.dep-chip')].map(e => e.getBoundingClientRect().height)), tap: Math.min(...[...document.querySelectorAll('button.dep-chip')].map(e => e.getBoundingClientRect().height + parseFloat(getComputedStyle(e, '::after').top) * -2)) })`
+  const look = async (width: number, touch: boolean) => {
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: false })
+    await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 })
+    await page.cdp('Page.navigate', { url: `file://${file}` })
+    await pause(500)
+    return await page.run<{ W: number; scrollW: number; tallest: number; tap: number }>(SEEN)
+  }
+  try {
+    for (const width of [320, 390, 480]) {
+      const seen = await look(width, true)
+      expect(`${width}px touch: ${JSON.stringify(seen)} ${seen.tallest <= 30 && seen.tallest >= 24 && seen.tap >= 34 && seen.scrollW === width}`).toBe(`${width}px touch: ${JSON.stringify(seen)} true`)
+    }
+    // the desktop chip keeps its 20px
+    for (const [width, touch] of [[390, false], [1280, true]] as const) expect(`${width}px: ${(await look(width, touch)).tallest}`).toBe(`${width}px: 20`)
+  } finally {
+    await page.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 60000)
+
 /** headless Chrome on one page, driven over its DevTools socket; `run` gives back what a JSON.stringify expression made */
 async function chromePage() {
   const profile = mkdtempSync(join(tmpdir(), 'symcc-phone-'))

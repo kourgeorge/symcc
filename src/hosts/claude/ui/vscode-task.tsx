@@ -5,7 +5,7 @@
 //   checkbox link, copy), then a divider
 //   the question (its answers as buttons and a box for your own), why it failed, waiting for your files: boxed in their
 //   tone, under the header
-//   Details: the labelled rows the terminal and OpenCode show (detailRows: Steps, Added, Role, Kind, From, Why,
+//   Details: the labelled rows the terminal and OpenCode show (detailRows: Stages, Added, Role, Kind, From, Why,
 //   Files, Into, After, …, Tries) as a two-column label / value grid that wraps (T-699); each task it waits for is a link
 //   Branch (T-761: the task's branch against main, the terminal's lines in the monospaced face)
 //   Answer · What to do (Markdown) · Changes · Timeline (a timeline on one rail, newest first, the newest TIMELINE_FIRST

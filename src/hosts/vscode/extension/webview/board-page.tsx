@@ -403,8 +403,14 @@ export function TaskHeadActions({ task, onSay, onTask }: { task: PanelTask; onSa
   )
 }
 
+/** The label of core's way-to-the-merge row (src/engine/core/details.ts STAGES_LABEL). */
+export const STAGES_ROW = 'Stages'
+/** The task's Details rows without the Stages row: the Progress part above draws the same way to the merge (T-2097). */
+const factRows = (task: PanelTask) => (task.rows ?? []).filter(r => r.label !== STAGES_ROW)
+
 /** A task's sections, in the Claude Code task page's order (its buttons are in the page's header, TaskHeadActions). */
 export function TaskBody({ task, tasks, lane, stages, news, steps, onTask, onOpenSession }: { task: PanelTask; tasks?: readonly PanelTask[]; lane?: PanelLane; stages?: PanelView['stages']; news?: readonly PanelNews[]; steps: Steps; onSay?: Say; onTask: (id: string) => void; onOpenSession?: (req: SessionRequest) => void }) {
+  const rows = factRows(task)
   return (
     <div className="task-body">
       <DetailSection task={task} part="progress" title="Progress">
@@ -427,7 +433,7 @@ export function TaskBody({ task, tasks, lane, stages, news, steps, onTask, onOpe
         </DetailSection>
       )}
       <DetailSection task={task} part="facts" title="Details">
-        {!!task.rows?.length && <DetailRows rows={task.rows} onTask={onTask} />}
+        {!!rows.length && <DetailRows rows={rows} onTask={onTask} />}
         <p className="facts">
           <WorkerReport result={task.reportResult} task={task} />
         </p>
