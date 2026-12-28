@@ -10,6 +10,7 @@ import { S } from '../engine/app/state'
 import { ownerPid, webAgents, webRuntime } from '../engine/app/web-board'
 import { SYMCC_WORDS } from '../engine/host'
 import { test } from './reset'
+import { CHAT_LINE_MAX, narrowText } from '../engine/core/chat-text'
 import { fakeHost, done } from './fake-host'
 
 const ROOT = '/repo'
@@ -137,7 +138,7 @@ test('T-2140: on a web tab /symcc-help, the scouts, settings and board answers h
   const ask = async (command: string, args: string, web: boolean) => (await runCommand(w.host, command, args, web ? { web: true } : {}))!.text
   const help = await ask('symcc-help', '', true)
   expect(KEY_HINTS.filter(k => k.test(help)).map(String)).toEqual([])
-  expect(help).toContain('/symcc-disable             disable symcc for this project')
+  expect(help).toContain('/symcc-disable: disable symcc for this project')
   expect(help).toContain('nothing needs a key')
   expect(help).toBe(manual('', w.host.features, true))
   const scouts = await ask('symcc-scout', '', true)
@@ -153,6 +154,32 @@ test('T-2140: on a web tab /symcc-help, the scouts, settings and board answers h
   // a host with no panel: the web flag changes only the "here" lines
   expect(manual('', { ...w.host.features, panel: false }, true)).not.toContain('disable here')
   expect(manual('', { ...w.host.features, panel: false }, true)).toContain('There is no board panel here')
+})
+
+test('T-2141: on a web tab /symcc-help answers narrow lines: no indents, no padded columns, none wider than the chat shape; without the flag it is the terminal manual', async () => {
+  const w = world()
+  const wide = (l: string) => /^\s|\S {2,}\S/.test(l) || l.length > CHAT_LINE_MAX
+  const words = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/(\S):(?= )/g, '$1')
+  for (const topic of ['', 'commands', 'tasks', 'lead', 'workers', 'scouts', 'safety', 'nope']) {
+    for (const features of [w.host.features, { ...w.host.features, panel: false }]) {
+      expect(manual(topic, features, true).split('\n').filter(wide)).toEqual([])
+      // the reflow keeps every word of the text it narrows, in the same order
+      const plain = manual(topic, features)
+      expect(plain.split('\n').some(wide)).toBe(topic !== 'nope')
+      expect(narrowText(plain).split('\n').filter(wide)).toEqual([])
+      expect(words(narrowText(plain))).toBe(words(plain))
+    }
+  }
+  const help = (await runCommand(w.host, 'symcc-help', '', { web: true }))!.text
+  expect(help).toBe(manual('', w.host.features, true))
+  expect(help).toContain('\n/symcc tasks: list the open tasks in the chat')
+  expect(help).toContain('\npaused: stop every worker and scout now, start nothing new\n')
+  expect(help).toContain('\n---\nevery_minutes: 60\nmodel: sonnet\n---\n')
+  expect(help).toContain('\n\nScouts\nA scout is a file')
+  expect((await runCommand(w.host, 'symcc-help', 'scouts', { opens: false }))!.text).toBe(manual('scouts', w.host.features, true))
+  const plain = (await runCommand(w.host, 'symcc-help', ''))!.text
+  expect(plain).toBe(manual('', w.host.features))
+  expect(plain).toContain('/symcc-disable             disable symcc for this project')
 })
 
 test('T-2139: typed on a web tab, /symcc-web stop is refused and stops nothing; other words still run; without the flag it stops', async () => {

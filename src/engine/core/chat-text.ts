@@ -21,6 +21,8 @@ import { ellipsis } from './text'
 
 /** The most characters one chat text has. */
 export const CHAT_MAX = 3500
+/** The widest line a chat text has (a longer one is cut with …); the chat bubble wraps it to its own width. */
+export const CHAT_LINE_MAX = CHAT_MAX - 60
 /** A task's title is cut to this many characters on its line. */
 const TITLE_MAX = 70
 /** The What to do and the report parts are cut to this many characters. */
@@ -43,7 +45,7 @@ export const cut = (s: string, n: number): string => {
 
 /** Page `page` of `lines`: each page fits CHAT_MAX characters (cut at a line end), then "+N more: <more>" when lines are left for later pages. */
 export function fitChat(lines: readonly string[], more: string, page = 1): string {
-  const room = CHAT_MAX - 60
+  const room = CHAT_LINE_MAX
   const all = lines.map(l => l.trimStart()).map(l => ellipsis(l, room))
   if (all.join('\n').length <= CHAT_MAX) return page <= 1 ? all.join('\n') : 'Nothing more.'
   const pages: string[][] = [[]]
@@ -60,6 +62,105 @@ export function fitChat(lines: readonly string[], more: string, page = 1): strin
   if (n > pages.length) return 'Nothing more.'
   const left = pages.slice(n).reduce((x, p) => x + p.length, 0)
   return [...pages[n - 1]!, ...(left ? [`+${left} more: ${more}`] : [])].join('\n')
+}
+
+/** `s` word-wrapped into lines of at most `n` characters (a longer word is cut into pieces). */
+function wrapWords(s: string, n: number): string[] {
+  const out: string[] = []
+  let line = ''
+  for (let w of s.split(' ').filter(Boolean)) {
+    while (w.length > n) {
+      if (line) out.push(line)
+      out.push(w.slice(0, n))
+      w = w.slice(n)
+      line = ''
+    }
+    if (!line) line = w
+    else if (line.length + 1 + w.length <= n) line += ` ${w}`
+    else {
+      out.push(line)
+      line = w
+    }
+  }
+  if (line) out.push(line)
+  return out
+}
+
+/**
+ * T-2141: terminal text laid out in aligned columns (the manual: "  /symcc tasks      list the open tasks ..." with its
+ * description going on under that column) as narrow lines for a phone: each command or status row becomes
+ * "<name>: <what it does>", lines broken mid-sentence are joined back, the padding and indents go, and a line is
+ * word-wrapped only past `n` characters (the chat shape's width): the phone's chat bubble wraps the rest to its own
+ * width, which a terminal's hard line breaks and columns only spoil. Blank lines (between topics) stay.
+ */
+export function narrowText(text: string, n = CHAT_LINE_MAX): string {
+  type Item = { indent: number; head: string; body: string[]; row: boolean; fixed?: boolean }
+  const items: (Item | null)[] = []
+  const indentOf = (l: string) => l.length - l.trimStart().length
+  // "  /symcc tasks               list ...": a name column, 2+ spaces, then what it does
+  const rowOf = (l: string): { head: string; rest: string } | null => {
+    if (indentOf(l) < 2) return null
+    const m = /^\s*(\S(?:.*?\S)?) {2,}(\S.*)$/.exec(l)
+    if (!m || m[1]!.length > 50 || /\. |"/.test(m[1]!)) return null
+    return { head: m[1]!, rest: m[2]! }
+  }
+  // a line that starts something of its own: a command, a bullet, a "Topics:" label
+  const label = (s: string) => /^(\/|•|[A-Z]\w*:)/.test(s)
+  // "/symcc-web [keep|stop]": a command alone on its line, what it does on the lines under it
+  const bareCommand = (s: string) => /^\/\S+(?: (?:\[[^\]]*\]|[A-Z]+))*$/.test(s)
+  // a block indented under a line ending in ":" (a file's example) keeps its lines
+  let verbatim = Infinity
+  let lastRow: Item | undefined
+  for (const l of text.split('\n')) {
+    const s = l.trim()
+    if (!s) {
+      items.push(null)
+      continue
+    }
+    const at = indentOf(l)
+    const p = items[items.length - 1]
+    if (at < verbatim) verbatim = Infinity
+    if (p && !p.row && !p.fixed && !p.body.length && /:$/.test(p.head) && at >= p.indent + 4) verbatim = at
+    if (at >= verbatim) {
+      items.push({ indent: at, head: s, body: [], row: false, fixed: true })
+      continue
+    }
+    const r = rowOf(l)
+    // "paused: stop every worker ..." under "/symcc-settings mode paused|review|auto": one of the row's choices, its own line
+    const choice = !r && lastRow && at >= lastRow.indent + 6 && /^([a-z]\w*)[\w ()]{0,30}: /.exec(s)
+    if (choice && lastRow!.head.split(/[\s|]+/).includes(choice[1]!)) {
+      items.push({ indent: at, head: s, body: [], row: false })
+      continue
+    }
+    if (p && !p.fixed && !r) {
+      const last = (p.body.length ? p.body[p.body.length - 1] : p.head)!
+      const deep = at >= p.indent + 6
+      const under = at > p.indent && (!label(s) || (p.row && deep && s.startsWith('/'))) && (p.row || p.head.startsWith('•') || deep)
+      const goesOn = at === p.indent && !p.row && !label(s) && !/·/.test(last + s) && (!/[.:]$/.test(last) || (/:$/.test(last) && /^[a-z]/.test(s)))
+      if (under || goesOn) {
+        if (!p.row && !p.body.length && deep && bareCommand(p.head)) {
+          p.row = true
+          lastRow = p
+        }
+        p.body.push(s)
+        continue
+      }
+    }
+    const it: Item = r ? { indent: at, head: r.head, body: [r.rest], row: true } : { indent: at, head: s, body: [], row: false }
+    if (r || at < (lastRow?.indent ?? 0) + 6) lastRow = r ? it : undefined
+    items.push(it)
+  }
+  const lines: string[] = []
+  for (const it of items) {
+    if (!it) {
+      if (lines.length && lines[lines.length - 1] !== '') lines.push('')
+      continue
+    }
+    const body = it.body.join(' ')
+    const one = it.row && body ? `${it.head.replace(/:$/, '')}: ${body}` : [it.head, body].filter(Boolean).join(' ')
+    lines.push(...wrapWords(one.replace(/\s+/g, ' '), n))
+  }
+  return lines.join('\n').trim()
 }
 
 /** A question is cut to this many characters, and each of its choices to CHOICE_MAX (cut with …, never dropped). */

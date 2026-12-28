@@ -9,6 +9,7 @@ import { runCommand } from '../engine/app/symcc'
 import { runTool } from '../engine/app/tools'
 import { leadGuide } from '../engine/app/manual'
 import { taskListBoard } from './task-list-fixture'
+import { CHAT_LINE_MAX } from '../engine/core/chat-text'
 
 const ROOT = '/repo'
 
@@ -38,6 +39,32 @@ test('T-1102: board view tasks / status gives the slash commands text, in chat s
       S.chat = ''
     }
   }
+})
+
+test('T-2141: typed on a web tab, /symcc tasks and /symcc status answer the chat shape; without the flag they are as before', async () => {
+  const host = world()
+  const say = async (args: string, how = {}) => (await runCommand(host, S.N.name, args, how))!.text
+  const plainTasks = await say('tasks')
+  const plainStatus = await say('status')
+  S.chat = 'telegram'
+  let chatTasks = '', chatStatus = ''
+  try {
+    chatTasks = await say('tasks')
+    chatStatus = await say('status')
+  } finally {
+    S.chat = ''
+  }
+  expect(chatTasks).not.toBe(plainTasks)
+  expect(chatStatus).not.toBe(plainStatus)
+  for (const how of [{ web: true }, { opens: false }]) {
+    expect(await say('tasks', how)).toBe(chatTasks)
+    expect(await say('status', how)).toBe(chatStatus)
+  }
+  expect((chatTasks + '\n' + chatStatus).split('\n').every(l => l.length <= CHAT_LINE_MAX)).toBe(true)
+  // the next call without the flag is the terminal text again, and the lead's board views stay terminal ones too
+  expect(await say('tasks')).toBe(plainTasks)
+  expect(await say('status')).toBe(plainStatus)
+  expect(await runTool(host, 'board', { view: 'tasks' })).toBe(plainTasks)
 })
 
 test('T-1102: the lead guide names the board views only in chat mode', () => {

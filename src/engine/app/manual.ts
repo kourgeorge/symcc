@@ -4,6 +4,7 @@ import { type HostFeatures, ALL_FEATURES } from '../host'
 import { popup, answerTail, form } from './questions'
 import { ORG_MEM_MAX_LINES } from '../core/org-mem'
 import { API_RETRY_PAUSE_MIN } from '../core/failure'
+import { narrowText } from '../core/chat-text'
 import { TOOLS, TOPIC_RULES } from './tools'
 
 /** The /symcc-help manual, for the host's `features` (every one on unless given): without a panel /symcc shows the board as text.
@@ -308,12 +309,13 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   }
 }
 
+/** /symcc-help [TOPIC]. T-2141: `web` (a web tab, maybe a phone): the same text without its terminal columns (see narrowText). */
 export function manual(arg: string, features: HostFeatures = ALL_FEATURES, web = false): string {
   const MAN = MANUAL(features, web)
   const key = arg.trim().toLowerCase()
-  if (!key) return Object.values(MAN).join('\n\n')
-  const hit = Object.keys(MAN).find(k => k.startsWith(key))
-  return hit ? MAN[hit]! : `No topic "${arg.trim()}". Topics: ${Object.keys(MAN).join(', ')}`
+  const hit = key ? Object.keys(MAN).find(k => k.startsWith(key)) : undefined
+  const text = !key ? Object.values(MAN).join('\n\n') : hit ? MAN[hit]! : `No topic "${arg.trim()}". Topics: ${Object.keys(MAN).join(', ')}`
+  return web ? narrowText(text) : text
 }
 
 /** Added to the add tool's answer in mode review: the owner's yes comes in the chat, which symcc can't see. */
