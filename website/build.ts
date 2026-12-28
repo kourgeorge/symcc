@@ -500,7 +500,13 @@ const HEAD_LINKS = `<meta name="color-scheme" content="dark">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="${FONTS}">
 <link rel="stylesheet" href="style.css">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="search.js" defer></script>`
+
+// T-2125: the tab icons (website/media/, made from docs/logo.svg's clef) go to the site's top folder
+const ICONS = ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png']
 
 // A page of the shell: markers filled, links moved to the page's depth. `here` is the marked nav link.
 export function fillShell(html: string, depth: number, here: string): string {
@@ -711,6 +717,10 @@ export function build(root: string, out: string): string[] {
   rmSync(out, { recursive: true, force: true })
   mkdirSync(out, { recursive: true })
   cpSync(join(root, 'website/pages'), out, { recursive: true })
+  for (const icon of ICONS) {
+    const own = join(root, 'website/media', icon)
+    cpSync(existsSync(own) ? own : join(import.meta.dir, 'media', icon), join(out, icon))
+  }
   writeFileSync(join(out, '.nojekyll'), '')
   writeFileSync(join(out, MARKER), 'Made by website/build.ts; this folder is deleted and rebuilt on each build.\n')
   const demoFile = join(root, 'website/pages/demo.js')

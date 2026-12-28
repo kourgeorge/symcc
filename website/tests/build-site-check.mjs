@@ -40,6 +40,17 @@ for (const file of html) {
 }
 if (checked < 50) bad(`only ${checked} internal links checked; expected many more`)
 
+// (T-2125) every page has the tab icon links, pointing (from its depth) at icon files in the build
+for (const name of ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png']) if (!existsSync(join(out, name)) || !statSync(join(out, name)).size) bad(`missing ${name}`)
+for (const file of html) {
+  const text = readFileSync(file, 'utf8')
+  const page = relative(out, file)
+  const up = '../'.repeat(page.split('/').length - 1)
+  for (const tag of [`<link rel="icon" href="${up}favicon.svg" type="image/svg+xml">`, `<link rel="icon" href="${up}favicon-32.png" type="image/png" sizes="32x32">`, `<link rel="apple-touch-icon" href="${up}apple-touch-icon.png">`]) {
+    if (!text.split('</head>')[0].includes(tag)) bad(`${page}: no ${tag} in the head`)
+  }
+}
+
 // (T-601) llms.txt: starts with "# symcc", lists every built page (but the two index pages) with a link to
 // its .md copy that exists in the build; each .md copy links only to files in the build or in the repo on GitHub.
 const SITE = 'https://kourgeorge.github.io/symcc/'
