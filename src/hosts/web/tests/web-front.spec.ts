@@ -11,11 +11,12 @@ import { APPEARANCE_KEY, APPEARANCES, BOUND_CLOSED, BOUND_SET, type AppearanceAp
 
 type WebResponse = {
   status: number
+  headers: { get(name: string): string | null }
   text(): Promise<string>
   body: { getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> } } | null
 }
 const { fetch, TextDecoder } = globalThis as unknown as {
-  fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) => Promise<WebResponse>
+  fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string; redirect?: 'manual' | 'follow' }) => Promise<WebResponse>
   TextDecoder: new () => { decode(bytes?: Uint8Array, options?: { stream: boolean }): string }
 }
 // the times below are real time, which another test's setSystemTime in the same bun run can't stop, as it does Date.now() (T-2040)
@@ -123,6 +124,43 @@ test('a tab posts to the backend and gets serve events; the token and Origin che
   emit({ kind: 'editor', action: { do: 'show-text', name: 'a.md', language: 'markdown', content: 'hi' } })
   expect((await tab.waitFor(e => e.data.do === 'show-text')).event).toBe('host')
   await tab.stop()
+})
+
+test('T-2105: a tap on the link in another app (cross-site page open) gets the page and a Lax cookie; every other cross-site request is 403', async () => {
+  const { front, base, post } = await fake()
+  const cookieName = `symcc_web_${front.port}`
+  const open = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+  for (const path of ['/', '/index.html']) {
+    const page = await fetch(`${base}${path}?token=${front.token}`, { redirect: 'manual', headers: open })
+    expect(page.status).toBe(200)
+    expect(await page.text()).toContain('<html>')
+    const set = page.headers.get('set-cookie') ?? ''
+    expect(set.startsWith(`${cookieName}=${front.token};`)).toBe(true)
+    expect(set).toContain('SameSite=Lax')
+    expect(set).not.toContain('SameSite=Strict')
+  }
+  // a later open from another app carries the Lax cookie alone
+  expect((await fetch(`${base}/`, { redirect: 'manual', headers: { ...open, cookie: `${cookieName}=${front.token}` } })).status).toBe(200)
+  // a wrong or missing token is still refused
+  expect((await fetch(`${base}/?token=nope`, { redirect: 'manual', headers: open })).status).toBe(403)
+  expect((await fetch(`${base}/`, { redirect: 'manual', headers: open })).status).toBe(403)
+  expect((await fetch(`${base}/`, { redirect: 'manual', headers: { ...open, cookie: `${cookieName}=nope` } })).status).toBe(403)
+  // not a top-level page open: refused even with the right token
+  expect((await fetch(`${base}/?token=${front.token}`, { redirect: 'manual', headers: { 'sec-fetch-site': 'cross-site' } })).status).toBe(403)
+  expect((await fetch(`${base}/?token=${front.token}`, { redirect: 'manual', headers: { ...open, 'sec-fetch-dest': 'iframe' } })).status).toBe(403)
+  expect((await fetch(`${base}/?token=${front.token}`, { redirect: 'manual', headers: { ...open, 'sec-fetch-mode': 'no-cors' } })).status).toBe(403)
+  for (const path of ['/events', '/poll', '/webview/webview.js', '/nothing']) {
+    expect((await fetch(`${base}${path}?token=${front.token}&client=a`, { redirect: 'manual', headers: open })).status).toBe(403)
+  }
+  const crossPost = await fetch(`${base}/post?token=${front.token}&client=a`, {
+    method: 'POST',
+    headers: { ...open, origin: base, 'content-type': 'application/json' },
+    body: '{"type":"ready"}',
+  })
+  expect(crossPost.status).toBe(403)
+  // the next same-site requests still work
+  expect((await post('a', { type: 'ready' })).status).toBe(204)
+  expect((await fetch(`${base}/?token=${front.token}`, { headers: { 'sec-fetch-site': 'none' } })).status).toBe(200)
 })
 
 test('two tabs, each asking with id 1: each gets only its own reply, provider-checked and session-data', async () => {
