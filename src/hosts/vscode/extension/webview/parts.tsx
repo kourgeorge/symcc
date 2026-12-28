@@ -23,6 +23,14 @@ export function Mark({ size = 32 }: { size?: number }) {
 
 export const Icon = ({ name, label }: { name: string; label?: string }) => <span className={`codicon codicon-${name}${name === 'loading' ? ' codicon-modifier-spin' : ''}`} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} />
 
+/** T-2119: every page's Back, drawn as the session page's: a small bordered button, the arrow-left icon and where it goes. */
+export const BackButton = ({ children, onClick, title, 'data-action': action }: { children: string; onClick: () => void; title?: string; 'data-action'?: string }) => (
+  <button type="button" className="back-btn" data-action={action} onClick={onClick} title={title}>
+    <Icon name="arrow-left" />
+    <span>{children}</span>
+  </button>
+)
+
 /** The time now, again every `ms`. */
 export function useNow(ms = 1000): number {
   const [now, setNow] = useState(Date.now())
