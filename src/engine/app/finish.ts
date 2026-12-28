@@ -301,6 +301,8 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
     const question = q.text.slice(0, 1000)
     const cmd = q.git.command
     if (await writeIfSame(host, t, cur => ({ status: 'waiting', ask: { ...q, text: question, asked_at: now() }, note: 'waiting for you', timeline: withTimeline(cur.timeline, now(), resultEntry(t, 'asked', cutLine(summary, 300), gitAskedLine(cmd), { by: 'worker', agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), 'asked', 'a git command to allow') }))) return false
+    // T-2112: once the command is allowed, this same worker can carry on (resumeAsked in change-tool.ts)
+    if (host.agents.followUp && agentId) askedWorkers.set(t.id, { agentId, attempts: Number(t.attempts) || 0, worktree: w.worktree, branch: w.branch })
     sayNeedsYou(host, b, t, question)
     tellLead(host, `${question}\nThe task now waits for the owner: Allow saves that exact command for this task, and sends it back to work; Don't allow leaves it refused (then drop it or change the plan). A typed "yes" in chat does not change the guard.${form() ? ` Ask with the ${form()} tool (header ${t.id}, choices Allow | Don't allow): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss it, do nothing.` : ` They choose Allow | Don't allow on the board.`}`, { urgent: true })
   } else if (q) {
@@ -316,6 +318,8 @@ async function finishTryBody(host: Host, agentId: string, w: Pick<Worker, 'task'
     // T-1641: in mode auto the lead decides a file request first; only if it can't does the owner hear of it
     const lead = modeOf(b) === 'auto'
     if (await writeIfSame(host, t, cur => ({ status: 'waiting', ask: makeAsk('symcc', question.slice(0, 1000), now(), { files: need, for_lead: lead }), note: lead ? 'waiting for the lead to decide on files' : 'waiting for you', timeline: withTimeline(cur.timeline, now(), tryEntry(t, 'asked', `worker asked for more files: ${need.join(', ')}`, { by: 'worker', agent: workerName(S.N.name, t.id) })), ...endedBy(cur, now(), 'asked', 'files outside its list') }))) return false
+    // T-2112: once the files are allowed, this same worker can carry on (resumeAsked in change-tool.ts)
+    if (host.agents.followUp && agentId) askedWorkers.set(t.id, { agentId, attempts: Number(t.attempts) || 0, worktree: w.worktree, branch: w.branch })
     logNeedsFiles(host, t.id, Number(t.attempts) || 0, need)
     if (lead) {
       tellLead(host, `${question}\nThe task now waits for you, not the owner: decide yourself. If the files fit the task (its tests, a shared file the change needs, docs that describe what it changed), ${S.N.name} change ${t.id} with the wider files in files (that sends it back to work; what the worker already changed is kept), and tell the owner in one line. If they don't make sense or reach outside the task's purpose, narrow the plan with ${S.N.name} change, ${S.N.name} drop it, or ${S.N.name} ask ${t.id} (only then it becomes the owner's question, with "needs you"). The owner can still Allow or Don't allow on the task's page.`, { urgent: true })
