@@ -746,6 +746,24 @@ test.skipIf(!existsSync(CHROME))('T-2096: on a phone the dock shows the whole qu
       await pause(500)
       expect(`${width}px: ${JSON.stringify(await page.run<object>(SEEN))}`).toBe(`${width}px: ${want(width)}`)
     }
+    // a long question on a short screen (a phone on its side, a low window): the choices never shrink away; at least
+    // one row shows in the list, and every row and the answer field can be scrolled to inside the dock
+    const SHORT = `(() => {
+      const d = document.querySelector('.question-dock').getBoundingClientRect(), b = document.querySelector('.dock-body'), list = document.querySelector('.choice-list')
+      const rows = [...document.querySelectorAll('.choice')], last = rows[rows.length - 1]
+      const reach = el => { el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return r.height > 0 && r.top >= d.top - 1 && r.bottom <= d.bottom + 1 }
+      return JSON.stringify({ dockFits: d.height <= innerHeight / 2 + 1, aRowShows: list.clientHeight >= rows[0].offsetHeight, firstReached: reach(rows[0]), lastReached: reach(last), fieldReached: reach(document.querySelector('.choice-own input')), scrollW: document.documentElement.scrollWidth <= innerWidth })
+    })()`
+    const OK = JSON.stringify({ dockFits: true, aRowShows: true, firstReached: true, lastReached: true, fieldReached: true, scrollW: true })
+    for (const [width, height, words] of [[740, 375, 120], [667, 375, 120], [1280, 400, 600]] as const) {
+      const short = panelView({ ...emptyBoard(), tasks: [], questions: [{ id: 'Q-4', by: 'lead', text: 'word '.repeat(words).trim(), options: ['Yes', 'No', 'Later'], asked_at: new Date(nowMs - 60_000).toISOString() }] } as never, { project: 'p', dir: '/tmp/p', nowMs }).asks ?? []
+      writeFileSync(file, readFileSync(file, 'utf8').replace(/<section class="question-dock"[\s\S]*<\/section>/, html(QuestionDock({ asks: short, pick: { key: '', index: 0 }, onPick: () => undefined, onSay: () => undefined, onTask: () => undefined }))))
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: width < 1000, maxTouchPoints: width < 1000 ? 5 : 1 })
+      await page.cdp('Page.navigate', { url: `file://${file}` })
+      await pause(500)
+      expect(`${width}x${height}: ${JSON.stringify(await page.run<object>(SHORT))}`).toBe(`${width}x${height}: ${OK}`)
+    }
   } finally {
     await page.close()
     rmSync(dir, { recursive: true, force: true })
