@@ -118,6 +118,43 @@ test('T-1829: /symcc-web starts the web board once and answers its URLs with the
   expect(second).toContain('http://192.168.1.7:9101/?token=tok4101')
 })
 
+test('T-2140: typed on a web tab, /symcc-disable here is refused with one line and turns nothing off; without the flag it turns this window off', async () => {
+  const w = world()
+  for (const args of ['here', ' HERE ']) {
+    const said = (await runCommand(w.host, 'symcc-disable', args, { web: true }))!.text
+    expect(said).toBe('/symcc-disable here only works in an editor window or terminal; /symcc-disable turns symcc off for the whole project.')
+  }
+  expect(S.offHere).toBe(false)
+  expect((await runCommand(w.host, 'symcc-disable', 'here'))!.text).not.toContain('only works in an editor window')
+  expect(S.offHere).toBe(true)
+})
+
+const KEY_HINTS = [/\bEnter\b/, /\bEsc\b/, /↑↓/, / t tasks/, /\bb back\b/, /\bp on its page\b/, /press g\b/, /the c tab\b/, /button \(g\)/, /\bdisable here\b/, /off here\b/]
+
+test('T-2140: on a web tab /symcc-help, the scouts, settings and board answers have no keyboard hints and no "here"; without the flag they are as before', async () => {
+  const w = world()
+  w.host.ui = { ...w.host.ui, open: async () => ({ isPlaced: true }) }
+  const ask = async (command: string, args: string, web: boolean) => (await runCommand(w.host, command, args, web ? { web: true } : {}))!.text
+  const help = await ask('symcc-help', '', true)
+  expect(KEY_HINTS.filter(k => k.test(help)).map(String)).toEqual([])
+  expect(help).toContain('/symcc-disable             disable symcc for this project')
+  expect(help).toContain('nothing needs a key')
+  expect(help).toBe(manual('', w.host.features, true))
+  const scouts = await ask('symcc-scout', '', true)
+  expect(scouts).toBe('Scouts opened.')
+  expect(await ask('symcc-settings', '', true)).toBe('Settings opened.')
+  expect(await ask('symcc', '', true)).toBe('Board opened.')
+  const plain = await ask('symcc-help', '', false)
+  expect(plain).toBe(manual('', w.host.features))
+  expect(KEY_HINTS.filter(k => !k.test(plain)).map(String)).toEqual([])
+  expect(await ask('symcc-scout', '', false)).toBe('Scouts opened: Enter opens a scout, t tasks, b goes back to the tasks.')
+  expect(await ask('symcc-settings', '', false)).toBe('Settings opened: Enter on a row changes it, t tasks, s scouts, b goes back to the tasks.')
+  expect(await ask('symcc', '', false)).toContain('Board opened: ↑↓ to move, Enter to open')
+  // a host with no panel: the web flag changes only the "here" lines
+  expect(manual('', { ...w.host.features, panel: false }, true)).not.toContain('disable here')
+  expect(manual('', { ...w.host.features, panel: false }, true)).toContain('There is no board panel here')
+})
+
 test('T-2139: typed on a web tab, /symcc-web stop is refused and stops nothing; other words still run; without the flag it stops', async () => {
   const w = world()
   await web(w)

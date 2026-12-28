@@ -6,8 +6,11 @@ import { ORG_MEM_MAX_LINES } from '../core/org-mem'
 import { API_RETRY_PAUSE_MIN } from '../core/failure'
 import { TOOLS, TOPIC_RULES } from './tools'
 
-/** The /symcc-help manual, for the host's `features` (every one on unless given): without a panel /symcc shows the board as text. */
-export const MANUAL = (features: HostFeatures = ALL_FEATURES): Record<string, string> => ({
+/** The /symcc-help manual, for the host's `features` (every one on unless given): without a panel /symcc shows the board as text.
+ *  `web` (T-2140): asked from a web board's tab (maybe a phone): no key hints and no "here" (there is no editor window). */
+export const MANUAL = (features: HostFeatures = ALL_FEATURES, web = false): Record<string, string> => {
+  const keys = features.panel && !web
+  return {
   overview: `${S.N.name} turns this session into a small team.
   • The board (${S.N.dir}/board.json) holds the tasks. You and the lead manage it by talking.
   • The lead is this chat. It turns what you want into tasks and decides what happens next.
@@ -28,7 +31,7 @@ ${features.panel ? `  /${S.N.name} opens everything; /${S.N.name}-WORD does one 
   a setting too). The "board" is the whole panel: tasks, scouts and settings.` : `  /${S.N.name} shows the board as text; /${S.N.name}-WORD does one thing: a singular noun acts on one named item
   (task, scout; with no name, scout lists the scouts), and settings changes how the board works (the mode is
   a setting too).`}
-${features.panel ? `  /${S.N.name}                     open the board panel (↑↓ move, Enter opens, f searches the tasks, t / l / s / c switch views)
+${features.panel ? `  /${S.N.name}                     open the board panel${keys ? ' (↑↓ move, Enter opens, f searches the tasks, t / l / s / c switch views)' : ''}
   /${S.N.name} html                write the board as one web page (${S.N.dir}/board.html) and open it
   /${S.N.name} tasks               list the open tasks in the chat (what needs you, running, in review,
                        failed, to do), then the backlog and today's done and dropped counts
@@ -56,7 +59,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
   /${S.N.name}-answer Q-3 ANSWER  answer a question for you (Questions for you)
   /${S.N.name}-scout NAME          run a scout now
   /${S.N.name}-scout NAME pause    pause a scout's timer (run now still runs it)
-  /${S.N.name}-scout NAME resume   resume a paused scout${features.panel ? ' (p on its page does both)' : ''}
+  /${S.N.name}-scout NAME resume   resume a paused scout${keys ? ' (p on its page does both)' : ''}
   /${S.N.name}-scout NAME every N  run it every N minutes (0: only on demand)
   /${S.N.name}-scout NAME cron 0 9 * * 1-5  run it at set times, local time (none clears it)
   /${S.N.name}-scout NAME agents A  set its agent SDK (cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; none, inherit or default clears it)
@@ -93,13 +96,14 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        them as a web page with charts (${S.N.dir}/stats.html) and opens it
   /${S.N.name}-disable             disable ${S.N.name} for this project: ${S.W.assistant} works as normal (no lead
                        guide, no workers, scouts, updates, sounds or voice); the board is kept
-  /${S.N.name}-disable here        turn it off in this window only (not saved in the board)
-  /${S.N.name}-enable              the one on switch: ${S.N.name} on, in this window: turns the project back on
+${web ? '' : `  /${S.N.name}-disable here        turn it off in this window only (not saved in the board)
+`}  /${S.N.name}-enable              the one on switch: ${S.N.name} on${web ? `: turns the project back on
+                       if it was disabled, in the mode the board had` : `, in this window: turns the project back on
                        if it was disabled and this window on if it was off here, in the mode the
-                       board had (it never makes a board)
+                       board had`} (it never makes a board)
   /${S.N.name}-init                set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; in a folder
                        that is not a repo the board is a control center: it works with projects;
-                       set up git afterwards: the board's Set up git button (g), /${S.N.name}-settings git setup, or tell the lead yes
+                       set up git afterwards: the board's Set up git button${web ? '' : ' (g)'}, /${S.N.name}-settings git setup, or tell the lead yes
   /${S.N.name}-drive               make this session drive the board (start workers, merge, run scouts);
                        a session that drives now hands over within 30 s, its running workers
                        restart here without using up a try
@@ -118,7 +122,9 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (↑
                        the web instead (where the client can); tunnel on|off: each start also makes a link from
                        anywhere (a Cloudflare Quick Tunnel, no account; needs cloudflared); --tunnel: for this start
   /${S.N.help} [TOPIC]           this manual
-${features.panel ? `On the board: t tasks · l live · s scouts · y memory · c settings · m switch approve merge / auto merge.
+${features.panel && web ? `On this board every action is a button or a tab: nothing needs a key.
+The board list goes top to bottom: NEEDS YOU (with its title); then the tasks doing and to do in one list without a title (running first, then to do, then paused); then the folded rows "▸ Backlog  N", "▸ Done  N" and "▸ Dropped  N".
+Backlog tasks are ideas and unclear work; they start only when you move them to todo.` : features.panel ? `On the board: t tasks · l live · s scouts · y memory · c settings · m switch approve merge / auto merge.
 On the Live tab: ↑↓ move · Enter open task · w watch worker · r range.
 On the Memory tab (y): lead rules, then organizational memory; Enter on [all], a note or a topic opens the notes,
   x deletes one · b back.
@@ -208,8 +214,8 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   worker and scout and starts nothing new; review (approve merge) makes every finished task wait for
   your approve or reject; auto (auto merge), the default, merges a finished task that passes at once),
   enabled (off disables the whole plugin; only you can change it, with /${S.N.name}-disable and /${S.N.name}-enable).
-  You can also change every setting yourself with /${S.N.name}-settings${features.panel ? ` (or the c tab in the
-  board)` : ''}. A value over its limit is cut to it, and the answer says so.
+  You can also change every setting yourself with /${S.N.name}-settings${keys ? ` (or the c tab in the
+  board)` : features.panel ? ' (or the settings tab in the board)' : ''}. A value over its limit is cut to it, and the answer says so.
   add and change also take needs_review: that one task waits for review even in mode auto.
   Going from review to auto does not merge tasks already in review; approve or reject them.
   Tasks in review can be approved or rejected in every mode, also paused.
@@ -259,7 +265,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   An optional cron: line (5 fields, local time, e.g. cron: 0 9 * * 1-5 for weekdays at 9:00) runs it at
   those times; with every_minutes too, it runs at those times only when that many minutes have passed
   since its last run. A cron that is not valid also means only on demand, with a warning.
-  Pause one with ${features.panel ? 'p on its page or ' : ''}/${S.N.name}-scout NAME pause: it doesn't run on its timer
+  Pause one with ${keys ? 'p on its page or ' : features.panel ? 'the pause button on its page or ' : ''}/${S.N.name}-scout NAME pause: it doesn't run on its timer
   until you resume it, but run now still runs it once (it stays paused). A run going on finishes first. The pause
   is kept in ${S.N.dir}/scouts.json, so its file is not changed.
   Built-in scouts come with ${S.N.name} on every board (the plugin's src/scouts/): org-mem-review
@@ -296,13 +302,14 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   • Test commands are run by ${S.N.name} itself, without a permission prompt.
   • Add ${S.N.dir}/ to the project's .gitignore.
   • A folder that is not a repo is a control center: it works with projects, and no setup is needed. A repo with no commits yet: no worker starts; on your yes
-    (${features.panel ? 'press g in the board, or ' : ''}the lead's setup_git) runs git init on main, writes a .gitignore
+    (${keys ? 'press g in the board, or ' : features.panel ? 'the Set up git button in the board, or ' : ''}the lead's setup_git) runs git init on main, writes a .gitignore
     and makes a first commit of your files, leaving out secrets (.env, *.pem, id_rsa; templates like .env.example are kept) and files
     over 50 MB. It never pushes or adds a remote. With git not installed the notice says so and gives the install step for your machine.`,
-})
+  }
+}
 
-export function manual(arg: string, features: HostFeatures = ALL_FEATURES): string {
-  const MAN = MANUAL(features)
+export function manual(arg: string, features: HostFeatures = ALL_FEATURES, web = false): string {
+  const MAN = MANUAL(features, web)
   const key = arg.trim().toLowerCase()
   if (!key) return Object.values(MAN).join('\n\n')
   const hit = Object.keys(MAN).find(k => k.startsWith(key))

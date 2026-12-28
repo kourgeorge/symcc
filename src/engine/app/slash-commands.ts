@@ -170,7 +170,7 @@ export async function runCommand(host: Host, command: string, args: string, how:
     case 'bad':
       return say(cmd.message)
     case 'help':
-      return say(manual(cmd.topic, host.features))
+      return say(manual(cmd.topic, host.features, web))
     case 'tasks':
       // T-901: every client prints the open tasks as a short list in the chat; no panel opens
       return say(await viewText(host, b, 'tasks'))
@@ -183,7 +183,8 @@ export async function runCommand(host: Host, command: string, args: string, how:
       // a host with no panel: the text board, as the board tool answers it (or why the board can't be read)
       if (!host.features.panel) return say(loaded.board ? boardText(b, Date.now(), shortHome(S.root, S.home), S.N.name, undefined, { driving: S.driving, chat: !!S.chat }, S.version) : `${loaded.broken} Then try again.`)
       await openPane(host, { tab: 'live' })
-      return say(boardOpened())
+      // T-2140: a web tab (maybe a phone) has no keyboard for the key hints
+      return say(web ? 'Board opened.' : boardOpened())
     case 'scouts': {
       const defs = await scheduleScouts(host)
       await publish(host, await load(host))
@@ -191,7 +192,7 @@ export async function runCommand(host: Host, command: string, args: string, how:
       const placed = await openPane(host, { tab: 'scouts' }).then(r => r?.isPlaced ?? false).catch(() => false)
       const skipped = unreadableScoutsText()
       const withSkipped = (text: string) => (skipped ? `${text}\n${skipped}` : text)
-      if (placed) return say(withSkipped(`Scouts opened: Enter opens a scout, t tasks, b goes back to the tasks.`))
+      if (placed) return say(withSkipped(web ? 'Scouts opened.' : `Scouts opened: Enter opens a scout, t tasks, b goes back to the tasks.`))
       if (!defs.length && skipped) return { text: skipped }
       if (!defs.length) return { text: `No scouts yet. Add one as ${S.N.scouts}/<name>.md:\n---\nevery_minutes: 30\n---\nLook for missing tests around risky code.` }
       return { text: defs.map(d => `${d.name}${defs.some(hasBuiltIn) && d.source ? ` (${d.source})` : ''}: ${everyText(d.every_minutes, d.cron)}${d.projects?.length ? ` (projects: ${d.projects.join(', ')})` : ''}${d.warning ? ` (${d.warning})` : ''}${scoutState.get(d.name)?.last_run ? `, last ran ${scoutState.get(d.name)!.last_run!.slice(11, 16)}` : ''}${scoutState.get(d.name)?.running ? ' (running now)' : ''}${scoutState.get(d.name)?.paused ? ' (paused)' : ''}`).join('\n') + (skipped ? `\n${skipped}` : '') }
@@ -277,7 +278,7 @@ export async function runCommand(host: Host, command: string, args: string, how:
       S.settingEdit = null
       S.settingPick = null
       const placed = await openPane(host, { tab: 'settings' }).then(r => r?.isPlaced ?? false).catch(() => false)
-      if (placed) return say(`Settings opened: Enter on a row changes it, t tasks, s scouts, b goes back to the tasks.`)
+      if (placed) return say(web ? 'Settings opened.' : `Settings opened: Enter on a row changes it, t tasks, s scouts, b goes back to the tasks.`)
       return say(settingsText({ ...b, notify: notifyOf(b, await playable(host)) }, S.N.name))
     }
     case 'set':
@@ -286,6 +287,8 @@ export async function runCommand(host: Host, command: string, args: string, how:
     case 'enable':
       // T-875: /<name>-enable means "on, in this window"; only disable has a one-window form
       if (cmd.kind === 'enable') return say(await enableHere(host, t => tellLead(host, t)))
+      // T-2140: "here" is this editor window or terminal; a web tab is neither
+      if (cmd.here && web) return say(`/${S.N.name}-disable here only works in an editor window or terminal; /${S.N.name}-disable turns ${S.N.name} off for the whole project.`)
       return say(cmd.here ? await disableHere(host) : await setSymcc(host, false))
     case 'drive': {
       // a window turned off on purpose (/<name>-disable here) stays off
