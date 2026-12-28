@@ -13,6 +13,7 @@ import { useTaskOpen } from './open-parts'
 import { BranchGraph, DetailRows } from './task-branch'
 import { Badge, Button, Collapsible, type CollapsibleToggleEvent, Textarea, Textfield, focusMe, valueOf } from './ui'
 import './board.css'
+import { Choices, OWN_ANSWER } from './choices'
 
 /** The words of the board's empty list (src/engine/core/panel.ts ALL_CLEAR). */
 const ALL_CLEAR = ['All clear. Nothing running or waiting.', 'Tell the lead what you want next.'] as const
@@ -320,15 +321,14 @@ export function TaskPage({ id, task, order, nav, from = 'board', tasks, lane, st
 /**
  * T-1918: the task page's buttons, in its header under the title and state and before the first section, as on
  * Claude Code's task page: core's taskActions in core's order, each run of one group (main, task, danger, page) set
- * apart by a gap; then what the task asks (core's taskAsks: its question and answer buttons). A box an action or the
- * "Answer…" button opens (Drop's confirm, Reject's reason, the owner's own answer) shows right under the buttons.
+ * apart by a gap; then what the task asks (core's taskAsks: its question, its choices and the own-answer field, through
+ * Choices as everywhere). A box an action opens (Drop's confirm, Reject's reason) shows right under the buttons.
  */
 export function TaskHeadActions({ task, onSay, onTask }: { task: PanelTask; onSay: Say; onTask: (id: string) => void }) {
   const [box, setBox] = useState<PanelAction | null>(null)
-  const [own, setOwn] = useState(false)
   const [text, setText] = useState('')
   const [sending, setSending] = useState<string | null>(null)
-  const done = (t: string) => (t && onSay(t), setBox(null), setOwn(false), setText(''))
+  const done = (t: string) => (t && onSay(t), setBox(null), setText(''))
   const send = (label: string, sent: Promise<string>) => {
     setSending(label)
     sent.then(done, (e: Error) => onSay(e.message, true)).finally(() => setSending(null))
@@ -336,9 +336,11 @@ export function TaskHeadActions({ task, onSay, onTask }: { task: PanelTask; onSa
   const act = (a: PanelAction, words = '') => send(a.label, ask({ type: 'act', task: task.id, action: a.id, ...(words ? { text: words } : {}) }))
   const answer = (words: string) => send(words, ask({ type: 'answer', need: task.id, text: words }))
   const asks = task.asks
-  const choices = asks?.choices ?? []
-  // core's last choice, "Answer…", opens a box for the owner's own words; a plain question (no choices) is only that box
-  const ownWords = !!asks && (!choices.length || own)
+  const choices = (asks?.choices ?? []).filter(c => c !== OWN_ANSWER)
+  // T-2096: core's last choice, "Answer…", is the own-answer field under the choices, shown right away; a plain
+  // question (no choices) is only that field
+  const ownWords = !!asks && (!asks.choices.length || asks.choices.includes(OWN_ANSWER))
+  const sendOwn = () => text.trim() && answer(text.trim())
   const groups = task.actions.reduce<PanelAction[][]>((gs, a) => {
     const last = gs[gs.length - 1]
     if (last && (last[0]!.group ?? 'task') === (a.group ?? 'task')) last.push(a)
@@ -360,7 +362,7 @@ export function TaskHeadActions({ task, onSay, onTask }: { task: PanelTask; onSa
         {groups.map((g, i) => (
           <div key={g[0]!.id} className={`action-group is-${g[0]!.group ?? 'task'}`}>
             {g.map(a => (
-              <Button key={a.id} data-act={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => (a.ask ? (setOwn(false), setText(''), setBox(a)) : act(a))} {...busy(a.label)}>
+              <Button key={a.id} data-act={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => (a.ask ? (setText(''), setBox(a)) : act(a))} {...busy(a.label)}>
                 {a.label}
               </Button>
             ))}
@@ -374,18 +376,17 @@ export function TaskHeadActions({ task, onSay, onTask }: { task: PanelTask; onSa
           <p className="task-ask">
             <Linked text={asks.text} onTask={onTask} />
           </p>
-          {!!choices.length && (
-            <div className="actions">
-              {choices.map((c, i) => (
-                <Button key={c} data-choice={c} secondary={i > 0} disabled={!!sending} onClick={() => (i === choices.length - 1 ? (setBox(null), setText(''), setOwn(true)) : answer(c))} {...busy(c)}>
-                  {c}
-                </Button>
-              ))}
-            </div>
+          {(!!choices.length || ownWords) && (
+            <Choices
+              choices={choices}
+              sending={sending}
+              onChoice={answer}
+              {...(ownWords && !box ? { own: { text, onText: setText, onSend: sendOwn, sendingOwn: !!sending && sending === text.trim() } } : {})}
+            />
           )}
         </div>
       )}
-      {box ? (
+      {box && (
         <div className="need-box">
           <Textarea aria-label={box.ask} rows={2} placeholder={box.ask} value={text} ref={focusMe} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Escape' && setBox(null)} />
           <div className="actions">
@@ -397,22 +398,6 @@ export function TaskHeadActions({ task, onSay, onTask }: { task: PanelTask; onSa
             </Button>
           </div>
         </div>
-      ) : (
-        ownWords && (
-          <div className="need-box">
-            <Textarea aria-label="Your answer" rows={2} placeholder="Your answer" value={text} ref={focusMe} onInput={e => setText(valueOf(e))} onKeyDown={e => e.key === 'Escape' && setOwn(false)} />
-            <div className="actions">
-              <Button disabled={!!sending || !text.trim()} onClick={() => text.trim() && answer(text.trim())}>
-                Send
-              </Button>
-              {!!choices.length && (
-                <Button secondary onClick={() => setOwn(false)}>
-                  Cancel
-                </Button>
-              )}
-            </div>
-          </div>
-        )
       )}
     </div>
   )

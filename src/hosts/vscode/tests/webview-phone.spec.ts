@@ -695,3 +695,50 @@ test.skipIf(!canDraw)('T-2090: on a 390px touch phone every page and its main bl
     await page.close()
   }
 }, 180000)
+
+// T-2096: the pinned question dock, drawn as the webview draws it, in a chat as tall as a phone's screen
+type DockExports = { QuestionDock: (p: { asks: readonly unknown[]; pick: unknown; onPick: () => void; onSay: () => void; onTask: () => void }) => Renderable }
+test.skipIf(!existsSync(CHROME))('T-2096: on a phone the dock shows the whole question and the answer field, its choices a compact column that scrolls inside it', async () => {
+  // the dock's NeedBody shows a worker's report through the chat's module, whose assistant-ui needs a real React
+  mock.module(join(webview, 'chat.tsx'), () => ({ WorkerReport: () => null }))
+  const { QuestionDock } = await loadWebview<DockExports>('question-dock.tsx')
+  const nowMs = Date.now()
+  const question = `Which of these should the worker do first, now that the tests are slow and the docs are stale? ${'Here is more about why it matters. '.repeat(4)}`.trim()
+  const options = Array.from({ length: 12 }, (_, i) => `Option ${i + 1}: ${'a long choice that has to wrap on a phone '.repeat(i % 3 ? 1 : 4)}`.trim())
+  const asks = panelView({ ...emptyBoard(), tasks: [], questions: [{ id: 'Q-3', by: 'lead', text: question, options, asked_at: new Date(nowMs - 60_000).toISOString() }] } as never, { project: 'p', dir: '/tmp/p', nowMs }).asks ?? []
+  const dock = html(QuestionDock({ asks, pick: { key: '', index: 0 }, onPick: () => undefined, onSay: () => undefined, onTask: () => undefined }))
+  expect(dock).toContain('class="choices"')
+  const dir = mkdtempSync(join(tmpdir(), 'symcc-dock-'))
+  const file = join(dir, 'dock.html')
+  writeFileSync(file, `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${read('styles.css')}\n${read('now.css')}\n${read('chat.css')}\nhtml, body { height: 100%; margin: 0 } body { display: flex; flex-direction: column }</style></head><body><div class="thread"><div class="stream"><div class="stream-in">The chat</div></div>${dock}<div style="height: 120px; flex: none">composer</div></div></body></html>`)
+  const page = await chromePage()
+  const SEEN = `(() => {
+    const r = s => document.querySelector(s).getBoundingClientRect()
+    const d = r('.question-dock'), b = r('.dock-body'), t = document.querySelector('.ask-title'), list = document.querySelector('.choice-list'), field = r('.choice-own input'), first = r('.choice')
+    const rows = [...document.querySelectorAll('.choice')]
+    const gaps = rows.slice(1, 4).map((b, i) => Math.round(b.getBoundingClientRect().top - rows[i].getBoundingClientRect().bottom))
+    return JSON.stringify({
+      W: innerWidth, scrollW: document.documentElement.scrollWidth,
+      dockFits: d.height <= innerHeight / 2 + 1,
+      questionWhole: t.scrollHeight <= t.clientHeight + 1 && t.getBoundingClientRect().top >= d.top - 1,
+      fieldInDock: field.top >= d.top - 1 && field.bottom <= d.bottom + 1,
+      choicesScroll: list.scrollHeight > list.clientHeight,
+      indent: first.left - b.left <= 24, fullWidth: first.width >= Math.min(b.width, 520) - 24,
+      wrapped: rows.every(b => b.scrollWidth <= b.clientWidth + 1), rows: rows.length,
+      gaps: gaps.every(g => g >= 3 && g <= 8),
+    })
+  })()`
+  const want = (W: number) => JSON.stringify({ W, scrollW: W, dockFits: true, questionWhole: true, fieldInDock: true, choicesScroll: true, indent: true, fullWidth: true, wrapped: true, rows: 12, gaps: true })
+  try {
+    for (const [width, touch] of [[320, true], [375, true], [1280, false]] as const) {
+      await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: false })
+      await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 })
+      await page.cdp('Page.navigate', { url: `file://${file}` })
+      await pause(500)
+      expect(`${width}px: ${JSON.stringify(await page.run<object>(SEEN))}`).toBe(`${width}px: ${want(width)}`)
+    }
+  } finally {
+    await page.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 60000)

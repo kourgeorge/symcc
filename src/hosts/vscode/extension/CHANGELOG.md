@@ -4,6 +4,10 @@
 
 - **Folds**: on the Tasks tab Dependencies starts closed (and stays open once opened, also after a task page and
   Back); on the Now tab Running starts open, also on a narrow page (T-2095).
+- **Question choices**: one compact column of full-width rows, all alike, everywhere a question shows (task page,
+  Needs you, the pinned question dock), with the "Or type your own answer…" field and Send as the last row, shown
+  right away. The dock grows up to half the screen, keeps the question on top and the answer field below, and
+  scrolls only its choices (T-2096).
 
 ## 0.8.0
 
