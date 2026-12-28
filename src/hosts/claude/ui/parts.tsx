@@ -1,7 +1,7 @@
 // What every page of the board panel shares: the view it shows, the banner, the tabs, key hints and text styles.
 import { drawNow } from './now'
 import type { MatchedHook } from 'claude-code'
-import { STATUS_WORD, sortScouts, modeOf, nextMode, emptyBoard, type BannerTone, bannerLines, modeLabel, modeButton, bannerRule, footerRule, type KeyHint, hintLines, packRows, showsHeader, gitNotice, type BoardPage, DRIVE_HERE_LABEL, showsDriveButton, setupGit, recheckGit, logoNow, noteLogoWidth, type PaneView, S, noteForLead, brief, setBoardMode, driveHere, type PaneTab, resetPane, LIVE_TABS, tabRow, isDoubleClick, playBoardSound, everyMs } from '../../../engine/engine'
+import { STATUS_WORD, sortScouts, modeOf, nextMode, emptyBoard, type BannerTone, bannerLines, modeLabel, modeButton, bannerRule, footerRule, type KeyHint, hintLines, packRows, showsHeader, gitNotice, type BoardPage, DRIVE_HERE_LABEL, showsDriveButton, setupGit, recheckGit, logoNow, noteLogoWidth, type PaneView, S, noteForLead, brief, setBoardMode, driveHere, type PaneTab, resetPane, LIVE_TABS, tabRow, isDoubleClick, playBoardSound, everyMs, orgMemView } from '../../../engine/engine'
 import type { SymccMode } from '../../../engine/engine'
 import { type $, panelValues } from '../panel'
 import { arrows, saysArrowsMove } from './arrows'
@@ -124,13 +124,21 @@ export async function paneParts($: $, e: PaneEvent) {
           </Box>,
         ]
       : []
-  /** The tab row under the banner: "[l]: Live │ [t]: Tasks (12) │ [s]: Scouts (3) │ [c]: Settings" (shorter words when narrow, see tabRow), the active one bold, underlined and blue
+  /** The tab row under the banner: "[l]: Live │ [t]: Tasks (12) │ [s]: Scouts (3) │ [y]: Memory │ [c]: Settings" (shorter words when narrow, see tabRow), the active one bold, underlined and blue
    *  (the accent color), the whole tab underlined, "[t]: " included. Each tab is a `plain` Button with NO hotkey (a plain Button
    *  with a hotkey draws its own "t: " outside the Text, where the underline can't reach; a framed one draws "[ … ]" around it),
-   *  so the one Text inside is all the terminal draws, and a click on it switches. The "t", "l", "s" and "c" keys belong to four
+   *  so the one Text inside is all the terminal draws, and a click on it switches. The "t", "l", "s", "y" and "c" keys belong to five
    *  hidden Buttons in a Box drawn `display="none"`: they take no room and draw nothing, but still carry the hotkeys. */
-  /** Switches to tab `which`, as a click on it in the tab row (T-770: the Live tab's scout mark opens the Scouts tab). */
-  const go = (which: PaneTab) => act(async () => ((S.draft = null), (S.naming = null), (S.diffOpen = null), (S.rejecting = null), (S.settingEdit = null), (S.settingPick = null), await resetPane(claudeHost($), which)))
+  /** Switches to tab `which`, as a click on it in the tab row (T-770: the Live tab's scout mark opens the Scouts tab).
+   *  T-2110: the Memory tab is the Live tab with the Memory page over it (orgMemView.memory; PaneTab has no 'memory'). */
+  const go = (which: PaneTab | 'memory') =>
+    act(async () => {
+      ;(S.draft = null), (S.naming = null), (S.diffOpen = null), (S.rejecting = null), (S.settingEdit = null), (S.settingPick = null)
+      await resetPane(claudeHost($), which === 'memory' ? 'live' : which)
+      if (which === 'memory') (orgMemView.memory = true), $.ui.invalidate('ui.render')
+    })
+  /** T-2110: on the Memory tab (the Memory page over the Live tab; the Organizational memory page has no tab row). */
+  const onMemory = onLive && orgMemView.memory && !vscode
   const tabs = () => {
     if (vscode)
       return vsTabs(vs, [
@@ -139,11 +147,12 @@ export async function paneParts($: $, e: PaneEvent) {
         { which: 'scouts', label: 'Scouts', count: scouts.length, active: onScouts, onPress: go('scouts') },
         { which: 'settings', label: 'Settings', active: onSettings, onPress: go('settings') },
       ])
-    // the four tabs (LIVE_TABS): their words get shorter when the panel is narrow (tabRow), never cut
-    const count = (which: PaneTab) => (which === 'tasks' ? v.tasks.length : which === 'scouts' ? scouts.length : undefined)
-    const row = tabRow(LIVE_TABS.map(x => ({ key: x.key, label: x.label, count: count(x.tab) })), width)
-    const isActive = (which: PaneTab) => (which === 'scouts' ? onScouts : which === 'settings' ? onSettings : which === 'live' ? onLive : !onScouts && !onSettings && !onLive)
-    const one = (which: PaneTab, label: string) => {
+    // the five tabs (LIVE_TABS): their words get shorter when the panel is narrow (tabRow), never cut
+    type Tab = (typeof LIVE_TABS)[number]['tab']
+    const count = (which: Tab) => (which === 'tasks' ? v.tasks.length : which === 'scouts' ? scouts.length : undefined)
+    const row = tabRow(LIVE_TABS.map(x => ({ key: x.key, label: x.label, short: x.short, count: count(x.tab) })), width)
+    const isActive = (which: Tab) => (which === 'scouts' ? onScouts : which === 'settings' ? onSettings : which === 'memory' ? onMemory : which === 'live' ? onLive && !onMemory : !onScouts && !onSettings && !onLive)
+    const one = (which: Tab, label: string) => {
       const active = isActive(which)
       return (
         <Button key={`tab-${which}`} plain label={label} onPress={go(which)}>

@@ -1,6 +1,6 @@
 // The Organizational memory page (T-619) on the terminal panel (and desktop and mobile; VS Code has its own,
 // vscode-orgmem.tsx). T-2085: it is opened from the Organizational memory part (newest notes and topics) of the Memory
-// page (memory.tsx, opened from the Live tab with m), and its Back returns to the Memory page. T-718: opened from a
+// page (memory.tsx, T-2110: the Memory tab, key y), and its Back returns to the Memory page. T-718: opened from a
 // topic there it shows only that topic's notes ("Organizational memory · tests"); from a newest note, all notes with
 // the focus on that one (live.tsx's orgMemPick says which).
 import { S, ORG_MEM_EMPTY, ORG_MEM_SUBTITLE, orgMemPageCount, orgMemAbout, orgMemOfTopic, orgMemPageTitle, orgMemTopicEmpty, orgMemDeleteAsk, orgMemKeys, orgMemNoteHead, orgMemFind, type OrgMemNote, orgMemView, deleteOrgMem } from '../../../engine/engine'
@@ -21,7 +21,7 @@ const focusedNote = (notes: readonly OrgMemNote[]) => {
   return (m ? notes.find(x => x.n === Number(m[1])) : undefined) ?? orgMemFind(notes, orgMemPick.note) ?? notes[0]
 }
 
-/** The Organizational memory page, opened from the Organizational memory section at the bottom of the Live tab: what org-mem is, then its notes newest first
+/** The Organizational memory page, opened from the Memory tab's Organizational memory part: what org-mem is, then its notes newest first
  *  (number, date, text); Enter on a note or Delete (x) asks to delete it (y yes, x cancel); Back (b) to the Memory page.
  *  T-1850: Enter on a note with details opens or closes them under its text (read-only). */
 export function orgMemPage($: $, pane: PaneParts, all: OrgMemNote[], file: string) {

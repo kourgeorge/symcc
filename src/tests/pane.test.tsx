@@ -56,18 +56,30 @@ test('T-643: the terminal panel shows the yellow "another session drives" line w
   expect(await warn()).toBeUndefined()
 })
 
-test('T-773: a freshly opened board shows the Live tab; the tab row is Live, Tasks, Scouts, Settings; t, l, s and c go to their tabs', async ($, on) => {
+test('T-773: a freshly opened board shows the Live tab; the tab row is Live, Tasks, Scouts, Memory, Settings (T-2110); t, l, s, y and c go to their tabs', async ($, on) => {
   inProject(on)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ key: 'live-keys' })).toBeDefined()
-  const keys = (await ui.findAll({})).map(n => String(n.key ?? '')).filter(k => /^tab-(live|tasks|scouts|settings)$/.test(k))
-  expect(keys).toEqual(['tab-live', 'tab-tasks', 'tab-scouts', 'tab-settings'])
+  const keys = (await ui.findAll({})).map(n => String(n.key ?? '')).filter(k => /^tab-(live|tasks|scouts|memory|settings)$/.test(k))
+  expect(keys).toEqual(['tab-live', 'tab-tasks', 'tab-scouts', 'tab-memory', 'tab-settings'])
   const hotkeys = (await ui.findAll({})).filter(n => /^tab-key-/.test(String(n.key ?? ''))).map(n => n.props.hotkey)
-  expect(hotkeys).toEqual(['l', 't', 's', 'c'])
+  expect(hotkeys).toEqual(['l', 't', 's', 'y', 'c'])
   await ui.press({ key: 'tab-key-tasks' })
   expect(await ui.find({ key: 'live-keys' })).toBeUndefined()
+  // T-2110: y opens the Memory tab from Tasks and from Scouts, not only from Live
+  for (const from of ['tab-key-tasks', 'tab-key-scouts']) {
+    await ui.press({ key: from })
+    expect(await ui.find({ key: 'memory-title-row' })).toBeUndefined()
+    await ui.press({ key: 'tab-key-memory' })
+    expect(await ui.find({ key: 'memory-title-row' })).toBeDefined()
+    expect((await ui.findAll({ type: 'Text', text: /^\[y\]Mem$/ })).some(x => x.props.bold)).toBe(true)
+  }
   await ui.press({ key: 'tab-key-live' })
   expect(await ui.find({ key: 'live-keys' })).toBeDefined()
+  expect(await ui.find({ key: 'memory-title-row' })).toBeUndefined()
+  // no Memory line and no y hint on the Live tab
+  expect(await ui.find({ type: 'Text', text: /^Memory: / })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /\by memory\b/ })).toBeUndefined()
   await ui.unmount()
 })
 

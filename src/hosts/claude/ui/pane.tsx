@@ -28,12 +28,12 @@ export async function renderPane($: $, e: PaneEvent, next: Parameters<PaneHook>[
   return tree
 }
 
-/** The Live tab; or (T-2085) the Memory page opened from its Memory line (Back comes back), or the Organizational
- *  memory page opened from the Memory page (T-687; in VS Code from the Live tab's org-mem line). */
+/** The Live tab; or (T-2085, T-2110) the Memory tab, the Memory page drawn over it (y, see parts.tsx's go), or the
+ *  Organizational memory page opened from the Memory page (T-687; in VS Code from the Live tab's org-mem line). */
 async function liveTab($: $, pane: PaneParts) {
   const om = await orgMemNow(claudeHost($))
   const memory = orgMemView.memory && !pane.vscode
-  if (!orgMemView.open && !memory) return pane.vscode ? livePageVs($, pane, om.notes) : livePage($, pane, om.notes)
+  if (!orgMemView.open && !memory) return pane.vscode ? livePageVs($, pane, om.notes) : livePage($, pane)
   // the pages don't blink: no redraw timer while they are shown
   stopLiveTick()
   return orgMemView.open ? orgMemPage($, pane, om.notes, om.file) : memoryPagePane($, pane, om.notes)

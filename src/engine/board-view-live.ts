@@ -1,4 +1,4 @@
-// The board panel's Live tab (T-692), its Memory page (T-2085) and its Organizational memory page (T-619), as plain data (T-1251: split out of
+// The board panel's Live tab (T-692), its Memory tab (T-2085, T-2110) and the Organizational memory page (T-619), as plain data (T-1251: split out of
 // board-view.ts, as T-798 did for the band, Scouts and Settings): the Live tab's page and cursor ids, its body, the
 // Memory page's body and the Organizational memory page's body.
 import {
@@ -9,10 +9,12 @@ import { dataDir } from './name'
 import { ORG_MEM_EMPTY, ORG_MEM_SUBTITLE, orgMemPageCount, orgMemAbout, orgMemNoteHead, orgMemFile, orgMemOfTopic, orgMemPageTitle, orgMemTopicEmpty, type OrgMemNote } from './core/org-mem'
 import type { ViewFile } from './board-view-file'
 import { leadRulesIn, liveLeadRules } from './core/live-lead-rules'
-import { liveMemorySegs, memoryCounts, memoryPage } from './core/memory-page'
+import { memoryCounts, memoryPage } from './core/memory-page'
+import { textWidth } from './core/width'
 import { type PanelHit, type Line, type Body, bodyMaker, DELETE_NOTE_BUTTON } from './board-view'
 
-/** T-2085: the Memory page's id on the Live tab (opened from its Memory line, or m), and that line's cursor id. */
+/** T-2085: the Memory page's name (T-2110: the Memory tab's BoardPage; no longer an id opened on the Live tab), and
+ *  the old Live Memory line's cursor id (kept for engine.ts's exports; the Live tab has no such line now). */
 export const MEMORY_PAGE = 'memory'
 export const LIVE_MEMORY_ID = 'memory'
 
@@ -47,7 +49,7 @@ export const LIVE_BLINK_MS = 1000
 /**
  * The Live tab (T-692), as the terminal panel's (T-690), all made by core/live.ts: the mode and busy agents, the
  * station names, two lines per task in doing (a click on its first line, or Enter on it, opens the task),
- * today's numbers, (T-2085) the Memory line (memoryPage's summary; Enter on it opens the Memory page) and (T-933) the legend below the footer's key line, the page's last lines; the dim idle lines (liveIdle: why nothing runs, what to do next) when none is in doing. The cursor goes over the
+ * today's numbers and (T-933) the legend below the footer's key line, the page's last lines (T-2110: Memory is its own tab now); the dim idle lines (liveIdle: why nothing runs, what to do next) when none is in doing. The cursor goes over the
  * lanes; its lane's first column shows "›". The current station blinks with the clock (one step per LIVE_BLINK_MS).
  * T-715: under each lane hang its waiting trains (core's liveTrains and trainRows); the cursor goes over them too, and
  * Enter or a click on one opens its task, as on a lane.
@@ -68,12 +70,11 @@ export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number, 
   const rows = new Map(lanes.map(l => [l.id, trainRows(trains.lanes[l.id] ?? [], inner)]))
   const needs = liveNeeds(v, nowMs, inner)
   const blocks = liveBranchBlocks(v, nowMs, w)
-  // the cursor's stops, top to bottom: each lane, then its trains; (T-727) the Branches rows; then (T-2085) the Memory line
+  // the cursor's stops, top to bottom: each lane, then its trains; (T-727) the Branches rows
   const ids = [
     ...needs.map(n => liveNeedId(n.id)),
     ...lanes.flatMap(l => [l.id, ...rows.get(l.id)!.flatMap(r => (r.id ? [r.id] : []))]),
     ...blocks.flatMap(x => x.rows).flatMap(r => (r.id ? [liveBranchId(r.id)] : [])),
-    LIVE_MEMORY_ID,
   ]
   const selected = ids.length ? ids[Math.min(Math.max(0, cursor), ids.length - 1)]! : ''
   /** A line under a section heading: indented. */
@@ -124,9 +125,6 @@ export function liveBody(f: ViewFile, cursor: number, nowMs: number, w: number, 
   b.add([{ text: LIVE_INDENT, color: 'text' }, ...liveNowSegs(v, liveLanes(v, nowMs), nowMs, inner).map((x, i) => (i === 0 ? { text: x.text, color: LIVE_TONE.dim } : i === 1 ? { text: x.text, color: 'text', bold: true } : { text: x.text, color: LIVE_TONE[x.tone], hit: { tab: 'scouts' as const } }))])
   b.blank()
   for (const t of liveTodayLines(v, nowMs, inner, undefined, range)) b.add(under(t))
-  // T-2085: the Memory page's one line ("Memory: 12 rules · 58 notes  m opens"), just above the footer; Enter, a click or m opens the page
-  b.blank()
-  opens(liveMemorySegs(memoryOf(f).summary, inner), LIVE_MEMORY_ID)
   // T-930, T-933: the legend is the very last lines of the page, below the footer's key line (panelLines puts it there)
   const bottom: Line[] = liveLegend(inner).map((x): Line => [{ text: LIVE_INDENT + x, color: 'inactive' }])
   return { ...b, ids, selected, bottom }
@@ -139,8 +137,8 @@ export const orgMemIn = (f: ViewFile | null): OrgMemNote[] => (Array.isArray(f?.
 export const memoryOf = (f: ViewFile | null) => memoryPage(leadRulesIn(f?.view.lead_rules), orgMemIn(f))
 
 /**
- * T-2085: the Memory page (opened from the Live tab's Memory line, or m there), core's memoryPage drawn in its order:
- * "‹ [Live]" and the counts, the title, a thin rule; then ▍Lead rules (read-only: the three parts of lead.md and its
+ * T-2085: the Memory page, T-2110: the terminal boards' Memory tab (y from any tab), core's memoryPage drawn in its order:
+ * the title and the counts, a thin rule; then ▍Lead rules (read-only: the three parts of lead.md and its
  * latest changes, core's liveLeadRules) and ▍Organizational memory (core's liveOrgMem: "newest [all]", the newest
  * notes, the topics). The cursor goes over [all], the newest notes and the topics; Enter on one opens the
  * Organizational memory page there (all notes, the note's, or the topic's), where x deletes a note.
@@ -153,9 +151,9 @@ export function memoryBody(f: ViewFile, cursor: number, w: number): Body {
   const ids = [LIVE_OM_ALL_ID, ...om.newest.map(x => liveNoteId(x.note.n)), ...om.grid.flatMap(r => r.map(c => liveTopicId(c.topic)))]
   const selected = ids[Math.min(Math.max(0, cursor), ids.length - 1)]!
   const [lead, org] = page.parts
-  const nav = navRow('live', memoryCounts(lead.count, org.count), w)
-  b.add([...nav.left, { text: ' '.repeat(nav.pad) }, ...nav.right].map(p => ({ text: p.text, color: 'go' in p && p.go ? PILL_COLOR : 'inactive', ...('go' in p && p.go ? { hit: { key: 'back' } as PanelHit } : {}) })))
-  b.add([{ text: page.title, color: 'text', bold: true }])
+  // T-2110: a tab's page now (the tab row above it): the title and the counts on one line, no "‹ [Live]"
+  const counts = memoryCounts(lead.count, org.count)
+  b.add([{ text: page.title, color: 'text', bold: true }, { text: ' '.repeat(Math.max(1, Math.floor(w) - textWidth(page.title) - textWidth(counts))), color: 'text' }, { text: counts, color: 'inactive' }])
   b.add([{ text: headerRule(w), color: 'ide' }])
   const headLines = b.lines.length
   const under = (xs: readonly LiveSeg[], hit?: PanelHit) => liveSegs(liveIndented(xs), hit)

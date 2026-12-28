@@ -296,7 +296,7 @@ test('the banner text is in the unselected tabs\' color, not bold; warnings keep
     expect(t?.props.bold).toBeFalsy()
   }
   // the tabs that aren't selected use the same color
-  expect((await ui.find({ type: 'Text', text: /^\[s\] Scouts \(/ }))?.props.color).toBe('inactive')
+  expect((await ui.find({ type: 'Text', text: /^\[s\]Scouts \(/ }))?.props.color).toBe('inactive')
   expect((await ui.find({ type: 'Text', text: /^no test command$/ }))?.props.color).toBe('warning')
   await ui.unmount()
 })

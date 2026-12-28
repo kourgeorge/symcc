@@ -4,10 +4,7 @@
 // file only draws its segments and wires the keys (↑↓ between lanes, Enter opens the task, w watches its worker).
 // Claude Code doesn't say whether the person asked for reduced motion, so the current station always blinks: it
 // changes between ◉ and ◎ every LIVE_TICK_MS, and while the tab is shown it is redrawn that often.
-// T-2085: at its bottom, just above the footer, the Memory line ("Memory: 12 rules · 58 notes  m opens", core's
-// memorySummary and liveMemorySegs): Enter on it, a click or m opens the Memory page (memory.tsx: Lead rules, then
-// Organizational memory's newest notes and topics, whose [all], notes and topics open the Organizational memory page,
-// orgmem.tsx); its Back comes back here.
+// T-2110: no Memory line any more: Memory is its own tab (y, memory.tsx), drawn over this tab (openMemoryPage).
 // T-930, T-933: the legend ("✧ = an agent works here ..."; T-962: no rule above it) is the very last lines of the page, below
 // the footer's key line: on a short page the empty room goes between the content and the footer.
 // T-715: under each lane hang its waiting trains (core's liveTrains and trainRows), each one a row Button that opens its task.
@@ -15,7 +12,7 @@
 // branch (commits ahead, how far behind), each task row a row Button that opens its task.
 // T-747, T-789: each section (Tasks, Today, Branches) starts with a bold UPPERCASE heading (core's
 // liveHeading; no bar, no rule), one empty line above it (none above the first) and one under it, its lines indented by LIVE_INDENT.
-import { liveIdle, liveLegend, laneLines, liveBold, liveNowSegs, liveKeys, liveLabelSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows, LIVE_INDENT, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, liveHeading, liveIndented, liveInner, liveTodayLines, nextRange, todayHeading, type TodayRange, liveMemorySegs, memoryPage, MEMORY_KEY, liveBranchBlocks, footerRule, S, workers, orgMemView } from '../../../engine/engine'
+import { liveIdle, liveLegend, laneLines, liveBold, liveNowSegs, liveKeys, liveLabelSegs, liveNeeds, liveTaskLanes, liveLanes, liveLayout, liveColumns, liveTrains, trainRows, LIVE_INDENT, LIVE_SECTIONS, type LiveSeg, LIVE_TONE, liveHeading, liveIndented, liveInner, liveTodayLines, nextRange, todayHeading, type TodayRange, liveBranchBlocks, footerRule, S, workers, orgMemView } from '../../../engine/engine'
 import type { OrgMemNote } from '../../../engine/engine'
 import { type $, panelValues } from '../panel'
 import type { PaneParts } from './parts'
@@ -75,19 +72,6 @@ export const topicKey = (topic: string) => `live-om-topic:${topic}`
 /** T-866: the key of the "[all]" button next to the Memory page's "newest" (opens all notes). */
 export const ORG_MEM_ALL_KEY = 'live-om-all'
 
-/** T-2085: the key of the Live tab's Memory line (opens the Memory page). */
-export const LIVE_MEMORY_KEY = 'live-memory'
-
-/** T-2085: opens the Memory page over the Live tab (its Back, resetOrgMemView, comes back to the tab). */
-export function openMemoryPage($: $) {
-  return () => {
-    orgMemView.memory = true
-    orgMemView.open = false
-    orgMemView.confirm = null
-    $.ui.invalidate('ui.render')
-  }
-}
-
 /** Opens the Organizational memory page over the Memory page (its Back comes back to the Memory page): all
  *  notes, or (T-718) topic `topic`'s, with the focus on note `note` when given. */
 export function openOrgMemPage($: $, topic: string | null = null, note: OrgMemNote | null = null) {
@@ -100,8 +84,8 @@ export function openOrgMemPage($: $, topic: string | null = null, note: OrgMemNo
   }
 }
 
-/** The Live tab on the terminal (and desktop and mobile); `notes`: org-mem's notes (newest first), counted in the Memory line at its bottom. */
-export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
+/** The Live tab on the terminal (and desktop and mobile). */
+export function livePage($: $, pane: PaneParts) {
   const { Box, Text, Button, v, width, C, act, header, keyLines, nowMs, goTab } = pane
   // the blink goes by the clock, one step per tick, so extra redraws in between don't make it flicker
   const frame = Math.floor(nowMs / LIVE_TICK_MS)
@@ -141,7 +125,6 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
     })
   const nowSegs = liveNowSegs(v, liveLanes(v, nowMs), nowMs, inner)
   const needs = liveNeeds(v, nowMs, inner)
-  const memory = memoryPage(v.lead_rules, notes)
   const blocks = liveBranchBlocks(v, nowMs, width)
   // T-930: fill: the page is at least the pane's height, so the legend (live-key) sits at the bottom of the screen
   return (
@@ -227,13 +210,7 @@ export function livePage($: $, pane: PaneParts, notes: readonly OrgMemNote[]) {
       <Box key="live-keys" display="none">
         <Button key="live-watch" label="w" hotkey="w" onPress={watch} />
         <Button key="live-range" label="r" hotkey="r" onPress={cycleRange} />
-        <Button key="live-memory-key" label={MEMORY_KEY} hotkey={MEMORY_KEY} onPress={openMemoryPage($)} />
       </Box>
-      {/* T-2085: the Memory page's one line; Enter on it (↑↓ reach it), a click or m opens the page */}
-      <Text key="live-memory-blank"> </Text>
-      <Button key={row(LIVE_MEMORY_KEY)} plain label={memory.summary} onPress={openMemoryPage($)}>
-        {under(liveMemorySegs(memory.summary, inner))}
-      </Button>
       {/* T-930, T-933: on a short page (the page is the pane's height, see fill) this Box takes the room left, so the
           footer and the legend sit at the bottom of the screen */}
       <Box key="live-fill" flexDirection="column" flexGrow={1} />

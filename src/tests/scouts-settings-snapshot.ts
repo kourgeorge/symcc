@@ -96,9 +96,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -107,6 +114,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -303,9 +311,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -314,6 +329,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -522,9 +538,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -533,6 +556,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -741,9 +765,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -752,6 +783,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -955,9 +987,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -966,6 +1005,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -1181,9 +1221,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -1192,6 +1239,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -4318,9 +4366,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -4329,6 +4384,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -4500,9 +4556,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -4511,6 +4574,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -4690,9 +4754,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -4701,6 +4772,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -4880,9 +4952,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -4891,6 +4970,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -5200,9 +5280,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -5211,6 +5298,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -5528,9 +5616,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -5539,6 +5634,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -5856,9 +5952,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -5867,6 +5970,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -6226,9 +6330,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -6237,6 +6348,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -6604,9 +6716,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -6615,6 +6734,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -6982,9 +7102,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -6993,6 +7120,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -7378,9 +7506,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -7389,6 +7524,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -7782,9 +7918,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -7793,6 +7936,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -8186,9 +8330,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -8197,6 +8348,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -8522,9 +8674,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -8533,6 +8692,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
@@ -8866,9 +9026,16 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
           {"type":"Text","props":{"color":"subtle"},"children":["│"]},
           {
             "type": "Button",
-            "props": {"key":"tab-settings","label":"[c]Settings","plain":true},
+            "props": {"key":"tab-memory","label":"[y]Mem","plain":true},
             "press": {"plugin":"symcc"},
-            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Settings"]}]
+            "children": [{"type":"Text","props":{"bold":false,"underline":false,"color":"inactive"},"children":["[y]Mem"]}]
+          },
+          {"type":"Text","props":{"color":"subtle"},"children":["│"]},
+          {
+            "type": "Button",
+            "props": {"key":"tab-settings","label":"[c]Set","plain":true},
+            "press": {"plugin":"symcc"},
+            "children": [{"type":"Text","props":{"bold":true,"underline":true,"color":"ide","weight":"semibold"},"children":["[c]Set"]}]
           },
           {
             "type": "Box",
@@ -8877,6 +9044,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
               {"type":"Button","props":{"key":"tab-key-live","label":"l","hotkey":"l"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-tasks","label":"t","hotkey":"t"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-scouts","label":"s","hotkey":"s"},"press":{"plugin":"symcc"}},
+              {"type":"Button","props":{"key":"tab-key-memory","label":"y","hotkey":"y"},"press":{"plugin":"symcc"}},
               {"type":"Button","props":{"key":"tab-key-settings","label":"c","hotkey":"c"},"press":{"plugin":"symcc"}}
             ]
           }
