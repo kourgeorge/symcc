@@ -126,44 +126,104 @@
 
 /* ---------- views and their rows (a side bar's lists) ---------- */
 
-/* T-1823: each view easier to tell apart. Its header (22px, uppercase and bold inside vscode-collapsible) takes the
-   side bar's section header colours, tinted a little toward the text colour so it shows even where a theme gives
-   headers the side bar's own background; the rows sit 2px taller, with 4px of air above the first one, and 6px
-   between one view and the next header. The --now-head-* values are read on .now-views, from the page's own theme
-   variables, so setting the collapsible's variables from them is no loop. */
+/* T-2098: the Now tab's sections (section.tsx): a light title row (sentence case, 600, the theme's text colour, the
+   count as plain dim text, a small chevron that turns when open, a focus ring on the title only), and the section's
+   rows in a soft card a little off the page, 12px apart. Theme variables only, the same on desktop and on a phone. */
 .now-views {
   --row: 24px;
-  --now-head-bg: color-mix(in srgb, var(--vscode-sideBarSectionHeader-background, var(--side)), var(--vscode-foreground) 6%);
-  --now-head-fg: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-sideBarTitle-foreground, var(--vscode-foreground)));
 }
+.now-views > .views {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 6px 12px;
+}
+.now-views > .views > * {
+  flex: none;
+}
+.now-section {
+  min-width: 0;
+}
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 0 2px 2px;
+}
+.section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 4px 2px 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--vscode-foreground);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.section-toggle:hover .section-chevron {
+  color: var(--vscode-foreground);
+}
+.section-toggle:focus {
+  outline: none;
+}
+.section-toggle:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
+}
+.section-chevron {
+  font-size: 12px;
+  color: var(--dim);
+  transition: transform 0.12s ease;
+}
+.now-section.is-open .section-chevron {
+  transform: rotate(90deg);
+}
+.section-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.section-count {
+  font-weight: normal;
+  color: var(--dim);
+}
+.now-section.is-needs .section-title {
+  color: var(--ask);
+}
+.section-head > .today-ranges {
+  margin-left: auto;
+}
+.section-body {
+  background: color-mix(in srgb, var(--side), var(--vscode-foreground) 4%);
+  border: 1px solid var(--vscode-widget-border, var(--line));
+  border-radius: 8px;
+  padding: 4px 0;
+}
+.section-body[hidden] {
+  display: none;
+}
+.section-body > .rows {
+  padding-bottom: 0;
+}
+/* the stacked layout's 28vh band: rows keep 22px */
+@media (max-width: 720px) {
+  .now-views {
+    --row: 22px;
+  }
+}
+/* the Board, Dependencies and Guide pages' views (vscode-collapsible), unchanged */
 vscode-collapsible.view {
   --vscode-sideBar-background: transparent;
 }
 vscode-collapsible.view + vscode-collapsible.view {
   border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--line));
-}
-/* only the Now pane's views: the Board, Dependencies and Guide pages use the same class and keep main's look */
-.now-views vscode-collapsible.view {
-  --vscode-sideBarSectionHeader-background: var(--now-head-bg);
-  --vscode-sideBarTitle-foreground: var(--now-head-fg);
-}
-.now-views vscode-collapsible.view::part(body) {
-  padding-top: 4px;
-}
-.now-views vscode-collapsible.view + vscode-collapsible.view {
-  margin-top: 6px;
-}
-/* the stacked layout's 28vh band: rows keep 22px and the gaps stay small */
-@media (max-width: 720px) {
-  .now-views {
-    --row: 22px;
-  }
-  .now-views vscode-collapsible.view::part(body) {
-    padding-top: 2px;
-  }
-  .now-views vscode-collapsible.view + vscode-collapsible.view {
-    margin-top: 2px;
-  }
 }
 vscode-collapsible.view > [slot='decorations'] {
   margin-right: 8px;
@@ -734,6 +794,10 @@ vscode-collapsible.view > [slot='decorations'] {
   }
   .now > .now-views > .views {
     overscroll-behavior: contain;
+  }
+  /* a section's title is an easy tap */
+  .section-toggle {
+    min-height: 36px;
   }
   /* T-2047: a Branches row is drawn in its phone form (core's short words, now-branches.tsx), so it keeps one line: its
      graph never squeezed by wrapping text; anything still too long is cut, its full words in the row's tooltip */

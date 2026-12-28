@@ -31,22 +31,11 @@ type Renderable = VNode | string | number | boolean | null | undefined | Rendera
 
 const FRAGMENT = Symbol.for('symcc.test.fragment')
 
-/**
- * Mounts Today's header range group (slot "decorations") on a fake element through its ref, then sends it a native
- * click from the button labelled `label` and an Enter keydown; returns which events were stopped there.
- */
-function pressRange(tree: Renderable, label: string): { stops: string[] } {
-  const group = findVNode(tree, v => v.props.slot === 'decorations' && v.props.className === 'today-ranges')!
+/** Picks Today's range labelled `label` from its range group on the section's title row (now-today.tsx's onClick). */
+function pressRange(tree: Renderable, label: string): void {
+  const group = findVNode(tree, v => v.props.className === 'today-ranges')!
   const button = findVNode(group, v => v.type === 'button' && v.props.children === label)!
-  const listeners: Record<string, (e: unknown) => void> = {}
-  const el = { addEventListener: (type: string, fn: (e: unknown) => void) => void (listeners[type] = fn), removeEventListener: () => undefined }
-  const cleanup = (group.props.ref as (el: unknown) => (() => void) | undefined)(el)
-  const stops: string[] = []
-  const target = { closest: (sel: string) => (sel === 'button[data-range]' ? { getAttribute: (name: string) => (button.props as Record<string, unknown>)[name] } : null) }
-  listeners.click!({ target, stopPropagation: () => stops.push('click') })
-  listeners.keydown!({ key: 'Enter', target, stopPropagation: () => stops.push('keydown') })
-  cleanup?.()
-  return { stops }
+  ;(button.props.onClick as () => void)()
 }
 
 function makeElement(type: unknown, props: Record<string, unknown> | null, key?: unknown): VNode {
@@ -3896,7 +3885,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     await loadChat()
     const { WorkViews } = await import('../extension/webview/now')
     const html = renderToHtml(WorkViews({ view: view(), steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
-    const headings = [...html.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
+    const headings = [...html.matchAll(/<section data-heading="([^"]+)"/g)].map(m => m[1])
     // T-1931: with nothing waiting for the owner, Needs you is not drawn at all
     expect(headings.slice(0, 3)).toEqual(['Running', 'Branches', 'Today'])
     expect(headings).not.toContain('Needs you')
@@ -3904,9 +3893,9 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     // ...and with one need it comes first, open, with its count and the need's row
     const need: PanelNeed = { id: 'T-2', kind: 'question', title: 'Which format?', meta: 'T-2 · asks', choices: [], actions: [] }
     const withNeed = renderToHtml(WorkViews({ view: { ...view(), needs: [need], counts: { ...view().counts, needs: 1 } }, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
-    const needHeadings = [...withNeed.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
+    const needHeadings = [...withNeed.matchAll(/<section data-heading="([^"]+)"/g)].map(m => m[1])
     expect(needHeadings.slice(0, 4)).toEqual(['Needs you', 'Running', 'Branches', 'Today'])
-    const needsSection = withNeed.slice(withNeed.indexOf('<section heading="Needs you"'), withNeed.indexOf('<section heading="Running"'))
+    const needsSection = withNeed.slice(withNeed.indexOf('<section data-heading="Needs you"'), withNeed.indexOf('<section data-heading="Running"'))
     expect(needsSection).toContain('is-needs')
     expect(needsSection).toContain('Which format?')
     for (const gone of ['Paused', 'Backlog', 'Task timeline']) expect(headings).not.toContain(gone)
@@ -3965,7 +3954,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const more = html.slice(html.lastIndexOf('<li', html.indexOf('+2 more')))
     expect(more).not.toContain('branch-dot')
     expect(more).not.toContain('data-joint')
-    expect(html).toContain('<span slot="decorations" variant="counter">2</span>')
+    expect(html).toContain('<span class="section-count">2</span>')
     for (const id of ['T-1775', 'T-1777']) (findVNode(tree, v => v.type === 'button' && String(v.props.title ?? '').startsWith(id))!.props.onClick as () => void)()
     expect(opened).toEqual(['T-1775', 'T-1777'])
   })
@@ -4067,8 +4056,8 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     // the row's words are its own text, never a hover tooltip that floats over the rows below
     expect(train.props.title).toBeUndefined()
     expect(train.props['aria-label']).toContain('T-2 VS Code Tasks tab')
-    const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
-    const branchesAt = html.indexOf('<section heading="Branches"')
+    const running = html.slice(html.indexOf('<section data-heading="Running"'), html.indexOf('</section>', html.indexOf('<section data-heading="Running"')))
+    const branchesAt = html.indexOf('<section data-heading="Branches"')
     expect(branchesAt).toBeGreaterThan(-1)
     const lane = running.slice(running.indexOf('<li class="lane'))
     expect(lane.indexOf('class="rows lane-waiting"')).toBeGreaterThan(-1)
@@ -4090,6 +4079,75 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
         const tree = WorkViews({ view, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined, stacked })
         expect(findVNode(tree, x => x.props.heading === 'Running')?.props.open).toBe(true)
       }
+  })
+
+  test('T-2098: each Now section has a light sentence-case title with a plain count, folds and unfolds on a tap, and keeps its starting state', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const { Section } = await import('../extension/webview/section')
+    const need: PanelNeed = { id: 'T-2', kind: 'question', title: 'Which format?', meta: 'T-2 · asks', choices: [], actions: [] }
+    const v = { ...view(), needs: [need], counts: { ...view().counts, needs: 1 } } as PanelView
+    const titleRow = (html: string, heading: string) => {
+      const at = html.indexOf(`<section data-heading="${heading}"`)
+      return html.slice(at, html.indexOf('<div class="section-body"', at))
+    }
+    for (const stacked of [false, true]) {
+      const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined, stacked }))
+      expect([...html.matchAll(/<section data-heading="([^"]+)"/g)].map(m => m[1])).toEqual(['Needs you', 'Running', 'Branches', 'Today'])
+      // no collapsible header bar, no round badges
+      expect(html).not.toContain('slot="decorations"')
+      expect(html).not.toContain('variant="counter"')
+      expect(html).not.toContain('activity-bar-counter')
+      // the title as written (sentence case), the count as plain text beside it; Needs you keeps its accent class
+      expect(titleRow(html, 'Needs you')).toContain('<span class="section-title">Needs you</span><span class="section-count">1</span>')
+      expect(titleRow(html, 'Needs you')).toContain('class="view now-section is-needs is-open"')
+      expect(titleRow(html, 'Branches')).toContain('<span class="section-title">Branches</span><span class="section-count">1</span>')
+      const running = v.counts.running ? `<span class="section-count">${v.counts.running}</span>` : ''
+      expect(titleRow(html, 'Running')).toContain(`<span class="section-title">Running</span>${running}</button>`)
+      // Today's range choices stay on its title row
+      expect(titleRow(html, 'Today')).toContain('class="today-ranges"')
+      // starting states: Needs you and Running open; Branches and Today open, folded on a narrow (stacked) page
+      const expanded = (heading: string) => titleRow(html, heading).match(/aria-expanded="(\w+)"/)?.[1]
+      expect([expanded('Needs you'), expanded('Running'), expanded('Branches'), expanded('Today')]).toEqual(['true', 'true', String(!stacked), String(!stacked)])
+    }
+    // a tap on the title folds the section, a second unfolds it; the body (the same content) stays, only hidden
+    const slots: unknown[] = []
+    const draw = (open: boolean) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return Section({ heading: 'Running', count: 2, open, children: makeElement('ul', { className: 'rows', children: makeElement('li', { children: 'lane' }) }) as never })
+      } finally {
+        hookSlots = null
+      }
+    }
+    const tap = (tree: Renderable) => (findVNode(tree, x => x.props.className === 'section-toggle')!.props.onClick as () => void)()
+    const body = (tree: Renderable) => renderToHtml(findVNode(tree, x => x.props.className === 'section-body')!.props.children as Renderable)
+    const first = draw(true)
+    expect(renderToHtml(first)).toContain('aria-expanded="true"')
+    tap(first)
+    const folded = draw(true)
+    expect(renderToHtml(folded)).toContain('aria-expanded="false"')
+    expect(findVNode(folded, x => x.props.className === 'section-body')!.props.hidden).toBe(true)
+    expect(body(folded)).toBe(body(first))
+    // the owner's fold is kept over redraws with the same starting state
+    expect(renderToHtml(draw(true))).toContain('aria-expanded="false"')
+    tap(folded)
+    const unfolded = draw(true)
+    expect(renderToHtml(unfolded)).toContain('aria-expanded="true"')
+    expect(findVNode(unfolded, x => x.props.className === 'section-body')!.props.hidden).toBe(false)
+    // a new starting state (the page turned narrow) wins over an earlier tap
+    expect(renderToHtml(draw(false))).toContain('aria-expanded="false"')
+    // and a change back (narrow, then wide again) wins too: the earlier fold does not come back
+    tap(draw(true))
+    expect(renderToHtml(draw(true))).toContain('aria-expanded="false"')
+    expect(renderToHtml(draw(false))).toContain('aria-expanded="false"')
+    expect(renderToHtml(draw(true))).toContain('aria-expanded="true"')
+    // the reverse: unfolded on a narrow page, then wide, then narrow again, it is folded
+    tap(draw(false))
+    expect(renderToHtml(draw(false))).toContain('aria-expanded="true"')
+    expect(renderToHtml(draw(true))).toContain('aria-expanded="true"')
+    expect(renderToHtml(draw(false))).toContain('aria-expanded="false"')
   })
 
   test('T-1793/T-2035: the Now pane ends with one dim line saying what ⌀ and ⌕ mean, outside the views that scroll', async () => {
@@ -4127,11 +4185,11 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const opened: string[] = []
     const tree = WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: id => opened.push(id) })
     const html = renderToHtml(tree)
-    const headings = [...html.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
+    const headings = [...html.matchAll(/<section data-heading="([^"]+)"/g)].map(m => m[1])
     expect(headings).toContain('Running')
     expect(headings).not.toContain('Up next')
     // the Running view: the running task, then Up next below it with the stuck mark, then "+N more"
-    const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+    const running = html.slice(html.indexOf('<section data-heading="Running"'), html.indexOf('</section>', html.indexOf('<section data-heading="Running"')))
     const at = (s: string) => running.indexOf(s)
     for (const s of ['Busy one', '>Up next<', 'Stuck one', '(waits T-3, failed)', 'Free A', 'Free B', '+1 more']) expect(at(s)).toBeGreaterThan(-1)
     expect(at('>Up next<')).toBeGreaterThan(at('Busy one'))
@@ -4159,9 +4217,9 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     ]
     const v = panelView({ tasks, mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
     const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
-    const headings = [...html.matchAll(/<section heading="([^"]+)"/g)].map(m => m[1])
+    const headings = [...html.matchAll(/<section data-heading="([^"]+)"/g)].map(m => m[1])
     expect(headings).not.toContain('Just merged')
-    const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+    const running = html.slice(html.indexOf('<section data-heading="Running"'), html.indexOf('</section>', html.indexOf('<section data-heading="Running"')))
     const text = running.replace(/<[^>]+>/g, '')
     expect(text).toContain('CSV export')
     expect(text).toContain('merged 3m ago · try 1/3')
@@ -4188,7 +4246,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
       const props = { view: v, steps: {}, focus: null, onSay: () => undefined, onTask: (id: string) => opened.push(id), selectedTask: open }
       const tree = WorkViews(props)
       const html = renderToHtml(tree)
-      const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+      const running = html.slice(html.indexOf('<section data-heading="Running"'), html.indexOf('</section>', html.indexOf('<section data-heading="Running"')))
       expect(running).toContain('class="lane lane-divided"')
       expect(running).toContain('class="lane merged"')
       expect(running).toContain('Free A')
@@ -4212,7 +4270,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
     const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
     const busy = t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] })
-    const runningOf = (html: string) => html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+    const runningOf = (html: string) => html.slice(html.indexOf('<section data-heading="Running"'), html.indexOf('</section>', html.indexOf('<section data-heading="Running"')))
     // two tasks waiting on T-1: both under its lane
     const two = panelView({ tasks: [busy, t('T-2', 'First waiter', 'todo', { after: ['T-1'] }), t('T-3', 'Second waiter', 'todo', { after: ['T-1'] })], mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
     const lane = two.lanes.find(l => l.id === 'T-1')!
@@ -4346,12 +4404,12 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const tree = WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined, onScouts: () => opened.push('scouts') })
     const html = renderToHtml(tree)
     // T-1897: the Now line is Today's first row (as the terminal's ▍Today), not on its own above Needs you
-    const today = html.slice(html.indexOf('<section heading="Today"'))
+    const today = html.slice(html.indexOf('<section data-heading="Today"'))
     const rowAt = today.indexOf('data-today-row="now"')
     expect(rowAt).toBeGreaterThan(-1)
     expect(today.indexOf('data-today-row=')).toBe(rowAt)
-    expect(html.indexOf('class="now-line"')).toBeGreaterThan(html.indexOf('<section heading="Today"'))
-    expect(html.indexOf('class="now-line"')).toBeGreaterThan(html.indexOf('<section heading="Needs you"'))
+    expect(html.indexOf('class="now-line"')).toBeGreaterThan(html.indexOf('<section data-heading="Today"'))
+    expect(html.indexOf('class="now-line"')).toBeGreaterThan(html.indexOf('<section data-heading="Needs you"'))
     const line = today.slice(today.lastIndexOf('<dt', today.indexOf('class="now-line"')), today.indexOf('</dd>', today.indexOf('class="now-line"')))
     expect(line.replace(/<\/dt>/, ': ').replace(/<[^>]+>/g, '')).toBe('Now: agents 1/3 busy · ⌕ gaps-bot 4m · next: simplify in 40m')
     // the mode stays in the title bar only
@@ -4380,7 +4438,7 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     const tasks = [{ id: 'T-9', title: 'Waiting work', status: 'todo', created_at: iso, updated_at: iso, files: ['src/'], timeline: [] }]
     const v = panelView({ tasks, mode: 'paused', max_parallel: 3 } as never, { project: 'p', dir: '/tmp/p', nowMs })
     const html = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
-    const running = html.slice(html.indexOf('<section heading="Running"'), html.indexOf('</section>', html.indexOf('<section heading="Running"')))
+    const running = html.slice(html.indexOf('<section data-heading="Running"'), html.indexOf('</section>', html.indexOf('<section data-heading="Running"')))
     expect(running).toContain(v.idle.text)
     expect(running.indexOf('Waiting work')).toBeGreaterThan(running.indexOf(v.idle.text))
   })
@@ -4399,20 +4457,20 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
       }
     }
     const first = draw(view().today)
-    expect(findVNode(first, v => v.type === 'section')?.props.heading).toBe('Today')
+    expect(findVNode(first, v => v.type === 'section')?.props['data-heading']).toBe('Today')
     expect(findVNode(first, v => v.type === 'button' && v.props['aria-pressed'] === true)?.props.children).toBe('today')
     pressRange(first, '7 days')
     const after = draw(view().today)
-    expect(findVNode(after, v => v.type === 'section')?.props.heading).toBe('Last 7 days')
+    expect(findVNode(after, v => v.type === 'section')?.props['data-heading']).toBe('Last 7 days')
     expect(renderToHtml(after)).toContain('✓ 7 merged')
     expect(renderToHtml(after)).toContain('first try 70%')
     expect(findVNode(after, v => v.type === 'button' && v.props['aria-pressed'] === true)?.props.children).toBe('7 days')
     // the chosen range is gone from a later view: the first range shows
     const fallback = draw(view().today!.filter(t => t.range !== 'week'))
-    expect(findVNode(fallback, v => v.type === 'section')?.props.heading).toBe('Today')
+    expect(findVNode(fallback, v => v.type === 'section')?.props['data-heading']).toBe('Today')
   })
 
-  test("T-1785: Today's range choices sit on the section's header row (slot decorations, one line); a click switches the range and never folds the section", async () => {
+  test("T-1785: Today's range choices sit on the section's title row (one line); a click switches the range and never folds the section", async () => {
     await loadChat()
     const { TodayView } = await import('../extension/webview/now-today')
     const slots: unknown[] = []
@@ -4425,29 +4483,28 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
         hookSlots = null
       }
     }
+    const openOf = (tree: Renderable) => findVNode(tree, v => v.props.className === 'section-toggle')?.props['aria-expanded']
     const first = draw()
     const html = renderToHtml(first)
-    const header = findVNode(first, v => v.props.slot === 'decorations')
-    expect(header?.props.className).toBe('today-ranges')
+    const titleRow = findVNode(first, v => v.props.className === 'section-head')!
+    const header = findVNode(titleRow, v => v.props.className === 'today-ranges')
+    expect(header).toBeDefined()
     const inHeader = renderToHtml(header!)
     for (const label of ['today', 'yesterday', '7 days', 'all']) expect(inHeader).toContain(`>${label}</button>`)
     expect(inHeader.match(/· /g)?.length).toBe(3)
     // only the header has the choices: no second row of them in the body
     expect(html.match(/>yesterday<\/button>/g)?.length).toBe(1)
-    // a click or key in the header slot is stopped before it reaches the header's fold toggle (native listeners: the
-    // collapsible stops native clicks on its slot, so a React onClick there would never run)
-    expect(findVNode(header!, v => v.type === 'button' && typeof v.props.onClick === 'function')).toBeUndefined()
-    const { stops } = pressRange(first, '7 days')
-    expect(stops).toEqual(['click', 'keydown'])
+    // the choices sit beside the fold toggle, not inside it, so a click on one never folds the section
+    expect(findVNode(findVNode(first, v => v.props.className === 'section-toggle')!, v => v.props.className === 'today-ranges')).toBeUndefined()
+    pressRange(first, '7 days')
     const after = draw()
-    const section = findVNode(after, v => v.type === 'section')
-    expect(section?.props.heading).toBe('Last 7 days')
-    expect(section?.props.open).toBe(true)
+    expect(findVNode(after, v => v.type === 'section')?.props['data-heading']).toBe('Last 7 days')
+    expect(openOf(after)).toBe(true)
     expect(findVNode(after, v => v.type === 'button' && v.props['aria-pressed'] === true)?.props.children).toBe('7 days')
-    // stacked (folded) mode: the section starts folded and the choices still show on its header
+    // stacked (folded) mode: the section starts folded and the choices still show on its title row
     const folded = draw(true)
-    expect(findVNode(folded, v => v.type === 'section')?.props.open).toBe(false)
-    expect(renderToHtml(findVNode(folded, v => v.props.slot === 'decorations')!)).toContain('>all</button>')
+    expect(openOf(folded)).toBe(false)
+    expect(renderToHtml(findVNode(folded, v => v.props.className === 'section-head')!)).toContain('>all</button>')
   })
 
   test('T-1769: the Hours row is a 24-bar chart: heights to the busiest hour, the hours to come empty, a tooltip per hour, ticks and the busiest line', async () => {
@@ -5401,7 +5458,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     const day = (range: string, label: string, name: string, merged: number) => ({ range, label, name, rows: [{ key: 'results', label: 'Results', segs: [{ text: `✓ ${merged} merged`, tone: 'passed' }] }] })
     const { render, done } = await app({ ...view(), today: [day('today', 'today', 'Today', 1), day('yesterday', 'yesterday', 'Yesterday', 2), day('week', '7 days', 'Last 7 days', 7), day('all', 'all', 'All', 40)] } as PanelView)
     try {
-      const heading = () => findVNode(render(), v => v.type === 'section' && ['Today', 'Yesterday', 'Last 7 days', 'All'].includes(v.props.heading as string))?.props.heading
+      const heading = () => findVNode(render(), v => v.type === 'section' && ['Today', 'Yesterday', 'Last 7 days', 'All'].includes(v.props['data-heading'] as string))?.props['data-heading']
       expect(heading()).toBe('Today')
       pressRange(render(), '7 days')
       expect(heading()).toBe('Last 7 days')
@@ -7223,7 +7280,7 @@ describe('T-1885: every task id in the panel has the one id look (.task-ref), it
     const t = (id: string, title: string, status: string, more: Record<string, unknown> = {}) => ({ id, title, status, created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], ...more })
     const v = panelView({ tasks: [t('T-1', 'Busy one', 'doing', { attempts: 1, runs: [{ started: iso(5) }] }), t('T-2', 'First waiter', 'todo', { after: ['T-1'] })], mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
     const now = renderToHtml(WorkViews({ view: v, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined }))
-    const running = now.slice(now.indexOf('<section heading="Running"'), now.indexOf('</section>', now.indexOf('<section heading="Running"')))
+    const running = now.slice(now.indexOf('<section data-heading="Running"'), now.indexOf('</section>', now.indexOf('<section data-heading="Running"')))
     expect(running.replace(/<[^>]+>/g, '')).toContain('◇T-2First waiter')
     expect(styledIds(running).sort()).toEqual(['T-1', 'T-2'])
     for (const title of ['Busy one', 'First waiter']) expect(titleStyled(running, title)).toBe(false)

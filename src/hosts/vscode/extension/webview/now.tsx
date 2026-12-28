@@ -5,7 +5,7 @@ import type { Focus, Lead, Say, Steps } from './App'
 import { LeadChat } from './chat'
 import { IdleNote } from './parts'
 import { latestStep, type SessionRequest } from './session'
-import { Badge, Collapsible } from './ui'
+import { Section } from './section'
 import { TodayView } from './now-today'
 import { BranchesView } from './now-branches'
 import { NeedItem } from './now-needs'
@@ -263,23 +263,15 @@ export function WorkViews({
     <div className="views">
       {/* T-1931: Needs you shows only when something waits for the owner */}
       {!!view.needs.length && (
-        <Collapsible heading="Needs you" open className="view is-needs">
-          <Badge slot="decorations" variant="activity-bar-counter">
-            {view.needs.length}
-          </Badge>
+        <Section heading="Needs you" count={view.needs.length} open className="is-needs">
           <ul className="rows">
             {view.needs.map((n, i) => (
               <NeedItem key={n.id} need={n} task={view.tasks.find(t => t.id === n.id)} first={i === 0} focus={focus} onSay={onSay} onTask={onTask} onOpenSession={onOpenSession} />
             ))}
           </ul>
-        </Collapsible>
+        </Section>
       )}
-      <Collapsible heading="Running" open className="view">
-        {!!view.counts.running && (
-          <Badge slot="decorations" variant="counter">
-            {view.counts.running}
-          </Badge>
-        )}
+      <Section heading="Running" count={view.counts.running} open>
         {running.length ? (
           <div className="lanes-board">
             <LaneHeader stages={view.stages} columns={view.laneColumns} />
@@ -301,7 +293,7 @@ export function WorkViews({
           </ul>
         )}
         <UpNextList view={view} onTask={onTask} />
-      </Collapsible>
+      </Section>
       <BranchesView blocks={view.branches} stacked={stacked} onTask={onTask} />
       <TodayView today={view.today} now={view.now} onScouts={onScouts} stacked={stacked} {...(todayRange ? { range: todayRange } : {})} {...(onTodayRange ? { onRange: onTodayRange } : {})} />
       {/* T-2084: lead rules and org-mem are on the Memory page; here only core's one summary line that opens it */}
