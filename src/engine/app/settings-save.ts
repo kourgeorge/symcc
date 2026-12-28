@@ -6,7 +6,7 @@ import { scheduleScouts } from './scouts'
 import { type Host } from '../host'
 import { load, change } from './store'
 import { noteForLead, brief, tellLead } from './tell'
-import { playable, playSample, playBoardSound } from './voice'
+import { playable, playSample, playBoardSound, pageBoardSound } from './voice'
 import { pump } from './workers'
 import { setBoardMode, setSymcc } from './board-mode'
 import { enableHere } from './lead'
@@ -107,6 +107,11 @@ export async function ownerSettings($: Host, a: SettingsInput, where: string): P
   }
   // a double click on the logo (/<name>-settings sound): plays this board's notify sound once, nothing is saved
   if (a.play_sound === true) return (await playOwnerSound($)).line
+  // T-2133: the web board's logo (/<name>-settings sound page): nothing plays here, the answer is the sound (JSON) the page plays
+  if (a.play_sound === 'page') {
+    const r = await pageBoardSound($, (await load($)).notify)
+    return r.sound ? JSON.stringify({ page_sound: r.sound, said: `played ${r.sound.notify}` }) : r.line
+  }
   const r = await saveSettings($, a, 'you')
   if (r.error) return r.error
   // the owner just picked a sound: play its set's chime once so they hear it

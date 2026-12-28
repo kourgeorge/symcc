@@ -2,10 +2,12 @@
 // "sound 1" to "sound 7" (there is no sound_set setting any more; T-1406 added sets 4 to 7).
 import { expect } from 'claude-code/testing'
 import { test } from './reset'
-import { fakeHost } from './fake-host'
+import { fakeHost, memoryFs } from './fake-host'
 import { S, type PaneView } from '../engine/app/state'
 import { publish } from '../engine/app/lead'
-import { type Players, findPlayers, playsFor, playSample, playBoardSound, sayDone, sayNext, MAC_SETS, FD_SETS, WIN_SETS } from '../engine/app/voice'
+import { type Players, findPlayers, playsFor, playSample, playBoardSound, pageBoardSound, sayDone, sayNext, MAC_SETS, FD_SETS, WIN_SETS } from '../engine/app/voice'
+import { saveBoard } from '../engine/app/store'
+import { runCommand } from '../engine/app/symcc'
 import { readOld } from './old-data-fixture'
 import { type SoundSet, SOUND_SETS, SETTING_GROUPS, SETTING_NAMES, applySettings, emptyBoard, groupSummaryParts, leadSettingsText, notifyChoices, notifyOf, parseBoard, readBoard, parseSettingValue, settingChoices, settingValue, settingsText, soundNotify, soundSetFor } from '../engine/board'
 
@@ -202,6 +204,42 @@ test("a double click on the logo plays this board's sound now (T-1434)", async (
   const none = machine('Darwin', [], [])
   const nope = await playBoardSound(none.$, 'sound 2')
   expect([nope.play, nope.line.length > 0]).toEqual([null, true])
+})
+
+test("T-2133: the web board's logo (/symcc-settings sound page) gets the sound to play in the page; nothing plays on this machine", async () => {
+  S.root = '/x/web-app'
+  S.driving = false
+  const m = machine('Darwin', ['afplay', 'say'], ALL_MAC)
+  const ran = m.ran
+  // the board file is kept in memory (saved through a temp file and mv); the sound files are there as in machine()
+  let tick = 0
+  const files = new Map<string, string>()
+  const mem = memoryFs(files, () => ++tick)
+  S.writing = Promise.resolve()
+  const run: typeof m.$.run = async (argv, o) => {
+    if (argv[0] === 'mv' && files.has(argv[2]!)) {
+      files.set(argv[3]!, files.get(argv[2]!)!)
+      files.delete(argv[2]!)
+    }
+    return m.$.run(argv, o)
+  }
+  const $ = { ...m.$, run, fs: { ...mem, exists: async (p: string) => ALL_MAC.includes(p) || (await mem.exists(p)) } } as typeof m.$
+  const players = () => ran.filter(a => a[0] === 'afplay' || a[0] === 'say')
+  const page = async (notify: string) => {
+    await saveBoard($, { ...emptyBoard(), notify: notify as never })
+    return (await runCommand($, 'symcc-settings', 'sound page'))!.text
+  }
+  expect(JSON.parse(await page('sound 3'))).toEqual({ page_sound: { notify: 'sound 3', set: 3, line: 'symcc: web app' }, said: 'played sound 3' })
+  expect(JSON.parse(await page('voice'))).toEqual({ page_sound: { notify: 'voice', set: soundSetFor('/x/web-app'), line: 'symcc: web app' }, said: 'played voice' })
+  expect(await page('off')).toBe('sound is off')
+  expect(players()).toEqual([])
+  // muted: the same line as the machine's logo, no sound
+  const mutedHost = { ...$, env: async (n: string) => (n === 'SYMCC_MUTE' ? '1' : undefined) } as typeof $
+  expect(await pageBoardSound(mutedHost, 'sound 3')).toEqual({ line: 'sound is muted', sound: null })
+  // the machine's logo (VS Code, the terminal) still plays here
+  await saveBoard($, { ...emptyBoard(), notify: 'sound 3' })
+  expect((await runCommand($, 'symcc-settings', 'sound'))!.text).toBe('played sound 3')
+  expect(players()).toEqual([['afplay', `${MAC}/${MAC_SETS[3][0]}.aiff`]])
 })
 
 test('a queued chime plays the set its notify names', async () => {

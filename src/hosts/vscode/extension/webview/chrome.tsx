@@ -4,9 +4,9 @@ import { useCallback, useRef, useState } from 'react'
 import type { PanelView, SymccUpdate } from '../../protocol'
 import { ask, boundTo, tell, webBoard } from './bridge'
 import { DEVICE_SOUND_LABEL } from '../../../web/web-words'
-import { browserStore, deviceSoundOn, setDeviceSound } from '../../../web/web-notice'
+import { browserStore, deviceSoundOn, playOnPage, setDeviceSound } from '../../../web/web-notice'
 import { useDismiss } from './use-dismiss'
-import { LOGO_PLAY_MS, logoClicks } from './logo'
+import { LOGO_PLAY_MS, logoAnswer, logoArgs, logoClicks } from './logo'
 import { Confirm, reloadWords, updateWords } from './settings-controls'
 import { Icon } from './parts'
 import { ModeMenu, NewLink } from './screens'
@@ -151,14 +151,15 @@ export function HeadActions({ view, editor, page, onToggle, update, updateAsking
   )
 }
 
-/** The logo: a double click plays this board's sound (/symcc-settings sound), and the logo bounces for a second. */
+/** The logo: a double click plays this board's sound (/symcc-settings sound) on the machine, or on the web board in this
+ *  page (/symcc-settings sound page, T-2133), and the logo bounces for a second. */
 function Logo({ onSay }: { onSay: Say }) {
   const [playing, setPlaying] = useState(false)
   const click = useRef(
     logoClicks(() => {
       setPlaying(true)
       setTimeout(() => setPlaying(false), LOGO_PLAY_MS)
-      ask({ type: 'command', name: 'symcc-settings', args: 'sound' }).then(t => t && onSay(t.split('\n')[0] ?? t), (e: Error) => onSay(e.message, true))
+      ask({ type: 'command', name: 'symcc-settings', args: logoArgs(webBoard) }).then(t => t && onSay(logoAnswer(t, playOnPage)), (e: Error) => onSay(e.message, true))
     }),
   )
   return (

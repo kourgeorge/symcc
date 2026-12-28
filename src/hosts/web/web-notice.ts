@@ -3,6 +3,7 @@
 // (web-front.ts) tells the tabs listening then {type:'web-notice'}, and this file plays it: voice through speechSynthesis,
 // sound N as a short chime of Web Audio tones made here (no sound files). A browser plays only after a tap, so the first
 // tap or key on the page unlocks it; a notice plays only while the page is on screen, and none is kept for later.
+// T-2133: the logo's double click plays the board's sound here too (playOnPage), with the sound the engine picked.
 // No DOM types here (the root typecheck has none): the browser's parts are typed as far as this file uses them.
 
 import { DEVICE_SOUND_KEY } from './web-words'
@@ -39,10 +40,10 @@ export function chimeTones(set: number, needsYou: boolean): Tone[] {
 
 /** What the player needs of the browser (tests give their own). */
 export type NoticeDevice = {
-  /** says `line` aloud */
-  speak: (line: string) => void
-  /** plays `tones` */
-  chime: (tones: Tone[]) => void
+  /** says `line` aloud (false: this browser has no speech) */
+  speak: (line: string) => boolean | void
+  /** plays `tones` (false: this browser has no audio) */
+  chime: (tones: Tone[]) => boolean | void
   /** on the first tap: gets the browser's audio and speech going (they play only from a tap) */
   unlock: () => void
   /** whether the page is on screen */
@@ -59,7 +60,12 @@ export type NoticePlayer = {
   shown: () => void
   /** plays message `m` if it is a notice this page should play now: what it did, or null */
   play: (m: unknown) => 'voice' | 'sound' | null
+  /** T-2133: plays the logo's sound `s` now (a double click on it): '' when it played, else why not */
+  now: (s: PageSound) => string
 }
+
+/** T-2133: the logo's sound as the engine worked it out (engine voice.ts PageSound): the choice, its set and the line voice says. */
+export type PageSound = { notify: string; set: number; line: string }
 
 export function noticePlayer(d: NoticeDevice): NoticePlayer {
   let unlocked = false
@@ -85,6 +91,16 @@ export function noticePlayer(d: NoticeDevice): NoticePlayer {
       if (!/^sound [1-7]$/.test(n.notify)) return null
       d.chime(chimeTones(typeof n.set === 'number' ? n.set : 1, n.needsYou === true))
       return 'sound'
+    },
+    now(s) {
+      if (!d.soundOn()) return 'sound is off on this device'
+      if (!unlocked) {
+        unlocked = true
+        d.unlock()
+      }
+      if (s.notify === 'voice') return s.line && d.speak(s.line) !== false ? '' : 'could not play voice on this device'
+      if (!/^sound [1-7]$/.test(s.notify)) return `could not play ${s.notify} on this device`
+      return d.chime(chimeTones(s.set, false)) !== false ? '' : `could not play ${s.notify} on this device`
     },
   }
 }
@@ -162,6 +178,12 @@ export type NoticeWindow = {
 
 const TAPS = ['pointerdown', 'touchend', 'click', 'keydown']
 
+let pagePlayer: ((s: PageSound) => string) | null = null
+/** T-2133: plays the logo's sound `s` in this page (once startWebNotices runs): '' when it played, else why not. */
+export function playOnPage(s: PageSound): string {
+  return pagePlayer ? pagePlayer(s) : `could not play ${s.notify} on this device`
+}
+
 /** Starts playing the web board's notices in this window; returns what stops it. */
 export function startWebNotices(w: NoticeWindow, now: () => number = Date.now): () => void {
   let audio: AudioLike | undefined
@@ -175,14 +197,16 @@ export function startWebNotices(w: NoticeWindow, now: () => number = Date.now): 
   const player = noticePlayer({
     speak: line => {
       const Say = w.SpeechSynthesisUtterance
-      if (!Say || !w.speechSynthesis) return
+      if (!Say || !w.speechSynthesis) return false
       w.speechSynthesis.resume?.()
       w.speechSynthesis.speak(new Say(line))
+      return true
     },
     chime: tones => {
-      if (!audio) return
+      if (!audio) return false
       if (audio.state === 'suspended') audio.resume?.()
       playTones(audio, tones)
+      return true
     },
     unlock: () => {
       try {
@@ -217,7 +241,10 @@ export function startWebNotices(w: NoticeWindow, now: () => number = Date.now): 
   for (const t of TAPS) w.addEventListener(t, tap, true)
   w.addEventListener('message', message)
   w.document.addEventListener('visibilitychange', seen)
+  const playNow = (s: PageSound) => player.now(s)
+  pagePlayer = playNow
   return () => {
+    if (pagePlayer === playNow) pagePlayer = null
     for (const t of TAPS) w.removeEventListener(t, tap, true)
     w.removeEventListener('message', message)
     w.document.removeEventListener('visibilitychange', seen)
