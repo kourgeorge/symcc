@@ -213,7 +213,7 @@ test('the task page shows one labelled row per fact, From and Why on their own r
   const badge = (await ui.findAll({ type: 'Text', text: /^◆ ready for review$/ })).find(t => t.props.color)
   expect(badge?.props.color).toBe('warning')
   expect(badge?.props.bold).toBe(true)
-  for (const label of ['Steps', 'Added', 'Role', 'From', 'Why', 'Request', 'Seen', 'Files', 'After', 'Branch', 'Tries', 'Priority']) {
+  for (const label of ['Stages', 'Added', 'Role', 'From', 'Why', 'Request', 'Seen', 'Files', 'After', 'Branch', 'Tries', 'Priority']) {
     const row = L.find(l => l.startsWith(`${label}:`))
     expect(row).toBeDefined()
     // every value starts in the same column
@@ -268,10 +268,10 @@ test('T-587: the terminal task page Status row names the state (T-647), and its 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   expect(L).not.toContain('[⌕ checker · 9m]')
-  // T-751: the header's state line names the state, the step and the time; the Steps row in Details the way to the merge
+  // T-751: the header's state line names the state, the step and the time; the Stages row in Details the way to the merge
   expect(L.find(l => l.startsWith('▶ doing'))).toMatch(/^▶ doing · checker · ⏱ 9m\b/)
-  const at = L.findIndex(l => l.startsWith('Steps:'))
-  expect(L.slice(at, at + 2).join(' ').replace(/\s+/g, ' ')).toMatch(/^Steps: worker ✓ → prep ✓ → ● checker → queue → test → merge/)
+  const at = L.findIndex(l => l.startsWith('Stages:'))
+  expect(L.slice(at, at + 2).join(' ').replace(/\s+/g, ' ')).toMatch(/^Stages: worker ✓ → prep ✓ → ● checker → queue → test → merge/)
   await ui.unmount()
 })
 
@@ -285,8 +285,8 @@ test('T-587: with the checker setting off the Stage row leaves "checker" out; a 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const L = await lines(ui)
   expect(L).not.toContain('[⊛ test · 9m]')
-  const at = L.findIndex(l => l.startsWith('Steps:'))
-  expect(L.slice(at, at + 2).join(' ').replace(/\s+/g, ' ')).toMatch(/^Steps: worker ✓ → prep ✓ → queue ✓ → ● test → merge/)
+  const at = L.findIndex(l => l.startsWith('Stages:'))
+  expect(L.slice(at, at + 2).join(' ').replace(/\s+/g, ' ')).toMatch(/^Stages: worker ✓ → prep ✓ → queue ✓ → ● test → merge/)
   await ui.unmount()
 })
 
@@ -328,7 +328,7 @@ test('the task page shows the Details rows in full with no fold and no e key', a
   // shown without pressing anything, under a plain heading
   expect(await ui.find({ type: 'Text', text: /^▍Details$/ })).toBeDefined()
   const L = await lines(ui)
-  for (const label of ['Steps', 'Added', 'Role', 'From', 'Why', 'Request', 'Files', 'Branch', 'Tries']) expect(L.some(l => new RegExp(`^${label}:`).test(l))).toBe(true)
+  for (const label of ['Stages', 'Added', 'Role', 'From', 'Why', 'Request', 'Files', 'Branch', 'Tries']) expect(L.some(l => new RegExp(`^${label}:`).test(l))).toBe(true)
   // no fold: no toggle, no "press e" hint, no e in the key hints; d stays Show changes
   expect(await ui.find({ key: 'details-toggle' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /press e|show details|hide details/ })).toBeUndefined()

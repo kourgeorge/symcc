@@ -1494,14 +1494,19 @@ describe('extension task timeline, stage stepper, conversation context, and acce
   }
   const plain = (html: string) => html.replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&amp;', '&')
 
-  test("T-1917: the task page's Details are core's detailRows, row by row in its order and words", async () => {
+  test("T-1917: the task page's Details are core's detailRows, row by row in its order and words, but the Stages row (T-2097)", async () => {
     const { nowMs, task, tasks, v, shown } = pageTask(true)
-    const core = detailRows(task as never, { roles: S.roles, kinds: S.kinds, all: tasks as never, when, nowMs, board: { mode: v.mode, checker: undefined }, driving: S.driving })
-    for (const label of ['Steps', 'Added', 'Role', 'From', 'Why', 'Request', 'Files', 'After', 'Tries', 'Priority']) expect(core.map(r => r.label)).toContain(label)
+    const all = detailRows(task as never, { roles: S.roles, kinds: S.kinds, all: tasks as never, when, nowMs, board: { mode: v.mode, checker: undefined }, driving: S.driving })
+    for (const label of ['Stages', 'Added', 'Role', 'From', 'Why', 'Request', 'Files', 'After', 'Tries', 'Priority']) expect(all.map(r => r.label)).toContain(label)
+    // T-2097: the Progress part draws the way to the merge, so Details leave out core's Stages row
+    const core = all.filter(r => r.label !== 'Stages')
     const html = await bodyHtml(shown, v.tasks)
     const facts = html.slice(html.indexOf('id="T-1895-facts-head"'), html.indexOf('</section>', html.indexOf('id="T-1895-facts-head"')))
     const drawn = [...facts.matchAll(/<div class="detail-row(?: is-more)?" data-label="([^"]*)"><dt>[^]*?<\/dt><dd>([^]*?)<\/dd><\/div>/g)].map(m => ({ label: m[1]!, text: plain(m[2]!) }))
     expect(drawn.map(r => r.label)).toEqual(core.map(r => r.label))
+    expect(plain(facts)).not.toMatch(/Stages|Steps/)
+    expect(html).toContain('id="T-1895-progress-head"')
+    expect(html).toContain('stage-step track-stop')
     for (const [i, r] of core.entries()) expect(`${r.label}: ${drawn[i]?.text}`).toBe(`${r.label}: ${r.segs.map(s => s.text).join('')}`)
     // the request, the after-task and the running try in the owner's words, and no facts line of the webview's own
     expect(drawn.find(r => r.label === 'Request')?.text).toContain('show me the branch like Claude Code does')

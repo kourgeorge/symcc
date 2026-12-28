@@ -32,7 +32,7 @@ export const STATE_LABEL = 'Now'
 export const stateLabelLower = () => STATE_LABEL.toLowerCase()
 
 /** The label of the Details row with a task's way to the merge (taskStage): "worker ✓ → ● prep → …". */
-export const STEPS_LABEL = 'Steps'
+export const STAGES_LABEL = 'Stages'
 
 /** The board list's own colors per status, the same on the terminal, VS Code and OpenCode lists: failed red, review
  *  and waiting yellow, doing blue, done green. */
@@ -205,18 +205,18 @@ export function prioritySegs(t: SymccTask, all: SymccTask[], archivedDone: strin
 }
 
 /**
- * The labelled rows of the task page, in order: Steps (STEPS_LABEL; `board`: its mode and checker setting, see taskStage), Added, Role, From, Why, Request, Seen, Files, Into (the branch it
+ * The labelled rows of the task page, in order: Stages (STAGES_LABEL; `board`: its mode and checker setting, see taskStage), Added, Role, From, Why, Request, Seen, Files, Into (the branch it
  * merges into), After (with a warning row for a task it waits for that merges into another branch), Research, Branch, Commits, Tries, Priority (prioritySegs, last: the most technical row).
  * `when` turns an ISO time into a short date; `all` finds the tasks this one waits for; `merging`, an approve this
- * page started (see statusBadge), so the Steps line shows the same step as the page header. The status and the note
+ * page started (see statusBadge), so the Stages line shows the same step as the page header. The status and the note
  * are on the page header's state line (core/page-header.ts, T-751); `driving` is read there (see sessionNote).
  */
 export function detailRows(t: SymccTask, o: { roles: readonly Pick<RoleDef, 'name' | 'description' | 'model'>[]; kinds?: readonly Pick<KindDef, 'name' | 'description'>[]; all: SymccTask[]; when: (iso: string) => string; nowMs: number; archivedDone?: string[]; board?: { mode?: unknown; checker?: unknown }; merging?: boolean; driving?: boolean }): DetailRow[] {
   const R: DetailRow[] = []
   // the status, its step and time, the kind, role, try and origin are on the page header's state line (T-751); the
-  // Details keep the way to the merge (the Steps row) and the dates
+  // Details keep the way to the merge (the Stages row) and the dates
   const stage = taskStage(t as BoardTask, o.nowMs, o.board, !!o.merging)
-  if (stage) R.push({ label: STEPS_LABEL, segs: stageSegs(stage) })
+  if (stage) R.push({ label: STAGES_LABEL, segs: stageSegs(stage) })
   R.push({ label: 'Added', segs: [{ text: o.when(t.created_at), color: 'text' }, { text: ` · changed ${o.when(t.updated_at)}`, color: 'inactive' }] })
   const name = roleOf(t)
   const r = findRole(o.roles, name)
