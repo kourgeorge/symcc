@@ -192,6 +192,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
       local: o.local,
       // T-1987: the page says it is VS Code's chat, shows VS Code's settings read-only and says so when VS Code closes
       bound: { folder: basename(root), ...(o.client ? { client: o.client } : {}) },
+      project: basename(root),
       ...(o.port !== undefined ? { port: o.port } : {}),
       ...(o.network ? { network: o.network } : {}),
       ...(o.token !== undefined ? { token: o.token } : {}),

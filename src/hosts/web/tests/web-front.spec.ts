@@ -30,7 +30,7 @@ afterAll(async () => {
 })
 
 /** A backend that keeps what it is sent and lets the test say what serve says. */
-async function fake(more: { page?: string; bound?: { folder: string }; editorInfo?: () => ExtensionToWebview; poll?: boolean; pollMs?: number; notified?: string } = {}) {
+async function fake(more: { page?: string; bound?: { folder: string }; project?: string; editorInfo?: () => ExtensionToWebview; poll?: boolean; pollMs?: number; notified?: string } = {}) {
   const webview = await mkdtemp(join(tmpdir(), 'symcc-front-'))
   dirs.push(webview)
   await writeFile(join(webview, 'webview.js'), '')
@@ -52,6 +52,7 @@ async function fake(more: { page?: string; bound?: { folder: string }; editorInf
       local: true,
       log: () => undefined,
       ...(more.bound ? { bound: more.bound } : {}),
+      ...(more.project !== undefined ? { project: more.project } : {}),
       ...(more.poll ? { poll: true } : {}),
       ...(more.pollMs ? { pollMs: more.pollMs } : {}),
       ...(more.notified ? { notified: more.notified, noticeMs: 20 } : {}),
@@ -354,7 +355,7 @@ function runPageScript(
   const streams: FakeStream[] = []
   const body = /<body\b([^>]*)>/.exec(html)![1]!
   const dataset: Record<string, string> = {}
-  for (const [, k, v] of body.matchAll(/data-([a-z]+)="([^"]*)"/g)) dataset[k!] = v!.replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+  for (const [, k, v] of body.matchAll(/data-([a-z]+)="([^"]*)"/g)) dataset[k!] = v!.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
   // T-2038: the device's light or dark setting, which the test can change while the page is open
   const media = { matches: !!o.light, listeners: [] as (() => void)[], addEventListener: (_: string, f: () => void) => void media.listeners.push(f) }
   const device = (light: boolean) => {
@@ -1215,6 +1216,36 @@ test('T-2077: with no navigator.clipboard (http on a phone) copy uses a hidden t
   await pause(10)
   expect(blocked.execs).toEqual([{ command: 'copy', text: 'b' }])
   expect(run.popped.concat(refused.popped, secure.popped, blocked.popped)).toEqual([])
+})
+
+test('T-2126: the tab is titled "symcc | <project>" and the status gives "(N) symcc | <project>"; odd or blank names are safe', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const own = await fake({ page, project: 'api' })
+  const html = await (await fetch(`${own.base}/?token=${own.front.token}`)).text()
+  expect(html).toContain('<title>symcc | api</title>')
+  const run = runPageScript(html)
+  run.stream.onopen!()
+  hostSays(run, { do: 'status', text: '$(bell-dot) symcc: 2 need you', tooltip: '', tone: 'warning', needs: 2 })
+  expect(run.document.title).toBe('(2) symcc | api')
+  hostSays(run, { do: 'status', text: 'symcc: 1 running', tooltip: '', needs: 0 })
+  expect(run.document.title).toBe('symcc | api')
+
+  // a name with HTML in it is escaped, never markup; a long one is kept whole; a blank one is "symcc"
+  const odd = await fake({ page, project: 'a "b" <i>&c' })
+  const oddHtml = await (await fetch(`${odd.base}/?token=${odd.front.token}`)).text()
+  expect(oddHtml).toContain('<title>symcc | a &quot;b&quot; &lt;i&gt;&amp;c</title>')
+  const oddRun = runPageScript(oddHtml)
+  oddRun.stream.onopen!()
+  hostSays(oddRun, { do: 'status', text: '', tooltip: '', needs: 12 })
+  expect(oddRun.document.title).toBe('(12) symcc | a "b" <i>&c')
+  const long = 'x'.repeat(200)
+  const longOwn = await fake({ page, project: long })
+  expect(await (await fetch(`${longOwn.base}/?token=${longOwn.front.token}`)).text()).toContain(`<title>symcc | ${long}</title>`)
+  const blank = await fake({ page, project: ' ' })
+  const blankRun = runPageScript(await (await fetch(`${blank.base}/?token=${blank.front.token}`)).text())
+  blankRun.stream.onopen!()
+  hostSays(blankRun, { do: 'status', text: '', tooltip: '', needs: 1 })
+  expect(blankRun.document.title).toBe('(1) symcc')
 })
 
 test('T-2077: the status titles the tab "(N) symcc" from its needs, "symcc" at 0; the front tells a tab that comes later the last one', async () => {

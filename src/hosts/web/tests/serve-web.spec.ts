@@ -128,6 +128,9 @@ test('the board page needs the token; a ready posted in gets the view back on th
   expect(html).toContain('acquireVsCodeApi')
   expect(html).toContain('/webview/webview.js')
   expect(html).toContain('--vscode-editor-background')
+  // T-2126: the tab is titled with the project's folder name, and the page keeps it for the status
+  expect(html).toContain('<title>symcc | project</title>')
+  expect(html).toContain('data-title="symcc | project"')
   expect(page.headers.get('content-security-policy') ?? '').toContain("script-src 'nonce-")
   expect((await fetch(`${base}/webview/webview.js?token=${web.token}`)).status).toBe(200)
 

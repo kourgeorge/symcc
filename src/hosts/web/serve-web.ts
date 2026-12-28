@@ -37,7 +37,7 @@ import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
 import { chmod, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { homedir } from 'node:os'
-import { delimiter, dirname, join, resolve, sep } from 'node:path'
+import { basename, delimiter, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EditorAction, EditorSettings, ExtensionToWebview } from '../vscode/contract'
 import { Engine } from '../vscode/extension/src/engine'
@@ -383,6 +383,8 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     ...(token !== undefined ? { token } : {}),
     // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
     notified: join(root, '.symcc', 'notified.json'),
+    // T-2126: the project's folder name in each tab's title, as the board's own title shows it
+    project: basename(root),
     log,
   })
   // T-2103: with no --port or token given, this project's saved ones, so its link stays the same from start to start

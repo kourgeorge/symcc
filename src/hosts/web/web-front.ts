@@ -66,6 +66,8 @@ export type WebFrontOptions = {
    * settings with proxy blank, and changes none of them
    */
   bound?: { folder: string; client?: BoundClient }
+  /** T-2126: the project's name (its folder's, as the board's title shows it), in each tab's title: "symcc | api" */
+  project?: string
   log?: (line: string) => void
   /** T-2049: told the number of tabs connected whenever it changes (a tab connects or leaves) */
   onTabs?: (n: number) => void
@@ -196,6 +198,9 @@ const EDITOR_ONLY = new Set(['log', 'open-settings', 'choose-symcc', 'update-sym
 const BOUND_ONLY = new Set(['editor-setting', 'agents-set', 'proxy'])
 
 const attr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** T-2126: a tab's title: "symcc | <project>", or "symcc" with no project name (page.html puts "(N) " before it). */
+export const tabTitle = (project?: string): string => (project?.trim() ? `symcc | ${project.trim()}` : 'symcc')
 
 /** T-1987: the editor's message with the proxy blank: it may hold a user name and password, and the page is a browser's. */
 function proxyBlank(m: ExtensionToWebview): ExtensionToWebview {
@@ -764,6 +769,11 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       // T-1987: page.html's script and the webview read these off the body (web-words.ts has the words)
       if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-bound="${attr(o.bound!.folder)}"${o.bound!.client === 'claude' ? ' data-bound-client="claude"' : ''} data-closed="${attr(boundClosed(o.bound!.client))}">`)
       // T-2027: a Quick Tunnel carries no SSE: its pages long-poll
+      // T-2126: the tab's title names the project, so several boards in tabs can be told apart; the page's status keeps it
+      if (o.project?.trim()) {
+        const title = attr(tabTitle(o.project))
+        html = html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`).replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-title="${title}">`)
+      }
       if (o.poll || tunneled) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-poll="1">`)
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
       return send(res, 200, html, 'text/html; charset=utf-8', {

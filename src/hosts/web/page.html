@@ -485,7 +485,8 @@
     if (a.do === 'notify') return say(a.text, a.level)
     if (a.do === 'toast') return say(a.text, 'warning')
     // T-2077: the tab's title says how many things need you, as the editor's status bar does
-    if (a.do === 'status') document.title = a.needs > 0 ? '(' + a.needs + ') symcc' : 'symcc'
+    // T-2126: after the project's name serve gave the page ("symcc | api", data-title)
+    if (a.do === 'status') document.title = (a.needs > 0 ? '(' + a.needs + ') ' : '') + (document.body.dataset.title || 'symcc')
   }
   // T-2032: the front sends the board's view whole once ({type:'view', view, vn}), then only what changed
   // ({type:'view-patch', base, vn, set, del, items}); the page keeps the last whole view, applies each patch to it and
