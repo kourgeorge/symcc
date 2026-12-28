@@ -141,9 +141,12 @@ export function imageChecker(sys: Pick<ProcessSystem, 'run' | 'spawn' | 'sleep'>
         try {
           child?.kill('SIGKILL')
         } catch {}
-        // killing the program leaves its container running: remove it by name
+        // killing the program leaves its container running: remove it by name. T-2102: spawn, not run: a host's sync run
+        // only answers from a cache (host-system.ts), so it never ran there; spawn is async on every system.
         try {
-          sys.run([prog, 'rm', '-f', name], undefined)
+          const rm = sys.spawn(prog, ['rm', '-f', name], { stdin: false })
+          rm.on('error', () => undefined)
+          rm.on('close', () => undefined)
         } catch {}
         end()
       })
