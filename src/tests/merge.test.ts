@@ -3939,6 +3939,35 @@ test('T-2111: after a granted file request or an allowed git command the new wor
   expect(selfRestart({ started: ISO, ended: ISO, ended_by: 'asked', ended_note: 'checker stop' })).toBe(false)
 })
 
+test("T-2123: after Don't allow on a file request or a git command, the lead's change starts a new try: attempts 2, two runs", async () => {
+  const cases = [
+    { ask: makeAsk('symcc', 'T-1 needs to change files outside its list: README.md. Allow them?', ISO, { files: ['README.md'] }), note: 'files outside its list', refused: 'files not allowed' },
+    { ask: makeAsk('symcc', 'T-1 wants to run git foo. Allow it?', ISO, { git: { command: 'git foo', reason: 'why' } }), note: 'a git command to allow', refused: 'git command not allowed' },
+  ]
+  for (const c of cases) {
+    try {
+      const w = await grantWorld(c.ask, c.note)
+      await refuseAskedFiles(w.$, 'T-1', true)
+      const refused = find(await load(w.$), 'T-1')!
+      expect(refused.runs!.at(-1)!.ended_note).toBe(c.refused)
+      expect(selfRestart(refused.runs!.at(-1))).toBe(false)
+      await runTool(w.$, 'change', { task: 'T-1', details: 'narrower plan' })
+      const back = find(await load(w.$), 'T-1')!
+      expect(back.status).toBe('todo')
+      const { t } = await startedT1({ ...restartFields(back), files: back.files, git_allows: back.git_allows })
+      expect(t.status).toBe('doing')
+      expect(t.attempts).toBe(2)
+      expect(t.runs!.length).toBe(2)
+      expect(selfRestart(t.runs!.at(-1))).toBe(false)
+      expect(goOnRun(back.runs, ISO)).toBeNull()
+    } finally {
+      S.driving = false
+      workers.clear()
+      cleanUp()
+    }
+  }
+})
+
 /** T-2112: what a host's followUp was sent: [agent id, text] */
 function followedInto(w: ReturnType<typeof world>, to: [string, string][]) {
   w.$.agents.followUp = async (id, text) => void to.push([id, text])

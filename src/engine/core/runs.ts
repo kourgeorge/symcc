@@ -36,6 +36,15 @@ const GRANT_NOTES = ['files outside its list', 'a git command to allow']
 export const grantedAsk = (r: SymccRun | undefined): boolean => r?.ended_by === 'asked' && GRANT_NOTES.includes(r.ended_note ?? '')
 
 /**
+ * T-2123: the runs once the owner refused the last try's file or git request: its end note says so (`note`), so it no
+ * longer counts as granted and the next worker starts a new try. Unchanged when the last try did not end on such a request.
+ */
+export function refusedAsk(runs: SymccRun[] | undefined, note: string): SymccRun[] | undefined {
+  const last = runs?.at(-1)
+  return runs && grantedAsk(last) ? [...runs.slice(0, -1), { ...last!, ended_note: note }] : runs
+}
+
+/**
  * T-743: the runs with the last try going on again after a restart symcc did itself (selfRestart): its end is taken
  * off (so its time counts from its first start to its next end), and the restart is kept on it (when, why). T-805: the
  * worker it stopped keeps its own entry, marked ended_by "restarted" (it is no longer this try's worker). Null when the

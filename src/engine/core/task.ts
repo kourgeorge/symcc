@@ -7,7 +7,7 @@ import { matchesPath } from './test-sets'
 import { depDone } from './archive'
 import { timelineEntry, withTimeline } from './timeline'
 import { createdLine, makeOrigin, type OriginInput } from './origin'
-import { endRun, keepAgentIds } from './runs'
+import { endRun, keepAgentIds, refusedAsk } from './runs'
 import { clean, shownPath } from './text'
 import { hideSecrets } from './secrets'
 
@@ -298,9 +298,10 @@ export function cantAllowText(id: string, bad: readonly string[], dir: string = 
 /** The owner does not allow a waiting task's file request: it keeps waiting (for the lead to drop or narrow it). */
 export function refuseFiles(b: Board, id: string, now: string): Board {
   const g = find(b, id)
-  if (g && askedGit(g)) return patchTask(b, g.id, { note: 'git command not allowed', timeline: withTimeline(g.timeline, now, ['git-refused', `the owner didn't allow the git command: ${g.ask!.git!.command}`]) }, now)
+  // T-2123: the asked try's end says the request was refused, so the next worker starts a new try
+  if (g && askedGit(g)) return patchTask(b, g.id, { note: 'git command not allowed', ...(g.runs ? { runs: refusedAsk(g.runs, 'git command not allowed') } : {}), timeline: withTimeline(g.timeline, now, ['git-refused', `the owner didn't allow the git command: ${g.ask!.git!.command}`]) }, now)
   const [t, asked] = askedFilesOf(b, id)
-  return patchTask(b, t.id, { note: 'files not allowed', ...(t.ask?.for_lead ? { ask: { ...t.ask, for_lead: undefined } } : {}), timeline: withTimeline(t.timeline, now, ['files-refused', `the owner didn't allow files: ${asked.join(', ')}`]) }, now)
+  return patchTask(b, t.id, { note: 'files not allowed', ...(t.runs ? { runs: refusedAsk(t.runs, 'files not allowed') } : {}), ...(t.ask?.for_lead ? { ask: { ...t.ask, for_lead: undefined } } : {}), timeline: withTimeline(t.timeline, now, ['files-refused', `the owner didn't allow files: ${asked.join(', ')}`]) }, now)
 }
 
 /** Why a try failed when files outside the task's list changed. `undone`: they were undone on the task's branch (a worker's try), so the next try starts without them. */
