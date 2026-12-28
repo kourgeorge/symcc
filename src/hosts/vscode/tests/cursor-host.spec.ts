@@ -176,7 +176,7 @@ test("a Cursor worker's ask_owner call reaches the board as a question for the o
   }
 }, SLOW_TEST_MS)
 
-test("the owner's answer to a worker's question goes on in the same worker, in a turn in which it can write (T-1244): its follow-up after the hand-back only reads, and the turn with the answer is a working one", async () => {
+test("the owner's answer to a worker's question goes on in the same worker, in a turn in which it can write (T-1244): an asked hand-back gets no follow-up (T-2111), and the turn with the answer is a working one", async () => {
   const repo = await scratchRepo()
   const sdk = fakeSdk(async t => {
     if (isLead(t)) return { status: 'finished', result: 'Noted.' }
@@ -197,10 +197,11 @@ test("the owner's answer to a worker's question goes on in the same worker, in a
     await s.tool('settings', { test_sets: [{ name: 'always', commands: ['sh check.sh'] }] })
     await s.tool('add', { title: 'Say hello', details: 'Write hello.txt with a greeting', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
     await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), SLOW_MS, 'T-1 to wait with the question')
-    // only once its follow-up about organizational memory has ended does the answer go back to the same worker
+    // T-2111: a hand-back by asking starts no follow-up about organizational memory, so the answer can go back to the same worker at once
     const asked = askedWorkers.get('T-1')!.agentId
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
-    await until(() => worker.turns.length === 2 && !debriefing(asked), SLOW_MS, 'the follow-up after the hand-back to end')
+    expect(worker.turns.length).toBe(1)
+    expect(debriefing(asked)).toBe(false)
     // the engine may still be testing and merging the hand-back's check ("try again in a moment"): try again until it is over
     let sent = ''
     await until(async () => {
@@ -215,10 +216,10 @@ test("the owner's answer to a worker's question goes on in the same worker, in a
     expect(sent).toContain('the answer went to the same worker')
     await until(async () => (await board(repo)).tasks[0]?.status === 'done', SLOW_MS, 'T-1 to be done')
 
-    // one worker did it all: it asked, answered the follow-up in a plan turn, and wrote in the turn with the answer
+    // one worker did it all: it asked, got no follow-up (T-2111), and wrote in the turn with the answer
     expect(sdk.agents.filter(a => 'ask_owner' in a.tools).length).toBe(1)
-    expect(worker.turns.slice(0, 3).map(t => t.mode)).toEqual(['agent', 'plan', 'agent'])
-    expect(worker.turns[2]!.text).toContain('The owner answered your question: the usual one')
+    expect(worker.turns.slice(0, 2).map(t => t.mode)).toEqual(['agent', 'agent'])
+    expect(worker.turns[1]!.text).toContain('The owner answered your question: the usual one')
     expect((await git(repo, 'show', 'main:hello.txt')).stdout).toBe('hello from the fake worker\n')
   } finally {
     await s.close()
@@ -1350,7 +1351,8 @@ test("T-1508: the owner's answer to a worker's question given on the Cursor boar
     await until(async () => (await board(repo)).tasks[0]?.status === 'waiting' && askedWorkers.has('T-1'), SLOW_MS, 'T-1 to wait with the question')
     const asked = askedWorkers.get('T-1')!.agentId
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
-    await until(() => worker.turns.length === 2 && !debriefing(asked), SLOW_MS, 'the follow-up after the hand-back to end')
+    expect(worker.turns.length).toBe(1)
+    expect(debriefing(asked)).toBe(false)
     await until(async () => !String(await s.answer('T-1', 'the usual one')).includes('try again in a moment'), SLOW_MS, 'the answer to be taken')
     await until(() => sdk.agents.some(a => 'add' in a.tools && a.turns.some(t => t.text.includes('The owner answered T-1 ("the usual one")'))), SLOW_MS, 'the lead to hear of the answer')
     const turn = sdk.agents.find(a => 'add' in a.tools)!.turns.find(t => t.text.includes('The owner answered T-1'))!

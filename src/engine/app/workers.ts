@@ -418,6 +418,8 @@ async function workerFinishedNow(host: Host, agentId: string, answer: string, en
   // moved): the try is not failed, it ends as restarted and the next worker goes on with the same try
   const bySymcc = await stoppedBySymcc(host, agentId, end)
   let restarted = false
+  // T-2111: the try ends by asking (a question, or files or a git command the guard refused): no debrief, so the worker is free for a resume
+  let asked = false
   // T-1029: the changes of this hand-back (up to the check's start) draw the view once, when finishTry lets go of the hold
   const letGo = holdPublish(host)
   handBackHolds.set(w.task, letGo)
@@ -435,6 +437,7 @@ async function workerFinishedNow(host: Host, agentId: string, answer: string, en
         return [putTask(x, backToTodo({ ...t, ...(runs ? { runs } : {}) }, SYMCC_STOPPED_NOTE, ended)), null] as [Board, null]
       }
       limitMs = finishLimitMs(mergeTestCount(x, t), testMinutesOf(x))
+      asked = !!t.live?.ask || (workflowOf(t).end === 'merge' && !!t.live?.refused?.length)
       // T-1575: the hand-back is part of the next line the timeline gets ("worker → checker · handed back; prep passed")
       return [patchTask(x, w.task, { live: { checking: { step: 'prep', at: ended }, phase: undefined, time_ask: undefined }, ...(t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, 'worker', agentId, ended, { tokens, ...(cost !== undefined ? { cost } : {}) }), ended) } : {}) }, ended), t.attempts] as [Board, number]
     })
@@ -456,7 +459,7 @@ async function workerFinishedNow(host: Host, agentId: string, answer: string, en
     return
   }
   // T-656: the same agent is asked for org-mem suggestions in one follow-up turn; nothing below waits for its answer
-  if (tryNo !== undefined && end.reason === 'answer' && !stopped.has(agentId)) startDebrief(host, agentId, w.task, tryNo, answer)
+  if (tryNo !== undefined && end.reason === 'answer' && !asked && !stopped.has(agentId)) startDebrief(host, agentId, w.task, tryNo, answer)
   try {
     await finishUnderLimit(host, w.task, tryNo, limitMs, (gaveUp, over, limit) => finishWork(host, agentId, w, answer, end, gaveUp, over, limit))
   } finally {

@@ -442,8 +442,24 @@
   .dep-board-link {
     min-height: 40px;
   }
+  /* the task page's Waits on / Blocks chips stay compact (T-2116); an invisible ::after keeps a finger-sized tap area */
+  .task-dep-row {
+    gap: 4px;
+  }
+  .task-dep-chips {
+    gap: 4px;
+  }
   .dep-chip {
-    height: 40px;
-    padding: 0 10px;
+    position: relative;
+    height: 28px;
+    padding: 0 8px;
+  }
+  .dep-chip .task-ref {
+    font-size: 11px;
+  }
+  .dep-chip:not(.is-static)::after {
+    content: '';
+    position: absolute;
+    inset: -4px -2px;
   }
 }
