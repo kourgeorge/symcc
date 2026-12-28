@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { PanelScout, PanelScoutRun } from '../../protocol'
 import type { Say } from './App'
 import { ask, tell } from './bridge'
-import { Icon, Linked, Markdown, ago, duration, useNow } from './parts'
+import { BackButton, Icon, Linked, Markdown, ago, duration, useNow } from './parts'
 import { Button } from './ui'
 import { Confirm } from './settings-controls'
 import './scouts.css'
@@ -76,9 +76,9 @@ function ScoutPage({ s, now, busy, onRun, onReset, onBack, onTask }: { s: PanelS
   return (
     <div className="page scouts scout-page" data-scout={s.name}>
       <div className="item-head scout-page-head">
-        <button type="button" className="link" data-action="scouts-back" onClick={onBack} title="Back to Scouts">
-          <Icon name="arrow-left" /> Scouts
-        </button>
+        <BackButton data-action="scouts-back" onClick={onBack} title="Back to Scouts">
+          Scouts
+        </BackButton>
         <Icon name={s.running ? 'loading' : s.paused ? 'debug-pause' : 'telescope'} />
         <b>{s.name}</b>
         <span className="gap" />

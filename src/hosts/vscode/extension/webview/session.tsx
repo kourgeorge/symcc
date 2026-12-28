@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ChatItem, PanelSession, PanelStep, PanelTask } from '../../protocol'
 import { LEAD_AGENT, isTurnStart, sessionMarkdown } from '../../steps'
 import { tell } from './bridge'
-import { FileLink, Icon, Linked, Markdown, clock, duration, pathOf } from './parts'
+import { BackButton, FileLink, Icon, Linked, Markdown, clock, duration, pathOf } from './parts'
 import './session.css'
 
 const TOOL_ICON: [RegExp, string][] = [
@@ -557,10 +557,9 @@ export function SessionViewer({ session, steps, source, loading, error, chat, on
   return (
     <div className="page session-view" data-session-agent={session.agent}>
       <header className="session-bar">
-        <button type="button" className="session-back" data-action="session-back" onClick={onClose} title="Back (Esc)">
-          <Icon name="arrow-left" />
-          <span>Back</span>
-        </button>
+        <BackButton data-action="session-back" onClick={onClose} title="Back (Esc)">
+          Back
+        </BackButton>
 
         <div className="session-title">
           <Icon name={session.running ? 'loading' : isLead ? 'comment-discussion' : 'tools'} />

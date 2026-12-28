@@ -120,8 +120,8 @@ with details opens to show them (read-only).
 
 | Board | Where |
 | --- | --- |
-| Claude Code panel | The **Memory** page, opened with m (or Enter on the line "Memory: N rules · M notes") on the [Live tab](board.md#live-tab); its second part after **Lead rules** is **Organizational memory**: the count out of 60, the 3 newest notes and the topics. Enter on a topic opens its notes; `[all]` opens every note. On the page, x deletes the note under the cursor after a yes. |
-| OpenCode panel | The same Memory page, opened the same way from its Live tab ([OpenCode](clients.md#the-board-panel-and-the-strip)). |
+| Claude Code panel | The **Memory** tab, opened with y from any tab (see [the board panel](board.md#live-tab)); its second part after **Lead rules** is **Organizational memory**: the count out of 60, the 3 newest notes and the topics. Enter on a topic opens its notes; `[all]` opens every note. On the page, x deletes the note under the cursor after a yes. |
+| OpenCode panel | The same Memory tab, opened the same way with y ([OpenCode](clients.md#the-board-panel-and-the-strip)). |
 | VS Code and Cursor extension, web board | The **Memory** page ([VS Code and Cursor](clients.md#using-it); on a phone, under More), its second part after **Lead rules**: pick a topic or all, click a note to open it, delete one after a yes. The Now tab's line "Memory: N rules · M notes" opens it. |
 
 Commands and tools:
