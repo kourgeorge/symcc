@@ -3064,10 +3064,10 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       expect(groups.find(g => g.title === 'Workers')?.hint).toBe('The worker roles and the task types.')
       const html = await page()
       const at = html.indexOf('data-sec="workers"')
-      const end = html.indexOf('<section class="set-cat"', at + 1)
+      const end = html.indexOf('<div class="set-cat"', at + 1)
       const workers = html.slice(at, end < 0 ? undefined : end)
       expect(at > 0).toBe(true)
-      expect(workers).toMatch(/<h2 class="set-sec-title"[^>]*>Workers<\/h2><p class="set-hint">The worker roles and the task types\.<\/p>/)
+      expect(workers).toMatch(/<span class="section-title">Workers<\/span>[\s\S]*?<div class="section-body"[^>]*><p class="set-hint">The worker roles and the task types\.<\/p>/)
       expect(html).not.toContain('group-workers')
       expect(html.split('>Workers<').length - 1).toBe(2) // once in the contents list, once as the heading
     })
@@ -3112,7 +3112,7 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       const html = await page('safety')
       const inside = (outer: string, inner: string) => {
         const at = html.indexOf(`data-sec="${outer}"`)
-        const end = html.indexOf('<section class="set-cat"', at + 1)
+        const end = html.indexOf('<div class="set-cat"', at + 1)
         const i = html.indexOf(`data-sec="${inner}"`)
         return at >= 0 && i > at && (end < 0 || i < end)
       }
@@ -3125,6 +3125,87 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       expect(html).toMatch(/<button type="button" class="set-toc-row set-toc-sub[^"]*" data-toc="safety" aria-current="true"/)
       expect(html).toMatch(/<button type="button" class="set-toc-row set-toc-cat in[^"]*" data-toc="editor"/)
       expect(await page('alerts')).toMatch(/<button type="button" class="set-toc-row set-toc-cat[^"]*" data-toc="alerts" aria-current="true"/)
+    })
+
+    describe('T-2107: each category is a fold, the first one open', () => {
+      /** The page drawn the way React would: its own hooks keep their slots from one render to the next. */
+      const mount = async () => {
+        await loadChat()
+        const { SettingsPage } = await import('../extension/webview/settings')
+        const ctx = ctxWith({ version: '1.0.0', settings: editorSettings, folders: ['/repo'], symcc: { version: '1.0.0', from: 'Claude Code', root: '/symcc' } }) as unknown as { view: PanelView; editor: never; lead: never }
+        let view = { ...ctx.view, settings: { ...ctx.view.settings!, groups } } as PanelView
+        hookSlots = []
+        const render = (next?: PanelView) => {
+          if (next) view = next
+          hookIndex = 0
+          const tree = SettingsPage({ view, editor: ctx.editor, lead: ctx.lead, onSay: () => undefined, onPage: () => undefined }) as Renderable
+          hookSlots!.length = hookIndex
+          return tree
+        }
+        return { render, view: () => view }
+      }
+      /** Each category's fold, open or not, in the page's order. */
+      const folds = (tree: Renderable) => {
+        const out: string[] = []
+        findVNode(tree, v => {
+          if (v.props.className === 'set-cat') out.push(`${String(v.props['data-cat'])}:${(v.props.children as VNode).props.open ? 'open' : 'closed'}`)
+          return false
+        })
+        return out
+      }
+      const cat = (tree: Renderable, id: string) => findVNode(tree, v => v.props.className === 'set-cat' && v.props['data-cat'] === id)!
+      const tap = (tree: Renderable, id: string) => (findVNode(cat(tree, id), v => v.props.className === 'section-toggle')!.props.onClick as () => void)()
+      const search = (tree: Renderable, text: string) => (findVNode(tree, v => v.props['aria-label'] === 'Search settings')!.props.onInput as (e: { target: { value: string } }) => void)({ target: { value: text } })
+      const ctxOf = (tree: Renderable) => findVNode(tree, v => typeof (v.props.ctx as { goTo?: unknown } | undefined)?.goTo === 'function')!.props.ctx as { goTo: (key: string) => void }
+      const closed = ['checks:closed', 'workers:closed', 'alerts:closed', 'projects-scouts:closed', 'editor:closed']
+      /** Runs one check on a freshly mounted page, then leaves the hooks as the other tests expect them. */
+      const onPage = async (check: (p: Awaited<ReturnType<typeof mount>>) => void) => {
+        try {
+          check(await mount())
+        } finally {
+          hookSlots = null
+        }
+      }
+
+      test('at start only the first category is open; its title row shows its name and how many settings it holds', () => onPage(({ render }) => {
+        const tree = render()
+        expect(folds(tree)).toEqual(['work:open', ...closed])
+        const html = renderToHtml(cat(tree, 'workers'))
+        expect(html).toMatch(/<button type="button" class="section-toggle" aria-expanded="false"><span class="codicon codicon-chevron-right section-chevron" aria-hidden="true"><\/span><span class="section-title">Workers<\/span><\/button>/)
+        expect(renderToHtml(cat(tree, 'checks'))).toMatch(/aria-expanded="false">[\s\S]*?<span class="section-title">Checks before merging<\/span><span class="section-count">[1-9]\d*<\/span><\/button>/)
+        // a closed fold keeps its settings in the page, only hidden
+        expect(html).toMatch(/<div class="section-body" hidden>[\s\S]*data-sec="roles"/)
+        // a category that is one part (Work) is a fold with the same title row
+        expect(renderToHtml(cat(tree, 'work'))).toMatch(/aria-expanded="true">[\s\S]*<span class="section-title">Work<\/span>[\s\S]*<div class="section-body">[\s\S]*id="settings-board-mode"/)
+      }))
+
+      test("the owner's open and close stay after a re-render with new settings", () => onPage(({ render, view }) => {
+        tap(render(), 'workers')
+        tap(render(), 'work')
+        expect(folds(render())).toEqual(['work:closed', 'checks:closed', 'workers:open', 'alerts:closed', 'projects-scouts:closed', 'editor:closed'])
+        const fresh = settingGroups({ ...boardView, max_parallel: 5, mode: 'manual' } as unknown as PaneView)
+        expect(folds(render({ ...view(), settings: { ...view().settings!, groups: fresh } } as PanelView))).toEqual(['work:closed', 'checks:closed', 'workers:open', 'alerts:closed', 'projects-scouts:closed', 'editor:closed'])
+      }))
+
+      test("a search opens every category it matches in; clearing it goes back to the owner's folds", () => onPage(({ render }) => {
+        tap(render(), 'workers')
+        search(render(), 'checker')
+        const found = folds(render())
+        expect(found).toContain('checks:open')
+        expect(found.every(f => f.endsWith(':open'))).toBe(true)
+        search(render(), '')
+        expect(folds(render())).toEqual(['work:open', 'checks:closed', 'workers:open', 'alerts:closed', 'projects-scouts:closed', 'editor:closed'])
+      }))
+
+      test('going to a setting or a part in a closed category opens it first', () => onPage(({ render }) => {
+        ctxOf(render()).goTo('board-checker')
+        expect(folds(render())).toContain('checks:open')
+        // the table of contents: a part of a closed category
+        ;(findVNode(render(), v => typeof v.props.onPick === 'function')!.props.onPick as (id: string) => void)('kinds')
+        const tree = render()
+        expect(folds(tree)).toContain('workers:open')
+        expect(renderToHtml(tree)).toMatch(/data-toc="kinds" aria-current="true"/)
+      }))
     })
   })
 })
