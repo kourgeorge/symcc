@@ -227,7 +227,7 @@ export const NOW_LEGEND = '⌀ = tokens · ⌕ = checker'
  * and what's next (or, with nothing running, why), the branches, and the Today figures. Paused and backlog tasks, and
  * the task dependency graph (T-1908), are on the Tasks tab.
  * A click on a task opens it on the board (`onTask`). `stacked` (the views above the chat on a narrow page) folds the
- * views but Needs you to their headers and counts.
+ * views but Needs you and Running (T-2095) to their headers and counts.
  */
 export function WorkViews({
   view,
@@ -274,7 +274,7 @@ export function WorkViews({
           </ul>
         </Collapsible>
       )}
-      <Collapsible heading="Running" open={!stacked} className="view">
+      <Collapsible heading="Running" open className="view">
         {!!view.counts.running && (
           <Badge slot="decorations" variant="counter">
             {view.counts.running}

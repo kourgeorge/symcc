@@ -3763,7 +3763,22 @@ describe('T-10: task dependency graph, Paused section in WorkViews, and Board de
     expect(emptyHtml).toContain('All linked tasks are done.')
     expect(emptyHtml).toContain('Show done tasks')
     expect(emptyHtml).not.toContain('data-dep-node')
-    expect(findVNode(empty, v => v.props.heading === 'Dependencies')?.props.open).toBe(true)
+    expect(findVNode(empty, v => v.props.heading === 'Dependencies')?.props.open).toBeUndefined()
+  })
+
+  test('T-2095: the Dependencies section starts closed even when tasks have links', async () => {
+    await loadChat()
+    const { DependenciesPanel } = await import('../extension/webview/deps')
+    const tasks = withFacts([
+      mkTask('T-1', 'doing', { title: 'Schema migration', blocks: ['T-2', 'T-3'] }),
+      mkTask('T-2', 'todo', { title: 'Webhook v2 worker', after: ['T-1'], afterInfo: { 'T-1': { status: 'doing', title: 'Schema migration' } } }),
+      mkTask('T-3', 'todo', { title: 'Docs', after: ['T-1'], afterInfo: { 'T-1': { status: 'doing', title: 'Schema migration' } } }),
+    ])
+    const tree = DependenciesPanel({ tasks, selectedTaskId: 'T-2', onSelectTask: () => undefined, onOpenBoard: () => undefined })
+    const section = findVNode(tree, v => v.props.heading === 'Dependencies')
+    expect(section).toBeDefined()
+    expect(section!.props.open).toBeUndefined()
+    expect(renderToHtml(tree)).toContain('data-dep-node="T-2"')
   })
 
   test('a task page renders clickable Waits on / Blocks dependency chips and matchesTaskFilter matches dependency IDs', async () => {
@@ -4055,6 +4070,21 @@ describe("T-1753: the Now work pane follows Claude Code's Live tab", () => {
     expect(lane.slice(0, lane.indexOf('class="rows lane-waiting"'))).toContain('Busy one')
     expect(html.slice(branchesAt).replace(/<[^>]+>/g, '')).not.toContain('waits')
     expect(html.slice(branchesAt)).not.toContain('title="└─◇')
+  })
+
+  test('T-2095: the Running section starts open, also on a narrow (stacked) page', async () => {
+    await loadChat()
+    const { WorkViews } = await import('../extension/webview/now')
+    const nowMs = Date.now()
+    const iso = (min: number) => new Date(nowMs - min * 60_000).toISOString()
+    const busy = { id: 'T-1', title: 'Busy one', status: 'doing', created_at: iso(60), updated_at: iso(60), files: ['src/'], timeline: [], branch: 'symcc/T-1', attempts: 1, runs: [{ started: iso(5) }] }
+    const v = panelView({ ...emptyBoard(), tasks: [busy], mode: 'auto', max_parallel: 3, checker: true } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    const idle = panelView({ ...emptyBoard(), mode: 'auto', max_parallel: 3 } as never, { project: 'p', dir: '/tmp/p', nowMs })
+    for (const view of [v, idle])
+      for (const stacked of [false, true]) {
+        const tree = WorkViews({ view, steps: {}, focus: null, onSay: () => undefined, onTask: () => undefined, stacked })
+        expect(findVNode(tree, x => x.props.heading === 'Running')?.props.open).toBe(true)
+      }
   })
 
   test('T-1793/T-2035: the Now pane ends with one dim line saying what ⌀ and ⌕ mean, outside the views that scroll', async () => {
@@ -6313,6 +6343,35 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     expect(html).toContain('<div class="task-body">')
   })
 
+  test('T-2095: Dependencies starts closed, and the owner opening it lasts over a task page and Back', async () => {
+    const b = await board()
+    const deps = (tree: Renderable) => findVNode(tree, v => v.props.openLabel === 'Open task')!
+    let tree = b.draw()
+    expect(deps(tree).props.open).toBeUndefined()
+    hookSlots = b.slots
+    try {
+      ;(deps(tree).props.onToggle as (e: unknown) => void)({ detail: { open: true } })
+    } finally {
+      hookSlots = null
+    }
+    tree = b.draw()
+    expect(deps(tree).props.open).toBe(true)
+    // a node's click opens its task's page in the list's place; Back draws a new Dependencies, still open
+    hookSlots = b.slots
+    try {
+      ;(deps(tree).props.onSelectTask as (id: string) => void)('T-6')
+    } finally {
+      hookSlots = null
+    }
+    tree = b.draw()
+    expect(b.pageOf(renderToHtml(tree))).toBe('T-6')
+    b.press(tree, v => v.props['data-action'] === 'tasks-back')
+    tree = b.draw()
+    expect(b.pageOf(renderToHtml(tree))).toBeUndefined()
+    expect(deps(tree).props.open).toBe(true)
+    expect(deps(b.draw(viewOf([...tasks]))).props.open).toBe(true)
+  })
+
   test('Back returns to the list with the same filter, groups and the row focused', async () => {
     const b = await board()
     let tree = b.draw()
@@ -8036,6 +8095,15 @@ describe('T-2008: a collapsed section stays collapsed across board updates', () 
     // the owner opens it again: it stays open
     s.click(true)
     expect(s.draw({ heading: 'Needs you', open: true }).props.open).toBe(true)
+  })
+
+  test("T-2095: a section drawn without an open (Dependencies) starts closed and stays open once the owner opens it", async () => {
+    const { Collapsible } = await loadCollapsible()
+    const s = mount(Collapsible)
+    expect(s.draw({ heading: 'Dependencies', children: 'T-1' }).props.open).toBeUndefined()
+    s.click(true)
+    expect(s.draw({ heading: 'Dependencies', children: 'T-1 T-2' }).props.open).toBe(true)
+    expect(s.draw({ heading: 'Dependencies', children: 'T-2' }).props.open).toBe(true)
   })
 
   test("a change of the caller's open (a forced open, a following caller) still wins", async () => {
