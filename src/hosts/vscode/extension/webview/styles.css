@@ -513,6 +513,55 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   display: flex;
   align-items: center;
   min-width: 0;
+  min-height: 35px;
+}
+/* T-2128: a narrow panel: the title, then the tabs, on one row (vscode-tabs drawn as contents, so its tab row is this
+   grid's second cell and its pages the grid's last row); where both don't fit the title gets a row of its own */
+.pages-row {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(min-content, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.pages-row > vscode-tabs.pages {
+  display: contents;
+}
+.pages-row > .head {
+  grid-row: 1;
+  grid-column: 1;
+  min-height: 35px;
+}
+/* the title at the tabs' left (here and over the chat, now.css): no box around it clips, so the mode's menu opens in
+   full; its text parts clip themselves instead, and the menu opens rightwards, away from the panel's left edge */
+.pages-row > .head .head-project,
+.pages-row > .head .head-counts,
+.chat-head .head-project,
+.chat-head .head-counts {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pages-row > .head .mode,
+.chat-head .mode {
+  flex: none;
+}
+.pages-row > .head .menu.down,
+.chat-head .menu.down {
+  right: auto;
+  left: 0;
+}
+.pages-row > vscode-tabs.pages > .page-panel {
+  grid-row: -2;
+  grid-column: 1 / -1;
+}
+@media (max-width: 720px) {
+  .pages-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .pages-row > .head {
+    border-bottom: 1px solid var(--line);
+  }
 }
 .head {
   display: flex;
