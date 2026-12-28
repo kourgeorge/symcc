@@ -5453,6 +5453,18 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     }
   })
 
+  test('T-2106: the phone tab bar\'s Tasks tab shows the checklist icon, not the project icon', async () => {
+    const { render, done } = await app(view(), true)
+    try {
+      const bar = findVNode(render(), v => v.type === 'nav' && v.props.className === 'tabbar')!
+      const tasks = renderToHtml(findVNode(bar, v => v.type === 'button' && v.props['data-tab'] === 'board')!)
+      expect(tasks).toContain('codicon-checklist')
+      expect(tasks.includes('codicon-project')).toBe(false)
+    } finally {
+      done()
+    }
+  })
+
   test('T-2084: on a phone the Memory page sits under More; choosing it shows Lead rules, then Organizational memory', async () => {
     const lead_rules = leadRulesLive('## Always ask\n- Releases.\n', null)
     const base = view()
