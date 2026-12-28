@@ -644,7 +644,10 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     const origin = header(req, 'origin')
     if (origin !== undefined && origin.toLowerCase() !== (tunneled ? `https://${tunnel}` : `http://${host}`)) return 'wrong Origin'
     if (req.method === 'POST' && origin === undefined) return 'a POST with no Origin'
-    if (header(req, 'sec-fetch-site') === 'cross-site') return 'cross-site'
+    // T-2105: a tap on the link in another app is a cross-site top-level open of the page; it still needs the token
+    const pageOpen = req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')
+      && header(req, 'sec-fetch-mode') === 'navigate' && header(req, 'sec-fetch-dest') === 'document'
+    if (header(req, 'sec-fetch-site') === 'cross-site' && !pageOpen) return 'cross-site'
     const given = url.searchParams.get('token') ?? cookie(req, cookieName())
     if (given === undefined) return 'no token'
     if (!sameText(given, token)) return 'wrong token'
@@ -701,7 +704,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
         const rest = url.searchParams.toString()
         return send(res, 302, '', undefined, {
           location: `${url.pathname}${rest ? `?${rest}` : ''}`,
-          'set-cookie': `${cookieName()}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`,
+          'set-cookie': `${cookieName()}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/`,
         })
       }
       const nonce = randomBytes(16).toString('base64')
@@ -713,7 +716,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`
       return send(res, 200, html, 'text/html; charset=utf-8', {
         'content-security-policy': csp,
-        'set-cookie': `${cookieName()}=${token}; HttpOnly;${tunneled ? ' Secure;' : ''} SameSite=Strict; Path=/`,
+        'set-cookie': `${cookieName()}=${token}; HttpOnly;${tunneled ? ' Secure;' : ''} SameSite=Lax; Path=/`,
       })
     }
     if (req.method === 'GET' && url.pathname.startsWith('/webview/')) {
