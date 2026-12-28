@@ -4,7 +4,9 @@
 // task on the Tasks tab.
 import { useState } from 'react'
 import type { BoardPage, PanelView, SymccUpdate } from '../../protocol'
-import { ASIDE, Banners, EngineScreen, ModeMenu, NoticeLine, OffScreen, PAGES as TAB_PAGES, UpdateButton, useNotice, useSymcc, type EditorInfo, type Say } from './App'
+import { NoticeLine, useNotice, useSymcc, type EditorInfo, type Say } from './App'
+import { ASIDE, PAGES as TAB_PAGES, UpdateButton } from './chrome'
+import { Banners, EngineScreen, ModeMenu, OffScreen } from './screens'
 import { LANE_ICON } from './now-lanes'
 import { NEED_ICON } from './now-needs'
 import { tell } from './bridge'

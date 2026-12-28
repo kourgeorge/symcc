@@ -3027,7 +3027,7 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
   test("T-2073: the web board leaves out the buttons a browser can't do: no window, terminal or file manager on the Worktrees page (Copy stays), no Open the log", async () => {
     await loadChat()
     const { Worktrees } = await import('../extension/webview/worktrees')
-    const { NetworkCard } = await import('../extension/webview/App')
+    const { NetworkCard } = await import('../extension/webview/screens')
     const tree = (web: boolean) => {
       const page = Worktrees({
         view: { dir: '.symcc', tasks: [], lanes: [] } as unknown as PanelView,
@@ -3064,7 +3064,7 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
 
   test('T-2103: the web board\'s network card has New link; after its confirm ("Phones with the old link lose access") it sends new-link and goes to the new link', async () => {
     await loadChat()
-    const { NetworkCard, NewLink } = await import('../extension/webview/App')
+    const { NetworkCard, NewLink } = await import('../extension/webview/screens')
     const problem = { text: 'It timed out.', proxy: '', service: 'Cursor' }
     expect(renderToHtml(NetworkCard({ problem, onSay: () => undefined, web: true }))).toContain('New link')
     expect(renderToHtml(NetworkCard({ problem, onSay: () => undefined, web: false }))).not.toContain('New link')
@@ -3100,7 +3100,7 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
   test('T-2045: the web board has "Sound on this device" (on/off, kept in this browser, on by default) in Settings and the ⋯ menu; VS Code has none', async () => {
     await loadChat()
     const { AlertsPart } = await import('../extension/webview/settings-scouts-safety')
-    const { DeviceSoundMenu } = await import('../extension/webview/App')
+    const { DeviceSoundMenu } = await import('../extension/webview/chrome')
     const { DEVICE_SOUND_KEY, DEVICE_SOUND_LABEL } = await import('../../web/web-words')
     const g = globalThis as { localStorage?: unknown }
     const was = g.localStorage
@@ -5980,7 +5980,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       ;(button()!.props.onClick as () => void)()
       expect(told()).toEqual([{ type: 'restart' }])
       // never in the web board
-      const { UpdateButton } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/App.tsx'))) as typeof import('../extension/webview/App')
+      const { UpdateButton } = (await import(resolve(root, 'src/hosts/vscode/extension/webview/chrome.tsx'))) as typeof import('../extension/webview/chrome')
       type EditorInfo = import('../extension/webview/App').EditorInfo
       const props = { update: { kind: 'update' as const, version: '0.9.4', running: '0.9.1' }, running: 0, asking: false, onAsking: () => undefined }
       const editor = { version: '0.9.1', settings: {}, folders: [] } as unknown as EditorInfo
@@ -6103,7 +6103,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     const src = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/sidebar.tsx'), 'utf8')
     // T-2043: the sidebar's Go to reads the panel's own tab words
     expect(src).toContain('[...TAB_PAGES, ...ASIDE]')
-    const app_ = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/App.tsx'), 'utf8')
+    const app_ = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/chrome.tsx'), 'utf8')
     expect(app_).toMatch(/page: 'board', icon: '[^']+', word: 'Tasks'/)
     expect(src + app_).not.toContain("word: 'Board'")
     const { render, done } = await app()

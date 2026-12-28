@@ -90,16 +90,24 @@ test('T-2043: on a phone a slim header and a bottom tab bar; Now is a page of it
   expect(rule(phone, '.phone-head-name > *')).toContain('flex: none')
   for (const want of ['flex: 0 1000 auto', 'text-overflow: ellipsis']) expect(rule(phone, '.phone-head-name > .phone-head-branch')).toContain(want)
   for (const sel of ['.phone-head', '.tabbar']) expect(`${sel}: ${offPhone(read('styles.css')).includes(sel)}`).toBe(`${sel}: false`)
-  for (const file of ['now.css', 'chat.css', 'styles.css', 'now.tsx', 'App.tsx'])
+  for (const file of ['now.css', 'chat.css', 'styles.css', 'now.tsx', 'App.tsx', 'chrome.tsx', 'screens.tsx'])
     for (const sel of ['now-bar', 'now-scrim', 'now-drawer', 'NowBar', 'nowSummary']) expect(`${file} ${sel}: ${read(file).includes(sel)}`).toBe(`${file} ${sel}: false`)
 })
 
 test('T-2043: the phone tabs reuse the board page words, with no second copy of page names', () => {
-  const app = read('App.tsx')
+  const app = read('chrome.tsx')
   expect(app).toContain("const MORE: { page: Page; icon: string; word: string }[] = [tabOf('trees'), tabOf('memory'), ...ASIDE]")
   for (const tab of ['now', 'board', 'scouts']) expect(app).toContain(`{ ...tabOf('${tab}'), tab: `)
   for (const word of ["'Worktrees'", "'Memory'", "'Settings'", "'How symcc works'", "'Tasks'", "'Scouts'"]) expect(`${word}: ${app.split(word).length - 1}`).toBe(`${word}: 1`)
   expect(read('sidebar.tsx')).toContain('...TAB_PAGES, ...ASIDE')
+})
+
+test('T-2101: App.tsx, chrome.tsx and screens.tsx import one way: the new files take only types from App, screens nothing from chrome', () => {
+  const imports = (file: string) => [...read(file).matchAll(/^import (type )?[^\n]* from '\.\/(\w[\w-]*)'$/gm)].map(m => `${m[1] ? 'type ' : ''}${m[2]}`)
+  for (const file of ['chrome.tsx', 'screens.tsx']) expect(imports(file).filter(i => i.endsWith('App'))).toEqual(['type App'])
+  expect(imports('screens.tsx').filter(i => i.endsWith('chrome'))).toEqual([])
+  expect(imports('chrome.tsx')).toContain('screens')
+  for (const file of ['chrome', 'screens']) expect(imports('App.tsx')).toContain(file)
 })
 
 test('T-2018: outside the phone query the Now pane keeps its layout: beside the chat, or above it in 28vh under 720px', () => {
