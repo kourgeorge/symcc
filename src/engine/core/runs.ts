@@ -44,6 +44,19 @@ export function refusedAsk(runs: SymccRun[] | undefined, note: string): SymccRun
   return runs && grantedAsk(last) ? [...runs.slice(0, -1), { ...last!, ended_note: note }] : runs
 }
 
+/** T-2136: refused end notes (refusedAsk) and the request notes they go back to when the owner allows after all. */
+const REGRANT: [string, string][] = [['files not allowed', 'files outside its list'], ['git command not allowed', 'a git command to allow']]
+
+/**
+ * T-2136: the reverse of refusedAsk: once the owner allows a request after Don't allow, the last try's end note goes
+ * back to the request note, so the next worker keeps the same try (T-2111). Unchanged when the last try did not end so.
+ */
+export function grantedAgain(runs: SymccRun[] | undefined): SymccRun[] | undefined {
+  const last = runs?.at(-1)
+  const note = last?.ended_by === 'asked' ? REGRANT.find(([refused]) => refused === last.ended_note)?.[1] : undefined
+  return runs && note ? [...runs.slice(0, -1), { ...last!, ended_note: note }] : runs
+}
+
 /**
  * T-743: the runs with the last try going on again after a restart symcc did itself (selfRestart): its end is taken
  * off (so its time counts from its first start to its next end), and the restart is kept on it (when, why). T-805: the
