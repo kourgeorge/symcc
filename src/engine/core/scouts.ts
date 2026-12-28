@@ -660,37 +660,50 @@ export type ScoutOrgMemChange = { action: 'remove'; n: number } | { action: 'rep
 export const SCOUT_ORG_MEM_CHANGES_MAX = 10
 
 const CHANGES_HEAD = /^\s*(?:#+\s*)?\**\s*org-mem changes\s*:?\s*\**\s*:?\s*$/i
-const REMOVE_LINE = /^remove\s+(?:note\s+)?#(\d+)\b/i
-const REPLACE_LINE = /^replace\s+(?:note\s+)?#(\d+)\s+with\s+["“](.+?)["”]\s*(?:[—–(:-].*)?$/i
+const REMOVE_LINE = /^remove\s+(?:note\s+)?#?(\d+)\b/i
+const REPLACE_LINE = /^replace\s+(?:note\s+)?#?(\d+)\s+with\s+["“](.+?)["”]\s*(?:[—–(:-].*)?$/i
 
 /**
- * The changes in the report's last "org-mem changes:" block: the list lines right under that heading
- * (`- remove #12`, `- replace #45 with "new text"`), up to the first line that is not a list line. Only remove and
- * replace; the first change per note number wins; anything else is ignored.
+ * The report's last "org-mem changes:" block: `found` when the heading is there, the `changes` read from the list
+ * lines right under it (`- remove #12`, `- remove 12`, `- replace #45 with "new text"`), up to the first line that is
+ * neither a list line nor a code fence (```), and the list lines it could not read (`unread`, as written). Line ends
+ * may be \r\n. Only remove and replace; the first change per note number wins.
  */
-export function parseOrgMemChanges(answer: string | undefined): ScoutOrgMemChange[] {
-  const lines = (answer ?? '').split('\n')
+export function readOrgMemChanges(answer: string | undefined): { found: boolean; changes: ScoutOrgMemChange[]; unread: string[] } {
+  const lines = (answer ?? '').split('\n').map(l => l.replace(/\r/g, ''))
   let at = -1
   for (let i = lines.length - 1; i >= 0; i--) if (CHANGES_HEAD.test(lines[i]!)) { at = i; break }
-  if (at < 0) return []
+  if (at < 0) return { found: false, changes: [], unread: [] }
   const out: ScoutOrgMemChange[] = []
+  const unread: string[] = []
   const seen = new Set<number>()
   for (const raw of lines.slice(at + 1)) {
-    if (!raw.trim()) continue
+    if (!raw.trim() || /^\s*(?:```|~~~)/.test(raw)) continue
     const item = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(raw)
     if (!item) break
     const body = item[1]!.trim().replace(/^`(.*)`$/, '$1')
     const rm = REMOVE_LINE.exec(body)
     const rp = rm ? null : REPLACE_LINE.exec(body)
     const n = Number((rm ?? rp)?.[1])
-    if (!(n > 0) || seen.has(n)) continue
     const text = rp?.[2]?.trim()
-    if (rp && !text) continue
+    if (!(n > 0) || (rp && !text)) { unread.push(body); continue }
+    if (seen.has(n) || out.length >= SCOUT_ORG_MEM_CHANGES_MAX) continue
     seen.add(n)
     out.push(rp ? { action: 'replace', n, text: text! } : { action: 'remove', n })
-    if (out.length >= SCOUT_ORG_MEM_CHANGES_MAX) break
   }
-  return out
+  return { found: true, changes: out, unread }
+}
+
+/** The changes in the report's last "org-mem changes:" block (see readOrgMemChanges). */
+export function parseOrgMemChanges(answer: string | undefined): ScoutOrgMemChange[] {
+  return readOrgMemChanges(answer).changes
+}
+
+/** The lead's line about list lines of an "org-mem changes:" block that were not understood, or null when there are none. */
+export function orgMemUnreadNews(unread: readonly string[]): string | null {
+  if (!unread.length) return null
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+  return `org-mem changes: ${unread.length} line${unread.length === 1 ? '' : 's'} not understood, not applied: ${cut(unread.map(l => `"${cut(l, 80)}"`).join(', '), 300)}`
 }
 
 /**

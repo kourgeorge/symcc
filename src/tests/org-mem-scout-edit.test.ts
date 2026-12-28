@@ -172,3 +172,40 @@ test("a scout's block is read only from its last heading, with the lead's limits
   expect(told).toContain('#3')
   expect(told).toContain('changed nothing in org-mem')
 })
+
+// T-2145: a fenced block, CRLF line ends and `remove 12` are read; a list line it cannot read is reported to the lead, not dropped silently
+test('"org-mem changes:" in a ``` fence right under its heading is applied', async () => {
+  const w = world({ keeper: EDITOR })
+  const { told } = await runToEnd(w, 'keeper', 'Done.\n\norg-mem changes:\n```\n- remove #1\n- replace #2 with "Bun probes in /tmp import src/ by path."\n```\n')
+  expect(memLines(w).length).toBe(3)
+  expect(memLines(w)[0]).toContain('Bun probes in /tmp import src/ by path.')
+  expect(told).toContain('removed #1')
+  expect(told).not.toContain('not understood')
+})
+
+test('"org-mem changes:" with CRLF line ends and `remove 12` without # is applied', async () => {
+  const w = world({ keeper: EDITOR })
+  const { told } = await runToEnd(w, 'keeper', 'Done.\r\n\r\norg-mem changes:\r\n- remove 1\r\n- replace #2 with "Bun probes in /tmp import src/ by path."\r\n- remove #3\r\n')
+  expect(memLines(w).length).toBe(2)
+  expect(memLines(w)[0]).toContain('Bun probes in /tmp import src/ by path.')
+  expect(memLines(w)[1]).toBe(N4)
+  expect(told).toContain('removed #1')
+  expect(told).toContain('removed #3')
+  expect(parseOrgMemChanges('org-mem changes:\n- remove 12\n- `remove note 7`')).toEqual([{ action: 'remove', n: 12 }, { action: 'remove', n: 7 }])
+})
+
+test('a list line the block cannot read is not applied, and the lead hears it was not understood', async () => {
+  const w = world({ keeper: EDITOR })
+  const { told } = await runToEnd(w, 'keeper', 'Done.\n\norg-mem changes:\n- remove #1\n- replace #2 with new text\n')
+  expect(memLines(w)).toEqual([N2, N3, N4])
+  expect(told).toContain('removed #1')
+  expect(told).toContain('org-mem changes: 1 line not understood, not applied: "replace #2 with new text"')
+  // only unreadable lines: nothing applied, still told, long lines cut short
+  const w2 = world({ keeper: EDITOR })
+  const r = await runToEnd(w2, 'keeper', `org-mem changes:\n- replace #45 with new text\n- wipe ${'x'.repeat(500)}\n`)
+  expect(memLines(w2)).toEqual(NOTES)
+  const line = r.told.split('\n').find(l => l.startsWith('org-mem changes: 2 lines'))!
+  expect(line).toContain('"replace #45 with new text", "wipe x')
+  expect(line).not.toContain('x'.repeat(100))
+  expect(line.length < 400).toBe(true)
+})
