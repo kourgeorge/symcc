@@ -26,8 +26,8 @@ note that goes against a role's checklist.
 
 ```
  worker / checker ──suggests──▶ lead ──adds or replaces──▶ .symcc/org-mem.md ──▶ every new prompt
-                                  ▲                               │
-        org-mem-review scout ─────┘ (proposes fixes)              └──▶ memory page: you may delete one
+                                  ▲                            ▲  │
+        org-mem-review scout ─────┴──removes or replaces───────┘  └──▶ memory page: you may delete one
 ```
 
 1. **An agent suggests.** Right after a worker or checker hands back, symcc asks the same agent
@@ -43,11 +43,13 @@ note that goes against a role's checklist.
    under "Suggested for org-mem"; a dropped task's suggestions are thrown away. The lead adds only
    notes that help other tasks and are not there yet, and it prefers replacing an old note with a
    better one over adding. Most suggestions are skipped. It tells you in one line what it added.
-3. **A scout checks.** The built-in scout
+3. **A scout checks and makes room.** The built-in scout
    [`org-mem-review`](../../src/scouts/org-mem-review.md) runs once a day on every board. It checks every
-   note against the code on main and suggests up to 8 fixes: a note that is out of date, repeated,
-   too narrow, too long or under the wrong topic, or a lesson that is missing. It changes nothing;
-   the lead decides. See [Scouts](scouts.md).
+   note against the code on main and makes up to 8 changes itself: it removes a note that is out of
+   date, repeated, too narrow or no longer useful, and replaces one that is wrong, unclear or too
+   long. When org-mem has 58 or more notes, it always removes (or swaps for a more important missing
+   lesson) the 2 or 3 least useful notes, so new lessons can get in. New notes and topic changes it
+   only suggests; the lead decides those. See [Scouts that edit org-mem](#scouts-that-edit-org-mem).
 4. **You can delete or edit.** On the board's memory page you may delete a note (see below). You
    may also edit, fix or trim `.symcc/org-mem.md` by hand at any time.
 
@@ -71,6 +73,34 @@ Org-mem lives in the board's `.symcc/` folder, which is not in git (symcc's git 
   removing another note never renames it. `replace` without details keeps the old ones,
   `details ""` takes them off, and `remove` deletes the file too.
 - **Old lines.** A line without a topic reads as `unsorted`; a line without a date still counts.
+
+## Scouts that edit org-mem
+
+A scout whose file has `orgmem: edit` in its front matter may remove and replace notes itself.
+The built-in `org-mem-review` has it; no other scout does unless you add the line. Such a scout
+gets the numbered notes in its prompt and ends its report with a block symcc reads:
+
+```
+org-mem changes:
+- remove #12
+- replace #45 with "the new note text"
+```
+
+- **Only remove and replace.** No adds and no topic changes; it suggests those to the lead in its
+  report. At most 10 changes a run; only the last such block counts.
+- **The lead's checks still hold.** A replace goes through the same code as the lead's `orgmem`
+  tool: at most 100 characters, no repeat of another note, the topic is kept, and the details
+  follow the new text. A refused change is skipped.
+- **Numbers are from its start.** `#12` is the note that was number 12 when the scout started.
+  If that note's text has changed or gone since (you or the lead edited org-mem meanwhile), the
+  change is skipped and the lead is told.
+- **The lead hears it, and can undo it.** The lead's board update starts with a line like
+  `Org-mem: org-mem-review removed #12 "…" [undo u1], replaced #45 "…" → "…" [undo u2]`. Every
+  change is kept, with the old line and its details, in `.symcc/org-mem-undo.json` (the last 100).
+  The lead's `orgmem` tool with action `undo` and `which` "u2" puts that old line back in its
+  place, with its details; `undo` without `which` lists the changes it can still undo. Ask the
+  lead: "undo the scout's org-mem change u2".
+- A scout without `orgmem: edit` changes nothing in org-mem, whatever its report says.
 
 ## Who gets which notes
 
@@ -133,6 +163,7 @@ Commands and tools:
 | `orgmem` action `replace` | The lead | Puts `by` in the place of note `which` (by number or text); keeps its topic unless `topic` is given |
 | `orgmem` action `remove` | The lead | Takes out note `which` and its details file |
 | `orgmem` action `topic` | The lead | Sets, renames or merges topics and their file patterns (see [Topics](#topics)) |
+| `orgmem` action `undo` | The lead | Puts back a scout's change `which` ("u2"); without `which`, lists them (see [Scouts that edit org-mem](#scouts-that-edit-org-mem)) |
 | `/symcc-settings orgmem delete N` | You | Deletes note N (its number on the memory page); the page's delete sends this |
 
 You can also just ask the lead: "show me the org-mem notes", or "remove the note about X".

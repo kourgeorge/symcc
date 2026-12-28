@@ -38,7 +38,9 @@ doesn't suggest them again. To look further at the board it has symcc's two read
 `board` (no arguments: the open tasks; `status` and `search` narrow it; `task`: one task in full
 with its latest report) and `stats`. Every symcc tool that changes something (`add`, `change`,
 `drop`, `approve`, `settings`, ...) is refused for a scout with "scouts can only read the board".
-A checker gets the same read-only tools.
+A checker gets the same read-only tools. One exception: a scout whose file has `orgmem: edit` may
+remove and replace [org-mem](org-mem.md#scouts-that-edit-org-mem) notes through an
+`org-mem changes:` block at the end of its report, which symcc applies after the run.
 
 When it is done, the board keeps the first 2000 characters of its report as the scout's last report.
 The lead gets the first 3000 characters and, when the report is longer, the name of the file with the
@@ -58,8 +60,10 @@ any project because they read symcc's own data (the board's history, reports, ch
 and organizational memory) and suggest how your agents could work better:
 
 - [`org-mem-review`](../../src/scouts/org-mem-review.md) runs every day. It checks every note in the
-  [organizational memory](org-mem.md) (`.symcc/org-mem.md`) against the code and suggests fixes:
-  notes that are out of date, repeated, too narrow or too long, and lessons it is missing.
+  [organizational memory](org-mem.md) (`.symcc/org-mem.md`) against the code. Its file has
+  `orgmem: edit`, so it removes or replaces notes that are out of date, repeated, too narrow or too
+  long itself, and makes room when org-mem is nearly full; it suggests missing lessons and topic
+  changes to the lead. See [scouts that edit org-mem](org-mem.md#scouts-that-edit-org-mem).
 - [`org-reflection`](../../src/scouts/org-reflection.md) runs every 2 days. It reads the board and
   stats tools, then the files they don't cover (`.symcc/tasks/` part files of finished tasks,
   `archive*.json`, reports, and the evidence log with its `evidence-archive-*.jsonl` files), and turns

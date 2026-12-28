@@ -397,6 +397,26 @@ function setLine(text: string, n: number, line: string): string {
   return raw.join('\n')
 }
 
+/** T-2143: org-mem `guide` with its `n`th line put back as `line` (an undo of a replace; see setLine). */
+export const orgMemPutLine = (guide: string | null | undefined, n: number, line: string): string => setLine(String(guide ?? ''), n, line)
+
+/**
+ * T-2143: org-mem `guide` with `line` put back as its `n`th line (an undo of a remove): before the line that is `n`th
+ * now, or at the end when there are fewer; every other line stays as written.
+ */
+export function orgMemInsertLine(guide: string | null | undefined, n: number, line: string): string {
+  const text = String(guide ?? '')
+  const raw = text.split('\n')
+  let seen = 0
+  const at = raw.findIndex(l => l.trim() && ++seen === n)
+  if (at >= 0) {
+    raw.splice(at, 0, line)
+    return raw.join('\n')
+  }
+  const body = text.replace(/\s+$/, '')
+  return body ? `${body}\n${line}\n` : `${line}\n`
+}
+
 /**
  * T-717: org-mem `guide` with topic `topic` set on several notes at once, keeping their dates and texts: the notes
  * `which` names (numbers from list, e.g. "3,7,12" or "3 7 12"), and every note of topic `from` (to rename a topic or
