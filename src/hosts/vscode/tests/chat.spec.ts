@@ -5948,9 +5948,11 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       expect(html).not.toContain('the same chat as VS Code')
       toWebview!({ type: 'engine', engine: { state: 'stopped', text: boundClosed('claude') } })
       const closed = renderToHtml(render())
-      expect(closed).toContain('Claude Code closed — this board was bound to its chat.')
+      expect(closed).toContain('No connection to Claude Code. It may be closed, or the network or link is down. Run /symcc-web bind in Claude Code again')
       expect(closed).not.toContain('Start symcc again')
       expect(closed).not.toContain('bound-badge')
+      toWebview!({ type: 'engine', engine: { state: 'starting', text: boundClosed('claude') } })
+      expect(renderToHtml(render())).toContain('Reconnecting to Claude Code…')
     } finally {
       boundFolder = undefined
       boundApp = 'vscode'
@@ -5964,10 +5966,10 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
     const { render, done } = await app()
     try {
       expect(renderToHtml(render())).not.toContain(BOUND_CLOSED)
-      // what page.html dispatches when the stream of a bound page fails
+      // what page.html dispatches when the stream of a bound page stayed down past its grace period
       toWebview!({ type: 'engine', engine: { state: 'stopped', text: BOUND_CLOSED } })
       const html = renderToHtml(render())
-      expect(html).toContain('VS Code closed — this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.')
+      expect(html).toContain('No connection to VS Code. It may be closed, or the network or link is down. Reopen VS Code, or start an own web board with /symcc-web.')
       expect(html).not.toContain('Start symcc again')
       expect(html).not.toContain('bound-badge')
       // back once the stream is (its board's ready news)
@@ -5975,6 +5977,49 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       expect(renderToHtml(render())).not.toContain(BOUND_CLOSED)
     } finally {
       boundFolder = undefined
+      done()
+    }
+  })
+
+  test('T-2118: a bound page draws "Reconnecting…" while page.html tries, then no connection with Try again, and either goes once back', async () => {
+    const { BOUND_CLOSED, BOUND_RETRY } = await import('../../web/web-words')
+    boundFolder = 'proj'
+    const { render, done } = await app()
+    const g = globalThis as { symccReconnect?: () => void }
+    let retried = 0
+    g.symccReconnect = () => void retried++
+    try {
+      // what page.html dispatches as its stream drops: reconnecting, not the no-connection words, no Try again
+      toWebview!({ type: 'engine', engine: { state: 'starting', text: BOUND_CLOSED } })
+      const trying = renderToHtml(render())
+      expect(trying).toContain('Reconnecting to VS Code…')
+      expect(trying).not.toContain('No connection')
+      expect(trying).not.toContain(BOUND_RETRY)
+      expect(trying).not.toContain('bound-badge')
+      expect(trying).not.toContain('Starting symcc')
+      // past the grace period: no connection, the hint, and Try again, which asks page.html to reconnect now
+      toWebview!({ type: 'engine', engine: { state: 'stopped', text: BOUND_CLOSED } })
+      const lost = renderToHtml(render())
+      expect(lost).toContain('No connection to VS Code. It may be closed, or the network or link is down.')
+      expect(lost).toContain('Reopen VS Code, or start an own web board with /symcc-web.')
+      expect(lost).not.toContain('Reconnecting')
+      expect(lost).toContain(BOUND_RETRY)
+      const again = findVNode(render(), v => typeof v.props.onClick === 'function' && JSON.stringify(v.props.children ?? '').includes(BOUND_RETRY))
+      ;(again!.props.onClick as () => void)()
+      expect(retried).toBe(1)
+      // back (page.html tells the last engine news again): the board, with its badge
+      toWebview!({ type: 'engine', engine: { state: 'ready' } })
+      const backHtml = renderToHtml(render())
+      expect(backHtml).not.toContain('Reconnecting')
+      expect(backHtml).not.toContain('No connection')
+      expect(backHtml).toContain('bound-badge')
+      // an unbound page never draws either screen for those words
+      boundFolder = undefined
+      toWebview!({ type: 'engine', engine: { state: 'starting', text: BOUND_CLOSED } })
+      expect(renderToHtml(render())).not.toContain('Reconnecting')
+    } finally {
+      boundFolder = undefined
+      delete g.symccReconnect
       done()
     }
   })

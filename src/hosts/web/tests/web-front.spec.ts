@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EngineState, ExtensionLine, ExtensionToWebview } from '../../vscode/contract'
 import { BEAT_MS, FRONT_IDS, noticeOf, startWebFront, type WebEvent, type WebFront } from '../web-front'
-import { APPEARANCE_KEY, APPEARANCES, BOUND_CLOSED, BOUND_SET, type AppearanceApi } from '../web-words'
+import { APPEARANCE_KEY, APPEARANCES, BOUND_CLOSED, BOUND_GRACE_MS, BOUND_SET, type AppearanceApi } from '../web-words'
 
 type WebResponse = {
   status: number
@@ -408,7 +408,7 @@ function runPageScript(
   const send = (win.acquireVsCodeApi as () => { postMessage: (m: unknown) => void })().postMessage
   const appearance = win.symccAppearance as AppearanceApi
   const theme = () => [...classes].filter(c => c.startsWith('vscode-')).join(' ')
-  return { told, posted, streams, polls, get stream() { return streams.at(-1)! }, get poll() { return polls.at(-1)! }, wait, visible, send, appearance, theme, device, store, body: bodyEl, document, navigator, popped, execs }
+  return { told, posted, streams, polls, get stream() { return streams.at(-1)! }, get poll() { return polls.at(-1)! }, wait, visible, send, appearance, theme, device, store, body: bodyEl, document, navigator, popped, execs, window: win }
 }
 
 /** T-2077: serve's editor action `a` as the page gets it on its stream ('host') */
@@ -453,18 +453,91 @@ test('T-2038: the page paints the Appearance picked (dark on a light device), Sy
   expect(page).toContain(`'${APPEARANCE_KEY}'`)
 })
 
-test('T-1987: when its event stream drops, a bound page says VS Code closed (once), and asks for the board again when it is back', async () => {
+test('T-1987: when its event stream drops, a bound page says it is reconnecting (once), and asks for the board again when it is back', async () => {
   const page = await readFile(pageFile, 'utf8')
   const bound = await fake({ page, bound: { folder: 'proj' } })
   const run = runPageScript(await (await fetch(`${bound.base}/?token=${bound.front.token}`)).text())
   run.stream.onopen!()
   run.stream.onerror!()
   run.stream.onerror!()
-  expect(run.told).toEqual([{ type: 'engine', engine: { state: 'stopped', text: BOUND_CLOSED } }])
-  expect(BOUND_CLOSED).toBe('VS Code closed — this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.')
+  expect(run.told).toEqual([{ type: 'engine', engine: { state: 'starting', text: BOUND_CLOSED } }])
+  expect(BOUND_CLOSED).toBe('No connection to VS Code. It may be closed, or the network or link is down. Reopen VS Code, or start an own web board with /symcc-web.')
   // nothing taken over: no restart, no lead of its own; only the board asked for again once the stream is back
   run.stream.onopen!()
   expect(run.posted).toEqual([{ type: 'ready' }])
+})
+
+test('T-2118: a drop says reconnecting, past the grace period no connection, and a reopen clears either at once', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const bound = await fake({ page, bound: { folder: 'proj' } })
+  const run = runPageScript(await (await fetch(`${bound.base}/?token=${bound.front.token}`)).text())
+  const engine = (state: string) => ({ type: 'engine', engine: { state, text: BOUND_CLOSED } })
+  const ready = { type: 'engine', engine: { state: 'ready' } }
+  run.stream.onopen!()
+  run.stream.onmessage!({ data: JSON.stringify(ready) })
+  run.told.length = 0
+  // a short drop (a phone's background tab): reconnecting, never the no-connection words, and back before the grace
+  run.stream.onerror!()
+  expect(run.told).toEqual([engine('starting')])
+  run.wait(BOUND_GRACE_MS - 1_000)
+  expect(run.told).toEqual([engine('starting')])
+  run.stream.onopen!()
+  // the last engine news told again at once, so the screen goes; the grace timer gone with it
+  expect(run.told).toEqual([engine('starting'), ready])
+  run.wait(BOUND_GRACE_MS * 2)
+  expect(run.told).toEqual([engine('starting'), ready])
+  run.told.length = 0
+  // a drop that stays down: reconnecting, then no connection past the grace period, and the page keeps trying
+  run.stream.onerror!()
+  run.wait(BOUND_GRACE_MS)
+  expect(run.told).toEqual([engine('starting'), engine('stopped')])
+  const streams = run.streams.length
+  ;(run.stream as { readyState?: number }).readyState = 2
+  run.wait(3_000)
+  expect(run.streams.length).toBe(streams + 1)
+  expect(run.streams[streams - 1]!.closed).toBe(true)
+  // Try again: reconnecting once more and a new stream now
+  run.told.length = 0
+  ;(run.window.symccReconnect as () => void)()
+  expect(run.told).toEqual([engine('starting')])
+  expect(run.streams.length).toBe(streams + 2)
+  run.wait(BOUND_GRACE_MS)
+  expect(run.told).toEqual([engine('starting'), engine('stopped')])
+  // back: the no-connection screen goes at once too, and the board is asked for again
+  run.posted.length = 0
+  run.stream.onopen!()
+  expect(run.told.at(-1)).toEqual(ready)
+  expect(run.posted).toEqual([{ type: 'ready' }])
+  // a tab back on screen with its stream down reconnects at once
+  run.told.length = 0
+  run.visible('hidden')
+  run.stream.onerror!()
+  const before = run.streams.length
+  run.visible('visible')
+  expect(run.streams.length).toBe(before + 1)
+  expect(run.told).toEqual([engine('starting'), engine('starting')])
+  run.stream.onopen!()
+  expect(run.told.at(-1)).toEqual(ready)
+  // a tab shown again with its stream up opens no new one
+  run.visible('hidden')
+  run.visible('visible')
+  expect(run.streams.length).toBe(before + 1)
+})
+
+test('T-2118: an unbound page says nothing on a drop, and still reconnects a stream the browser gave up on', async () => {
+  const page = await readFile(pageFile, 'utf8')
+  const own = await fake({ page })
+  const run = runPageScript(await (await fetch(`${own.base}/?token=${own.front.token}`)).text())
+  run.stream.onopen!()
+  run.stream.onmessage!({ data: '{"type":"view"}' })
+  run.told.length = 0
+  run.stream.onerror!()
+  ;(run.stream as { readyState?: number }).readyState = 2
+  run.wait(BOUND_GRACE_MS * 2)
+  expect(run.told).toEqual([])
+  expect(run.streams.length > 1).toBe(true)
+  run.stream.onopen!()
+  expect(run.told).toEqual([])
 })
 
 test('T-2017: an unbound page, after its stream errors and reopens, asks for everything again and holds posts while down', async () => {
@@ -510,7 +583,7 @@ test('T-2017: a stream silent for 35 s is closed and reopened, then asks again; 
     expect(run.posted).toEqual([])
     run.stream.onopen!()
     expect(run.posted).toEqual([{ type: 'ready' }, { type: 'send', text: 'wait' }])
-    expect(run.told).toEqual([{ type: 'view' }, ...(bound ? [{ type: 'engine', engine: { state: 'stopped', text: BOUND_CLOSED } }] : [])])
+    expect(run.told).toEqual([{ type: 'view' }, ...(bound ? [{ type: 'engine', engine: { state: 'starting', text: BOUND_CLOSED } }, { type: 'engine', engine: { state: 'starting' } }] : [])])
     // a reopen that never opens is tried again
     run.stream.onerror!()
     run.wait(35_000)

@@ -10,7 +10,7 @@ import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, Model
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
 import { ask, boundClient, boundTo, getDraft, getSelectedTask, getTimelineOpen, getWebviewState, onMessage, patchWebviewState, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
-import { DEVICE_SOUND_LABEL, boundBadge, boundClosed, boundHelp, boundSet } from '../../../web/web-words'
+import { BOUND_RETRY, DEVICE_SOUND_LABEL, boundBadge, boundClosed, boundHelp, boundReconnecting, boundSet } from '../../../web/web-words'
 import { browserStore, deviceSoundOn, setDeviceSound } from '../../../web/web-notice'
 import { useDismiss } from './use-dismiss'
 import { GuidePage } from './guide'
@@ -393,7 +393,8 @@ export function App() {
   usePartsOpen(view, sessionView ? [] : (PAGE_PARTS[page] ?? []))
 
   const bound = boundTo()
-  // T-1987: page.html says this once the stream of a page bound to VS Code's chat drops
+  // T-1987: page.html says this once the stream of a page bound to VS Code's chat drops (T-2118: 'starting' while it
+  // reconnects, 'stopped' once there is no connection)
   const closed = !!bound && engine.state !== 'ready' && engine.text === boundClosed(boundClient())
   return (
     <div className="app">
@@ -404,7 +405,7 @@ export function App() {
         </p>
       )}
       {closed ? (
-        <BoundClosed />
+        <BoundClosed reconnecting={engine.state === 'starting'} />
       ) : engine.state !== 'ready' && !view ? (
         <EngineScreen engine={engine} />
       ) : view && !view.on ? (
@@ -921,12 +922,28 @@ export function NetworkCard({ problem, onSay, web = webBoard }: { problem: Netwo
   )
 }
 
-/** T-1987: a page bound to VS Code's chat whose VS Code closed: no board and no Start again, as nothing here serves one. */
-export function BoundClosed() {
+/**
+ * T-1987: a page bound to VS Code's chat that can't reach it: no board and no Start again, as nothing here serves one.
+ * T-2118: while page.html still tries (`reconnecting`) it says so calmly; past its grace period it says there is no
+ * connection, with Try again (page.html's window.symccReconnect; it keeps trying by itself too).
+ */
+export function BoundClosed({ reconnecting = false }: { reconnecting?: boolean }) {
+  if (reconnecting)
+    return (
+      <section className="welcome" role="status" aria-busy="true">
+        <Mark size={40} />
+        <p className="dim">
+          <Icon name="loading" /> {boundReconnecting(boundClient())}
+        </p>
+      </section>
+    )
   return (
     <section className="welcome" role="alert">
       <Mark size={40} />
       <p>{boundClosed(boundClient())}</p>
+      <Button icon="debug-restart" onClick={() => (globalThis as { symccReconnect?: () => void }).symccReconnect?.()}>
+        {BOUND_RETRY}
+      </Button>
     </section>
   )
 }
