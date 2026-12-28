@@ -24,7 +24,16 @@ export const restartsOf = (r: SymccRun | undefined): RunRestart[] => {
  * T-743: whether try `r` ended in a restart symcc did itself (a reopen, a reload, a hand-over, its old worker ended), so
  * the next worker goes on with the same try. A restart because the task was changed is on purpose: a new try.
  */
-export const selfRestart = (r: SymccRun | undefined): boolean => r?.ended_by === 'restarted' && !/^the task was changed\b/.test(r.ended_note ?? '')
+export const selfRestart = (r: SymccRun | undefined): boolean => (r?.ended_by === 'restarted' && !/^the task was changed\b/.test(r.ended_note ?? '')) || grantedAsk(r)
+
+/** T-2111: the end notes (finish.ts) of a try that asked for files outside its list or for a git command to allow. */
+const GRANT_NOTES = ['files outside its list', 'a git command to allow']
+
+/**
+ * T-2111: whether try `r` ended asking for files outside its list or for a git command to allow: once that is granted
+ * the next worker goes on with the same try (asking is not a failed round), as after a restart symcc did itself.
+ */
+export const grantedAsk = (r: SymccRun | undefined): boolean => r?.ended_by === 'asked' && GRANT_NOTES.includes(r.ended_note ?? '')
 
 /**
  * T-743: the runs with the last try going on again after a restart symcc did itself (selfRestart): its end is taken
@@ -78,7 +87,9 @@ export function undoGoOn(runs: SymccRun[] | undefined): SymccRun[] | null {
   // the worker that restart stopped is no longer marked as stopped by it
   const at = rest.agents?.findLastIndex(a => a.ended_by === 'restarted') ?? -1
   const agents = rest.agents && at >= 0 ? { agents: rest.agents.map((a, i) => { if (i !== at) return a; const { ended_by: _e, ...keep } = a; return keep }) } : {}
-  return [...runs.slice(0, -1), { ...rest, ...agents, ended: step.at, ended_by: 'restarted', ...(step.why ? { ended_note: step.why } : {}), ...(left.length ? { restarts: left } : {}) }]
+  // T-2111: a try that went on after its file or git request was granted ends again as asked
+  const by = GRANT_NOTES.includes(step.why) ? ('asked' as const) : ('restarted' as const)
+  return [...runs.slice(0, -1), { ...rest, ...agents, ended: step.at, ended_by: by, ...(step.why ? { ended_note: step.why } : {}), ...(left.length ? { restarts: left } : {}) }]
 }
 
 /**
