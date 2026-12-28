@@ -324,6 +324,33 @@ test('T-2087: an OK that leads the report counts as OK; a report with a Problems
   expect(handBackEnd(T2085_TRY3)).toBe(undefined)
 })
 
+test('T-2100: a Problems block with a real item wins over a trailing OK; "none" items, follow-ups and a leading OK stay OK', () => {
+  // the T-1465 / T-1106 pattern (T-2099): real Problems, then a lone OK line
+  for (const bad of [
+    'Problems:\n- missing test for X\n\nOK',
+    'I ran the change with empty input.\n\n## Problems\n- src/a.ts:3 — no test covers the empty list; add one in src/tests/a.test.ts\n\n**OK**',
+    'Problems:\n- worse than main: none\n- src/a.ts:3 new hole: run x\n\nOK.',
+    '- **Problems**\n  - src/a.ts:3 — throws\n\nOK',
+    '> Problems\n> - src/a.ts:3 — throws\n\nOK',
+    'Problems:\n1. src/a.ts:3 throws\n\nOK',
+  ]) expect([bad, checkerVerdict(bad)]).toEqual([bad, { ok: false, report: bad }])
+  // an "OK." first line no longer hides these Problems headings
+  for (const bad of ['OK.\n\n## problems\n- src/a.ts:3 — throws', 'OK.\n\nProblems found!\n- src/a.ts:3 — throws', 'OK.\n\n- **Problems**\n  - src/a.ts:3 — throws', 'OK.\n\n> Problems\n> - src/a.ts:3 — throws', 'OK.\n\nPROBLEMS:\n- src/a.ts:3 — throws'])
+    expect([bad, checkerVerdict(bad)]).toEqual([bad, { ok: false, report: bad }])
+  for (const ok of [
+    'OK',
+    'I tried empty input and 10,000 items.\n\nOK',
+    'Problems:\n- worse than main: none',
+    'Problems:\n- worse than main: none\n\nOK',
+    'I tried it.\n\n## Problems\n- none\n\nOK',
+    'Problems:\n- None found.\n\nOK',
+    'Follow-ups (not blocking):\n- src/a.ts:3 main already lacks a check\n\nOK',
+    'I tried it.\n\nFollow-ups (not blocking):\n- src/a.ts:3 is slow at 30 columns\n- src/b.ts:9 prints a blank line\n\n`OK`',
+    'Problems (not blocking):\n- src/a.ts:3 is slow\n\nOK',
+    'OK. problems with the old parser are gone, I checked 3 inputs.\n- src/a.ts:3 fine',
+  ]) expect([ok, checkerVerdict(ok)]).toEqual([ok, { ok: true }])
+})
+
 test('docs-only, for the checker, is only prose and media: agent instructions, .mdx and config files are checked, even under docs/', () => {
   for (const f of ['README.md', 'docs/guide.md', 'docs/img/x.png', 'CHANGELOG.md', 'LICENSE', 'README', 'docs/demo.mp4', 'assets/font.woff2', 'roles/logo.svg'])
     expect([f, docsOnly([f])]).toEqual([f, true])

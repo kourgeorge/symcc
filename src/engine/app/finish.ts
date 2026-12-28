@@ -1,6 +1,6 @@
 import type { SymccTask } from '../../types'
 import { workflowOf, hasCheckStep } from '../core/workflows'
-import { CHECKER_ASK_OPTIONS, modeOf, keepNoteTask, noteFilesInUse, noteIndexTasks, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, gitAskedLine, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, failedFirst, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK, CHECKER_RESULT } from '../board'
+import { CHECKER_ASK_OPTIONS, modeOf, keepNoteTask, noteFilesInUse, noteIndexTasks, doneLine, PREP_NOTE, makeAsk, type Board, type BoardTask, patchTask, putTask, find, workerName, onNotReady, tryLabel, needFilesQuestion, gitAskedLine, DEFAULT_AUTO_RETRIES, onTestFail, intoOf, goneBranchQuestion, goneBranchOptions, withTimeline, timelineEntry, type TimelineAdd, type TimelineFacts, tryEntry, resultEntry, taskWasResult, type TimelineKind, cutLine, reportFile, reportText, endedBy, withEnd, finishedNote, mergedDone, addCommits, waitsForFiles, waitFilesNote, timeLimitOf, outOfTimeNote, checkerOn, docsOnly, checkerOutput, checkerLine, checkerProblems, problemsBlockLines, CHECKER_PROBLEMS_MAX, ANSWER_MAX_CHARS, addTask, taskReports, investigationDone, ANSWERED, shortSha, secretsLeftText, gaveUpTestsText, endedEarlyLine, endedEarlyNote, ENDED_EARLY_NOTE, isUsageLimit, withFailedTests, failedFirst, checkerSendBacks, CHECKER_SEND_BACKS, handBackEnd, checkerAskText, firstProblemOf, CHECKER_MARK, CHECKER_RESULT, firstFailFile, changedFile, RETEST_NOTE, retestNoted } from '../board'
 import { repoOf, plainTask, projectGone, taskProject, branchExists, homeBranch, git } from './git'
 import { removeWorktree, worktreeDir, taskWork, resetScratch, clearScratch, taskBranch, deleteMergedBranch } from './worktree'
 import { publish } from './lead'
@@ -553,6 +553,24 @@ export async function holdForFiles(host: Host, t: SymccTask, b: Board, r: CheckR
 const resultKind = (r: CheckResult): TimelineKind => (r.blocked || r.ask || r.review ? 'try-result' : r.ok ? 'merged' : 'failed')
 
 /**
+ * T-1871: whether failing tests `r` of task `t` are run again with no new worker: its first failing test (a named test, see
+ * failedFirst) failed other tasks in the last 7 days, and its branch didn't change that test's file (the file line above the
+ * first "(fail)" line, see firstFailFile). No file line, no list of changed files, a checker's report or a time-out: undefined (a new worker).
+ * Only once in a row: when the run again (retestNoted) fails too, the next automatic retry is a new worker, so a test that is
+ * really broken doesn't use up every retry with no worker try.
+ */
+async function sharedRetest(host: Host, t: SymccTask, r: CheckResult): Promise<{ what: string; also: string[]; since?: string } | undefined> {
+  if (retestNoted(t) || r.checker || r.timedOut !== undefined || !r.command || !r.changed || r.testOutput === undefined) return undefined
+  const file = firstFailFile(r.testOutput)
+  if (!file || changedFile(r.changed, file)) return undefined
+  // this try's failed run as settle is about to write it (failedFirst reads the task's last failed run)
+  const run = withFailedTests([{ started: now(), ended: now(), ended_by: 'finished', ended_note: finishedNote(r) }], r.command, r.testOutput)
+  const tasks = (await load(host).catch(() => null))?.tasks ?? []
+  const first = failedFirst([...tasks.filter(x => x.id !== t.id), { id: t.id, title: t.title, runs: run }], t.id, Date.parse(now()) - 7 * 86400000)
+  return first.isTest && first.what && first.also.length ? { what: first.what, also: first.also, ...(first.since ? { since: first.since } : {}) } : undefined
+}
+
+/**
  * What happens to task `t` after its work was checked (`r`): back to "todo" for a new try after
  * a conflict or failing tests (while it has tries left), "review" when it waits for the owner,
  * else "done" (merged) or "failed". `summary` is what the worker (or the owner, on approve) said.
@@ -563,7 +581,8 @@ export async function settle(host: Host, t: SymccTask, b: Board, r: CheckResult,
   const fromMerge = mergeBy !== undefined
   // T-736: an approve (or the merge once the owner's files are out of the way) is not a try of its own: its line keeps no fail reason
   // T-1079: its line names who started it: the owner's approve, the lead's move to tests, or symcc's own merge (no actor)
-  const facts: TimelineFacts = { ...(mergeBy ? { by: mergeBy } : { agent: workerName(S.N.name, t.id) }), ...(r.reason && !fromMerge ? { reason: r.reason } : {}), ...(resultKind(r) === 'merged' && !r.earlier ? { how: mergedBy ?? 'own' } : {}) }
+  // T-1871: a merge tests' run again (retestNoted) counts as a try, so its failed line keeps the reason
+  const facts: TimelineFacts = { ...(mergeBy ? { by: mergeBy } : { agent: workerName(S.N.name, t.id) }), ...(r.reason && (!fromMerge || retestNoted(t)) ? { reason: r.reason } : {}), ...(resultKind(r) === 'merged' && !r.earlier ? { how: mergedBy ?? 'own' } : {}) }
   // T-1079: a checker's problems are on the checker's own timeline line (runChecker), not repeated in the worker's result
   const line: TimelineAdd = resultEntry(t, resultKind(r), cutLine(summary, 300), r.checker ? CHECKER_RESULT : r.detail, facts)
   // Every write below reads the task again and is skipped when it was dropped, paused or changed meanwhile.
@@ -631,6 +650,18 @@ export async function settle(host: Host, t: SymccTask, b: Board, r: CheckResult,
     return
   }
   if (r.testOutput !== undefined && onTestFail(t, retries) === 'retry') {
+    // T-1871: its first failing test also failed other tasks this week and the branch didn't change that test's file:
+    // likely a shared break, not this task's change, so its merge tests run again with no new worker (still one automatic retry).
+    // It goes back to "todo" with the note (RETEST_NOTE) and the pump runs them (retestNow), so a reload meanwhile loses nothing.
+    const again = await sharedRetest(host, t, r)
+    if (again) {
+      const note = `${RETEST_NOTE} (${again.what} also failed ${again.also.join(', ')}; ${tries + 1} of ${retries})`
+      if (!(await write(cur => ({ status: 'todo', note, test_tries: tries + 1, test_output: r.testOutput, merge_main: undefined, timeline: withTimeline(cur.timeline, now(), line) })))) return
+      const since = again.since ? ` since ${again.since.slice(0, 10)}` : ''
+      tellLead(host, `${t.id} "${t.title}" failed its tests (test: ${again.what}); its branch didn't change that test's file, so its merge tests run again with no new worker (${tries + 1} of ${retries}). it also failed ${again.also.join(', ')}${since}: likely not this task's change. Add one fix task now; the other tasks can wait on it.`)
+      void startNext.pump(host).catch(() => undefined)
+      return
+    }
     // Don't fail yet: a new worker gets the failing test output (or the checker's report) and fixes it.
     // T-547: tests that ran out of time fail the same way; the note says so (and to raise test_minutes if they are just slow).
     const note = r.timedOut !== undefined ? timedOutRetryNote(r.timedOut, tries + 1, retries) : `${r.checker ? 'the checker found problems' : 'tests failed'}; a new try will fix them (${tries + 1} of ${retries})`
