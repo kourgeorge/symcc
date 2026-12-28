@@ -104,7 +104,14 @@ test('with the setting on, the links end with the trycloudflare one, marked, and
   expect(first.headers.get('location')).toBe('/')
   const set = first.headers.get('set-cookie') ?? ''
   expect(set.startsWith(`${cookieName}=${web.token};`)).toBe(true)
-  for (const part of ['HttpOnly', 'Secure', 'SameSite=Strict']) expect(set).toContain(part)
+  for (const part of ['HttpOnly', 'Secure', 'SameSite=Lax']) expect(set).toContain(part)
+  // T-2105: the same first open tapped in another app (cross-site), and its redirect carrying the Lax cookie
+  const open = { host: HOST, 'cf-connecting-ip': '203.0.113.7', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+  const tapped = await fetch(`${base}/?token=${web.token}`, { redirect: 'manual', headers: open })
+  expect(tapped.status).toBe(302)
+  expect(tapped.headers.get('set-cookie') ?? '').toContain('SameSite=Lax')
+  expect((await fetch(`${base}/`, { redirect: 'manual', headers: { ...open, cookie: `${cookieName}=${web.token}` } })).status).toBe(200)
+  expect((await fetch(`${base}/`, { redirect: 'manual', headers: open })).status).toBe(403)
   // then the cookie alone gets in, and the page long-polls
   const page = await fetch(`${base}/`, { redirect: 'manual', headers: { host: HOST, cookie: `${cookieName}=${web.token}` } })
   expect(page.status).toBe(200)

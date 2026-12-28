@@ -292,7 +292,7 @@
 
 .question-dock {
   flex: none;
-  max-height: 40%;
+  max-height: 50vh;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -360,12 +360,39 @@
   border-left: 2px solid var(--vscode-focusBorder);
 }
 .dock-head {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
 }
+/* T-2096: the dock grows to fit its question up to its cap; then only the choices scroll, the question stays on top
+   (a very long one scrolls in its own box) and the own-answer field stays at the bottom. Rows are full width. */
+.dock-body > .ask-title {
+  flex: none;
+  max-height: 25vh;
+  overflow-y: auto;
+  padding-left: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .dock-body .need-body {
-  padding-left: 20px;
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 0;
+  gap: 6px;
+}
+.dock-body .need-body > :not(.choices) {
+  flex: none;
+}
+.dock-body .choices {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+/* on a short screen the list never shrinks below about one row; past that the whole dock body scrolls */
+.dock-body .choice-list {
+  flex: 0 1 auto;
+  min-height: 34px;
+  overflow-y: auto;
 }
 .msg.error .note-line {
   border-left-color: var(--bad);

@@ -5250,8 +5250,8 @@ describe('T-1794: a multiSelect question on Now', () => {
       for (const c of ['C', 'A', 'D', 'B', 'D']) click(c)
       expect(askCalls).toEqual([])
       expect(['A', 'B', 'C', 'D'].map(c => button(c)!.props['aria-pressed'])).toEqual([true, true, true, false])
-      expect(button('A')!.props.secondary).toBe(false)
-      expect(button('D')!.props.secondary).toBe(true)
+      expect(button('A')!.props.className).toBe('choice ticked')
+      expect(button('D')!.props.className).toBe('choice')
       expect(button('Send picks')!.props.disabled).toBe(false)
       click('Send picks')
       expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'A, B, C' }])
@@ -5270,7 +5270,7 @@ describe('T-1794: a multiSelect question on Now', () => {
       multi.click('D')
       const field = findVNode(multi.render(), v => v.type === 'input' && v.props['aria-label'] === 'Your answer')!
       ;(field.props.onInput as (e: unknown) => void)({ target: { value: 'and the lid' } })
-      multi.click('Answer')
+      multi.click('Send')
       expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'B, D, and the lid' }])
     } finally {
       hookSlots = null
@@ -5283,6 +5283,27 @@ describe('T-1794: a multiSelect question on Now', () => {
       expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'B' }])
     } finally {
       hookSlots = null
+    }
+  })
+
+  // T-2096: one look for a question's choices everywhere
+  test('T-2096: Needs you draws the shared Choices column, no row styled first, and the own-answer field right away; Send and Enter send the words', async () => {
+    for (const how of ['Send', 'Enter'] as const) {
+      const { render, button } = await needBody(q(false))
+      const { Choices } = await import('../extension/webview/choices')
+      try {
+        expect(findVNode(render(), v => v.type === Choices)?.props.choices).toEqual(['A', 'B', 'C', 'D'])
+        expect(['A', 'B', 'C', 'D'].map(c => [button(c)!.props.className, 'secondary' in button(c)!.props])).toEqual(['A', 'B', 'C', 'D'].map(() => ['choice', false]))
+        expect(button('Answer…')).toBeUndefined()
+        const field = () => findVNode(render(), v => v.type === 'input' && v.props['aria-label'] === 'Your answer')!
+        expect(field().props.placeholder).toBe('Or type your own answer…')
+        ;(field().props.onInput as (e: unknown) => void)({ target: { value: 'neither' } })
+        if (how === 'Send') (button('Send')!.props.onClick as () => void)()
+        else (field().props.onKeyDown as (e: unknown) => void)({ key: 'Enter' })
+        expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'neither' }])
+      } finally {
+        hookSlots = null
+      }
     }
   })
 
@@ -7448,14 +7469,15 @@ describe("T-1918: the task page's buttons are in its header, as on Claude Code's
     expect(html.slice(firstSection(html))).not.toContain('>Analyze by leader</')
   })
 
-  test("what a waiting task asks is in the header too: Allow / Don't allow, or the worker's choices, then Answer…", async () => {
+  test("what a waiting task asks is in the header too: Allow / Don't allow, or the worker's choices, then the own-answer field", async () => {
     const choices = (html: string) => [...html.matchAll(/data-choice="([^"]+)"/g)].map(m => m[1])
     const files = await page('T-3')
     expect(firstSection(files)).toBeGreaterThan(files.indexOf('class="task-asks"'))
     expect(files).toContain('class="task-asks"')
-    expect(choices(files.slice(0, firstSection(files)))).toEqual(view().tasks.find(x => x.id === 'T-3')!.asks!.choices)
-    expect(choices(files)).toEqual(['Allow', "Don't allow", 'Answer…'])
-    expect(choices(await page('T-4'))).toEqual(['Left', 'Right', 'Answer…'])
+    // T-2096: core's "Answer…" is the own-answer field, not a choice row
+    expect(choices(files.slice(0, firstSection(files)))).toEqual(view().tasks.find(x => x.id === 'T-3')!.asks!.choices.filter(c => c !== 'Answer…'))
+    expect(choices(files)).toEqual(['Allow', "Don't allow"])
+    expect(choices(await page('T-4'))).toEqual(['Left', 'Right'])
   })
 
   test('Drop asks first, in a box right under the buttons; a choice sends the answer', async () => {
@@ -7484,6 +7506,51 @@ describe("T-1918: the task page's buttons are in its header, as on Claude Code's
     slots.length = 0
     press(draw('T-4'), x => x.props['data-choice'] === 'Right')
     expect(askCalls).toEqual([{ type: 'answer', need: 'T-4', text: 'Right' }])
+  })
+
+  test('T-2096: the asks are the shared Choices column, all rows alike, with the own-answer field shown without a click', async () => {
+    await loadChat()
+    const { TaskHeadActions } = await import('../extension/webview/board-page')
+    const { Choices } = await import('../extension/webview/choices')
+    const v = view()
+    const words = (x: VNode) => {
+      const ch = x.props.children
+      return (Array.isArray(ch) ? ch : [ch]).filter(s => typeof s === 'string').join('').trim()
+    }
+    const slots: unknown[] = []
+    const draw = (id: string) => {
+      hookSlots = slots
+      hookIndex = 0
+      try {
+        return TaskHeadActions({ task: v.tasks.find(x => x.id === id)!, onSay: () => undefined, onTask: () => undefined })
+      } finally {
+        hookSlots = null
+      }
+    }
+    for (const [id, want] of [['T-3', ['Allow', "Don't allow"]], ['T-4', ['Left', 'Right']]] as const) {
+      slots.length = 0
+      const tree = draw(id)
+      expect(findVNode(tree, x => x.type === Choices)?.props.choices).toEqual(want)
+      expect(renderToHtml(tree)).toMatch(/<div class="choices"[^>]*><div class="choice-list">/)
+      const rows: VNode[] = []
+      findVNode(tree, x => (x.props?.['data-choice'] !== undefined && void rows.push(x)) || false)
+      expect(rows.map(r => [r.type, r.props.className, 'secondary' in r.props])).toEqual(want.map(() => ['button', 'choice', false]))
+      const field = findVNode(tree, x => x.type === 'input' && x.props['aria-label'] === 'Your answer')!
+      expect(field.props.placeholder).toBe('Or type your own answer…')
+      expect(findVNode(tree, x => x.type === 'button' && words(x) === 'Answer…')).toBeUndefined()
+    }
+    const field = () => findVNode(draw('T-4'), x => x.type === 'input' && x.props['aria-label'] === 'Your answer')!
+    askCalls.length = 0
+    slots.length = 0
+    ;(field().props.onInput as (e: unknown) => void)({ target: { value: '  Up  ' } })
+    ;(findVNode(draw('T-4'), x => x.type === 'button' && words(x) === 'Send')!.props.onClick as () => void)()
+    slots.length = 0
+    ;(field().props.onInput as (e: unknown) => void)({ target: { value: 'Down' } })
+    ;(field().props.onKeyDown as (e: unknown) => void)({ key: 'Enter' })
+    expect(askCalls).toEqual([
+      { type: 'answer', need: 'T-4', text: 'Up' },
+      { type: 'answer', need: 'T-4', text: 'Down' },
+    ])
   })
 
   test("T-1977: every task page has Claude Code's Copy, last in the header; pressing it asks serve for the copy and shows its toast", async () => {
@@ -7972,10 +8039,10 @@ describe('T-1954: the open questions are pinned above the running agents and the
     let questions = [q('Q-3', 'Which parts?', 12, several), q('Q-4', 'Ship it?', 13)]
     try {
       const c = await chatWith(() => asksOf(questions))
-      // answered here: Answer sends the words, and the draft is emptied once the answer went through
+      // answered here: Send sends the words, and the draft is emptied once the answer went through
       c.clickTab('Q-4')
       dockDraft(c).type('later')
-      c.press('Answer')
+      c.press('Send')
       expect(askCalls).toEqual([{ type: 'answer', need: 'Q-4', text: 'later' }])
       await new Promise(r => setTimeout(r, 0))
       expect(dockDraft(c).text).toBe('')
@@ -7994,10 +8061,39 @@ describe('T-1954: the open questions are pinned above the running agents and the
     }
   })
 
-  test('the dock takes at most 40% of the chat height and its body scrolls', async () => {
+  test('T-2096: the dock draws the whole question, every choice in the shared Choices column and the answer field', async () => {
+    const long = `Which of these should go first, now that the tests are slow and the docs are stale? ${'More words on why. '.repeat(20)}`.trim()
+    const options = Array.from({ length: 12 }, (_, i) => `Option ${i + 1}: ${'a long choice that wraps '.repeat(i % 3 ? 1 : 6)}`.trim())
+    const asks = asksOf([q('Q-3', long, 12, { options })])
+    try {
+      const c = await chatWith(() => asks)
+      const { Choices } = await import('../extension/webview/choices')
+      const html = c.html()
+      const dock = html.slice(html.indexOf('class="question-dock"'))
+      expect(dock).toContain(long)
+      expect([...dock.matchAll(/data-choice="([^"]+)"/g)].map(m => m[1])).toEqual(options)
+      expect(dock).toMatch(/class="dock-body"[^]*class="ask-title"[^]*<div class="choices"[^>]*><div class="choice-list">[^]*<div class="choice-own"><input[^>]*aria-label="Your answer"/)
+      const shared = findVNode(c.tree(), v => v.type === Choices)!
+      expect(shared.props.choices).toEqual(options)
+      expect(all(c.tree(), v => v.props?.['data-choice'] !== undefined).every(b => b.type === 'button' && b.props.className === 'choice' && !('secondary' in b.props))).toBe(true)
+      c.press(options[1]!)
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-3', text: options[1] }])
+      askCalls.length = 0
+      dockDraft(c).type('none of them')
+      c.press('Send')
+      expect(askCalls).toEqual([{ type: 'answer', need: 'Q-3', text: 'none of them' }])
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('T-2096: the dock grows up to half the screen; only its choices scroll, the question on top and the answer field below', async () => {
     const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/chat.css'), 'utf8')
-    expect(/\n\.question-dock \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('max-height: 40%')
-    expect(/\n\.dock-body \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('overflow-y: auto')
+    expect(/\n\.question-dock \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('max-height: 50vh')
+    expect(/\n\.dock-body \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('min-height: 0')
+    expect(/\n\.dock-body \.choice-list \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('overflow-y: auto')
+    expect(/\n\.dock-body \.need-body \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('padding: 0')
+    expect(/\n\.dock-body > \.ask-title \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('overflow-wrap: anywhere')
   })
 })
 
