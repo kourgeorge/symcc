@@ -523,6 +523,9 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
   /** T-2077: serve's last status action (its `needs` titles each tab) */
   let lastStatus: EditorAction | undefined
   let nextId = FRONT_IDS
+  // T-2103: the New link being made: its token, its save, and each asker's reply (and wait for a polling tab)
+  type LinkRun = { next: string; saved: Promise<void>; holds: Promise<void>[] }
+  let linkRun: LinkRun | undefined
   const toTab = (m: { type: string; id: number } & Record<string, unknown>) => {
     const to = asked.get(m.id)
     if (!to) return
@@ -611,21 +614,42 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       const id = typeof m.id === 'number' ? m.id : undefined
       const reply = (ok: boolean, text: string) => client && id !== undefined && write(client, { type: 'reply', id, ok, text })
       if (!backend.newLink) return void reply(false, 'This board has no New link: its link is the one its editor gave.')
-      const next = newToken()
-      return void backend.newLink(next).then(
-        async () => {
-          const seen = client?.poll?.seenMs
-          reply(true, `${base}/?token=${next}`)
-          // a polling tab between two polls gets the reply in its next one (at most 3 s), then the old token goes
-          for (let until = Date.now() + 3000; client?.poll && client.poll.seenMs === seen && clients.get(clientId) === client && Date.now() < until; )
-            await new Promise<void>(done => setTimeout(done, 50))
-          setToken(next)
-        },
-        (e: Error) => {
-          log(`new-link: ${e.message}`)
-          reply(false, `Could not make a new link: ${e.message}`)
-        },
+      // two asks at once share one new token: each asker is told it, and the old one goes once every asker has heard
+      if (!linkRun) {
+        const next = newToken()
+        const run: LinkRun = { next, saved: backend.newLink(next), holds: [] }
+        linkRun = run
+        void run.saved.then(
+          async () => {
+            for (let n = -1; n !== run.holds.length; ) {
+              n = run.holds.length
+              await Promise.all(run.holds)
+            }
+            linkRun = undefined
+            setToken(next)
+          },
+          () => {
+            linkRun = undefined
+          },
+        )
+      }
+      const run = linkRun
+      run.holds.push(
+        run.saved.then(
+          async () => {
+            const seen = client?.poll?.seenMs
+            reply(true, `${base}/?token=${run.next}`)
+            // a polling tab between two polls gets the reply in its next one (at most 3 s), then the old token goes
+            for (let until = Date.now() + 3000; client?.poll && client.poll.seenMs === seen && clients.get(clientId) === client && Date.now() < until; )
+              await new Promise<void>(done => setTimeout(done, 50))
+          },
+          (e: Error) => {
+            log(`new-link: ${e.message}`)
+            reply(false, `Could not make a new link: ${e.message}`)
+          },
+        ),
       )
+      return
     } else if (EDITOR_ONLY.has(m.type)) return log(`${m.type}: only an editor can do that; ignored`)
     // T-2037: serve keeps what each tab has open apart (a tab's page that closes takes back only its own)
     if (m.type === 'get-task' || m.type === 'get-part') return backend.send({ op: 'webview', surface: 'panel', message: { ...m, tab: clientId }, web: true })

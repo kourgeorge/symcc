@@ -683,8 +683,14 @@ when there is none. `serve-web.mjs` takes the same `--open` when you run it your
 
 It prints one link for this computer (`http://127.0.0.1:8123/?token=…`) and one for each of its network
 addresses (such as `http://192.168.1.5:8123/?token=…`). On a phone on the same Wi-Fi, open the
-192.168… link. A fixed `--port` keeps a bookmark working from one start to the next; without it, any free
-port is used. The token is new each start, so open the newly printed link after a restart.
+192.168… link. Each project keeps the same link from one start to the next: its token and port are saved in
+`.symcc/web-link.json` (mode 0600) on the first start and used again, so a link saved on your phone keeps
+working. If another program holds that port, the board takes a free one, saves it and logs one line that the
+link changed. A fixed `--port` (or a token you give) is used instead of the saved one.
+
+To shut out a phone that has the link, press **New link** in the board's network card (or the phone's ⋯
+menu), or run `serve-web --new-link`: it makes a new token on the same port and saves it, and every page with
+the old link loses access. Open the newly printed link.
 
 Only a request with the link's token gets in, and only when it names this computer by one of its own
 addresses or its hostname, so another web site can't reach the board through your browser. Still, anyone on

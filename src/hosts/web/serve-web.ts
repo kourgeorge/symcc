@@ -35,6 +35,7 @@
 import { spawn } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
 import { chmod, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
+import { connect } from 'node:net'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -172,6 +173,23 @@ export async function newWebLink(root: string): Promise<WebLink> {
   const link = { ...(await readWebLink(real)), token: newToken() }
   await writeWebLink(real, link)
   return link
+}
+
+/** T-2103: whether some program already answers on 127.0.0.1:`port` (or ::1): then the saved port is busy, even where a listen on :: would work */
+export async function portAnswers(port: number): Promise<boolean> {
+  const at = (host: string) =>
+    new Promise<boolean>(done => {
+      const s = connect({ host, port })
+      const end = (yes: boolean) => {
+        clearTimeout(timer)
+        s.destroy()
+        done(yes)
+      }
+      const timer = setTimeout(() => end(false), 500)
+      s.once('connect', () => end(true))
+      s.once('error', () => end(false))
+    })
+  return (await Promise.all([at('127.0.0.1'), at('::1')])).some(Boolean)
 }
 
 /** T-2103: how often a running board reads web-link.json for a token `--new-link` wrote */
@@ -349,6 +367,7 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     reportPage: reportPageIn(root),
     // T-2103: the page's New link: saved first (a failure keeps the old one), then the front closes every tab
     newLink: async (t: string) => {
+      gone.add(known)
       known = t
       await writeWebLink(root, { ...(await readWebLink(root)), token: t, port: front.port })
       log(`a new link was made on the board; phones with the old link lose access: ${linkAt(t)}`)
@@ -370,13 +389,20 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
   const saved = o.port === undefined || o.token === undefined ? await readWebLink(root) : {}
   const token = o.token ?? saved.token ?? newToken()
   let known = token
+  // tokens this board left behind: a file read that started before a New link never brings one back
+  const gone = new Set<string>()
   const linkAt = (t: string) => `http://127.0.0.1:${front.port}/?token=${t}`
   const savedPort = o.port === undefined ? saved.port : undefined
   let front: Awaited<ReturnType<typeof startWebFront>>
+  const heard = new Set(listeners)
   try {
+    // a program on 127.0.0.1 alone doesn't stop a listen on :: (macOS), yet would get the 127.0.0.1 link and its token
+    if (savedPort !== undefined && (await portAnswers(savedPort))) throw Object.assign(new Error(`port ${savedPort} is in use`), { code: 'EADDRINUSE' })
     front = await startWebFront(backend, frontOptions(o.port ?? savedPort, token))
   } catch (e) {
     if (savedPort === undefined || (e as { code?: unknown })?.code !== 'EADDRINUSE') throw e
+    // the front that couldn't listen hears nothing more
+    for (const l of [...listeners]) if (!heard.has(l)) listeners.delete(l)
     front = await startWebFront(backend, frontOptions(0, token))
     log(`port ${savedPort} (this project's saved one) is busy, so the link changed: ${front.url}`)
   }
@@ -391,7 +417,8 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     o.token === undefined
       ? setInterval(() => {
           void readWebLink(root).then(l => {
-            if (!l.token || l.token === known || closed) return
+            if (!l.token || l.token === known || gone.has(l.token) || closed) return
+            gone.add(known)
             known = l.token
             front.setToken(l.token)
             log(`the link was changed (serve-web --new-link); phones with the old link lose access: ${front.url}`)

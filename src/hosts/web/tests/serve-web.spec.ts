@@ -2,6 +2,7 @@
 // webview's ready posted in gets the board's view back on the event stream.
 import { afterAll, expect, test } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
+import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -701,6 +702,47 @@ test('T-2103: a busy saved port gives a free one, saved, with one plain line tha
   const port = web.port
   await web.close()
   expect((await linkBoard(root, state)).port).toBe(port)
+}, 60_000)
+
+test('T-2103: a saved port another program holds on 127.0.0.1 alone is busy too (its link and token never reach that program)', async () => {
+  const other = createServer((_q, r) => void r.end('OTHER'))
+  await new Promise<void>(done => other.listen(0, '127.0.0.1', done))
+  const held = (other.address() as { port: number }).port
+  try {
+    const { root, state } = await project()
+    await mkdir(join(root, '.symcc'), { recursive: true })
+    await writeFile(webLinkFile(root), JSON.stringify({ token: 'b'.repeat(48), port: held }))
+    const lines: string[] = []
+    const web = await linkBoard(root, state, { log: l => void lines.push(l) })
+    expect(web.port === held).toBe(false)
+    expect(await (await fetch(web.url)).text() === 'OTHER').toBe(false)
+    expect(lines.filter(l => l.includes('busy')).length).toBe(1)
+    expect((await savedLink(root)).port).toBe(web.port)
+  } finally {
+    await new Promise<void>(done => other.close(() => done()))
+  }
+}, 60_000)
+
+test('T-2103: two New link asks at once share one new token: both askers are told it, and it works', async () => {
+  const { root, state } = await project()
+  const lines: string[] = []
+  const web = await linkBoard(root, state, { linkCheckMs: 50, log: l => void lines.push(l) })
+  const [old, port] = [web.token, web.port]
+  const base = `http://127.0.0.1:${port}`
+  const a = await stream(base, old, 'tabA')
+  const b = await stream(base, old, 'tabB')
+  await Promise.all([post(web, 'tabA', { type: 'new-link', id: 1 }), post(web, 'tabB', { type: 'new-link', id: 1 })])
+  const said = await Promise.all([a, b].map(async s => (await s.waitFor(e => e.data.type === 'reply' && e.data.id === 1)).data))
+  expect(said.map(r => r.ok)).toEqual([true, true])
+  expect(said[0]!.text).toBe(said[1]!.text)
+  for (let until = Date.now() + 5000; web.token === old && Date.now() < until; ) await new Promise<void>(done => setTimeout(done, 50))
+  expect(String(said[0]!.text)).toBe(web.url)
+  expect((await fetch(String(said[0]!.text))).status).toBe(200)
+  expect((await savedLink(root)).token).toBe(web.token)
+  await new Promise<void>(done => setTimeout(done, 300))
+  expect(lines.filter(l => l.includes('--new-link')).length).toBe(0)
+  await a.stop()
+  await b.stop()
 }, 60_000)
 
 test('T-2103: New link makes a new token on the same port, saved; the old token is refused and its tabs are closed; the next start keeps it', async () => {

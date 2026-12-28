@@ -92,6 +92,14 @@ declare module 'node:http' {
   export function createServer(fn: (req: IncomingMessage, res: ServerResponse) => void): Server
 }
 
+declare module 'node:net' {
+  export function connect(options: { host: string; port: number }): {
+    once(event: 'connect', fn: () => void): void
+    once(event: 'error', fn: (err: Error) => void): void
+    destroy(): void
+  }
+}
+
 declare module 'node:crypto' {
   export function randomBytes(n: number): { toString(encoding: 'hex' | 'base64'): string }
 }
