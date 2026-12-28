@@ -87,7 +87,7 @@ const OK_LINE = /^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i
 const OK_LEAD = /^[*_`"'#\s]*ok(?:[.!][*_`"']*(?:\s|$)|[*_`"'\s]*$)/i
 
 /** A line that opens a "Problems:" block or says "Problems: …" (any markdown marks in front). */
-const PROBLEMS_HEAD = /^[-*_`#\s]*Problems[*_`]*:/i
+const PROBLEMS_HEAD = /^[-*_`#>\s]*Problems[*_`]*:/i
 
 /** A trimmed line that is a Problems block heading as the block readers take it: "Problems:", "## Problems", "**Problems**", a bare "Problems". */
 const PROBLEMS_BLOCK_HEAD = /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:?(\*\*|__|\*|_)?:?$/
@@ -96,15 +96,48 @@ const PROBLEMS_BLOCK_HEAD = /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:?(\*\*|__|\*|_
  * T-2092: a trimmed line that reads as a Problems heading, colon or not and with words after it: every PROBLEMS_BLOCK_HEAD
  * form, "Problems (worse than main):", "### Problems found". A line that opens with "Problems" and has no sentence end.
  */
-const PROBLEMS_HEADING_LIKE = /^(#{1,6}\s*)?[*_`]*Problems(?![A-Za-z0-9])[^.!?]*$/
+const PROBLEMS_HEADING_LIKE = /^(#{1,6}\s*)?[*_`]*Problems(?![A-Za-z0-9])[^.!?]*!?$/
+
+/**
+ * T-2100: a trimmed line that is only the word "problems" as a heading, any case: "## problems", "Problems!", "- **Problems**",
+ * "> Problems:" (list or quote marks in front, an optional ":" or "!"). Not a sentence that starts with "problems".
+ */
+const PROBLEMS_HEADING_WORD = /^(?:[>*+-]\s*)*(#{1,6}\s*)?[*_`]*problems[*_`]*[:!]?[*_`]*$/i
+
+/** Whether trimmed line `l` is a Problems heading (T-2092, T-2100). */
+const isProblemsHeading = (l: string): boolean => PROBLEMS_HEADING_LIKE.test(l) || PROBLEMS_HEADING_WORD.test(l)
+
+/** T-2100: a Problems item that is no problem: "none", "nothing", "n/a", "none found", "worse than main: none". */
+const NO_PROBLEM_ITEM = /^[*_`(\s]*(?:(?:none|nothing|n\/a)(?:\s+(?:found|blocking|new|worse than main))?|worse than main:\s*none)[.!)*_`\s]*$/i
+
+/** A list item line, as trimmed with any ">" quote marks removed: "- x", "* x", "+ x", "1. x". Its text, or null. */
+const itemText = (l: string): string | null => {
+  const m = /^(?:[-*+]|\d+[.)])\s+(.*)$/.exec(l.replace(/^(?:>\s*)+/, ''))
+  return m ? m[1]! : null
+}
+
+/**
+ * T-2100: whether trimmed, non-empty answer lines `lines` have a Problems block (see isProblemsHeading) with at least one
+ * real item: the list items right under the heading, other than NO_PROBLEM_ITEM ones. A heading that says it is not blocking does not count.
+ */
+const hasBlockingProblems = (lines: readonly string[]): boolean =>
+  lines.some((l, i) => {
+    if (!isProblemsHeading(l) || /\bnot? blocking\b|\bnon-blocking\b/i.test(l)) return false
+    for (const next of lines.slice(i + 1)) {
+      const item = itemText(next)
+      if (item === null) return false
+      if (item.trim() && !NO_PROBLEM_ITEM.test(item)) return true
+    }
+    return false
+  })
 
 /**
  * Whether trimmed, non-empty answer lines `lines` give the verdict OK: the last line is OK on its own (what the prompt
- * asks for), or (T-2087) the first line opens with "OK." and the answer has no Problems heading (T-2092: any heading-like
+ * asks for) and (T-2100) no Problems block above it has a real item, or (T-2087) the first line opens with "OK." and the answer has no Problems heading (T-2092: any heading-like
  * "Problems" line, colon or not), so an OK that leads and is followed by its reasons or by "Follow-ups (not blocking)" still counts.
  */
 const saysOk = (lines: readonly string[]): boolean =>
-  OK_LINE.test(lines.at(-1) ?? '') || (OK_LEAD.test(lines[0] ?? '') && !lines.some(l => PROBLEMS_HEAD.test(l) || PROBLEMS_HEADING_LIKE.test(l)))
+  (OK_LINE.test(lines.at(-1) ?? '') && !hasBlockingProblems(lines)) || (OK_LEAD.test(lines[0] ?? '') && !lines.some(l => PROBLEMS_HEAD.test(l) || isProblemsHeading(l)))
 
 /** A checker's answer as its verdict: OK when it says OK as its verdict (see saysOk), else its whole text is the problems report; null for an empty answer. */
 export function checkerVerdict(answer: string): CheckerVerdict | null {
