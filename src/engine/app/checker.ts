@@ -6,6 +6,7 @@ import { emptyBoard, type Board, CHECKER_ROLE, type CheckerVerdict, roleSection,
 import { git } from './git'
 import { taskBranch } from './worktree'
 import { markStep } from './review'
+import { wakeMergeLine } from './merge-line'
 import { loadRoles } from './roles'
 import { changeValues } from './prompt-values'
 import { S, busyHere, checkingTries, checkingKey, type CheckerEnd, checkerRuns, adoptedCheckers, halt, stopped, movedAway, haltedAnywhere, movedRefused, startingCheckers } from './state'
@@ -332,6 +333,7 @@ export async function haltChecker($: Host, taskId: string, why: string) {
 }
 
 async function haltCheckersOf($: Host, why: string, which: (task: string) => boolean) {
+  wakeMergeLine()
   for (const [agentId, run] of [...checkerRuns]) {
     if (!which(run.task)) continue
     await halt($, agentId, why)

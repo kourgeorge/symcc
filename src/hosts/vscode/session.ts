@@ -589,7 +589,16 @@ export async function openCursorSession(o: CursorSessionOptions): Promise<Cursor
       const each = await Promise.all(files.map(f => command(c.command, `${task} diff ${f.file}`)))
       return [said, ...each].join('\n\n')
     },
-    answer: async (id, text) => (await answerCommand(host, `${S.N.name}-answer`, `${id} ${text}`)).text,
+    // T-2122: an answer the board didn't take (the task still waits on the same question) is an error, so the page says
+    // so in red and keeps the text, instead of a plain note under a question that stays
+    answer: async (id, text) => {
+      const ask = async () => (/^t-?\d+$/i.test(id) ? (await load(host).catch(() => undefined))?.tasks.find(t => t.id === id.toUpperCase().replace(/^T-?/, 'T-')) : undefined)
+      const before = await ask()
+      const said = (await answerCommand(host, `${S.N.name}-answer`, `${id} ${text}`)).text
+      const after = before?.status === 'waiting' ? await ask() : undefined
+      if (after?.status === 'waiting' && JSON.stringify(after.ask) === JSON.stringify(before?.ask)) throw new Error(said)
+      return said
+    },
     mode: mode => command(`${S.N.name}-settings`, `mode ${mode}`),
     runScout: name => command(`${S.N.name}-scout`, name),
     forget: (n, key) => command(`${S.N.name}-settings`, `orgmem delete ${n} ${key}`),

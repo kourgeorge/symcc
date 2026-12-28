@@ -3330,6 +3330,84 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
         expect(renderToHtml(tree)).toMatch(/data-toc="kinds" aria-current="true"/)
       }))
     })
+
+    describe('T-2108: each test set is a fold of its own', () => {
+      const saved = [
+        { name: 'site', when: ['site/', 'docs/'], commands: ['sh website/tests/build-site.sh', 'sh scripts/lint.sh'] },
+        { name: 'unit', commands: ['npm test'] },
+      ]
+      /** SetsEdit drawn the way React would, its own hooks keeping their slots from one render to the next. */
+      const onSets = async (sets: { name: string; when?: string[]; commands: string[] }[], check: (render: () => Renderable, saves: string[]) => void) => {
+        await loadChat()
+        const { SetsEdit } = await import('../extension/webview/settings-controls')
+        const saves: string[] = []
+        hookSlots = []
+        const render = () => {
+          hookIndex = 0
+          // as the page does, a save becomes the sets the editor is handed
+          const tree = SetsEdit({ sets, onSave: v => void (saves.push(v), (sets = v ? JSON.parse(v) : [])) }) as Renderable
+          hookSlots!.length = hookIndex
+          return tree
+        }
+        try {
+          check(render, saves)
+        } finally {
+          hookSlots = null
+        }
+      }
+      /** Each set's fold in order: its title, open or closed. */
+      const folds = (tree: Renderable) => {
+        const out: VNode[] = []
+        findVNode(tree, v => (v.props.className === 'set-set-fold' && out.push(v), false))
+        return out
+      }
+      const shown = (tree: Renderable) => folds(tree).map(f => `${String(f.props.heading)}:${f.props.open ? 'open' : 'closed'}`)
+      const tap = (tree: Renderable, at: number) => {
+        const f = folds(tree)[at]!
+        ;(f.props.onOpenChange as (open: boolean) => void)(!f.props.open)
+      }
+      const press = (tree: Renderable, label: string) => (findVNode(tree, v => v.props.children === label && typeof v.props.onClick === 'function')!.props.onClick as () => void)()
+
+      test('two saved sets are two closed folds, each titled with its name and what runs it', () => onSets(saved, render => {
+        const tree = render()
+        expect(shown(tree)).toEqual(['site · when site/, docs/ · 2 commands:closed', 'unit · always · 1 command:closed'])
+        const html = renderToHtml(tree)
+        expect(html).toMatch(/<button type="button" class="section-toggle" aria-expanded="false"><span class="codicon codicon-chevron-right section-chevron" aria-hidden="true"><\/span><span class="section-title">site · when site\/, docs\/ · 2 commands<\/span><\/button>/)
+        expect(html).toMatch(/<div class="section-body" hidden><div class="set-edit">/)
+      }))
+
+      test('"Add a test set" adds an open fold titled "New set", with the problem line', () => onSets(saved, render => {
+        press(render(), 'Add a test set')
+        const tree = render()
+        expect(shown(tree)).toEqual(['site · when site/, docs/ · 2 commands:closed', 'unit · always · 1 command:closed', 'New set · always · no commands:open'])
+        expect(renderToHtml(tree)).toContain('Each set needs a name.')
+      }))
+
+      test('a set with no commands is open with the problem line; one saved so is open too', () => onSets(saved, render => {
+        const list = findVNode(folds(render())[1], v => v.props.noun === 'command')!
+        ;(list.props.onSave as (items: string[]) => void)([])
+        const tree = render()
+        expect(shown(tree)).toEqual(['site · when site/, docs/ · 2 commands:closed', 'unit · always · no commands:open'])
+        expect(renderToHtml(tree)).toContain('<p class="set-invalid" role="alert">Each set needs at least one command.</p>')
+      }).then(() => onSets([{ name: 'empty', commands: [] }], render => expect(shown(render())).toEqual(['empty · always · no commands:open']))))
+
+      test("a fold the owner opens stays open after a re-render, an edit, Cancel and Save", () => onSets(saved, (render, saves) => {
+        tap(render(), 1)
+        expect(shown(render())).toEqual(['site · when site/, docs/ · 2 commands:closed', 'unit · always · 1 command:open'])
+        press(render(), 'Add a test set')
+        press(render(), 'Cancel')
+        expect(shown(render())).toEqual(['site · when site/, docs/ · 2 commands:closed', 'unit · always · 1 command:open'])
+        // renamed and saved, the set keeps its fold
+        const name = findVNode(folds(render())[1], v => v.props['aria-label'] === 'The name of set 2')!
+        ;(name.props.onInput as (e: { target: { value: string } }) => void)({ target: { value: 'tests' } })
+        expect(shown(render())).toEqual(['site · when site/, docs/ · 2 commands:closed', 'tests · always · 1 command:open'])
+        press(render(), 'Save the test sets')
+        expect(saves).toEqual([JSON.stringify([saved[0], { name: 'tests', commands: ['npm test'] }])])
+        expect(shown(render())).toEqual(['site · when site/, docs/ · 2 commands:closed', 'tests · always · 1 command:open'])
+        tap(render(), 1)
+        expect(shown(render())).toEqual(['site · when site/, docs/ · 2 commands:closed', 'tests · always · 1 command:closed'])
+      }))
+    })
   })
 })
 
