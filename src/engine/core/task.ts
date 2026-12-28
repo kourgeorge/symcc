@@ -7,7 +7,7 @@ import { matchesPath } from './test-sets'
 import { depDone } from './archive'
 import { timelineEntry, withTimeline } from './timeline'
 import { createdLine, makeOrigin, type OriginInput } from './origin'
-import { endRun, keepAgentIds, refusedAsk } from './runs'
+import { endRun, grantedAgain, keepAgentIds, refusedAsk } from './runs'
 import { clean, shownPath } from './text'
 import { hideSecrets } from './secrets'
 
@@ -274,7 +274,7 @@ function allowGit(b: Board, id: string, now: string, dir: string): Board {
   const command = git.command.trim()
   const allow: GitAllow = { command }
   const allows = [...(t.git_allows ?? []).filter(a => a.command !== command), allow]
-  return patchTask(b, t.id, { status: 'todo', note: 'git command allowed; queued', git_allows: allows, timeline: withTimeline(t.timeline, now, ['git-allowed', gitAllowedLine(command)]) }, now, dir)
+  return patchTask(b, t.id, { status: 'todo', note: 'git command allowed; queued', git_allows: allows, ...(t.runs ? { runs: grantedAgain(t.runs) } : {}), timeline: withTimeline(t.timeline, now, ['git-allowed', gitAllowedLine(command)]) }, now, dir)
 }
 
 /** The owner allows a waiting task's file request: its files grow by them and it goes back to work, in one change. */
@@ -287,7 +287,7 @@ export function allowFiles(b: Board, id: string, now: string, dir: string = DATA
   if (bad.length) throw new Error(cantAllowText(t.id, bad, dir))
   const kept = cleanFiles(asked, dir)
   const added = kept.filter(f => !t.files.includes(f))
-  return patchTask(b, t.id, { status: 'todo', note: 'files allowed; queued', files: [...t.files, ...added], timeline: withTimeline(t.timeline, now, ['files-widened', filesAllowedLine(added.length ? added : kept)]) }, now, dir)
+  return patchTask(b, t.id, { status: 'todo', note: 'files allowed; queued', files: [...t.files, ...added], ...(t.runs ? { runs: grantedAgain(t.runs) } : {}), timeline: withTimeline(t.timeline, now, ['files-widened', filesAllowedLine(added.length ? added : kept)]) }, now, dir)
 }
 
 /** Why Allow refused a file request: `bad` can't be in a task's files. The task keeps waiting. */

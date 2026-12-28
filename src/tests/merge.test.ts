@@ -3968,6 +3968,34 @@ test("T-2123: after Don't allow on a file request or a git command, the lead's c
   }
 })
 
+test("T-2136: Allow after Don't allow on the same request keeps the same try: attempts 1, one run", async () => {
+  const cases = [
+    { ask: makeAsk('symcc', 'T-1 needs to change files outside its list: README.md. Allow them?', ISO, { files: ['README.md'] }), note: 'files outside its list', refused: 'files not allowed' },
+    { ask: makeAsk('symcc', 'T-1 wants to run git foo. Allow it?', ISO, { git: { command: 'git foo', reason: 'why' } }), note: 'a git command to allow', refused: 'git command not allowed' },
+  ]
+  for (const c of cases) {
+    try {
+      const w = await grantWorld(c.ask, c.note)
+      await refuseAskedFiles(w.$, 'T-1', true)
+      expect(find(await load(w.$), 'T-1')!.runs!.at(-1)!.ended_note).toBe(c.refused)
+      await allowAskedFiles(w.$, 'T-1', true)
+      const back = find(await load(w.$), 'T-1')!
+      expect(back.status).toBe('todo')
+      expect(back.runs!.at(-1)!.ended_note).toBe(c.note)
+      expect(selfRestart(back.runs!.at(-1))).toBe(true)
+      const { t } = await startedT1({ ...restartFields(back), files: back.files, git_allows: back.git_allows })
+      expect(t.status).toBe('doing')
+      expect(t.attempts).toBe(1)
+      expect(t.runs!.length).toBe(1)
+      expect(t.runs![0]!.restarts?.at(-1)?.why).toBe(c.note)
+    } finally {
+      S.driving = false
+      workers.clear()
+      cleanUp()
+    }
+  }
+})
+
 /** T-2112: what a host's followUp was sent: [agent id, text] */
 function followedInto(w: ReturnType<typeof world>, to: [string, string][]) {
   w.$.agents.followUp = async (id, text) => void to.push([id, text])

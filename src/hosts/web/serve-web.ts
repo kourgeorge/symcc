@@ -369,7 +369,8 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     newLink: async (t: string) => {
       gone.add(known)
       known = t
-      await writeWebLink(root, { ...(await readWebLink(root)), token: t, port: front.port })
+      // a one-off --port start keeps the saved port, as startup does (T-2135)
+      await writeWebLink(root, { ...(await readWebLink(root)), token: t, ...(o.port === undefined ? { port: front.port } : {}) })
       log(`a new link was made on the board; phones with the old link lose access: ${linkAt(t)}`)
       setTimeout(() => o.onLinks?.(), 0)
     },
