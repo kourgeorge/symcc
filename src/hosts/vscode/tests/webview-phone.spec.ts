@@ -699,8 +699,17 @@ test.skipIf(!canDraw)('T-2090: on a 390px touch phone every page and its main bl
 // T-2096: the pinned question dock, drawn as the webview draws it, in a chat as tall as a phone's screen
 type DockExports = { QuestionDock: (p: { asks: readonly unknown[]; pick: unknown; onPick: () => void; onSay: () => void; onTask: () => void }) => Renderable }
 test.skipIf(!existsSync(CHROME))('T-2096: on a phone the dock shows the whole question and the answer field, its choices a compact column that scrolls inside it', async () => {
-  // the dock's NeedBody shows a worker's report through the chat's module, whose assistant-ui needs a real React
-  mock.module(join(webview, 'chat.tsx'), () => ({ WorkerReport: () => null }))
+  // the dock's NeedBody shows a worker's report through the chat's module, which imports assistant-ui: stub that package
+  // (never chat.tsx itself, which chat.spec.ts loads for real in the same bun run)
+  const none = () => null
+  const parts = new Proxy({}, { get: () => none })
+  let at = '@assistant-ui/react'
+  try {
+    at = createRequire(join(webview, 'chat.tsx')).resolve(at)
+  } catch {
+    // not installed: the bare name
+  }
+  mock.module(at, () => ({ ActionBarPrimitive: parts, AssistantRuntimeProvider: none, ComposerPrimitive: parts, MessagePrimitive: parts, ThreadPrimitive: parts, useAui: none, useAuiState: none, useExternalStoreRuntime: none, useThreadViewportStore: none }))
   const { QuestionDock } = await loadWebview<DockExports>('question-dock.tsx')
   const nowMs = Date.now()
   const question = `Which of these should the worker do first, now that the tests are slow and the docs are stale? ${'Here is more about why it matters. '.repeat(4)}`.trim()
