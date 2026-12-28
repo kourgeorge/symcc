@@ -3330,6 +3330,84 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
         expect(renderToHtml(tree)).toMatch(/data-toc="kinds" aria-current="true"/)
       }))
     })
+
+    describe('T-2108: each test set is a fold of its own', () => {
+      const saved = [
+        { name: 'site', when: ['site/', 'docs/'], commands: ['sh website/tests/build-site.sh', 'sh scripts/lint.sh'] },
+        { name: 'unit', commands: ['npm test'] },
+      ]
+      /** SetsEdit drawn the way React would, its own hooks keeping their slots from one render to the next. */
+      const onSets = async (sets: { name: string; when?: string[]; commands: string[] }[], check: (render: () => Renderable, saves: string[]) => void) => {
+        await loadChat()
+        const { SetsEdit } = await import('../extension/webview/settings-controls')
+        const saves: string[] = []
+        hookSlots = []
+        const render = () => {
+          hookIndex = 0
+          // as the page does, a save becomes the sets the editor is handed
+          const tree = SetsEdit({ sets, onSave: v => void (saves.push(v), (sets = v ? JSON.parse(v) : [])) }) as Renderable
+          hookSlots!.length = hookIndex
+          return tree
+        }
+        try {
+          check(render, saves)
+        } finally {
+          hookSlots = null
+        }
+      }
+      /** Each set's fold in order: its title, open or closed. */
+      const folds = (tree: Renderable) => {
+        const out: VNode[] = []
+        findVNode(tree, v => (v.props.className === 'set-set-fold' && out.push(v), false))
+        return out
+      }
+      const shown = (tree: Renderable) => folds(tree).map(f => `${String(f.props.heading)}:${f.props.open ? 'open' : 'closed'}`)
+      const tap = (tree: Renderable, at: number) => {
+        const f = folds(tree)[at]!
+        ;(f.props.onOpenChange as (open: boolean) => void)(!f.props.open)
+      }
+      const press = (tree: Renderable, label: string) => (findVNode(tree, v => v.props.children === label && typeof v.props.onClick === 'function')!.props.onClick as () => void)()
+
+      test('two saved sets are two closed folds, each titled with its name and what runs it', () => onSets(saved, render => {
+        const tree = render()
+        expect(shown(tree)).toEqual(['site · when site/, docs/ · 2 commands:closed', 'unit · always · 1 command:closed'])
+        const html = renderToHtml(tree)
+        expect(html).toMatch(/<button type="button" class="section-toggle" aria-expanded="false"><span class="codicon codicon-chevron-right section-chevron" aria-hidden="true"><\/span><span class="section-title">site · when site\/, docs\/ · 2 commands<\/span><\/button>/)
+        expect(html).toMatch(/<div class="section-body" hidden><div class="set-edit">/)
+      }))
+
+      test('"Add a test set" adds an open fold titled "New set", with the problem line', () => onSets(saved, render => {
+        press(render(), 'Add a test set')
+        const tree = render()
+        expect(shown(tree)).toEqual(['site · when site/, docs/ · 2 commands:closed', 'unit · always · 1 command:closed', 'New set · always · no commands:open'])
+        expect(renderToHtml(tree)).toContain('Each set needs a name.')
+      }))
+
+      test('a set with no commands is open with the problem line; one saved so is open too', () => onSets(saved, render => {
+        const list = findVNode(folds(render())[1], v => v.props.noun === 'command')!
+        ;(list.props.onSave as (items: string[]) => void)([])
+        const tree = render()
+        expect(shown(tree)).toEqual(['site · when site/, docs/ · 2 commands:closed', 'unit · always · no commands:open'])
+        expect(renderToHtml(tree)).toContain('<p class="set-invalid" role="alert">Each set needs at least one command.</p>')
+      }).then(() => onSets([{ name: 'empty', commands: [] }], render => expect(shown(render())).toEqual(['empty · always · no commands:open']))))
+
+      test("a fold the owner opens stays open after a re-render, an edit, Cancel and Save", () => onSets(saved, (render, saves) => {
+        tap(render(), 1)
+        expect(shown(render())).toEqual(['site · when site/, docs/ · 2 commands:closed', 'unit · always · 1 command:open'])
+        press(render(), 'Add a test set')
+        press(render(), 'Cancel')
+        expect(shown(render())).toEqual(['site · when site/, docs/ · 2 commands:closed', 'unit · always · 1 command:open'])
+        // renamed and saved, the set keeps its fold
+        const name = findVNode(folds(render())[1], v => v.props['aria-label'] === 'The name of set 2')!
+        ;(name.props.onInput as (e: { target: { value: string } }) => void)({ target: { value: 'tests' } })
+        expect(shown(render())).toEqual(['site · when site/, docs/ · 2 commands:closed', 'tests · always · 1 command:open'])
+        press(render(), 'Save the test sets')
+        expect(saves).toEqual([JSON.stringify([saved[0], { name: 'tests', commands: ['npm test'] }])])
+        expect(shown(render())).toEqual(['site · when site/, docs/ · 2 commands:closed', 'tests · always · 1 command:open'])
+        tap(render(), 1)
+        expect(shown(render())).toEqual(['site · when site/, docs/ · 2 commands:closed', 'tests · always · 1 command:closed'])
+      }))
+    })
   })
 })
 
@@ -7195,6 +7273,25 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     expect(px(margin![1]!) + 6).toBeGreaterThanOrEqual(8)
     // the narrowest pane: the track on its own line, right-aligned, still ending over the header's end
     expect(css).toMatch(/@container lanes \(max-width: 380px\) \{[^@]*\.lane-track \{[^}]*flex-basis: 100%;[^}]*justify-content: flex-end;[^}]*padding-right: calc\(6px \+ var\(--lane-end\)\);/)
+  })
+
+  test("T-2124: a running lane's title and track are separate parts of its row, which a narrow pane stacks", async () => {
+    const html = await draw(lane())
+    const start = html.indexOf('<div class="row-line">')
+    const row = html.slice(start, html.indexOf('</button>', start))
+    // the title and the track are sibling parts of the row button: the narrow rule wraps the row and moves the track down
+    const title = row.indexOf('<span class="title">Fix it</span>')
+    const track = row.indexOf('<span class="lane-track"')
+    expect(title > 0 && track === title + '<span class="title">Fix it</span>'.length).toBe(true)
+    // a merged lane draws no track, so its row is never wrapped
+    expect(await draw(lane({ doneMs: nowMs }))).not.toContain('lane-track')
+    const now = await readFile(join(root, 'src/hosts/vscode/extension/webview/now.css'), 'utf8')
+    const head = '@container lanes (max-width: 600px) {'
+    const at = now.indexOf(head)
+    expect(at >= 0).toBe(true)
+    const narrow = now.slice(at + head.length)
+    expect(narrow).toMatch(/^[^@]*\.lanes-running \.row-line > \.row:has\(> \.lane-track\) \{[^}]*flex-wrap: wrap;/)
+    expect(narrow).toMatch(/^[^@]*\.lanes-running \.row-line > \.row > \.lane-track \{[^}]*order: 1;[^}]*flex-basis: 100%;[^}]*justify-content: flex-end;[^}]*padding-right: calc\(6px \+ var\(--lane-end\)\);/)
   })
 })
 
