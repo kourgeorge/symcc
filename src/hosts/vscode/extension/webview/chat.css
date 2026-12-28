@@ -376,6 +376,68 @@
   align-items: center;
   gap: 6px;
 }
+/* T-2142: the fold button at the right of the dock's head, and the one thin bar the folded dock is */
+.dock-fold,
+.dock-bar {
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-descriptionForeground, var(--dim));
+  font: inherit;
+  cursor: pointer;
+}
+.dock-fold {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+}
+.dock-fold:hover,
+.dock-bar:hover {
+  color: var(--vscode-foreground, inherit);
+  background: var(--vscode-list-hoverBackground, transparent);
+}
+.dock-fold:focus-visible,
+.dock-bar:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, currentColor);
+  outline-offset: -1px;
+}
+.dock-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px 0 10px;
+  border-left: 2px solid var(--vscode-focusBorder);
+  white-space: nowrap;
+  text-align: left;
+}
+.dock-bar > .note-who,
+.dock-bar > .dock-tab-id,
+.dock-bar > .task-ref,
+.dock-bar > .codicon {
+  flex: none;
+}
+.dock-bar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--vscode-foreground, inherit);
+}
+.question-dock[data-folded] {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.question-dock [hidden] {
+  display: none;
+}
 /* T-2096: the dock grows to fit its question up to its cap; then only the choices scroll, the question stays on top
    (a very long one scrolls in its own box) and the own-answer field stays at the bottom. Rows are full width. */
 .dock-body > .ask-title {
@@ -1125,6 +1187,22 @@ button.agent-btn:focus-visible {
   }
   .agents-strip {
     padding: 4px 8px 0;
+  }
+  /* T-2142: the open dock leaves the chat log most of the screen (it scrolls inside); folded it is one thin line */
+  .question-dock {
+    max-height: 45vh;
+    max-height: 45dvh;
+    padding: 4px 8px;
+  }
+  .question-dock[data-folded] {
+    padding: 2px 8px;
+  }
+  .dock-fold {
+    width: 32px;
+    height: 32px;
+  }
+  .dock-bar {
+    height: 32px;
   }
   /* T-2019: a compact box on a phone; page.html's maximum-scale=1 keeps the browser from zooming in on the 14px text */
   .composer {
