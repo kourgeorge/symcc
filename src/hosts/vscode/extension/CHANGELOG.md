@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.2
+
+- Carries symcc 0.8.2 (see symcc's CHANGELOG).
+- **Header**: one header row, the title above the chat and the tabs on the right (T-2128).
+- **Chat**: the question dock folds and unfolds (T-2142).
+- **Requests**: Allow after Don't allow on the same request keeps the same try (T-2136).
+- **Web board**: the symcc icon on the browser tab and the title `symcc | <project name>` (T-2126, T-2127); file
+  links say "View", or show disabled when unreachable (T-2134); a logo double click plays the sound on the phone
+  (T-2133); a New link button on the laptop browser too (T-2137), which keeps a `--port` board's port (T-2135);
+  `/symcc html` and `/symcc-stats html` open on the phone (T-2138); command answers drop "here" and keyboard hints
+  (T-2140) and come in a narrow form (T-2141); `/symcc-web stop` and `/symcc-update` are refused (T-2139).
+
 ## 0.8.1
 
 - Carries symcc 0.8.1 (see symcc's CHANGELOG).

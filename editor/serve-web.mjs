@@ -7,7 +7,7 @@ import { closeSync, mkdirSync, openSync, realpathSync } from "node:fs";
 import { chmod, readFile as readFile3, realpath as realpath2, rename as rename2, unlink, writeFile as writeFile2 } from "node:fs/promises";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { delimiter, dirname as dirname2, join as join2, resolve as resolve2, sep as sep2 } from "node:path";
+import { basename, delimiter, dirname as dirname2, join as join2, resolve as resolve2, sep as sep2 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // extension/src/engine.ts
@@ -170,10 +170,12 @@ var BOUND_CLOSED = boundClosed("vscode");
 
 // ../web/web-front.ts
 function reportPageIn(root) {
+  const pages = ["board.html", "stats.html"].map((f) => join(root, ".symcc", f));
   return async (file) => {
     try {
       const real = await realpath(resolve(root, file));
-      if (!real.startsWith(join(root, ".symcc", "reports") + sep) || extname(real) !== ".html") return null;
+      const ok = pages.includes(real) || real.startsWith(join(root, ".symcc", "reports") + sep) && extname(real) === ".html";
+      if (!ok) return null;
       return await readFile(real, "utf8");
     } catch {
       return null;
@@ -233,6 +235,7 @@ var MAX_POST = 1024 * 1024;
 var EDITOR_ONLY = /* @__PURE__ */ new Set(["log", "open-settings", "choose-symcc", "update-symcc", "providers-set", "api-key"]);
 var BOUND_ONLY = /* @__PURE__ */ new Set(["editor-setting", "agents-set", "proxy"]);
 var attr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var tabTitle = (project) => project?.trim() ? `symcc | ${project.trim()}` : "symcc";
 function proxyBlank(m) {
   if (m.type === "editor") return { ...m, settings: { ...m.settings, proxy: "" } };
   const n = m;
@@ -336,6 +339,7 @@ function cookie(req, name) {
 var newToken = () => randomBytes(24).toString("hex");
 async function startWebFront(backend, o) {
   const webview = resolve(o.webview);
+  const icon = resolve(o.icon ?? join(webview, "..", "..", "website", "media", "favicon.svg"));
   let token = o.token ?? newToken();
   const log = o.log ?? ((line) => process.stderr.write(`symcc web: ${line}
 `));
@@ -674,6 +678,10 @@ async function startWebFront(backend, o) {
       const nonce = randomBytes(16).toString("base64");
       let html = o.page.replaceAll("{{NONCE}}", nonce).replaceAll("{{TOKEN}}", token);
       if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-bound="${attr(o.bound.folder)}"${o.bound.client === "claude" ? ' data-bound-client="claude"' : ""} data-closed="${attr(boundClosed(o.bound.client))}">`);
+      if (o.project?.trim()) {
+        const title = attr(tabTitle(o.project));
+        html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`).replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-title="${title}">`);
+      }
       if (o.poll || tunneled) html = html.replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-poll="1">`);
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
       return send(res, 200, html, "text/html; charset=utf-8", {
@@ -692,6 +700,10 @@ async function startWebFront(backend, o) {
       if (!file.startsWith(webview + sep) || !type) return send(res, 404, "not found\n");
       const body = await readFile(file).catch(() => void 0);
       return body ? send(res, 200, body, type) : send(res, 404, "not found\n");
+    }
+    if (req.method === "GET" && url2.pathname === "/favicon.svg") {
+      const body = await readFile(icon).catch(() => void 0);
+      return body ? send(res, 200, body, "image/svg+xml") : send(res, 404, "not found\n");
     }
     if (req.method === "GET" && url2.pathname === "/events") {
       if (!clientId) return send(res, 400, "no client\n");
@@ -1325,7 +1337,7 @@ async function startWebServer(o) {
     newLink: async (t) => {
       gone.add(known);
       known = t;
-      await writeWebLink(root, { ...await readWebLink(root), token: t, port: front.port });
+      await writeWebLink(root, { ...await readWebLink(root), token: t, ...o.port === void 0 ? { port: front.port } : {} });
       log(`a new link was made on the board; phones with the old link lose access: ${linkAt(t)}`);
       setTimeout(() => o.onLinks?.(), 0);
     }
@@ -1339,6 +1351,8 @@ async function startWebServer(o) {
     ...token2 !== void 0 ? { token: token2 } : {},
     // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
     notified: join2(root, ".symcc", "notified.json"),
+    // T-2126: the project's folder name in each tab's title, as the board's own title shows it
+    project: basename(root),
     log
   });
   const saved = o.port === void 0 || o.token === void 0 ? await readWebLink(root) : {};

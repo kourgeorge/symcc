@@ -3529,6 +3529,7 @@ function parseScout(name, text, table) {
   const agents = cleanAgents(meta2.agents);
   const base = { name: meta2.name || name, ...agents ? { agents } : {}, model: meta2.model || void 0, prompt };
   if (meta2.summary?.trim()) base.summary = meta2.summary.trim();
+  if ((meta2.orgmem ?? "").trim().toLowerCase() === "edit") base.orgmem = "edit";
   const projects = scoutProjectNames(meta2.projects);
   if (projects.length) base.projects = projects;
   const badProjects = table ? scoutProjectsError(projects, table) : "";
@@ -3774,6 +3775,51 @@ ${reportPart(answer)}
 
 A scout's finding is a rough idea, not a ready task. Before you add a task from it, write it properly: the files it may change, a "Done when" line that names the test, the role and kind; read the code it points at to check the scout is right. If you cannot, put it in the backlog and say it needs a design, or add an investigation. Then tell the owner what matters, or ignore it.${note2}`;
 }
+var SCOUT_ORG_MEM_CHANGES_MAX = 10;
+var CHANGES_HEAD = /^\s*(?:#+\s*)?\**\s*org-mem changes\s*:?\s*\**\s*:?\s*$/i;
+var REMOVE_LINE = /^remove\s+(?:note\s+)?#(\d+)\b/i;
+var REPLACE_LINE = /^replace\s+(?:note\s+)?#(\d+)\s+with\s+["“](.+?)["”]\s*(?:[—–(:-].*)?$/i;
+function parseOrgMemChanges(answer) {
+  const lines = (answer ?? "").split("\n");
+  let at2 = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (CHANGES_HEAD.test(lines[i])) {
+    at2 = i;
+    break;
+  }
+  if (at2 < 0) return [];
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const raw of lines.slice(at2 + 1)) {
+    if (!raw.trim()) continue;
+    const item = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(raw);
+    if (!item) break;
+    const body = item[1].trim().replace(/^`(.*)`$/, "$1");
+    const rm2 = REMOVE_LINE.exec(body);
+    const rp = rm2 ? null : REPLACE_LINE.exec(body);
+    const n = Number((rm2 ?? rp)?.[1]);
+    if (!(n > 0) || seen.has(n)) continue;
+    const text = rp?.[2]?.trim();
+    if (rp && !text) continue;
+    seen.add(n);
+    out.push(rp ? { action: "replace", n, text } : { action: "remove", n });
+    if (out.length >= SCOUT_ORG_MEM_CHANGES_MAX) break;
+  }
+  return out;
+}
+function orgMemEditPart(list2) {
+  return [
+    "You may change org-mem yourself (this scout has `orgmem: edit`): remove a note, or replace its text. To do it, end your report with this block, one change per line (only remove and replace):",
+    "",
+    "org-mem changes:",
+    "- remove #12",
+    '- replace #45 with "the new text, at most 100 characters"',
+    "",
+    "The numbers are the ones in the list below (org-mem as it is now). After your run symcc applies each change with the same checks as the lead's orgmem tool (100 characters, no duplicates); a note that changed in the meantime is skipped. Every change can be undone by the lead. New notes and topic changes stay suggestions for the lead: write them in your report, not in the block. No changes: leave the block out.",
+    "",
+    "Org-mem now:",
+    list2.trim() || "(empty)"
+  ].join("\n");
+}
 var OUTCOMES = ["found", "nothing", "stopped", "error", "refusal", "not started"];
 var SCOUT_RUNS_KEPT = 50;
 var scoutRunsFile = (scout, name = DEFAULT_NAME) => `${namesFor(name).scouts}/${scout}.runs.json`;
@@ -3850,9 +3896,11 @@ var orgMemFile = (dir) => `${dir}/${ORG_MEM_FILE_NAME}`;
 var ORG_MEM_MAX_LINES = 60;
 var LEARNED_MAX = 3;
 var LEARNED_LINE_CHARS = 100;
+var tooLong = (n, label2) => `${label2} is ${n} characters; the limit is ${LEARNED_LINE_CHARS}: shorten it and put the rest in details`;
 var orgMemDetailsDir = (dir) => `${dir}/org-mem`;
 var orgMemDetailsFile = (dir, text) => `${orgMemDetailsDir(dir)}/${orgMemNoteKey(text)}.md`;
 var cleanDetails = (raw) => typeof raw === "string" ? hideSecrets(raw.replace(/\r\n?/g, "\n").split("\n").map((l) => l.trimEnd()).join("\n").replace(/^\n+|\n+$/g, "")) : "";
+var TOPICS_UNREADABLE = "org-mem-topics.json can't be read: its file patterns are ignored.";
 var SUGGESTION_SHOW_CHARS = 400;
 var DEBRIEF_TEXT = `Before you finish: is there a fact from this task that would help other agents on other tasks in this project? For example: how to test or check something quickly, a trap or a refusal and the way around it, where something lives, a workflow step that wasted time and what works instead, or a rule in the notes above that turned out wrong. Suggest 0-${LEARNED_MAX}, under "Suggested for org-mem:", each one short plain sentence (at most ~20 words) that is true beyond this task, not already in the org-mem notes above (not even in other words), with no task ids, file contents or secrets. If a line of your role's checklist ("Your role" in your prompt) was wrong, missing or wasted time on this task, you may also suggest one edit to it in the same list (it counts in the same limit), one line at a time, as: checklist <role>: add "<line>" | checklist <role>: replace "<old line>" with "<new line>" | checklist <role>: remove "<line>". The lead decides what goes in. Most tasks have nothing to add: then answer "none". Answer only; change no files and run nothing.`;
 var DEBRIEF_MS = 3 * 6e4;
@@ -3926,7 +3974,30 @@ var headAndDetails = (s) => {
   const at2 = s.indexOf("\n");
   return at2 < 0 ? { head: s, details: "" } : { head: s.slice(0, at2), details: s.slice(at2 + 1) };
 };
+var plainLesson = (line) => line.replace(/^\s*[-*•]?\s*(?:\d{4}-\d{2}-\d{2}\s*:)?\s*/, "");
+function lessonOf(line) {
+  const m = /^\s*[-*•]?\s*\d{4}-\d{2}-\d{2}(?!\s*:)\s+/.exec(line);
+  if (!m) return plainLesson(line);
+  const rest = line.slice(m[0].length);
+  const t = /^\[([^\]\n]{1,40})\]\s+/.exec(rest);
+  return t && cleanTopic(t[1]) ? rest.slice(t[0].length) : rest;
+}
 var wordsOf = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+var NEGATION = /\b(?:not|no|never|none|nor|cannot|avoid|without|instead|t)\b/g;
+var negations = (words) => (words.match(NEGATION) ?? []).length;
+function sameLesson(a, b) {
+  const x = wordsOf(lessonOf(a));
+  const y = wordsOf(lessonOf(b));
+  if (!x || !y) return false;
+  if (x === y) return true;
+  if (negations(x) !== negations(y)) return false;
+  if (Math.min(x.length, y.length) >= 20 && (x.includes(y) || y.includes(x))) return true;
+  const xs = new Set(x.split(" "));
+  const ys = new Set(y.split(" "));
+  if (xs.size < 3 || ys.size < 3) return false;
+  const both = [...xs].filter((w) => ys.has(w)).length;
+  return both / (/* @__PURE__ */ new Set([...xs, ...ys])).size >= 0.8;
+}
 var orgMemLines = (guide) => String(guide ?? "").split("\n").map((l) => l.trimEnd()).filter((l) => l.trim());
 function debriefLines(answer) {
   const split = splitLearned(answer);
@@ -3967,10 +4038,73 @@ function cleanTopic(raw) {
   return s && s.length <= TOPIC_MAX_CHARS && /^[a-z0-9][a-z0-9 ·-]*$/.test(s) ? s : "";
 }
 var BAD_TOPIC = `a topic is a short name: lower case letters, digits, spaces, "\xB7" and "-", at most ${TOPIC_MAX_CHARS} characters`;
+var orgMemLine = (date, text, topic) => `- ${date ? `${date} ` : ""}[${topic}] ${text}`;
+function cleanNote(raw) {
+  const s = String(raw ?? "").replace(/\s+/g, " ").trim().replace(/^(?:[-*•+]|\d+[.)])\s+/, "").replace(/^T-\d+\s+/, "");
+  return cleanLearned([plainLesson(s)])[0] ?? "";
+}
+function findOrgMemNote(guide, which) {
+  const notes = orgMemNotes(guide);
+  const num2 = typeof which === "number" ? which : /^\s*#?\d+\s*$/.test(String(which)) ? Number(String(which).replace(/\D/g, "")) : NaN;
+  if (!Number.isNaN(num2)) return notes.find((x) => x.n === num2) ?? null;
+  const w = wordsOf(lessonOf(String(which ?? "")));
+  if (!w) return null;
+  const same2 = notes.find((x) => wordsOf(x.text) === w);
+  if (same2) return same2;
+  const near = notes.filter((x) => sameLesson(x.text, String(which)));
+  return near.length === 1 ? near[0] : null;
+}
+function orgMemRemove(guide, which) {
+  const note2 = findOrgMemNote(guide, which);
+  if (!note2) return { text: String(guide ?? ""), removed: null };
+  return deleteOrgMemNote(guide, note2.n, note2.text);
+}
+function orgMemReplace(guide, which, by, date, topic) {
+  const text = String(guide ?? "");
+  const old = findOrgMemNote(guide, which);
+  if (!old) return { text, old: null, now: "", topic: "", why: "no such note" };
+  const s = cleanNote(by);
+  if (!s) return { text, old, now: "", topic: old.topic, why: "the new note is empty, looks secret or is file contents" };
+  if (s.length > LEARNED_LINE_CHARS) return { text, old, now: "", topic: old.topic, why: tooLong(s.length, "the new note") };
+  const t = topic === void 0 ? old.topic : cleanTopic(topic);
+  if (!t) return { text, old, now: s, topic: old.topic, why: BAD_TOPIC };
+  const twin = orgMemNotes(guide).find((x) => x.n !== old.n && sameLesson(x.text, s));
+  if (twin) return { text, old, now: s, topic: t, why: `the new note repeats note ${twin.n} ("${twin.text}")` };
+  return { text: setLine(text, old.n, orgMemLine(date, s, t)), old, now: s, topic: t };
+}
+function setLine(text, n, line) {
+  const raw = text.split("\n");
+  let seen = 0;
+  const at2 = raw.findIndex((l) => l.trim() && ++seen === n);
+  if (at2 >= 0) raw[at2] = line;
+  return raw.join("\n");
+}
 function orgMemTopics(notes) {
   const counts = /* @__PURE__ */ new Map();
   for (const x of notes) counts.set(x.topic, (counts.get(x.topic) ?? 0) + 1);
   return [...counts].map(([topic, count2]) => ({ topic, count: count2 })).sort((a, b) => b.count - a.count || a.topic.localeCompare(b.topic));
+}
+function orgMemList(guide, file, o = {}) {
+  const notes = [...orgMemNotes(guide)].reverse();
+  const topics = o.topics ?? {};
+  const broken = o.topicsProblem ? `
+${TOPICS_UNREADABLE} Why: ${o.topicsProblem}.` : "";
+  const orphans = Object.keys(topics).filter((t) => !notes.some((x) => x.topic === t));
+  const patterns = orphans.length ? `
+Topics with files but no notes: ${orphans.map((t) => `${t} (files: ${topics[t].join(", ")})`).join(", ")}` : "";
+  const strays = (o.strays ?? []).map((x) => `
+Details files with no note: ${x.file} (first line: ${x.first.length > 80 ? `${x.first.slice(0, 79)}\u2026` : x.first})`).join("");
+  const strayHint = strays ? "\n(A headline edited by hand loses its details file: give the note that text again with replace and details, or delete the file.)" : "";
+  if (!notes.length) return `${file} has no notes yet (at most ${ORG_MEM_MAX_LINES}).${patterns}${broken}${strays}${strayHint}`;
+  const details = (x) => {
+    const d = o.details?.(x.text);
+    return d ? ` (details: ${plural(d.length, "character")})` : "";
+  };
+  return [
+    `${file}: ${orgMemCount(notes.length)} (at most ${ORG_MEM_MAX_LINES}), oldest first:`,
+    ...notes.map((x) => `#${x.n} ${x.date ? `${x.date} ` : ""}[${x.topic}] ${x.text}${details(x)}`),
+    `Topics (${orgMemTopics(notes).length}): ${orgMemTopics(notes).map((x) => `${x.topic} ${x.count}${topics[x.topic] ? ` (files: ${topics[x.topic].join(", ")})` : ""}`).join(", ")}${patterns}${broken}${strays}${strayHint}`
+  ].join("\n");
 }
 var orgMemProjectWord = (name) => String(name ?? "").toLowerCase().replace(/[._]/g, "-");
 function orgMemForProjects(guide, all, keep) {
@@ -3998,6 +4132,7 @@ ${lines.join("\n")}${where}
 }
 var ORG_MEM_TITLE = "Organizational memory (org-mem)";
 var ORG_MEM_EMPTY = "No notes yet.";
+var orgMemCount = (n) => plural(n, "note");
 var ORG_MEM_ALL = "all";
 var orgMemAbout = (file) => `Notes for the agents: symcc puts ${file} (at most ${ORG_MEM_MAX_LINES} lines) into every new worker's, checker's and scout's prompt. Agents may suggest notes right after they hand back a task (one short follow-up question); the lead decides what goes in. You may edit the file by hand too. A note may have longer details: open it to read them (the lead changes them).`;
 var NOTE_FRONT = /^\s*(?:[-*•]\s+)?(\d{4}-\d{2}-\d{2})\s*(:?)\s*/;
@@ -4020,6 +4155,16 @@ function orgMemNoteKey(text) {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
   return h.toString(16).padStart(8, "0").slice(0, 6);
+}
+function deleteOrgMemNote(guide, n, expect, key) {
+  const text = String(guide ?? "");
+  const note2 = orgMemNotes(text).find((x) => x.n === n);
+  if (!note2 || expect !== void 0 && note2.text !== expect || key !== void 0 && orgMemNoteKey(note2.text) !== key.toLowerCase()) return { text, removed: null };
+  const raw = text.split("\n");
+  let seen = 0;
+  const at2 = raw.findIndex((l) => l.trim() && ++seen === n);
+  raw.splice(at2, 1);
+  return { text: raw.join("\n"), removed: note2 };
 }
 var orgMemNoteHead = (x) => `#${x.n} \xB7 ${x.date || "written by hand"}`;
 var ORG_MEM_NEWEST = 3;
@@ -6602,6 +6747,10 @@ function pickMove(before, after, isNothing2) {
   return null;
 }
 
+// ../../engine/core/chat-text.ts
+var CHAT_MAX = 3500;
+var CHAT_LINE_MAX = CHAT_MAX - 60;
+
 // ../../engine/core/banner.ts
 function versionOf(text) {
   try {
@@ -7874,8 +8023,8 @@ var ROLES = {
     if (typeof tools === "string") return tools;
     const agents = cleanAgents(a.agents);
     const model = typeof a.model === "string" ? a.model.trim() : "";
-    const tooLong = typeof a.checklist === "string" ? checklistLengthError(a.checklist) : "";
-    if (tooLong) return tooLong;
+    const tooLong2 = typeof a.checklist === "string" ? checklistLengthError(a.checklist) : "";
+    if (tooLong2) return tooLong2;
     return { description, ...agents ? { agents } : {}, ...model ? { model } : {}, skills: listOf(a.skills) ?? [], ...tools.length ? { tools } : {}, ...codeOf(a.code) === false ? { code: false } : {}, prompt: typeof a.checklist === "string" ? a.checklist : "" };
   },
   edited(cur2, a, description) {
@@ -7885,8 +8034,8 @@ var ROLES = {
     const model = typeof a.model === "string" ? a.model.trim() : cur2.model ?? "";
     const skills = a.skills === void 0 ? cur2.skills : listOf(a.skills) ?? cur2.skills;
     const prompt = typeof a.checklist === "string" ? a.checklist : cur2.prompt;
-    const tooLong = prompt.trim() !== cur2.prompt.trim() ? checklistLengthError(prompt) : "";
-    if (tooLong) return tooLong;
+    const tooLong2 = prompt.trim() !== cur2.prompt.trim() ? checklistLengthError(prompt) : "";
+    if (tooLong2) return tooLong2;
     const prose = codeOf(a.code) ?? cur2.code ?? true;
     return { description, ...agents ? { agents } : {}, ...model ? { model } : {}, skills, ...tools.length ? { tools } : {}, ...cur2.off ? { off: true } : {}, ...prose === false ? { code: false } : {}, prompt };
   },
@@ -9212,6 +9361,12 @@ async function readDetails(host, text) {
     return "";
   }
 }
+async function writeDetails(host, text, details) {
+  await host.run(["mkdir", "-p", path(orgMemDetailsDir(S.N.dir))]).catch(() => void 0);
+  await safeWrite(host, path(orgMemDetailsFile(S.N.dir, text)), `${details}
+`, "an org-mem note's details");
+}
+var dropDetails = (host, text) => removeFile(host, path(orgMemDetailsFile(S.N.dir, text))).catch(() => void 0);
 async function readTopicsFile(host) {
   const file = path(orgMemTopicsFile(S.N.dir));
   let text;
@@ -9286,6 +9441,108 @@ async function onDoneOrDropped(events, host) {
   for (const [id, lines] of told2) tellLead(host, suggestedText(id, lines, toolName("orgmem")), { kind: "done" });
 }
 onTaskEvent(onDoneOrDropped);
+async function removeNote(host, old, which, save) {
+  const r = orgMemRemove(old, which);
+  if (!r.removed) return { ...r, details: "" };
+  const details = await readDetails(host, r.removed.text);
+  await save(r.text);
+  await dropDetails(host, r.removed.text);
+  return { ...r, details };
+}
+async function replaceNote(host, old, which, by, date, save, topic, given) {
+  const r = orgMemReplace(old, which, by, date, topic);
+  if (r.why) return { ...r, before: "", details: "" };
+  const before = await readDetails(host, r.old.text);
+  const details = typeof given === "string" ? cleanDetails(given) : before;
+  if (details && (details !== before || r.now !== r.old.text)) await writeDetails(host, r.now, details);
+  await save(r.text);
+  if (r.now !== r.old.text || !details) await dropDetails(host, r.old.text);
+  return { ...r, before, details };
+}
+var UNDO_KEEP = 100;
+var undoFile = () => `${S.N.dir}/org-mem-undo.json`;
+async function readUndo(host) {
+  try {
+    const x = JSON.parse(await host.fs.read(path(undoFile())));
+    return Array.isArray(x) ? x.filter((e) => !!e && typeof e === "object" && typeof e.id === "string" && typeof e.line === "string") : [];
+  } catch {
+    return [];
+  }
+}
+var saveUndo = (host, list2) => safeWrite(host, path(undoFile()), `${JSON.stringify(list2.slice(-UNDO_KEEP), null, 1)}
+`, "org-mem's undo log");
+var quote2 = (t) => `"${t.length > 100 ? `${t.slice(0, 99)}\u2026` : t}"`;
+async function orgMemForScout(host) {
+  if (!S.root) return null;
+  const { text, problem } = await readGuideFile(host);
+  if (problem) return null;
+  return { notes: orgMemNotes(text), list: orgMemList(text, orgMemFile(S.N.dir)) };
+}
+async function applyScoutOrgMemChanges(host, by, atStart, changes) {
+  const applied = [];
+  const skipped = [];
+  if (!S.root || !changes.length) return { applied, skipped };
+  const file = orgMemFile(S.N.dir);
+  const save = (text) => safeWrite(host, path(file), text, "the organizational memory (org-mem)");
+  await oneAtATime(file, async () => {
+    const read = await readGuideFile(host);
+    const problem = read.problem;
+    let guide = read.text;
+    if (problem) {
+      skipped.push(`all ${changes.length} (${file} can't be read: ${problem})`);
+      return;
+    }
+    const log = await readUndo(host);
+    let next = log.reduce((m, e) => Math.max(m, Number(/^u(\d+)$/.exec(e.id)?.[1] ?? 0)), 0);
+    const date = now().slice(0, 10);
+    const made = [];
+    for (const c of changes) {
+      const was = atStart.find((x) => x.n === c.n);
+      if (!was) {
+        skipped.push(`#${c.n} (no such note when it started)`);
+        continue;
+      }
+      const cur2 = orgMemNotes(guide).find((x) => x.text === was.text);
+      if (!cur2) {
+        skipped.push(`#${c.n} ${quote2(was.text)} (changed since it started)`);
+        continue;
+      }
+      const line = orgMemLines(guide)[cur2.n - 1] ?? "";
+      if (c.action === "remove") {
+        const r = await removeNote(host, guide, cur2.n, save);
+        if (!r.removed) {
+          skipped.push(`#${c.n} ${quote2(was.text)} (not found)`);
+          continue;
+        }
+        guide = r.text;
+        made.push({ id: `u${++next}`, at: now(), by, action: "remove", n: cur2.n, line, text: cur2.text, ...r.details ? { details: r.details } : {} });
+        applied.push(`removed #${c.n} ${quote2(cur2.text)} [undo u${next}]`);
+      } else {
+        if (c.text.trim() === cur2.text) {
+          skipped.push(`#${c.n} (the new text is the same)`);
+          continue;
+        }
+        const r = await replaceNote(host, guide, cur2.n, c.text, date, save);
+        if (r.why) {
+          skipped.push(`#${c.n} ${quote2(was.text)} (${r.why})`);
+          continue;
+        }
+        guide = r.text;
+        made.push({ id: `u${++next}`, at: now(), by, action: "replace", n: cur2.n, line, text: cur2.text, now: r.now, ...r.before ? { details: r.before } : {} });
+        applied.push(`replaced #${c.n} ${quote2(cur2.text)} \u2192 ${quote2(r.now)} [undo u${next}]`);
+      }
+    }
+    if (made.length) await saveUndo(host, [...log, ...made]);
+  });
+  return { applied, skipped };
+}
+function scoutOrgMemNews(by, r) {
+  if (!r.applied.length && !r.skipped.length) return null;
+  const done = r.applied.length ? `${by} ${r.applied.join(", ")}` : `${by} changed nothing in org-mem`;
+  const skip = r.skipped.length ? `; skipped: ${r.skipped.join(", ")}` : "";
+  const undo = r.applied.length ? ` To put one back: ${toolName("orgmem")} action "undo" which "<id>".` : "";
+  return `Org-mem: ${done}${skip}.${undo}`;
+}
 
 // ../../engine/app/limits.ts
 async function stoppedBySymcc(host, agentId, end2) {
@@ -12779,16 +13036,21 @@ async function queueScout(host, s, misses = 0, byHand = false) {
   st.running = true;
   await publish(host, b);
   const open = b.tasks.filter((t) => OPEN.includes(t.status) || t.status === "backlog").map((t) => `${t.id} ${t.title}${t.status === "backlog" ? " (backlog)" : ""}`);
-  const prompt = scoutPrompt({ scout: s.name, root: S.root, instructions: s.prompt, open, closed: recentClosed(b.tasks), lastReport, lastRun, name: S.N.name, guide: await orgMemText(host, s.projects), projects: scoutProjectTable(s.projects, S.projects) });
+  const mem = s.orgmem === "edit" ? await orgMemForScout(host).catch(() => null) : null;
+  const instructions = mem ? `${s.prompt.trimEnd()}
+
+${orgMemEditPart(mem.list)}` : s.prompt;
+  const prompt = scoutPrompt({ scout: s.name, root: S.root, instructions, open, closed: recentClosed(b.tasks), lastReport, lastRun, name: S.N.name, guide: await orgMemText(host, s.projects), projects: scoutProjectTable(s.projects, S.projects) });
   if (!await drivesHere(host)) {
     st.running = false;
     await load(host).then((x) => publish(host, x)).catch(() => void 0);
     return scoutWhyNot(st, { driving: false, gitOk: true, mode: modeOf(b), on: true }, S.N.name);
   }
   const spawn4 = startAgent(host, { kind: "scout", prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...s.agents ? { agents: s.agents } : {}, ...namedModel(s.model) ? { model: namedModel(s.model) } : {} }, () => drivesHere(host));
-  return { started: scoutStarted(host, s, st, spawn4, lastRun, misses, byHand) };
+  return { started: scoutStarted(host, s, st, spawn4, lastRun, misses, byHand, mem?.notes) };
 }
-async function scoutStarted(host, s, st, spawn4, lastRun, misses, byHand) {
+var orgMemAtStart = /* @__PURE__ */ new Map();
+async function scoutStarted(host, s, st, spawn4, lastRun, misses, byHand, memNotes) {
   let agentId;
   try {
     const spawned = await spawn4;
@@ -12823,6 +13085,7 @@ async function scoutStarted(host, s, st, spawn4, lastRun, misses, byHand) {
   runBefore.set(agentId, lastRun);
   runStarted.set(agentId, Date.now());
   scoutRuns.set(agentId, s.name);
+  if (memNotes) orgMemAtStart.set(agentId, memNotes);
   await load(host).then((b) => publish(host, b)).catch(() => void 0);
   return "";
 }
@@ -12893,6 +13156,8 @@ async function scoutFinished(host, agentId, answer, end2 = false, tokens) {
   const reason = stoppedRun || end2 === true ? "aborted" : end2 === false ? "answer" : end2.reason;
   const name = scoutRuns.get(agentId);
   scoutRuns.delete(agentId);
+  const memAtStart = orgMemAtStart.get(agentId);
+  orgMemAtStart.delete(agentId);
   const started2 = runStarted.get(agentId);
   runStarted.delete(agentId);
   const endMs = Date.now();
@@ -12923,7 +13188,12 @@ async function scoutFinished(host, agentId, answer, end2 = false, tokens) {
     await saveScoutMemory(host).catch(() => void 0);
   }
   await load(host).then((b) => publish(host, b)).catch(() => void 0);
-  const msg = scoutLeadMessage(name, answer, st?.paused === true, reportFile2);
+  const changes = memAtStart ? parseOrgMemChanges(answer) : [];
+  const memNews = changes.length ? scoutOrgMemNews(name, await applyScoutOrgMemChanges(host, name, memAtStart, changes).catch((e) => ({ applied: [], skipped: [`all (${String(e?.message ?? e).slice(0, 200)})`] }))) : null;
+  const report = scoutLeadMessage(name, answer, st?.paused === true, reportFile2);
+  const msg = report && memNews ? `${memNews}
+
+${report}` : report ?? memNews;
   if (msg) {
     const at2 = now();
     heard.scouts[name] = at2;
@@ -15406,10 +15676,12 @@ var notInClaude = (command) => `${command} is not in Claude Code's web board: ty
 
 // ../web/web-front.ts
 function reportPageIn(root) {
+  const pages = ["board.html", "stats.html"].map((f) => join2(root, ".symcc", f));
   return async (file) => {
     try {
       const real = await realpath(resolve(root, file));
-      if (!real.startsWith(join2(root, ".symcc", "reports") + sep) || extname(real) !== ".html") return null;
+      const ok = pages.includes(real) || real.startsWith(join2(root, ".symcc", "reports") + sep) && extname(real) === ".html";
+      if (!ok) return null;
       return await readFile3(real, "utf8");
     } catch {
       return null;
@@ -15469,6 +15741,7 @@ var MAX_POST = 1024 * 1024;
 var EDITOR_ONLY = /* @__PURE__ */ new Set(["log", "open-settings", "choose-symcc", "update-symcc", "providers-set", "api-key"]);
 var BOUND_ONLY = /* @__PURE__ */ new Set(["editor-setting", "agents-set", "proxy"]);
 var attr = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+var tabTitle = (project) => project?.trim() ? `symcc | ${project.trim()}` : "symcc";
 function proxyBlank(m) {
   if (m.type === "editor") return { ...m, settings: { ...m.settings, proxy: "" } };
   const n = m;
@@ -15572,6 +15845,7 @@ function cookie(req, name) {
 var newToken = () => randomBytes(24).toString("hex");
 async function startWebFront(backend, o) {
   const webview = resolve(o.webview);
+  const icon = resolve(o.icon ?? join2(webview, "..", "..", "website", "media", "favicon.svg"));
   let token = o.token ?? newToken();
   const log = o.log ?? ((line) => process.stderr.write(`symcc web: ${line}
 `));
@@ -15910,6 +16184,10 @@ async function startWebFront(backend, o) {
       const nonce = randomBytes(16).toString("base64");
       let html = o.page.replaceAll("{{NONCE}}", nonce).replaceAll("{{TOKEN}}", token);
       if (o.bound) html = html.replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-bound="${attr(o.bound.folder)}"${o.bound.client === "claude" ? ' data-bound-client="claude"' : ""} data-closed="${attr(boundClosed(o.bound.client))}">`);
+      if (o.project?.trim()) {
+        const title = attr(tabTitle(o.project));
+        html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`).replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-title="${title}">`);
+      }
       if (o.poll || tunneled) html = html.replace(/<body\b([^>]*)>/, (_, a) => `<body${a} data-poll="1">`);
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
       return send(res, 200, html, "text/html; charset=utf-8", {
@@ -15928,6 +16206,10 @@ async function startWebFront(backend, o) {
       if (!file.startsWith(webview + sep) || !type) return send(res, 404, "not found\n");
       const body = await readFile3(file).catch(() => void 0);
       return body ? send(res, 200, body, type) : send(res, 404, "not found\n");
+    }
+    if (req.method === "GET" && url2.pathname === "/favicon.svg") {
+      const body = await readFile3(icon).catch(() => void 0);
+      return body ? send(res, 200, body, "image/svg+xml") : send(res, 404, "not found\n");
     }
     if (req.method === "GET" && url2.pathname === "/events") {
       if (!clientId) return send(res, 400, "no client\n");
@@ -16331,6 +16613,7 @@ async function startWebBind(o) {
       local: o.local,
       // T-1987: the page says it is VS Code's chat, shows VS Code's settings read-only and says so when VS Code closes
       bound: { folder: basename(root), ...o.client ? { client: o.client } : {} },
+      project: basename(root),
       ...o.port !== void 0 ? { port: o.port } : {},
       ...o.network ? { network: o.network } : {},
       ...o.token !== void 0 ? { token: o.token } : {},

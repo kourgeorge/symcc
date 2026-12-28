@@ -2,6 +2,25 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## 0.8.2 (2026-12-28)
+
+The board's data shape stays 4; nothing is migrated.
+
+### Added
+- Website: a favicon on every page (T-2125). Web board: the symcc icon on the web board's browser tab (T-2127); the tab title is `symcc | <project name>` (T-2126).
+- Web board: a New link button in Settings › Web board on the laptop browser too (T-2137); `/symcc html` and `/symcc-stats html` open on the phone (T-2138).
+- Chat: the question dock folds and unfolds (T-2142).
+- The org-mem-review scout may remove and replace org-mem notes itself (T-2143).
+
+### Changed
+- VS Code/Cursor and the web board: one header row, the title above the chat and the tabs on the right (T-2128).
+- Web board: file links say "View", or show disabled when the file can't be reached (T-2134); a double click on the logo plays the sound on the phone, not on the machine (T-2133).
+- Web board: command answers say no "here" and give no keyboard hints (T-2140); `/symcc` status, tasks and help come in a narrow form (T-2141); `/symcc-web stop` and `/symcc-update` are refused, as they would close the page (T-2139).
+
+### Fixed
+- Allow after Don't allow on the same request keeps the same try (T-2136).
+- New link keeps the saved port when the board was started with `--port` (T-2135).
+
 ## 0.8.1 (2026-12-28)
 
 The board's data shape stays 4; nothing is migrated.

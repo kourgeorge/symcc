@@ -50573,6 +50573,12 @@ function refusedAsk(runs, note2) {
   const last = runs?.at(-1);
   return runs && grantedAsk(last) ? [...runs.slice(0, -1), { ...last, ended_note: note2 }] : runs;
 }
+var REGRANT = [["files not allowed", "files outside its list"], ["git command not allowed", "a git command to allow"]];
+function grantedAgain(runs) {
+  const last = runs?.at(-1);
+  const note2 = last?.ended_by === "asked" ? REGRANT.find(([refused]) => refused === last.ended_note)?.[1] : void 0;
+  return runs && note2 ? [...runs.slice(0, -1), { ...last, ended_note: note2 }] : runs;
+}
 function goOnRun(runs, now2) {
   const last = runs?.at(-1);
   if (!runs || !last || !selfRestart(last)) return null;
@@ -53280,18 +53286,18 @@ function originWho(t) {
 }
 var createdLine = (o) => `created by ${originWho({ origin: o })} because ${o.why}`;
 var ORIGIN_MARK = { owner: "\u265F", scout: "\u2315", worker: "\u25B8", lead: "\u25C6", from: "\u21B3" };
-function fromText(t, quote2 = 60) {
+function fromText(t, quote3 = 60) {
   const o = originOf(t);
   if (!o) return "from: unknown";
-  return `${originMark(o)} ${fromWords(o, quote2)}`;
+  return `${originMark(o)} ${fromWords(o, quote3)}`;
 }
 var originMark = (o) => o.by === "owner" || o.by === "scout" || !o.how || !o.task ? ORIGIN_MARK[o.by] : ORIGIN_MARK.from;
-function fromWords(o, quote2) {
+function fromWords(o, quote3) {
   const how = o.how ?? (o.by === "worker" ? "worker report" : "");
   const taskPart = o.task ? `${o.task}${how ? ` (${how})` : ""}` : "";
   if (o.by === "owner") {
     const r = squash(o.request ?? "");
-    const q = r ? ` \u2014 \u201C${ellipsis(r, quote2)}\u201D` : "";
+    const q = r ? ` \u2014 \u201C${ellipsis(r, quote3)}\u201D` : "";
     return `from: owner${q}${taskPart ? `, ${taskPart}` : ""}`;
   }
   if (o.by === "scout") return `from: scout ${o.scout || "?"}${taskPart ? `, ${taskPart}` : ""}`;
@@ -53568,7 +53574,7 @@ function allowGit(b, id, now2, dir) {
   const command = git2.command.trim();
   const allow = { command };
   const allows = [...(t.git_allows ?? []).filter((a) => a.command !== command), allow];
-  return patchTask(b, t.id, { status: "todo", note: "git command allowed; queued", git_allows: allows, timeline: withTimeline(t.timeline, now2, ["git-allowed", gitAllowedLine(command)]) }, now2, dir);
+  return patchTask(b, t.id, { status: "todo", note: "git command allowed; queued", git_allows: allows, ...t.runs ? { runs: grantedAgain(t.runs) } : {}, timeline: withTimeline(t.timeline, now2, ["git-allowed", gitAllowedLine(command)]) }, now2, dir);
 }
 function allowFiles(b, id, now2, dir = DATA_DIR) {
   if (askedGit(find(b, id))) return allowGit(b, id, now2, dir);
@@ -53577,7 +53583,7 @@ function allowFiles(b, id, now2, dir = DATA_DIR) {
   if (bad.length) throw new Error(cantAllowText(t.id, bad, dir));
   const kept = cleanFiles(asked, dir);
   const added = kept.filter((f) => !t.files.includes(f));
-  return patchTask(b, t.id, { status: "todo", note: "files allowed; queued", files: [...t.files, ...added], timeline: withTimeline(t.timeline, now2, ["files-widened", filesAllowedLine(added.length ? added : kept)]) }, now2, dir);
+  return patchTask(b, t.id, { status: "todo", note: "files allowed; queued", files: [...t.files, ...added], ...t.runs ? { runs: grantedAgain(t.runs) } : {}, timeline: withTimeline(t.timeline, now2, ["files-widened", filesAllowedLine(added.length ? added : kept)]) }, now2, dir);
 }
 function cantAllowText(id, bad, dir = DATA_DIR) {
   return `Can't allow ${bad.join(", ")} for ${id}: a task's files can't name the whole project or paths outside it, under .git or under ${dir.replace(/\/$/, "")}, so nothing was added and ${id} keeps waiting. Press Don't allow, or the lead can change the task.`;
@@ -55285,6 +55291,7 @@ function parseCommand(command, args, name = DEFAULT_NAME) {
         return use(`/${name}-settings project <name> test_sets <JSON list or none>`);
       }
       if (defWord2 === "sound" && words.length === 1) return { kind: "set", setting: "notify", input: { play_sound: true } };
+      if (defWord2 === "sound" && words.length === 2 && words[1].toLowerCase() === "page") return { kind: "set", setting: "notify", input: { play_sound: "page" } };
       if (defWord2 === "git") return words.length === 2 && words[1].toLowerCase() === "check" ? { kind: "check-git" } : words.length === 2 && words[1].toLowerCase() === "setup" ? { kind: "setup-git" } : use(`/${name}-settings git setup (git init on main if there is no repo, a .gitignore and a first commit; never pushes), or /${name}-settings git check (look at git again)`);
       if (defWord2 === "orgmem") {
         const n = Number(words[2]);
@@ -55727,6 +55734,7 @@ function parseScout(name, text3, table) {
   const agents = cleanAgents(meta2.agents);
   const base = { name: meta2.name || name, ...agents ? { agents } : {}, model: meta2.model || void 0, prompt };
   if (meta2.summary?.trim()) base.summary = meta2.summary.trim();
+  if ((meta2.orgmem ?? "").trim().toLowerCase() === "edit") base.orgmem = "edit";
   const projects = scoutProjectNames(meta2.projects);
   if (projects.length) base.projects = projects;
   const badProjects = table ? scoutProjectsError(projects, table) : "";
@@ -56035,6 +56043,51 @@ The owner has paused "${scout}": it doesn't run on its timer until the owner res
 ${reportPart(answer)}
 
 A scout's finding is a rough idea, not a ready task. Before you add a task from it, write it properly: the files it may change, a "Done when" line that names the test, the role and kind; read the code it points at to check the scout is right. If you cannot, put it in the backlog and say it needs a design, or add an investigation. Then tell the owner what matters, or ignore it.${note2}`;
+}
+var SCOUT_ORG_MEM_CHANGES_MAX = 10;
+var CHANGES_HEAD = /^\s*(?:#+\s*)?\**\s*org-mem changes\s*:?\s*\**\s*:?\s*$/i;
+var REMOVE_LINE = /^remove\s+(?:note\s+)?#(\d+)\b/i;
+var REPLACE_LINE = /^replace\s+(?:note\s+)?#(\d+)\s+with\s+["“](.+?)["”]\s*(?:[—–(:-].*)?$/i;
+function parseOrgMemChanges(answer) {
+  const lines = (answer ?? "").split("\n");
+  let at3 = -1;
+  for (let i = lines.length - 1; i >= 0; i--) if (CHANGES_HEAD.test(lines[i])) {
+    at3 = i;
+    break;
+  }
+  if (at3 < 0) return [];
+  const out = [];
+  const seen2 = /* @__PURE__ */ new Set();
+  for (const raw of lines.slice(at3 + 1)) {
+    if (!raw.trim()) continue;
+    const item = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(raw);
+    if (!item) break;
+    const body = item[1].trim().replace(/^`(.*)`$/, "$1");
+    const rm3 = REMOVE_LINE.exec(body);
+    const rp = rm3 ? null : REPLACE_LINE.exec(body);
+    const n = Number((rm3 ?? rp)?.[1]);
+    if (!(n > 0) || seen2.has(n)) continue;
+    const text3 = rp?.[2]?.trim();
+    if (rp && !text3) continue;
+    seen2.add(n);
+    out.push(rp ? { action: "replace", n, text: text3 } : { action: "remove", n });
+    if (out.length >= SCOUT_ORG_MEM_CHANGES_MAX) break;
+  }
+  return out;
+}
+function orgMemEditPart(list2) {
+  return [
+    "You may change org-mem yourself (this scout has `orgmem: edit`): remove a note, or replace its text. To do it, end your report with this block, one change per line (only remove and replace):",
+    "",
+    "org-mem changes:",
+    "- remove #12",
+    '- replace #45 with "the new text, at most 100 characters"',
+    "",
+    "The numbers are the ones in the list below (org-mem as it is now). After your run symcc applies each change with the same checks as the lead's orgmem tool (100 characters, no duplicates); a note that changed in the meantime is skipped. Every change can be undone by the lead. New notes and topic changes stay suggestions for the lead: write them in your report, not in the block. No changes: leave the block out.",
+    "",
+    "Org-mem now:",
+    list2.trim() || "(empty)"
+  ].join("\n");
 }
 var OUTCOMES = ["found", "nothing", "stopped", "error", "refusal", "not started"];
 var SCOUT_RUNS_KEPT = 50;
@@ -56350,6 +56403,22 @@ function setLine(text3, n, line) {
   const at3 = raw.findIndex((l) => l.trim() && ++seen2 === n);
   if (at3 >= 0) raw[at3] = line;
   return raw.join("\n");
+}
+var orgMemPutLine = (guide, n, line) => setLine(String(guide ?? ""), n, line);
+function orgMemInsertLine(guide, n, line) {
+  const text3 = String(guide ?? "");
+  const raw = text3.split("\n");
+  let seen2 = 0;
+  const at3 = raw.findIndex((l) => l.trim() && ++seen2 === n);
+  if (at3 >= 0) {
+    raw.splice(at3, 0, line);
+    return raw.join("\n");
+  }
+  const body = text3.replace(/\s+$/, "");
+  return body ? `${body}
+${line}
+` : `${line}
+`;
 }
 function orgMemSetTopic(guide, which, topic, from, date = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)) {
   const text3 = String(guide ?? "");
@@ -59980,6 +60049,7 @@ function pickMove(before, after, isNothing2) {
 
 // ../../engine/core/chat-text.ts
 var CHAT_MAX = 3500;
+var CHAT_LINE_MAX = CHAT_MAX - 60;
 var TITLE_MAX = 70;
 var PART_MAX = 600;
 function plain(s) {
@@ -59989,8 +60059,9 @@ var cut = (s, n) => {
   const p = plain(s);
   return ellipsis(p, n);
 };
+var wholeChat = (lines) => lines.map((l) => ellipsis(l.trimStart(), CHAT_LINE_MAX)).join("\n");
 function fitChat(lines, more, page = 1) {
-  const room = CHAT_MAX - 60;
+  const room = CHAT_LINE_MAX;
   const all = lines.map((l) => l.trimStart()).map((l) => ellipsis(l, room));
   if (all.join("\n").length <= CHAT_MAX) return page <= 1 ? all.join("\n") : "Nothing more.";
   const pages = [[]];
@@ -60007,6 +60078,89 @@ function fitChat(lines, more, page = 1) {
   if (n > pages.length) return "Nothing more.";
   const left = pages.slice(n).reduce((x, p) => x + p.length, 0);
   return [...pages[n - 1], ...left ? [`+${left} more: ${more}`] : []].join("\n");
+}
+function wrapWords(s, n) {
+  const out = [];
+  let line = "";
+  for (let w of s.split(" ").filter(Boolean)) {
+    while (w.length > n) {
+      if (line) out.push(line);
+      out.push(w.slice(0, n));
+      w = w.slice(n);
+      line = "";
+    }
+    if (!line) line = w;
+    else if (line.length + 1 + w.length <= n) line += ` ${w}`;
+    else {
+      out.push(line);
+      line = w;
+    }
+  }
+  if (line) out.push(line);
+  return out;
+}
+function narrowText(text3, n = CHAT_LINE_MAX) {
+  const items = [];
+  const indentOf2 = (l) => l.length - l.trimStart().length;
+  const rowOf2 = (l) => {
+    if (indentOf2(l) < 2) return null;
+    const m = /^\s*(\S(?:.*?\S)?) {2,}(\S.*)$/.exec(l);
+    if (!m || m[1].length > 50 || /\. |"/.test(m[1])) return null;
+    return { head: m[1], rest: m[2] };
+  };
+  const label3 = (s) => /^(\/|•|[A-Z]\w*:)/.test(s);
+  const bareCommand = (s) => /^\/\S+(?: (?:\[[^\]]*\]|[A-Z]+))*$/.test(s);
+  let verbatim = Infinity;
+  let lastRow;
+  for (const l of text3.split("\n")) {
+    const s = l.trim();
+    if (!s) {
+      items.push(null);
+      continue;
+    }
+    const at3 = indentOf2(l);
+    const p = items[items.length - 1];
+    if (at3 < verbatim) verbatim = Infinity;
+    if (p && !p.row && !p.fixed && !p.body.length && /:$/.test(p.head) && at3 >= p.indent + 4) verbatim = at3;
+    if (at3 >= verbatim) {
+      items.push({ indent: at3, head: s, body: [], row: false, fixed: true });
+      continue;
+    }
+    const r = rowOf2(l);
+    const choice = !r && lastRow && at3 >= lastRow.indent + 6 && /^([a-z]\w*)[\w ()]{0,30}: /.exec(s);
+    if (choice && lastRow.head.split(/[\s|]+/).includes(choice[1])) {
+      items.push({ indent: at3, head: s, body: [], row: false });
+      continue;
+    }
+    if (p && !p.fixed && !r) {
+      const last = p.body.length ? p.body[p.body.length - 1] : p.head;
+      const deep = at3 >= p.indent + 6;
+      const under = at3 > p.indent && (!label3(s) || p.row && deep && s.startsWith("/")) && (p.row || p.head.startsWith("\u2022") || deep);
+      const goesOn = at3 === p.indent && !p.row && !label3(s) && !/·/.test(last + s) && (!/[.:]$/.test(last) || /:$/.test(last) && /^[a-z]/.test(s));
+      if (under || goesOn) {
+        if (!p.row && !p.body.length && deep && bareCommand(p.head)) {
+          p.row = true;
+          lastRow = p;
+        }
+        p.body.push(s);
+        continue;
+      }
+    }
+    const it = r ? { indent: at3, head: r.head, body: [r.rest], row: true } : { indent: at3, head: s, body: [], row: false };
+    if (r || at3 < (lastRow?.indent ?? 0) + 6) lastRow = r ? it : void 0;
+    items.push(it);
+  }
+  const lines = [];
+  for (const it of items) {
+    if (!it) {
+      if (lines.length && lines[lines.length - 1] !== "") lines.push("");
+      continue;
+    }
+    const body = it.body.join(" ");
+    const one = it.row && body ? `${it.head.replace(/:$/, "")}: ${body}` : [it.head, body].filter(Boolean).join(" ");
+    lines.push(...wrapWords(one.replace(/\s+/g, " "), n));
+  }
+  return lines.join("\n").trim();
 }
 var ASK_MAX = 800;
 var CHOICE_MAX = 300;
@@ -60063,10 +60217,11 @@ function groupLines(view, nowMs, offsetMin) {
   const s = boardSections(view.tasks, nowMs, offsetMin);
   return { groups, lines, backlog: s.backlog.length, doneToday: s.today.filter((t) => t.status === "done").length };
 }
-function chatTasksText(view, nowMs, offsetMin = localOffset(nowMs), mode = "", page = 1) {
+function chatTasksText(view, nowMs, offsetMin = localOffset(nowMs), mode = "", page = 1, whole = false) {
   const g = groupLines(view, nowMs, offsetMin);
   const lines = g.lines.length ? g.lines : ["No open tasks."];
   const tail = ["", ...mode ? [`Mode: ${plain(mode)}`] : [], `Backlog: ${g.backlog} ideas`, `Done today: ${g.doneToday}`, "Say: status, show T-5, more tasks"];
+  if (whole) return wholeChat([...lines, ...tail.slice(0, -1)]).replace(/\n{3,}/g, "\n\n");
   const out = fitChat([...lines, ...tail], "say 'more tasks'", page);
   return (/\n\+\d+ more: say 'more tasks'$/.test(out) ? out : out.replace(/((?:^|\n)Say: [^\n]*), more tasks$/, "$1")).replace(/\n{3,}/g, "\n\n");
 }
@@ -60075,13 +60230,15 @@ function chatRowsText(tasks, all, nowMs, count4, page = 1) {
   const out = fitChat([...lines.length ? lines : ["No tasks match."], "", plain(count4)], "narrow the search", page);
   return out.replace(/\n\+(\d+) more: narrow the search$/, "\n+$1 more match: narrow the search");
 }
-function chatStatusText(view, notes, nowMs, offsetMin = localOffset(nowMs), page = 1) {
+function chatStatusText(view, notes, nowMs, offsetMin = localOffset(nowMs), page = 1, whole = false) {
   const g = groupLines(view, nowMs, offsetMin);
   const lines = g.groups.filter((x) => x.label === "Needs you" || x.label === "Running").flatMap((x, i) => [...i ? [""] : [], x.label, ...x.lines]);
   const d = liveToday(view.tasks, nowMs, offsetMin);
   const work = todayMore(view.tasks, view.today_team, nowMs, offsetMin).workMs;
   const today = `Today: ${d.merged} merged, ${fmtTokens(d.tokens)} tokens, ${fmtDuration(work)} work`;
-  return fitChat([...lines.length ? lines : ["Nothing needs you or runs now."], "", today, `Org-mem: ${notes.length} notes`, "Say: tasks, show T-5"], "say 'more status'", page);
+  const body = [...lines.length ? lines : ["Nothing needs you or runs now."], "", today, `Org-mem: ${notes.length} notes`];
+  if (whole) return wholeChat(body);
+  return fitChat([...body, "Say: tasks, show T-5"], "say 'more status'", page);
 }
 var cutPart = (s, n) => {
   const lines = s.trim().split("\n").map((l) => plain(l)).filter((l, i, a) => l || i && a[i - 1]);
@@ -63384,6 +63541,17 @@ async function playBoardSound(host, notify) {
     return { line: "could not play the sound here", play: null };
   }
 }
+async function pageBoardSound(host, notify) {
+  try {
+    if (await muted(host)) return { line: "sound is muted", sound: null };
+    const n = notifyOf({ notify }, await playable(host));
+    if (n === "off") return { line: "sound is off", sound: null };
+    const project = spokenProject(S.root);
+    return { line: "", sound: { notify: n, set: notifySet(n) ?? soundSetFor(S.root), line: project ? `${S.N.name}: ${project}` : S.N.name } };
+  } catch {
+    return { line: "could not play the sound here", sound: null };
+  }
+}
 async function playSample(host, set) {
   if (!SOUND_SETS.includes(set) || await muted(host)) return null;
   try {
@@ -63818,28 +63986,154 @@ ${list2}` : list2;
       if (r.changed.length) await save(r.text);
       return [...said, r.changed.length ? `Set topic "${t}" on ${r.changed.length === 1 ? "note" : "notes"} ${r.changed.map((x) => x.n).join(", ")} in ${file}.${missing}` : `Those notes already have topic "${t}": nothing changed.${missing}`].join("\n");
     }
+    if (action === "undo") return undoChange(host, old, which, save);
     if (which === void 0) throw new Error(`${action} needs which: the note's number (see action list) or its text`);
     if (action === "remove") {
-      const r = orgMemRemove(old, which);
+      const r = await removeNote(host, old, which, save);
       if (!r.removed) return `No note ${JSON.stringify(which)} in ${file} (a number from action list, or the note's text): nothing removed.`;
-      await save(r.text);
-      await dropDetails(host, r.removed.text);
       return `Removed note ${r.removed.n} from ${file}: "${r.removed.text}".`;
     }
     if (action === "replace") {
       const by = typeof a.by === "string" ? a.by : typeof a.note === "string" ? a.note : "";
-      const r = orgMemReplace(old, which, by, date, typeof a.topic === "string" ? a.topic : void 0);
+      const r = await replaceNote(host, old, which, by, date, save, typeof a.topic === "string" ? a.topic : void 0, a.details);
       if (r.why) return `Not replaced: ${r.why}.`;
-      const before = await readDetails(host, r.old.text);
-      const details = typeof a.details === "string" ? cleanDetails(a.details) : before;
-      if (details && (details !== before || r.now !== r.old.text)) await writeDetails(host, r.now, details);
-      await save(r.text);
-      if (r.now !== r.old.text || !details) await dropDetails(host, r.old.text);
-      const d = details ? ` (details in ${orgMemDetailsFile(S.N.dir, r.now)})` : before ? " (its details were taken off)" : "";
+      const d = r.details ? ` (details in ${orgMemDetailsFile(S.N.dir, r.now)})` : r.before ? " (its details were taken off)" : "";
       return `Replaced note ${r.old.n} in ${file}: "${r.old.text}" is now "${r.now}" [${r.topic}]${d}.`;
     }
-    throw new Error(`action must be list, add, remove, replace or topic (got ${JSON.stringify(a.action)})`);
+    throw new Error(`action must be list, add, remove, replace, topic or undo (got ${JSON.stringify(a.action)})`);
   });
+}
+async function removeNote(host, old, which, save) {
+  const r = orgMemRemove(old, which);
+  if (!r.removed) return { ...r, details: "" };
+  const details = await readDetails(host, r.removed.text);
+  await save(r.text);
+  await dropDetails(host, r.removed.text);
+  return { ...r, details };
+}
+async function replaceNote(host, old, which, by, date, save, topic, given) {
+  const r = orgMemReplace(old, which, by, date, topic);
+  if (r.why) return { ...r, before: "", details: "" };
+  const before = await readDetails(host, r.old.text);
+  const details = typeof given === "string" ? cleanDetails(given) : before;
+  if (details && (details !== before || r.now !== r.old.text)) await writeDetails(host, r.now, details);
+  await save(r.text);
+  if (r.now !== r.old.text || !details) await dropDetails(host, r.old.text);
+  return { ...r, before, details };
+}
+var UNDO_KEEP = 100;
+var undoFile = () => `${S.N.dir}/org-mem-undo.json`;
+async function readUndo(host) {
+  try {
+    const x = JSON.parse(await host.fs.read(path(undoFile())));
+    return Array.isArray(x) ? x.filter((e) => !!e && typeof e === "object" && typeof e.id === "string" && typeof e.line === "string") : [];
+  } catch {
+    return [];
+  }
+}
+var saveUndo = (host, list2) => safeWrite(host, path(undoFile()), `${JSON.stringify(list2.slice(-UNDO_KEEP), null, 1)}
+`, "org-mem's undo log");
+var quote2 = (t) => `"${t.length > 100 ? `${t.slice(0, 99)}\u2026` : t}"`;
+async function undoChange(host, guide, which, save) {
+  const log = await readUndo(host);
+  const open = log.filter((e2) => !e2.undone);
+  const said = (e2) => `${e2.id} (${e2.by}, ${e2.at.slice(0, 16).replace("T", " ")}): ${e2.action === "remove" ? `removed ${quote2(e2.text)}` : `replaced ${quote2(e2.text)} \u2192 ${quote2(e2.now ?? "")}`}`;
+  if (which === void 0 || !String(which).trim()) return open.length ? `Changes you can undo (orgmem action "undo" which "<id>"):
+${open.slice(-20).map(said).join("\n")}` : "No org-mem changes to undo.";
+  const id = String(which).trim().toLowerCase();
+  const e = log.find((x) => x.id.toLowerCase() === id);
+  if (!e) return `No change ${JSON.stringify(which)} to undo (action "undo" without which lists them).`;
+  if (e.undone) return `Change ${e.id} was already undone.`;
+  const notes = orgMemNotes(guide);
+  let text3;
+  let drop;
+  if (e.action === "remove") {
+    if (notes.some((x) => x.text === e.text)) return `Not undone: "${e.text}" is already in org-mem.`;
+    if (notes.length >= ORG_MEM_MAX_LINES) return `Not undone: org-mem is full (${ORG_MEM_MAX_LINES} notes). Remove a note first.`;
+    text3 = orgMemInsertLine(guide, e.n, e.line);
+  } else {
+    const cur2 = notes.find((x) => x.text === e.now);
+    if (!cur2) return `Not undone: the new note ${quote2(e.now ?? "")} is no longer in org-mem (changed or removed since).`;
+    if (notes.some((x) => x.n !== cur2.n && x.text === e.text)) return `Not undone: "${e.text}" is already in org-mem.`;
+    text3 = orgMemPutLine(guide, cur2.n, e.line);
+    if (e.now !== e.text) drop = e.now;
+  }
+  if (e.details) await writeDetails(host, e.text, e.details);
+  await save(text3);
+  if (drop) await dropDetails(host, drop);
+  await saveUndo(host, log.map((x) => x.id === e.id ? { ...x, undone: true } : x));
+  return `Undid ${said(e)}: the old note is back in ${orgMemFile(S.N.dir)}.`;
+}
+async function orgMemForScout(host) {
+  if (!S.root) return null;
+  const { text: text3, problem } = await readGuideFile(host);
+  if (problem) return null;
+  return { notes: orgMemNotes(text3), list: orgMemList(text3, orgMemFile(S.N.dir)) };
+}
+async function applyScoutOrgMemChanges(host, by, atStart, changes) {
+  const applied = [];
+  const skipped = [];
+  if (!S.root || !changes.length) return { applied, skipped };
+  const file = orgMemFile(S.N.dir);
+  const save = (text3) => safeWrite(host, path(file), text3, "the organizational memory (org-mem)");
+  await oneAtATime(file, async () => {
+    const read = await readGuideFile(host);
+    const problem = read.problem;
+    let guide = read.text;
+    if (problem) {
+      skipped.push(`all ${changes.length} (${file} can't be read: ${problem})`);
+      return;
+    }
+    const log = await readUndo(host);
+    let next = log.reduce((m, e) => Math.max(m, Number(/^u(\d+)$/.exec(e.id)?.[1] ?? 0)), 0);
+    const date = now().slice(0, 10);
+    const made = [];
+    for (const c of changes) {
+      const was = atStart.find((x) => x.n === c.n);
+      if (!was) {
+        skipped.push(`#${c.n} (no such note when it started)`);
+        continue;
+      }
+      const cur2 = orgMemNotes(guide).find((x) => x.text === was.text);
+      if (!cur2) {
+        skipped.push(`#${c.n} ${quote2(was.text)} (changed since it started)`);
+        continue;
+      }
+      const line = orgMemLines(guide)[cur2.n - 1] ?? "";
+      if (c.action === "remove") {
+        const r = await removeNote(host, guide, cur2.n, save);
+        if (!r.removed) {
+          skipped.push(`#${c.n} ${quote2(was.text)} (not found)`);
+          continue;
+        }
+        guide = r.text;
+        made.push({ id: `u${++next}`, at: now(), by, action: "remove", n: cur2.n, line, text: cur2.text, ...r.details ? { details: r.details } : {} });
+        applied.push(`removed #${c.n} ${quote2(cur2.text)} [undo u${next}]`);
+      } else {
+        if (c.text.trim() === cur2.text) {
+          skipped.push(`#${c.n} (the new text is the same)`);
+          continue;
+        }
+        const r = await replaceNote(host, guide, cur2.n, c.text, date, save);
+        if (r.why) {
+          skipped.push(`#${c.n} ${quote2(was.text)} (${r.why})`);
+          continue;
+        }
+        guide = r.text;
+        made.push({ id: `u${++next}`, at: now(), by, action: "replace", n: cur2.n, line, text: cur2.text, now: r.now, ...r.before ? { details: r.before } : {} });
+        applied.push(`replaced #${c.n} ${quote2(cur2.text)} \u2192 ${quote2(r.now)} [undo u${next}]`);
+      }
+    }
+    if (made.length) await saveUndo(host, [...log, ...made]);
+  });
+  return { applied, skipped };
+}
+function scoutOrgMemNews(by, r) {
+  if (!r.applied.length && !r.skipped.length) return null;
+  const done = r.applied.length ? `${by} ${r.applied.join(", ")}` : `${by} changed nothing in org-mem`;
+  const skip = r.skipped.length ? `; skipped: ${r.skipped.join(", ")}` : "";
+  const undo = r.applied.length ? ` To put one back: ${toolName("orgmem")} action "undo" which "<id>".` : "";
+  return `Org-mem: ${done}${skip}.${undo}`;
 }
 async function moveOldOrgMem(host) {
   if (S.guardOnly || !S.root) return;
@@ -66422,6 +66716,10 @@ async function ownerSettings($, a, where) {
     return Object.keys(rest).length ? `${said}; ${await ownerSettings($, rest, where)}` : said;
   }
   if (a.play_sound === true) return (await playOwnerSound($)).line;
+  if (a.play_sound === "page") {
+    const r2 = await pageBoardSound($, (await load($)).notify);
+    return r2.sound ? JSON.stringify({ page_sound: r2.sound, said: `played ${r2.sound.notify}` }) : r2.line;
+  }
   const r = await saveSettings($, a, "you");
   if (r.error) return r.error;
   const n = r.changes.some((c) => c.name === "notify") ? readNotify(a.notify) : null;
@@ -68940,16 +69238,21 @@ async function queueScout(host, s, misses = 0, byHand2 = false) {
   st.running = true;
   await publish(host, b);
   const open = b.tasks.filter((t) => OPEN.includes(t.status) || t.status === "backlog").map((t) => `${t.id} ${t.title}${t.status === "backlog" ? " (backlog)" : ""}`);
-  const prompt = scoutPrompt({ scout: s.name, root: S.root, instructions: s.prompt, open, closed: recentClosed(b.tasks), lastReport, lastRun, name: S.N.name, guide: await orgMemText(host, s.projects), projects: scoutProjectTable(s.projects, S.projects) });
+  const mem = s.orgmem === "edit" ? await orgMemForScout(host).catch(() => null) : null;
+  const instructions = mem ? `${s.prompt.trimEnd()}
+
+${orgMemEditPart(mem.list)}` : s.prompt;
+  const prompt = scoutPrompt({ scout: s.name, root: S.root, instructions, open, closed: recentClosed(b.tasks), lastReport, lastRun, name: S.N.name, guide: await orgMemText(host, s.projects), projects: scoutProjectTable(s.projects, S.projects) });
   if (!await drivesHere(host)) {
     st.running = false;
     await load(host).then((x) => publish(host, x)).catch(() => void 0);
     return scoutWhyNot(st, { driving: false, gitOk: true, mode: modeOf(b), on: true }, S.N.name);
   }
   const spawn3 = startAgent(host, { kind: "scout", prompt, name: scoutAgentName(S.N.name, s.name), description: scoutDescription(s.name, s.prompt), ...s.agents ? { agents: s.agents } : {}, ...namedModel(s.model) ? { model: namedModel(s.model) } : {} }, () => drivesHere(host));
-  return { started: scoutStarted(host, s, st, spawn3, lastRun, misses, byHand2) };
+  return { started: scoutStarted(host, s, st, spawn3, lastRun, misses, byHand2, mem?.notes) };
 }
-async function scoutStarted(host, s, st, spawn3, lastRun, misses, byHand2) {
+var orgMemAtStart = /* @__PURE__ */ new Map();
+async function scoutStarted(host, s, st, spawn3, lastRun, misses, byHand2, memNotes) {
   let agentId;
   try {
     const spawned = await spawn3;
@@ -68984,6 +69287,7 @@ async function scoutStarted(host, s, st, spawn3, lastRun, misses, byHand2) {
   runBefore.set(agentId, lastRun);
   runStarted.set(agentId, Date.now());
   scoutRuns.set(agentId, s.name);
+  if (memNotes) orgMemAtStart.set(agentId, memNotes);
   await load(host).then((b) => publish(host, b)).catch(() => void 0);
   return "";
 }
@@ -69075,6 +69379,8 @@ async function scoutFinished(host, agentId, answer, end2 = false, tokens) {
   const reason = stoppedRun || end2 === true ? "aborted" : end2 === false ? "answer" : end2.reason;
   const name = scoutRuns.get(agentId);
   scoutRuns.delete(agentId);
+  const memAtStart = orgMemAtStart.get(agentId);
+  orgMemAtStart.delete(agentId);
   const started2 = runStarted.get(agentId);
   runStarted.delete(agentId);
   const endMs = Date.now();
@@ -69105,7 +69411,12 @@ async function scoutFinished(host, agentId, answer, end2 = false, tokens) {
     await saveScoutMemory(host).catch(() => void 0);
   }
   await load(host).then((b) => publish(host, b)).catch(() => void 0);
-  const msg = scoutLeadMessage(name, answer, st?.paused === true, reportFile2);
+  const changes = memAtStart ? parseOrgMemChanges(answer) : [];
+  const memNews = changes.length ? scoutOrgMemNews(name, await applyScoutOrgMemChanges(host, name, memAtStart, changes).catch((e) => ({ applied: [], skipped: [`all (${String(e?.message ?? e).slice(0, 200)})`] }))) : null;
+  const report = scoutLeadMessage(name, answer, st?.paused === true, reportFile2);
+  const msg = report && memNews ? `${memNews}
+
+${report}` : report ?? memNews;
   if (msg) {
     const at3 = now();
     heard.scouts[name] = at3;
@@ -69981,8 +70292,10 @@ ${r.stderr}`);
 }
 
 // ../../engine/app/manual.ts
-var MANUAL = (features = ALL_FEATURES) => ({
-  overview: `${S.N.name} turns this session into a small team.
+var MANUAL = (features = ALL_FEATURES, web = false) => {
+  const keys = features.panel && !web;
+  return {
+    overview: `${S.N.name} turns this session into a small team.
   \u2022 The board (${S.N.dir}/board.json) holds the tasks. You and the lead manage it by talking.
   \u2022 The lead is this chat. It turns what you want into tasks and decides what happens next.
   \u2022 Workers are background agents. Each builds one task in its own copy of the code
@@ -69996,13 +70309,13 @@ var MANUAL = (features = ALL_FEATURES) => ({
     does what its file asks (reading the project, running shell commands, searching the
     web) and reports to the lead, which decides what goes on the board.
   Topics: /${S.N.help} commands \xB7 tasks \xB7 lead \xB7 workers \xB7 scouts \xB7 safety`,
-  commands: `Commands
+    commands: `Commands
 ${features.panel ? `  /${S.N.name} opens everything; /${S.N.name}-WORD does one thing: a singular noun acts on one named item
   (task, scout; with no name, scout opens the scouts), and settings changes how the board works (the mode is
   a setting too). The "board" is the whole panel: tasks, scouts and settings.` : `  /${S.N.name} shows the board as text; /${S.N.name}-WORD does one thing: a singular noun acts on one named item
   (task, scout; with no name, scout lists the scouts), and settings changes how the board works (the mode is
   a setting too).`}
-${features.panel ? `  /${S.N.name}                     open the board panel (\u2191\u2193 move, Enter opens, f searches the tasks, t / l / s / c switch views)
+${features.panel ? `  /${S.N.name}                     open the board panel${keys ? " (\u2191\u2193 move, Enter opens, f searches the tasks, t / l / s / c switch views)" : ""}
   /${S.N.name} html                write the board as one web page (${S.N.dir}/board.html) and open it
   /${S.N.name} tasks               list the open tasks in the chat (what needs you, running, in review,
                        failed, to do), then the backlog and today's done and dropped counts
@@ -70030,7 +70343,7 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
   /${S.N.name}-answer Q-3 ANSWER  answer a question for you (Questions for you)
   /${S.N.name}-scout NAME          run a scout now
   /${S.N.name}-scout NAME pause    pause a scout's timer (run now still runs it)
-  /${S.N.name}-scout NAME resume   resume a paused scout${features.panel ? " (p on its page does both)" : ""}
+  /${S.N.name}-scout NAME resume   resume a paused scout${keys ? " (p on its page does both)" : ""}
   /${S.N.name}-scout NAME every N  run it every N minutes (0: only on demand)
   /${S.N.name}-scout NAME cron 0 9 * * 1-5  run it at set times, local time (none clears it)
   /${S.N.name}-scout NAME agents A  set its agent SDK (cursor or copilot; only the VS Code/Cursor extension uses it, other clients ignore it; none, inherit or default clears it)
@@ -70067,13 +70380,14 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
                        them as a web page with charts (${S.N.dir}/stats.html) and opens it
   /${S.N.name}-disable             disable ${S.N.name} for this project: ${S.W.assistant} works as normal (no lead
                        guide, no workers, scouts, updates, sounds or voice); the board is kept
-  /${S.N.name}-disable here        turn it off in this window only (not saved in the board)
-  /${S.N.name}-enable              the one on switch: ${S.N.name} on, in this window: turns the project back on
+${web ? "" : `  /${S.N.name}-disable here        turn it off in this window only (not saved in the board)
+`}  /${S.N.name}-enable              the one on switch: ${S.N.name} on${web ? `: turns the project back on
+                       if it was disabled, in the mode the board had` : `, in this window: turns the project back on
                        if it was disabled and this window on if it was off here, in the mode the
-                       board had (it never makes a board)
+                       board had`} (it never makes a board)
   /${S.N.name}-init                set up ${S.N.name} in this folder, like git init: makes ${S.N.dir}/ here, turns it on and opens the board; in a folder
                        that is not a repo the board is a control center: it works with projects;
-                       set up git afterwards: the board's Set up git button (g), /${S.N.name}-settings git setup, or tell the lead yes
+                       set up git afterwards: the board's Set up git button${web ? "" : " (g)"}, /${S.N.name}-settings git setup, or tell the lead yes
   /${S.N.name}-drive               make this session drive the board (start workers, merge, run scouts);
                        a session that drives now hands over within 30 s, its running workers
                        restart here without using up a try
@@ -70092,7 +70406,9 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
                        the web instead (where the client can); tunnel on|off: each start also makes a link from
                        anywhere (a Cloudflare Quick Tunnel, no account; needs cloudflared); --tunnel: for this start
   /${S.N.help} [TOPIC]           this manual
-${features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 y memory \xB7 c settings \xB7 m switch approve merge / auto merge.
+${features.panel && web ? `On this board every action is a button or a tab: nothing needs a key.
+The board list goes top to bottom: NEEDS YOU (with its title); then the tasks doing and to do in one list without a title (running first, then to do, then paused); then the folded rows "\u25B8 Backlog  N", "\u25B8 Done  N" and "\u25B8 Dropped  N".
+Backlog tasks are ideas and unclear work; they start only when you move them to todo.` : features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 y memory \xB7 c settings \xB7 m switch approve merge / auto merge.
 On the Live tab: \u2191\u2193 move \xB7 Enter open task \xB7 w watch worker \xB7 r range.
 On the Memory tab (y): lead rules, then organizational memory; Enter on [all], a note or a topic opens the notes,
   x deletes one \xB7 b back.
@@ -70115,7 +70431,7 @@ On the board list: m switches the mode between approve merge and auto merge (nev
   can show the board too ("show the board", "show T-3").`}
 Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
 "add a test set that runs npm test", "give workers 90 minutes".`,
-  tasks: `Tasks
+    tasks: `Tasks
   Fields: title, details (what to do and how we know it works), files (what the worker
   may change; empty = anywhere), after (tasks that must be done first), priority (like
   Unix nice: -20 to 19, everyone starts at 0, lower runs first), role (the worker role: ${BUILT_IN_ROLES.join(", ")},
@@ -70141,7 +70457,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   Done and dropped tasks older than archive_days (14 by default; 0 = never) move to
   ${S.N.archiveFile}. They still count ("\u25B8 Done  12 (+96 archived)"), /${S.N.name}-task T-n still
   shows one, and they are read-only (retry brings back an archived dropped task).`,
-  lead: `The lead (this chat) has these tools:
+    lead: `The lead (this chat) has these tools:
   ${TOOLS().map((t) => t.name).filter((n) => n !== "approve" && n !== "reject").join(" \xB7 ")}
   approve \xB7 reject (only for a task ready for review)
   scouts lists, adds, changes, removes or runs scouts; roles lists, adds, edits, resets,
@@ -70182,14 +70498,14 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   worker and scout and starts nothing new; review (approve merge) makes every finished task wait for
   your approve or reject; auto (auto merge), the default, merges a finished task that passes at once),
   enabled (off disables the whole plugin; only you can change it, with /${S.N.name}-disable and /${S.N.name}-enable).
-  You can also change every setting yourself with /${S.N.name}-settings${features.panel ? ` (or the c tab in the
-  board)` : ""}. A value over its limit is cut to it, and the answer says so.
+  You can also change every setting yourself with /${S.N.name}-settings${keys ? ` (or the c tab in the
+  board)` : features.panel ? " (or the settings tab in the board)" : ""}. A value over its limit is cut to it, and the answer says so.
   add and change also take needs_review: that one task waits for review even in mode auto.
   Going from review to auto does not merge tasks already in review; approve or reject them.
   Tasks in review can be approved or rejected in every mode, also paused.
   After each worker finishes, the lead gets a "[${S.N.name}] Board update" message and decides what
   to do next: retry, change, split, ask you, or drop.`,
-  workers: `Workers
+    workers: `Workers
   \u2022 Up to max_parallel agents (workers and checkers) run at once (3 by default), one per task.
   \u2022 Run now (on a task's page, or /${S.N.name}-task T-5 run) starts one at once: even when
     every slot is busy (one over; nothing else starts until back under) or the board is
@@ -70215,7 +70531,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
     reminds the lead about failed tasks nobody handled, and stops old workers left over
     from a plugin reload.
   \u2022 A stopped worker can't do anything more: ${S.N.name} refuses every tool it tries.`,
-  scouts: `Scouts
+    scouts: `Scouts
   A scout is a file ${S.N.dir}/scouts/NAME.md in the project:
       ---
       every_minutes: 60
@@ -70233,7 +70549,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   An optional cron: line (5 fields, local time, e.g. cron: 0 9 * * 1-5 for weekdays at 9:00) runs it at
   those times; with every_minutes too, it runs at those times only when that many minutes have passed
   since its last run. A cron that is not valid also means only on demand, with a warning.
-  Pause one with ${features.panel ? "p on its page or " : ""}/${S.N.name}-scout NAME pause: it doesn't run on its timer
+  Pause one with ${keys ? "p on its page or " : features.panel ? "the pause button on its page or " : ""}/${S.N.name}-scout NAME pause: it doesn't run on its timer
   until you resume it, but run now still runs it once (it stays paused). A run going on finishes first. The pause
   is kept in ${S.N.dir}/scouts.json, so its file is not changed.
   Built-in scouts come with ${S.N.name} on every board (the plugin's src/scouts/): org-mem-review
@@ -70242,7 +70558,7 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   /${S.N.name}-scout NAME reset removes it, so the built-in comes back. A built-in can't be removed:
   pause it instead.
   Examples to copy: examples/scouts/ in the plugin.`,
-  safety: `Safety
+    safety: `Safety
   \u2022 Changes outside a task's files, or that fail the tests, are never merged.
   \u2022 Review step (optional): in mode review (/${S.N.name}-settings mode review) or for a task with needs_review,
     finished work that passes waits as "ready for review" (its branch and folder are kept).
@@ -70270,16 +70586,17 @@ Everything else, just say to the lead: "pause T-5", "drop T-2", "do T-4 first",
   \u2022 Test commands are run by ${S.N.name} itself, without a permission prompt.
   \u2022 Add ${S.N.dir}/ to the project's .gitignore.
   \u2022 A folder that is not a repo is a control center: it works with projects, and no setup is needed. A repo with no commits yet: no worker starts; on your yes
-    (${features.panel ? "press g in the board, or " : ""}the lead's setup_git) runs git init on main, writes a .gitignore
+    (${keys ? "press g in the board, or " : features.panel ? "the Set up git button in the board, or " : ""}the lead's setup_git) runs git init on main, writes a .gitignore
     and makes a first commit of your files, leaving out secrets (.env, *.pem, id_rsa; templates like .env.example are kept) and files
     over 50 MB. It never pushes or adds a remote. With git not installed the notice says so and gives the install step for your machine.`
-});
-function manual(arg, features = ALL_FEATURES) {
-  const MAN = MANUAL(features);
+  };
+};
+function manual(arg, features = ALL_FEATURES, web = false) {
+  const MAN = MANUAL(features, web);
   const key = arg.trim().toLowerCase();
-  if (!key) return Object.values(MAN).join("\n\n");
-  const hit = Object.keys(MAN).find((k) => k.startsWith(key));
-  return hit ? MAN[hit] : `No topic "${arg.trim()}". Topics: ${Object.keys(MAN).join(", ")}`;
+  const hit = key ? Object.keys(MAN).find((k) => k.startsWith(key)) : void 0;
+  const text3 = !key ? Object.values(MAN).join("\n\n") : hit ? MAN[hit] : `No topic "${arg.trim()}". Topics: ${Object.keys(MAN).join(", ")}`;
+  return web ? narrowText(text3) : text3;
 }
 var REVIEW_ADD_REMINDER = "\nReview mode: did the owner say yes to this task?";
 var leadGuide = (features = ALL_FEATURES) => `## ${S.N.name}: you are the lead (main conversation only)
@@ -72234,12 +72551,16 @@ function taskDoLine(id, c) {
   }
 }
 async function runCommand(host, command, args, how = {}) {
-  const opens = how.opens !== false;
+  const web = how.web ?? how.opens === false;
+  const opens = !web && how.opens !== false;
   if (!commandNames(S.N.name).includes(command)) return null;
   const cmd = parseCommand(command, args, S.N.name);
   if (!cmd) return null;
   const say = (text3) => ({ text: text3, isTextDisplayOnly: true });
   if (cmd.kind === "answer") return answerCommand(host, command, cmd.args);
+  if (web && cmd.kind === "update") return say(`Update ${S.N.name} on the computer (it restarts ${S.N.name} and this page).`);
+  if (web && cmd.kind === "web" && cmd.args.trim().toLowerCase().split(/\s+/)[0] === "stop")
+    return say(`That would close this page. Run /${S.N.name}-web stop on the computer.`);
   if (cmd.kind === "update") {
     await loadVersion(host);
     return say(await updateText(host).catch((err) => `Could not update: ${err.message}`));
@@ -72250,7 +72571,7 @@ async function runCommand(host, command, args, how = {}) {
     await refreshFresh(host);
     if (S.fresh) return say(notSetUpAnswer(S.N.name));
     if (cmd.kind === "web") return say(await webBoardCommand(host, cmd.args).catch((err) => `Could not run the web board: ${err.message}`));
-    if (cmd.kind === "stats") return say(await statsText(host, cmd.args, void 0, false, opens).catch((err) => `Could not build the stats: ${err.message}`));
+    if (cmd.kind === "stats") return say(await statsText(host, cmd.args, void 0, false, opens, web).catch((err) => `Could not build the stats: ${err.message}`));
     return say(await doctor(host, cmd.args).catch((err) => `${S.N.name} doctor failed: ${err.message}`));
   }
   if (cmd.kind !== "bad" && cmd.kind !== "help") await refreshFresh(host);
@@ -72266,17 +72587,17 @@ async function runCommand(host, command, args, how = {}) {
     case "bad":
       return say(cmd.message);
     case "help":
-      return say(manual(cmd.topic, host.features));
+      return say(manual(cmd.topic, host.features, web));
     case "tasks":
-      return say(await viewText(host, b, "tasks"));
+      return say(await viewText(host, b, "tasks", 1, web));
     case "status":
-      return say(await viewText(host, b, "status"));
+      return say(await viewText(host, b, "status", 1, web));
     case "board":
-      return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, opens).catch((err) => `Could not build the board page: ${err.message}`));
+      return say(!loaded.board ? `${loaded.broken} Then try again.` : await boardHtmlText(host, b, opens, web).catch((err) => `Could not build the board page: ${err.message}`));
     case "open":
       if (!host.features.panel) return say(loaded.board ? boardText(b, Date.now(), shortHome(S.root, S.home), S.N.name, void 0, { driving: S.driving, chat: !!S.chat }, S.version) : `${loaded.broken} Then try again.`);
       await openPane(host, { tab: "live" });
-      return say(boardOpened());
+      return say(web ? "Board opened." : boardOpened());
     case "scouts": {
       const defs = await scheduleScouts(host);
       await publish(host, await load(host));
@@ -72284,7 +72605,7 @@ async function runCommand(host, command, args, how = {}) {
       const skipped = unreadableScoutsText();
       const withSkipped = (text3) => skipped ? `${text3}
 ${skipped}` : text3;
-      if (placed) return say(withSkipped(`Scouts opened: Enter opens a scout, t tasks, b goes back to the tasks.`));
+      if (placed) return say(withSkipped(web ? "Scouts opened." : `Scouts opened: Enter opens a scout, t tasks, b goes back to the tasks.`));
       if (!defs.length && skipped) return { text: skipped };
       if (!defs.length) return { text: `No scouts yet. Add one as ${S.N.scouts}/<name>.md:
 ---
@@ -72355,7 +72676,7 @@ ${skipped}` : "") };
       S.settingEdit = null;
       S.settingPick = null;
       const placed = await openPane(host, { tab: "settings" }).then((r) => r?.isPlaced ?? false).catch(() => false);
-      if (placed) return say(`Settings opened: Enter on a row changes it, t tasks, s scouts, b goes back to the tasks.`);
+      if (placed) return say(web ? "Settings opened." : `Settings opened: Enter on a row changes it, t tasks, s scouts, b goes back to the tasks.`);
       return say(settingsText({ ...b, notify: notifyOf(b, await playable(host)) }, S.N.name));
     }
     case "set":
@@ -72363,6 +72684,7 @@ ${skipped}` : "") };
     case "disable":
     case "enable":
       if (cmd.kind === "enable") return say(await enableHere(host, (t) => tellLead(host, t)));
+      if (cmd.here && web) return say(`/${S.N.name}-disable here only works in an editor window or terminal; /${S.N.name}-disable turns ${S.N.name} off for the whole project.`);
       return say(cmd.here ? await disableHere(host) : await setSymcc(host, false));
     case "drive": {
       if (S.offHere) return say(`${S.N.name} is off in this window because you ran /${S.N.name}-disable here, so /${S.N.name}-drive leaves it off. /${S.N.name}-enable turns it on here; then /${S.N.name}-drive can make this window drive.`);
@@ -74568,8 +74890,8 @@ var TOOLS = () => [
   },
   {
     name: "orgmem",
-    description: `Read or change organizational memory (org-mem, ${S.N.dir}/org-mem.md): short notes every new worker, checker and scout gets in its prompt, one line each ("- 2026-11-21 [tests] the note"), at most ${ORG_MEM_MAX_LINES}. Each note has one topic label; only you set topics (old lines without one read as "unsorted"). Only you change it (agents only suggest notes; see "Suggested for org-mem" in board updates). action "list" (the default): every note with its number and topic, oldest first, then the topics with their counts. "add": notes (one or more {text, topic}; text a short plain sentence, no task ids) go at the end with today's date; one that repeats a note there, even in other words, is refused (use replace to improve that note), one without a good topic is refused, and an add that would go past ${ORG_MEM_MAX_LINES} lines adds nothing (remove or replace first). "remove": takes out the note which names (its number from list, or its text). "replace": puts by in the place of the note which names (refused if by repeats another note); it keeps the note's topic unless topic is given. "topic": sets topic on several notes at once: the ones which names (numbers, e.g. "3,7,12") and every note of topic from (to rename a topic or merge it into another). ${TOPIC_RULES} Details: a note's text is its headline (at most 100 characters, in every prompt); add and replace take optional details of any length, kept in ${S.N.dir}/org-mem/<id>.md: the prompt shows the headline with the path, and the agent opens it when it matters (replace without details keeps the old ones, details "" takes them off; remove deletes them). Topic files: "topic" with when (file patterns like a test set's when: "src/hosts/vscode/", "src/**/*.css") makes that topic's notes reach only agents whose task's files match one (scouts and tasks with no files still get every note); when [] clears them; list shows them; a rename with from moves the old topic's patterns to the new one (a merge into a topic with its own keeps those and drops the old ones).`,
-    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "remove", "replace", "topic"], description: "What to do; list when left out." }, notes: { type: "array", items: { type: "object", properties: { text: { type: "string", description: "The note's headline: one short plain sentence, at most 100 characters." }, topic: { type: "string", description: 'Its topic, e.g. "tests".' }, details: { type: "string", description: "Optional: more about it, any length (a file of its own the agent opens when the headline matters)." } }, required: ["text", "topic"] }, description: "For add: the new notes, each with its topic." }, which: { type: "string", description: `For remove / replace: the note, by its number from list (e.g. "3") or its text. For topic: the notes' numbers, e.g. "3,7,12".` }, by: { type: "string", description: "For replace: the new note." }, topic: { type: "string", description: `For topic: the topic to set. For replace: a new topic (the old one is kept when left out). A topic: lower case letters, digits, spaces, "\xB7" and "-", at most ${TOPIC_MAX_CHARS} characters.` }, from: { type: "string", description: "For topic: also relabel every note that has this topic (rename or merge a topic)." }, details: { type: "string", description: `For replace: the note's new details, any length ("" takes them off; left out: the old ones are kept). For add with one note: its details.` }, when: { type: "array", items: { type: "string" }, description: `For topic: the topic's file patterns (a folder "src/hosts/vscode/", a glob "src/**/*.css"): its notes reach only agents whose task's files match one; [] clears them.` } } }
+    description: `Read or change organizational memory (org-mem, ${S.N.dir}/org-mem.md): short notes every new worker, checker and scout gets in its prompt, one line each ("- 2026-11-21 [tests] the note"), at most ${ORG_MEM_MAX_LINES}. Each note has one topic label; only you set topics (old lines without one read as "unsorted"). Only you change it (agents only suggest notes; see "Suggested for org-mem" in board updates), and a scout whose file says "orgmem: edit", which may remove and replace notes itself: the board update lists each of its changes with an id. "undo": puts back the scout change which names (its id, e.g. "u3"; without which, lists the changes you can undo). action "list" (the default): every note with its number and topic, oldest first, then the topics with their counts. "add": notes (one or more {text, topic}; text a short plain sentence, no task ids) go at the end with today's date; one that repeats a note there, even in other words, is refused (use replace to improve that note), one without a good topic is refused, and an add that would go past ${ORG_MEM_MAX_LINES} lines adds nothing (remove or replace first). "remove": takes out the note which names (its number from list, or its text). "replace": puts by in the place of the note which names (refused if by repeats another note); it keeps the note's topic unless topic is given. "topic": sets topic on several notes at once: the ones which names (numbers, e.g. "3,7,12") and every note of topic from (to rename a topic or merge it into another). ${TOPIC_RULES} Details: a note's text is its headline (at most 100 characters, in every prompt); add and replace take optional details of any length, kept in ${S.N.dir}/org-mem/<id>.md: the prompt shows the headline with the path, and the agent opens it when it matters (replace without details keeps the old ones, details "" takes them off; remove deletes them). Topic files: "topic" with when (file patterns like a test set's when: "src/hosts/vscode/", "src/**/*.css") makes that topic's notes reach only agents whose task's files match one (scouts and tasks with no files still get every note); when [] clears them; list shows them; a rename with from moves the old topic's patterns to the new one (a merge into a topic with its own keeps those and drops the old ones).`,
+    inputSchema: { type: "object", properties: { action: { type: "string", enum: ["list", "add", "remove", "replace", "topic", "undo"], description: "What to do; list when left out." }, notes: { type: "array", items: { type: "object", properties: { text: { type: "string", description: "The note's headline: one short plain sentence, at most 100 characters." }, topic: { type: "string", description: 'Its topic, e.g. "tests".' }, details: { type: "string", description: "Optional: more about it, any length (a file of its own the agent opens when the headline matters)." } }, required: ["text", "topic"] }, description: "For add: the new notes, each with its topic." }, which: { type: "string", description: `For remove / replace: the note, by its number from list (e.g. "3") or its text. For topic: the notes' numbers, e.g. "3,7,12". For undo: the change's id from the board update, e.g. "u3".` }, by: { type: "string", description: "For replace: the new note." }, topic: { type: "string", description: `For topic: the topic to set. For replace: a new topic (the old one is kept when left out). A topic: lower case letters, digits, spaces, "\xB7" and "-", at most ${TOPIC_MAX_CHARS} characters.` }, from: { type: "string", description: "For topic: also relabel every note that has this topic (rename or merge a topic)." }, details: { type: "string", description: `For replace: the note's new details, any length ("" takes them off; left out: the old ones are kept). For add with one note: its details.` }, when: { type: "array", items: { type: "string" }, description: `For topic: the topic's file patterns (a folder "src/hosts/vscode/", a glob "src/**/*.css"): its notes reach only agents whose task's files match one; [] clears them.` } } }
   },
   {
     name: "rules",
@@ -74594,7 +74916,7 @@ var TOOLS = () => [
   }
 ];
 var LEAD_USAGE_UNREAD = "the lead's calls can't be read here";
-async function statsText($, args, full, readOnly = false, opens = true) {
+async function statsText($, args, full, readOnly = false, opens = true, web = false) {
   const parsed = parseStatsArgs(args);
   const words = readOnly ? { ...parsed, html: false } : parsed;
   const range = parseStatsRange(words.range, S.N.name);
@@ -74616,6 +74938,8 @@ async function statsText($, args, full, readOnly = false, opens = true) {
   if (!words.html) return statsReport(input);
   const out = path(`${S.N.dir}/stats.html`);
   await $.fs.write(out, statsHtml(statsData(input), folderName(S.root)));
+  if (web) return `${S.N.name} stats as a web page with charts.
+${webPageLink(out)}`;
   if (!opens) return `${S.N.name} stats written to ${out}`;
   const opened = await openInBrowser($, out);
   return `${S.N.name} stats written to ${out}${opened ? " (opened in your browser)" : " (open it in your browser)"}`;
@@ -74644,15 +74968,20 @@ async function defChanged($, a, said) {
   if (action && action !== "list") await publish($, await load($));
   return said;
 }
-async function viewText($, b, view, page = 1) {
-  if (view === "tasks") return S.chat ? chatTasksText(b, Date.now(), void 0, "", page) : tasksListText(b, Date.now(), S.N.name);
+async function viewText($, b, view, page = 1, web = false) {
+  const chat = web || !!S.chat;
+  if (view === "tasks") return chat ? chatTasksText(b, Date.now(), void 0, "", page, web) : tasksListText(b, Date.now(), S.N.name);
   const sv = await statusView($, b);
   const notes = (await orgMemNow($)).notes;
-  return S.chat ? chatStatusText(sv, notes, Date.now(), void 0, page) : liveStatusText(sv, notes, Date.now(), S.N.name);
+  return chat ? chatStatusText(sv, notes, Date.now(), void 0, page, web) : liveStatusText(sv, notes, Date.now(), S.N.name);
 }
-async function boardHtmlText($, b, open = false) {
+var webPageHref = (file) => `/report-page?file=${encodeURIComponent(file)}`;
+var webPageLink = (file) => `[Open](${webPageHref(file)})`;
+async function boardHtmlText($, b, open = false, web = false) {
   const out = path(`${S.N.dir}/board.html`);
   await $.fs.write(out, boardHtml(b, folderName(S.root), Date.now()));
+  if (web) return `The board as one page: Needs you (questions with their choices, reviews, failed), Running, To do, Done today, and the counts.
+${webPageLink(out)}`;
   const opened = open ? await openInBrowser($, out) : false;
   return `${out}
 The board as one page: Needs you (questions with their choices, reviews, failed), Running, To do, Done today, and the counts.${open ? opened ? " (opened in your browser)" : " (open it in your browser)" : ""}`;
@@ -79077,6 +79406,7 @@ function statusOf(v) {
   return { do: "status", text: r ? `$(pulse) symcc: ${r} running` : "symcc", tooltip: r ? v.lanes.map((l) => `${l.id} ${l.title}`).join("  \n") : "Nothing needs you. Open the board", needs: 0 };
 }
 var NO_FOLDER_PICKER = "Update the symcc extension to pick a folder here.";
+var FROM_WEB = { opens: false, web: true };
 function filePatch(patch, file) {
   const q = file.startsWith('"');
   const a = q ? `"a/${file.slice(1)}` : `a/${file}`;
@@ -79164,7 +79494,7 @@ function openBoard(o) {
   };
   const sendLead = async (text3, images = [], queue2 = false, web = false) => {
     const key = addChat("owner", text3, images.length ? { images: images.map((i) => `data:${i.mimeType};base64,${i.data}`) } : {});
-    const a = await s().message(text3, images, queue2, web ? { opens: false } : {});
+    const a = await s().message(text3, images, queue2, web ? FROM_WEB : {});
     if (a.sent === "steered" || a.sent === "queued") markChat(key, { sent: a.sent });
     if (typeof a.said === "string") addChat("note", a.said);
     return a.said ?? "";
@@ -79384,7 +79714,7 @@ function openBoard(o) {
       if (!note2) throw new Error(`Note ${m.n} is gone from organizational memory.`);
       return await confirm(note2.ask, "Delete", note2.text) ? s().forget(note2.n, note2.key) : "";
     }
-    if (m.type === "command") return s().command(m.name, m.args ?? "", web ? { opens: false } : {});
+    if (m.type === "command") return s().command(m.name, m.args ?? "", web ? FROM_WEB : {});
     if (m.type === "read-file") {
       const text3 = await projectText(m.path);
       if (text3 === null) throw new Error(`Could not read ${m.path}.`);
