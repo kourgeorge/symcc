@@ -443,7 +443,7 @@ test('T-757: the terminal and VS Code Live tabs show the whole task\'s tokens ×
   await narrow.unmount()
 })
 
-test('T-690, T-2110: the tab row has Live (l), Tasks, Scouts, Memory (y) and Settings, fits 40 columns with short words, and the views hint says "l t s c"', () => {
+test('T-690, T-2110: the tab row has Live (l), Tasks, Scouts, Memory (y) and Settings, fits 40 columns with short words, and the views hint says "l t s y c"', () => {
   expect(LIVE_TABS.map(t => t.key)).toEqual(['l', 't', 's', 'y', 'c'])
   expect(tabRow(LIVE_TABS.map(t => ({ key: t.key, label: t.label })), 80).labels).toEqual(['[l]: Live', '[t]: Tasks', '[s]: Scouts', '[y]: Memory', '[c]: Settings'])
   const tight = tabRow(LIVE_TABS.map(t => ({ key: t.key, label: t.label, short: t.short, count: t.key === 't' ? 120 : undefined })), 40)
@@ -453,7 +453,7 @@ test('T-690, T-2110: the tab row has Live (l), Tasks, Scouts, Memory (y) and Set
   expect(roomy.labels).toContain('[y]Memory')
   const narrow = tabRow(LIVE_TABS.map(t => ({ key: t.key, label: t.label, count: t.key === 't' ? 20 : t.key === 's' ? 1 : undefined })), 50)
   expect(textWidth(narrow.labels.join(narrow.gap))).toBeLessThanOrEqual(50)
-  expect(listKeys().map(h => h.key)).toContain('l t s c')
+  expect(listKeys().map(h => h.key)).toContain('l t s y c')
 })
 
 const liveView = (tasks: unknown[], checker = true) => ({ shape: 'view-1', value: { tasks, working: [], scouts: [], mode: 'auto', home_branch: 'main', test_sets: [{ name: 'always', commands: ['npm test'] }], driving: true, checker, max_parallel: 3 } })
@@ -520,12 +520,12 @@ test('T-690: the Live tab draws at a normal and a narrow width with nothing cut,
     const legendAt = lines.findIndex(l => l.trimStart().startsWith('✧ = an agent works here'))
     const footAt = lines.indexOf('─'.repeat(bodyColumns))
     expect(footAt).toBeGreaterThan(lines.findIndex(l => l.startsWith('─── ❯ ORGANIZATIONAL MEMORY')))
-    expect(legendAt).toBeGreaterThan(lines.findIndex(l => l.includes('l t s c views')))
+    expect(legendAt).toBeGreaterThan(lines.findIndex(l => l.includes('l t s y c views')))
     expect(lines.slice(legendAt)).toEqual(liveLegend(liveInner(bodyColumns)).map(x => LIVE_INDENT + x))
     // T-962: no divider: the legend comes right under the keys line
     expect(lines[legendAt - 1]).toContain('Esc close')
     expect(lines.includes(LIVE_INDENT + '─'.repeat(12))).toBe(false)
-    expect(lines.some(l => l.includes('l t s c views'))).toBe(true)
+    expect(lines.some(l => l.includes('l t s y c views'))).toBe(true)
     // T-760: the lane header ends the agent stations in ✧ (over their marks, as liveLabelLine), each ✧ in the heading's color
     const tree = (await ui.drawn()) as Node
     const nodes = (n: unknown): Node[] => (!n || typeof n !== 'object' ? [] : [n as Node, ...((n as Node).children ?? []).flatMap(nodes)])

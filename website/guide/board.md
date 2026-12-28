@@ -133,12 +133,13 @@ The board shows every task, what it is doing now and what it did. This page cove
   A word like `foo:bar` that is not one of these is looked for as a plain word. The lead's
   board tool also takes `limit` and `sort` (`newest` or `order`: what runs next first, by priority), the same as `last:` and
   `top:`, and says how many matched in all (`10 of 37 matching shown`).
-- The panel has four views, Live, Tasks, Scouts and Settings, shown as tabs under the banner:
-  `[l]: Live │ [t]: Tasks (12) │ [s]: Scouts (3) │ [c]: Settings`, the open one bold, blue and
-  underlined (on a narrow panel the tabs get shorter, `[l] Live│[t] Tasks (12)…`, never cut).
-  The board opens on Live. Press `l`, `t`, `s` or `c` (or click a tab) to switch.
+- The panel has five views, Live, Tasks, Scouts, Memory and Settings, shown as tabs under the banner:
+  `[l]: Live │ [t]: Tasks (12) │ [s]: Scouts (3) │ [y]: Memory │ [c]: Settings`, the open one bold, blue and
+  underlined (on a narrow panel the tabs get shorter, `[l] Live│[t] Tasks (12)…`, down to `[y]Mem` and `[c]Set`, never cut).
+  The board opens on Live. Press `l`, `t`, `s`, `y` or `c` (or click a tab) to switch, from any of them
+  (Memory's key is `y` because `m` switches the board mode on the Tasks list).
   The header (the banner with its tests/limits line and drive warning, then the tabs) shows
-  only on the list pages: Tasks, Live, Scouts, Settings, and Settings' Roles, Task types and
+  only on the list pages: Tasks, Live, Scouts, Memory, Settings, and Settings' Roles, Task types and
   Organizational memory lists. A page of one thing (a task, a question, a scout or one of its
   runs, a role, a task type, a role's prompt) starts with its own title instead; its buttons and the
   key line at the bottom stay. This is the same in the terminal panel, VS Code and OpenCode.
@@ -168,8 +169,8 @@ The board shows every task, what it is doing now and what it did. This page cove
     command may run before merging, a whole number from 1 to 120, 10 by default; any other value
     is refused), `tests_with_changes`, `checker`, `container` (a container image: agents and merge tests run in
     containers of it, see [Run agents in containers](running-on-its-own.md#run-agents-in-containers); `off` by default)
-  - **Workers**: the **Roles** and **Task types** rows (org-mem is on the Memory page, opened
-    from the Live tab with m, see [Organizational memory](org-mem.md))
+  - **Workers**: the **Roles** and **Task types** rows (org-mem is on the Memory tab, opened
+    with y, see [Organizational memory](org-mem.md))
   - **Board and alerts**: `notify`, `open_on_start`, `archive_days`
 
   Each heading is a group you open and close with Enter (→/← do not, since the panel's
@@ -512,7 +513,7 @@ that skip stations are drawn as a plain line through those columns, so the stati
 Under the tab row it has up to four sections, each starting with a heading line: three thin rule characters, a space,
 `❯`, a space, the name as a bold UPPERCASE word, then a thin rule (`─`) to the right edge, all in the same color (`─── ❯ TASKS ────…`;
 on a narrow panel `─ ❯ TASKS` with the name cut, no rule): `NEEDS YOU` (only while something waits), `TASKS` (the lanes),
-`BRANCHES` and `TODAY` (the `Now:` row, then today's numbers); under them, just above the key hints, one line such as `Memory: 3 rules · 58 notes  m opens` opens the Memory page (see below). One empty line sits above each heading (none above the first)
+`BRANCHES` and `TODAY` (the `Now:` row, then today's numbers); the Memory page is its own tab (y, see below). One empty line sits above each heading (none above the first)
 and one under it, and the lines under a heading are indented by 1 space (VS Code shows the same
 words as bold headings with the same spacing):
 
@@ -727,16 +728,14 @@ words as bold headings with the same spacing):
     runs out of work like this, the lead also names 2-3 backlog items worth moving to todo (bugs
     and safety first), so you can pick.
   - a brand-new board: `No tasks yet. Tell the lead what you want built.`
-- At the bottom, just above the key hints of the Live tab, the line `Memory: 3 rules · 58 notes  m opens`. m (or Enter on that
-  line) opens the **Memory** page, the same page as in VS Code/Cursor and on the web board, drawn from
+- The **Memory** tab (y, from any tab; it has no line on the Live tab) is the same page as in VS Code/Cursor and on the web board, drawn from
   the same engine parts: first **Lead rules** (how the lead works with you: Decide on your own, Always
   ask, How to work, each with its rules, then the latest 5 changes; read-only, see
   [Lead rules](tasks.md)), then **Organizational memory** (what every agent knows, see
   [Organizational memory](org-mem.md)):
 
   ```
-  ‹ [Live]                                3 rules · 57 notes
-  Memory
+  Memory                                  3 rules · 57 notes
   ─────────────────────────────────────────────────────────
   ─── ❯ LEAD RULES ───────────────────────────────────────
    How the lead works with you
@@ -767,9 +766,9 @@ words as bold headings with the same spacing):
   opens the Organizational memory page with only that topic's notes ("Organizational memory ·
   tests"); on a newest note it opens all notes with that one selected; on the `[all]` button next to
   `newest` it opens all notes. Back (b) there returns to the Memory page; on the Memory page, ↑↓ move between
-  `[all]`, the newest notes and the topics, and Back (b, or Esc) returns to the Live tab.
-- Keys: ↑↓ move between the NEEDS YOU rows, then the lanes (and their trains), then the Branches rows, then the Memory line; Enter opens the task's page (or the question's, on a NEEDS YOU row) (Back returns to the Live tab), `w`
-  watches the worker of the lane with the focus, `m` opens the Memory page, `l t s c`
+  `[all]`, the newest notes and the topics, and Back (b, or Esc) returns to the Tasks tab, as on Scouts.
+- Keys: ↑↓ move between the NEEDS YOU rows, then the lanes (and their trains), then the Branches rows; Enter opens the task's page (or the question's, on a NEEDS YOU row) (Back returns to the Live tab), `w`
+  watches the worker of the lane with the focus, `l t s y c`
   switch views, Esc closes the panel.
   On a narrow panel the title column and the gaps between stations shrink (the station names
   get shorter too); a lane is never wrapped or cut.

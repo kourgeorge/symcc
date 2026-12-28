@@ -401,8 +401,8 @@ export const boxHint = (enter: string, empty: 'cancels' | 'goes back' = 'cancels
 /** The hint under a pick list: Enter picks, `key` (its Cancel button's hotkey) cancels. */
 export const pickHint = (key: string): string => `Enter picks · ${key} cancels`
 
-/** The views hint: the keys of the Live, Tasks, Scouts and Settings tabs. */
-export const LIVE_VIEW_KEYS = 'l t s c'
+/** The views hint: the keys of the Live, Tasks, Scouts, Memory (T-2110) and Settings tabs. */
+export const LIVE_VIEW_KEYS = 'l t s y c'
 
 /** The keys under the board list: only keys that work in the list (a and x work only on a task's own page). */
 export const listKeys = (): KeyHint[] => [

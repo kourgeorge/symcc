@@ -200,10 +200,10 @@ export async function footerOf(ui: Mounted, hints: KeyHint[], width = 50): Promi
 export const NO_MODE_PAGES: [string, Record<string, unknown>, string | null, KeyHint[]][] = [
   ['task page', { opened: 'T-5' }, null, keysFor('review')],
   ['diff view', { opened: 'T-5' }, 'show-changes', [{ key: 'a', word: 'approve' }, { key: 'x', word: 'reject' }, { key: '↑↓', word: 'scroll' }, { key: 'b', word: 'back to the task' }]],
-  ['scouts list', { tab: 'scouts' }, null, [{ key: 'Enter', word: 'open' }, { key: '↑↓', word: 'move' }, { key: 'l t s c', word: 'views' }, { key: 'b', word: 'back' }]],
+  ['scouts list', { tab: 'scouts' }, null, [{ key: 'Enter', word: 'open' }, { key: '↑↓', word: 'move' }, { key: 'l t s y c', word: 'views' }, { key: 'b', word: 'back' }]],
   ['scout page', { tab: 'scouts', scout: 'bugs' }, null, [{ key: 'r', word: 'run now' }, { key: 'e', word: 'edit' }, { key: 'p', word: 'pause' }, { key: '↑↓', word: 'scroll' }, { key: 'b', word: 'back' }]],
   ['scout editor', { tab: 'scouts', scout: 'bugs' }, 'scout-edit', [{ key: '↑↓', word: 'move between boxes' }, { key: 'Cancel', word: 'leaves without saving' }]],
-  ['settings', { tab: 'settings' }, null, [{ key: 'Enter', word: 'change' }, { key: '↑↓', word: 'move' }, { key: 'l t s c', word: 'views' }, { key: 'b', word: 'back' }]],
+  ['settings', { tab: 'settings' }, null, [{ key: 'Enter', word: 'change' }, { key: '↑↓', word: 'move' }, { key: 'l t s y c', word: 'views' }, { key: 'b', word: 'back' }]],
 ]
 /** Drives the board panel's real `ui.focus` and `ui.scroll` hooks (noteFocus, arrowMove in register.tsx) as the
  *  engine raises them for the person's Tab or click (`focus`) and ↑ or ↓ (`arrow`); what reaches the bottom (the

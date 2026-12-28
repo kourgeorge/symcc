@@ -216,7 +216,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -439,7 +439,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -666,7 +666,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -892,7 +892,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -1122,7 +1122,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -1356,7 +1356,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -4461,7 +4461,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -4655,7 +4655,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -4853,7 +4853,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -5185,7 +5185,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -5517,7 +5517,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -5853,7 +5853,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -6235,7 +6235,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -6617,7 +6617,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -7003,7 +7003,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -7411,7 +7411,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -7819,7 +7819,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -8231,7 +8231,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -8579,7 +8579,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -8927,7 +8927,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },
@@ -9279,7 +9279,7 @@ export const SCOUTS_SETTINGS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
                 ]
               },

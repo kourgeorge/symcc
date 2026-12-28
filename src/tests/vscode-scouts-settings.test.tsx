@@ -41,7 +41,7 @@ function texts(tree: unknown): string[] {
   }
   return out
 }
-const KEY_HINTS = [/\[[a-z]\]:/, /Enter open/, /Enter on a heading/, /Enter changes/, /Enter saves/, /Enter picks/, /Enter goes on/, /open\/close/, /→ \/ ←/, /↑↓/, /l t s c views/, /Esc back/, /\s\([a-z]\)(\s|$)/]
+const KEY_HINTS = [/\[[a-z]\]:/, /Enter open/, /Enter on a heading/, /Enter changes/, /Enter saves/, /Enter picks/, /Enter goes on/, /open\/close/, /→ \/ ←/, /↑↓/, /l t s y c views/, /Esc back/, /\s\([a-z]\)(\s|$)/]
 const CHOICES = ['mode', 'notify', 'checker', 'tests_with_changes', 'open_on_start', 'enabled']
 const BOXES = ['max_parallel', 'max_minutes', 'auto_retries', 'archive_days']
 

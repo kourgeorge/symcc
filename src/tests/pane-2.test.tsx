@@ -233,7 +233,7 @@ test('"s" and the Scouts tab switch the panel to the scouts, and Enter opens one
     // each tab's one Text reads "[t]Tasks (1)" (at 50 columns the five tabs drop the ":" and the spaces and Memory and Settings are "Mem" and "Set", see tabRow), so the underline covers the key too
     expect(await ui.find({ type: 'Text', text: /^\[t\]Tasks \(1\)$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^\[s\]Scouts \(2\)$/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /^Enter open · ↑↓ move · l t s c views$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^Enter open · ↑↓ move · l t s y c views$/ })).toBeDefined()
     expect(await ui.find({ key: 'T-1' })).toBeDefined()
     // the Tasks view no longer lists the scouts at the bottom (they have their own view)
     expect(await ui.find({ type: 'Text', text: /^scouts: / })).toBeUndefined()
@@ -259,7 +259,7 @@ test('"s" and the Scouts tab switch the panel to the scouts, and Enter opens one
     // 50 columns: the model and "last:" columns don't fit, so they are left out
     expect(await ui.find({ type: 'Text', text: /sonnet/ })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: /last:/ })).toBeUndefined()
-    expect(await ui.find({ type: 'Text', text: /^Enter open · ↑↓ move · l t s c views · b back$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^Enter open · ↑↓ move · l t s y c views · b back$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /Enter opens a scout/ })).toBeUndefined()
     expect(await ui.find({ key: 'scout-new' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^  \+ New scout$/ })).toBeDefined()
@@ -471,7 +471,7 @@ test('the Tasks / Scouts tabs sit in the header, above the line, in both views',
     const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text)
     const tab = texts.findIndex(t => t === '[t]Tasks (1)')
     const rule = texts.findIndex(t => /^━{50}$/.test(t))
-    const hint = texts.findIndex(t => (view === 'tasks' ? /^Enter open · ↑↓ move/ : /^Enter open · ↑↓ move · l t s c views · b back$/).test(t))
+    const hint = texts.findIndex(t => (view === 'tasks' ? /^Enter open · ↑↓ move/ : /^Enter open · ↑↓ move · l t s y c views · b back$/).test(t))
     const row = texts.findIndex(t => (view === 'tasks' ? /Write it up/ : /^bugs/).test(t))
     expect(tab).toBeGreaterThan(-1)
     expect(rule).toBeGreaterThan(tab)

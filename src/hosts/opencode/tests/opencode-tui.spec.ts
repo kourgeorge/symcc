@@ -1619,7 +1619,7 @@ test('T-559: the Scouts tab lists the scouts from view.json, a scout\'s page sho
   const tabs = tasks.lines.find(l => lineText(l).includes('[t]: Tasks'))!
   expect(lineText(tabs)).toContain('Scouts')
   expect(tabs.find(s => s.text.includes('Settings'))?.hit).toEqual({ tab: 'settings' })
-  expect(lineText(tasks.lines.at(-1)!)).toContain('l t s c views')
+  expect(lineText(tasks.lines.at(-1)!)).toContain('l t s y c views')
   // the list: name, how often, paused or the next run, last result; the waiting one first, the paused one after
   const list = panelLines(f, { tab: 'scouts', opened: '', cursor: 0 }, NOW, 100)
   const text = list.lines.map(lineText)
@@ -3490,7 +3490,7 @@ test('T-685: in the TUI a click on each of those buttons does exactly what its k
   const flatEls = (x: unknown): El[] => (typeof x === 'function' ? flatEls(x()) : Array.isArray(x) ? x.flatMap(flatEls) : x && typeof x === 'object' ? [x as El, ...flatEls((x as El).kids)] : [])
   const foot = flatEls(panel).find(e => e.props.flexShrink === 0 && e.props.flexDirection === 'column')!
   const footRows = rowEls(foot).map(r => r.text)
-  expect(footRows.slice(1)).toEqual(['⏵ auto merge [ [m] approve merge ]  [ [f] search ]', '↑↓ move · Enter open · l t s c views · Esc close'])
+  expect(footRows.slice(1)).toEqual(['⏵ auto merge [ [m] approve merge ]  [ [f] search ]', '↑↓ move · Enter open · l t s y c views · Esc close'])
   // the tabs, from every tab
   for (const go of [() => toList(), () => toSettings(), async () => (await toList(), await board.press('s', 's'))]) {
     expect((await same(go, '[t]: Tasks (5)', 't')).state.tab).toBe('tasks')
@@ -3750,7 +3750,7 @@ test('T-692: the Live tab draws the terminal panel\'s lanes and today (core/live
     // each lane's first line is a click on its task
     const lane = d.lines.findIndex((l, i) => lineText(l).includes('T-612') && !!d.hits[i])
     expect(d.hits[lane]).toEqual({ open: 'T-612' })
-    expect(d.keys.map(k => k.key)).toEqual(['↑↓', 'Enter', 'r', 'l t s c', 'Esc'])
+    expect(d.keys.map(k => k.key)).toEqual(['↑↓', 'Enter', 'r', 'l t s y c', 'Esc'])
   }
   // the current station blinks with the clock
   const lineOf = (now: number) => panelLines(f, { tab: 'live', opened: '', cursor: 0 }, now, 120).lines.map(lineText).find(t => t.includes('T-611'))!

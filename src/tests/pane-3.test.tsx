@@ -406,7 +406,7 @@ test('the Tasks view: no workers/scouts strip in the banner, NEEDS YOU then one 
     for (const id of ['T-94', 'T-95', 'T-96', 'T-97']) expect((await ui.find({ key: id }))!.text.length).toBeLessThanOrEqual(w)
     const hint = keyLines(texts, listKeys(), w)
     for (const l of hint) expect(l.length).toBeLessThanOrEqual(w)
-    expect(hint.join(' · ')).toBe('Enter open · ↑↓ move · l t s c views')
+    expect(hint.join(' · ')).toBe('Enter open · ↑↓ move · l t s y c views')
     expect(texts.some(t => /a\/x|a approve|x reject/.test(t))).toBe(false)
     // folded rows: no brackets, counts lined up
     const backlog = (await ui.find({ key: 'day:backlog' }))!.text
@@ -551,7 +551,7 @@ for (const width of [50, 90]) {
     expect((await ui.find({ key: 'scout:simplify' }))?.props.label).toBe('simplify: paused')
     expect(await ui.find({ type: 'Text', text: /^  \+ New scout$/ })).toBeDefined()
     const texts = (await ui.findAll({ type: 'Text' })).map(t => t.text)
-    expect(texts.filter(t => /^Enter open · /.test(t))).toEqual(['Enter open · ↑↓ move · l t s c views · b back'])
+    expect(texts.filter(t => /^Enter open · /.test(t))).toEqual(['Enter open · ↑↓ move · l t s y c views · b back'])
     expect(texts.some(t => /run now \/ edit on its page/.test(t))).toBe(false)
     await ui.unmount()
   })

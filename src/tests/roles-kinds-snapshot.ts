@@ -239,14 +239,6 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
               {
                 "type": "Text",
                 "children": [" · ",{"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},{"type":"Text","props":{"color":"inactive"},"children":[" move"]}]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s c"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
-                ]
               }
             ]
           },
@@ -256,7 +248,15 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
             "children": [
               {
                 "type": "Text",
-                "children": ["",{"type":"Text","props":{"bold":true,"color":"text"},"children":["b"]},{"type":"Text","props":{"color":"inactive"},"children":[" back"]}]
+                "children": [
+                  "",
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s y c"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
+                ]
+              },
+              {
+                "type": "Text",
+                "children": [" · ",{"type":"Text","props":{"bold":true,"color":"text"},"children":["b"]},{"type":"Text","props":{"color":"inactive"},"children":[" back"]}]
               }
             ]
           }
@@ -503,14 +503,6 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" move"]}
                 ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
-                ]
               }
             ]
           },
@@ -522,6 +514,14 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
+                ]
+              },
+              {
+                "type": "Text",
+                "children": [
+                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["b"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" back"]}
                 ]
@@ -771,14 +771,6 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" move"]}
                 ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
-                ]
               }
             ]
           },
@@ -790,6 +782,14 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
+                ]
+              },
+              {
+                "type": "Text",
+                "children": [
+                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["b"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" back"]}
                 ]
@@ -5361,14 +5361,6 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
               {
                 "type": "Text",
                 "children": [" · ",{"type":"Text","props":{"bold":true,"color":"text"},"children":["↑↓"]},{"type":"Text","props":{"color":"inactive"},"children":[" move"]}]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s c"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
-                ]
               }
             ]
           },
@@ -5378,7 +5370,15 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
             "children": [
               {
                 "type": "Text",
-                "children": ["",{"type":"Text","props":{"bold":true,"color":"text"},"children":["b"]},{"type":"Text","props":{"color":"inactive"},"children":[" back"]}]
+                "children": [
+                  "",
+                  {"type":"Text","props":{"bold":true,"color":"text"},"children":["l t s y c"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
+                ]
+              },
+              {
+                "type": "Text",
+                "children": [" · ",{"type":"Text","props":{"bold":true,"color":"text"},"children":["b"]},{"type":"Text","props":{"color":"inactive"},"children":[" back"]}]
               }
             ]
           }
@@ -5653,14 +5653,6 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" move"]}
                 ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
-                ]
               }
             ]
           },
@@ -5672,6 +5664,14 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
+                ]
+              },
+              {
+                "type": "Text",
+                "children": [
+                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["b"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" back"]}
                 ]
@@ -5949,14 +5949,6 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["↑↓"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" move"]}
                 ]
-              },
-              {
-                "type": "Text",
-                "children": [
-                  " · ",
-                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s c"]},
-                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
-                ]
               }
             ]
           },
@@ -5968,6 +5960,14 @@ export const ROLES_KINDS_BEFORE: Record<string, unknown> = {
                 "type": "Text",
                 "children": [
                   "",
+                  {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["l t s y c"]},
+                  {"type":"Text","props":{"color":"inactive"},"children":[" views"]}
+                ]
+              },
+              {
+                "type": "Text",
+                "children": [
+                  " · ",
                   {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["b"]},
                   {"type":"Text","props":{"color":"inactive"},"children":[" back"]}
                 ]

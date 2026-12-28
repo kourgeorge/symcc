@@ -792,8 +792,8 @@ the `reason` the lead gave, for example `from Q-468` or `org-reflection: +30 min
 
 You can read the rules and their latest 5 changes on every board: the **Lead rules** part at the
 top of the Memory page (above Organizational memory). In VS Code/Cursor and on the web board the Now
-tab's "Memory: N rules · M notes" line opens it; in the Claude Code and OpenCode panels, m (or Enter
-on that line at the bottom of the Live tab). `/symcc status` has only the counts, in its MEMORY line.
+tab's "Memory: N rules · M notes" line opens it; in the Claude Code and OpenCode panels, it is the
+Memory tab (y). `/symcc status` has only the counts, in its MEMORY line.
 
 ### Messages between agents
 

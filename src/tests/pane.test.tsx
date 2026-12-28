@@ -424,7 +424,7 @@ test('backlog tasks are a section folded by default under a short header; Enter 
   expect(texts.findIndex(t => /Write it up/.test(t))).toBeLessThan(at)
   expect(texts[at - 1]).toBe(' ')
   expect(texts.some(t => /┄/.test(t))).toBe(false)
-  expect(texts.some(t => /^Enter open · ↑↓ move · l t s c views$/.test(t))).toBe(true)
+  expect(texts.some(t => /^Enter open · ↑↓ move · l t s y c views$/.test(t))).toBe(true)
   expect((await ui.find({ type: 'Text', text: /^━+$/ }))?.props.color).toBe('ide')
   // folded by default: the items are hidden
   expect(await ui.find({ key: 'T-2' })).toBeUndefined()
@@ -503,7 +503,7 @@ test('the list goes: NEEDS YOU, then doing and to do as one untitled list, then 
   expect((await ui.find({ type: 'Text', text: /^ ✗ failed\s*$/ }))?.props.color).toBe('error')
   expect((await ui.find({ type: 'Text', text: /^ ‖ paused\s*$/ }))).toBeDefined()
   // even with a task in review the hint offers only keys that work in the list: no a or x
-  expect(texts.some(t => /^Enter open · ↑↓ move · l t s c views$/.test(t))).toBe(true)
+  expect(texts.some(t => /^Enter open · ↑↓ move · l t s y c views$/.test(t))).toBe(true)
   expect(texts.some(t => /a\/x|a approve|x reject/.test(t))).toBe(false)
   // folded by default: no done, dropped or backlog tasks shown
   for (const k of ['T-1', 'T-2', 'T-7']) expect(await ui.find({ key: k })).toBeUndefined()
