@@ -338,7 +338,8 @@ test('T-1526: the check runs once for several starts and again after the image c
 function checkSys(script: string): Pick<ProcessSystem, 'run' | 'spawn' | 'sleep'> {
   return {
     run: (argv, cwd) => (argv[0] === 'podman' && argv[1] === 'info' ? { status: 0, stdout: '' } : nodeProcessSystem.run(argv, cwd)),
-    spawn: (_prog, _args, o) => nodeProcessSystem.spawn('sh', ['-c', script], o),
+    // a timed-out check's `podman rm -f NAME` (T-2102: spawned) does nothing here
+    spawn: (_prog, args, o) => nodeProcessSystem.spawn('sh', ['-c', args[0] === 'rm' ? 'true' : script], o),
     sleep: ms => nodeProcessSystem.sleep(ms),
   }
 }
