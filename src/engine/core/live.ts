@@ -186,7 +186,7 @@ export const liveKeys = (): KeyHint[] => [
 
 /**
  * The tab row's words for `width` columns: "[l]: Live │ [t]: Tasks (20)" with " │ " between; when that is too wide, "[t] Tasks (20)",
- * then with "│" alone between, then "[t]Tasks (20)", then (T-2110) with each tab's `short` word ("[y]Mem"), then with full words but no counts, then short words and no counts.
+ * then with "│" alone between, then "[t]Tasks (20)", then (T-2110) with each tab's `short` word ("[y]Mem"), then with full words but no counts, then short words and no counts, then (T-2115) the keys alone ("[l]│[t]│[s]").
  * `tabs` are the tabs' key, label, short word (none: the label) and count (none: no count).
  */
 export function tabRow(tabs: readonly { key: string; label: string; short?: string; count?: number }[], width: number): { labels: string[]; gap: string } {
@@ -198,9 +198,10 @@ export function tabRow(tabs: readonly { key: string; label: string; short?: stri
     { mark: (k: string) => `[${k}]`, gap: '│', short: true },
     { mark: (k: string) => `[${k}]`, gap: '│', bare: true },
     { mark: (k: string) => `[${k}]`, gap: '│', bare: true, short: true },
+    { mark: (k: string) => `[${k}]`, gap: '│', keyOnly: true },
   ]
   const build = (f: (typeof forms)[number]) => ({
-    labels: tabs.map(t => `${f.mark(t.key)}${'short' in f && f.short ? (t.short ?? t.label) : t.label}${t.count === undefined || ('bare' in f && f.bare) ? '' : ` (${t.count})`}`),
+    labels: tabs.map(t => 'keyOnly' in f && f.keyOnly ? f.mark(t.key) : `${f.mark(t.key)}${'short' in f && f.short ? (t.short ?? t.label) : t.label}${t.count === undefined || ('bare' in f && f.bare) ? '' : ` (${t.count})`}`),
     gap: f.gap,
   })
   for (const f of forms) {
