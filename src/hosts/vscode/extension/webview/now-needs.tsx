@@ -5,7 +5,8 @@ import { ask } from './bridge'
 import { WorkerReport } from './chat'
 import { Icon, Linked, TaskId, ago, useNow } from './parts'
 import { openSession, taskSessionRequest, type SessionRequest } from './session'
-import { Button, Textarea, Textfield, focusMe, valueOf } from './ui'
+import { Button, Textarea, focusMe, valueOf } from './ui'
+import { Choices, OWN_ANSWER } from './choices'
 
 export const NEED_ICON: Record<PanelNeed['kind'], string> = { question: 'comment-discussion', asks: 'question', files: 'file-add', time: 'watch', review: 'git-pull-request', answer: 'book', failed: 'error' }
 
@@ -83,12 +84,12 @@ export function NeedBody({ need, task: of, onSay, onTask, onOpenSession, draft, 
     if (words) answer(multi ? joined(words) : words)
     else setNudge(true)
   }
-  const choices = need.choices.filter(c => c !== 'Answer…')
+  const choices = need.choices.filter(c => c !== OWN_ANSWER)
   const multi = !!need.multiSelect
   /** a multiSelect answer: the ticked choices in their order, then the owner's own words, joined with ", " (as the pop-up joins them) */
   const joined = (typed = '') => [...choices.filter(c => picks.includes(c)), typed.trim()].filter(Boolean).join(', ')
   const toggle = (c: string) => change({ picks: picks.includes(c) ? picks.filter(x => x !== c) : [...picks, c] })
-  const ownAnswer = need.choices.includes('Answer…') || (!need.choices.length && !need.actions.length)
+  const ownAnswer = need.choices.includes(OWN_ANSWER) || (!need.choices.length && !need.actions.length)
   const isTask = /^T-\d+$/.test(need.id)
   const spin = (label: string) => (sending === label ? { icon: 'loading', iconSpin: true } : {})
 
@@ -144,47 +145,26 @@ export function NeedBody({ need, task: of, onSay, onTask, onOpenSession, draft, 
           </div>
         </div>
       ) : (
-        (!!choices.length || !!need.actions.length) && (
-          <div className="actions">
-            {need.actions.map(a => (
-              <Button key={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => press(a)} {...spin(a.label)}>
-                {a.label}
-              </Button>
-            ))}
-            {multi
-              ? [
-                  ...choices.map(c => (
-                    <Button key={c} secondary={!picks.includes(c)} aria-pressed={picks.includes(c)} disabled={!!sending} onClick={() => toggle(c)} {...(picks.includes(c) ? { icon: 'check' } : {})}>
-                      {c}
-                    </Button>
-                  )),
-                  <Button key="send-picks" disabled={!!sending || !picks.length} onClick={() => answer(joined())} {...(sending && sending === joined() ? { icon: 'loading', iconSpin: true } : {})}>
-                    Send picks
-                  </Button>,
-                ]
-              : choices.map(c => (
-                  <Button key={c} secondary disabled={!!sending} onClick={() => answer(c)} {...spin(c)}>
-                    {c}
-                  </Button>
-                ))}
-          </div>
-        )
-      )}
-      {ownAnswer && !box && (
-        <div className="field-row">
-          <Textfield
-            aria-label="Your answer"
-            invalid={nudge}
-            placeholder={nudge ? 'Type your answer here first' : choices.length ? 'Or write your own answer' : 'Write your answer'}
-            value={text}
-            disabled={!!sending}
-            onInput={e => (setText(valueOf(e)), setNudge(false))}
-            onKeyDown={e => e.key === 'Enter' && submit()}
-          />
-          <Button disabled={!!sending} onClick={submit} {...(sending && !choices.includes(sending) ? { icon: 'loading', iconSpin: true } : {})}>
-            Answer
-          </Button>
-        </div>
+        <>
+          {!!need.actions.length && (
+            <div className="actions">
+              {need.actions.map(a => (
+                <Button key={a.id} secondary={!a.primary} disabled={!!sending} onClick={() => press(a)} {...spin(a.label)}>
+                  {a.label}
+                </Button>
+              ))}
+            </div>
+          )}
+          {(!!choices.length || ownAnswer) && (
+            <Choices
+              choices={choices}
+              sending={sending}
+              onChoice={answer}
+              {...(multi ? { multi: { picks, onToggle: toggle, onSend: () => answer(joined()), sendingPicks: !!sending && sending === joined() } } : {})}
+              {...(ownAnswer ? { own: { text, onText: t => (setText(t), setNudge(false)), onSend: submit, nudge, sendingOwn: !!sending && !choices.includes(sending) && !(multi && sending === joined()) && !need.actions.some(a => a.label === sending) } } : {})}
+            />
+          )}
+        </>
       )}
     </div>
   )

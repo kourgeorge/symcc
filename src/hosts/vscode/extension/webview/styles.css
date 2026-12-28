@@ -346,6 +346,74 @@ button.task-ref:focus-visible {
   flex: 1;
   min-width: 140px;
 }
+/* T-2096: a question's choices (choices.tsx), one look everywhere: one column of full-width rows, all alike, small even
+   gaps, text that wraps; the own-answer field and its Send are the last row. Capped on a wide panel. */
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  max-width: 520px;
+  min-width: 0;
+  min-height: 0;
+}
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+}
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--vscode-widget-border, var(--line));
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-foreground, inherit);
+  font: inherit;
+  line-height: 18px;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.choice > .codicon {
+  flex: none;
+  line-height: 18px;
+}
+.choice:hover:not(:disabled) {
+  background: var(--vscode-list-hoverBackground, transparent);
+}
+.choice:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, currentColor);
+  outline-offset: -1px;
+}
+.choice.ticked {
+  border-color: var(--vscode-focusBorder, currentColor);
+  background: var(--vscode-list-inactiveSelectionBackground, transparent);
+}
+.choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.choice-send {
+  display: flex;
+}
+.choice-own {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.choice-own vscode-textfield {
+  flex: 1;
+  min-width: 0;
+}
 .add {
   color: var(--add);
 }
@@ -573,8 +641,16 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
     height: 40px;
   }
   vscode-button,
-  vscode-single-select {
+  vscode-single-select,
+  .choice-own vscode-textfield {
     min-height: 40px;
+  }
+  /* a question's choice rows (choices.tsx) are plain buttons: give them the same finger-size height */
+  .choice {
+    min-height: 40px;
+    align-items: center;
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
   .phone {
     flex: 1;
