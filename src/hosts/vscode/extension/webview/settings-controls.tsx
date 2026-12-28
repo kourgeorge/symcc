@@ -6,6 +6,7 @@ import type { AgentChoice, BoardPage, ModelInfo, PanelSetting, PanelSettingGroup
 import type { EditorInfo, Lead, Say } from './App'
 import { ask, onMessage, tell } from './bridge'
 import { Icon } from './parts'
+import { Section } from './section'
 import { Button, Checkbox, Option, SingleSelect, Textfield, focusMe, valueOf } from './ui'
 import { modelOf } from '../../providers'
 import { modelGroups } from './models'
@@ -478,47 +479,85 @@ export function setOf(d: SetDraft): TestSet {
   return { name: d.name.trim(), ...(when.length ? { when } : {}), commands: d.commands }
 }
 
-/** Test sets, edited as a draft and saved all at once as the JSON list the board keeps ('' for none). */
+/** A set's fold title (T-2108): its name ("New set" while it has none), the files that run it ("always": none) and how many commands. */
+export function setTitle(d: SetDraft): string {
+  const when = d.when.split(',').map(w => w.trim()).filter(Boolean)
+  return [d.name.trim() || 'New set', when.length ? `when ${when.join(', ')}` : 'always', d.commands.length ? plural(d.commands.length, 'command') : 'no commands'].join(' · ')
+}
+
+/** A set in the editor: its draft and the key its fold is kept under (its saved name; a new set gets one of its own). */
+type SetRow = SetDraft & { key: string }
+let newSetKeys = 0
+
+/**
+ * Test sets, edited as a draft and saved all at once as the JSON list the board keeps ('' for none). T-2108: each set is
+ * a fold (section.tsx), closed at first; one just added, or one a problem names, opens. The owner's folds are kept by
+ * the set's key through edits, Save and Cancel; a fold a problem opened and the owner closed stays closed for that problem.
+ */
 export function SetsEdit({ sets, onSave }: { sets: TestSet[]; onSave: (value: string) => void }) {
-  const [drafts, setDrafts] = useState<SetDraft[] | null>(null)
-  const list = drafts ?? sets.map(draftOf)
-  const put = (i: number, d: SetDraft | null) => setDrafts(list.flatMap((x, j) => (j !== i ? [x] : d ? [d] : [])))
+  const [drafts, setDrafts] = useState<SetRow[] | null>(null)
+  // a set's key: true open, false closed, a problem's word closed while that problem stands; none: closed
+  const [folds, setFolds] = useState<Record<string, boolean | string>>({})
+  const list: SetRow[] = drafts ?? sets.map(s => ({ ...draftOf(s), key: s.name }))
+  const put = (i: number, d: SetRow | null) => setDrafts(list.flatMap((x, j) => (j !== i ? [x] : d ? [d] : [])))
   const names = list.map(d => d.name.trim())
   const problem = names.some(n => !n) ? 'Each set needs a name.' : names.some((n, i) => names.indexOf(n) !== i) ? 'Two sets have the same name.' : list.some(d => !d.commands.length) ? 'Each set needs at least one command.' : ''
-  const save = () => (onSave(drafts?.length ? JSON.stringify(drafts.map(setOf)) : ''), setDrafts(null))
+  const why = (d: SetRow, i: number) => (!names[i] ? 'name' : names.indexOf(names[i]) !== names.lastIndexOf(names[i]) ? 'same' : !d.commands.length ? 'commands' : '')
+  const isOpen = (d: SetRow, i: number) => {
+    const w = why(d, i)
+    return w ? folds[d.key] !== w : folds[d.key] === true
+  }
+  const fold = (d: SetRow, i: number, open: boolean) => setFolds({ ...folds, [d.key]: open || (why(d, i) || false) })
+  const add = () => {
+    const key = `\0new ${++newSetKeys}`
+    setDrafts([...list, { name: '', when: '', commands: [], key }])
+    setFolds({ ...folds, [key]: true })
+  }
+  const save = () => {
+    // the folds follow each set to the name it is saved under
+    const kept: Record<string, boolean> = {}
+    list.forEach(d => {
+      if (folds[d.key] === true) kept[d.name.trim()] = true
+    })
+    setFolds(kept)
+    onSave(drafts?.length ? JSON.stringify(drafts.map(setOf)) : '')
+    setDrafts(null)
+  }
   return (
     <div className="set-list-edit">
       {list.length ? (
         list.map((d, i) => (
-          <div key={i} className="set-edit">
-            <dl className="set-form">
-              <dt>Name</dt>
-              <dd>
-                <Textfield className="set-mono" aria-label={`The name of set ${i + 1}`} value={d.name} onInput={e => put(i, { ...d, name: valueOf(e) })} />
-              </dd>
-              <dt>Runs when</dt>
-              <dd>
-                <Textfield className="set-wide set-mono" aria-label={`The files that run set ${i + 1}`} placeholder="site/, docs/" value={d.when} onInput={e => put(i, { ...d, when: valueOf(e) })} />
-                <span className="set-note">A change touches one of these files or folders, joined by commas; empty: always (every change).</span>
-              </dd>
-              <dt>Commands</dt>
-              <dd>
-                <ListEdit items={d.commands} max={MAX_COMMANDS} noun="command" placeholder="Add a command, such as sh src/tests/build-site.sh" onSave={commands => put(i, { ...d, commands })} />
-              </dd>
-            </dl>
-            <div className="set-actions">
-              <Button secondary icon="trash" onClick={() => put(i, null)}>
-                Remove the set
-              </Button>
+          <Section key={i} heading={setTitle(d)} open={isOpen(d, i)} className="set-set-fold" onOpenChange={open => fold(d, i, open)}>
+            <div className="set-edit">
+              <dl className="set-form">
+                <dt>Name</dt>
+                <dd>
+                  <Textfield className="set-mono" aria-label={`The name of set ${i + 1}`} value={d.name} onInput={e => put(i, { ...d, name: valueOf(e) })} />
+                </dd>
+                <dt>Runs when</dt>
+                <dd>
+                  <Textfield className="set-wide set-mono" aria-label={`The files that run set ${i + 1}`} placeholder="site/, docs/" value={d.when} onInput={e => put(i, { ...d, when: valueOf(e) })} />
+                  <span className="set-note">A change touches one of these files or folders, joined by commas; empty: always (every change).</span>
+                </dd>
+                <dt>Commands</dt>
+                <dd>
+                  <ListEdit items={d.commands} max={MAX_COMMANDS} noun="command" placeholder="Add a command, such as sh src/tests/build-site.sh" onSave={commands => put(i, { ...d, commands })} />
+                </dd>
+              </dl>
+              <div className="set-actions">
+                <Button secondary icon="trash" onClick={() => put(i, null)}>
+                  Remove the set
+                </Button>
+              </div>
             </div>
-          </div>
+          </Section>
         ))
       ) : (
         <p className="set-empty">None yet: a merge runs the test commands only.</p>
       )}
       <div className="set-actions">
         {list.length < MAX_SETS && (
-          <Button secondary icon="add" onClick={() => setDrafts([...list, { name: '', when: '', commands: [] }])}>
+          <Button secondary icon="add" onClick={add}>
             Add a test set
           </Button>
         )}

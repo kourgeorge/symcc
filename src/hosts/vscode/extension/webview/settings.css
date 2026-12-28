@@ -595,6 +595,10 @@ vscode-textfield.set-num {
   max-width: 80ch;
   color: var(--dim);
 }
+/* T-2108: a test set is a fold of its own (section.tsx), its form in the fold's card */
+.set-set-fold > .section-body > .set-edit {
+  padding: 10px 14px 14px 22px;
+}
 .set-edit-about code,
 .set-file {
   font-family: var(--mono);
