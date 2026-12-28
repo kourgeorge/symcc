@@ -8,6 +8,7 @@ import { type PhaseStage, taskPhase } from './phase'
 import { roleOf } from './roles'
 import { CHECKER_ASK_OPTIONS } from './checker'
 import { ellipsis, squash } from './text'
+import { retestNoted } from './test-output'
 
 /** What changed: its saved status ('state'), its step ('stage'), what it waits for from the owner ('wait'), or the task came onto or left the board. */
 export type TaskEventKind = 'state' | 'stage' | 'wait' | 'created' | 'removed'
@@ -171,6 +172,8 @@ function retryNext(b: Pick<Board, 'auto_retries'>, t: BoardTask, was: BoardTask)
   if (t.status !== 'todo' || used <= 0) return ''
   // only a write that itself raised the count is an automatic retry
   if (used <= Number(was.test_tries ?? 0)) return `try ${Number(t.attempts) + 1}`
+  // T-1871: no new try: the same branch's merge tests run again
+  if (retestNoted(t)) return `its merge tests again, no new worker (${used} of ${max} automatic retries)`
   return `try ${Number(t.attempts) + 1} (${used} of ${max} automatic retries)`
 }
 
@@ -215,8 +218,8 @@ export function withTransitionTimeline(before: Board, after: Board, events: read
       let why = ''
       if (afterPrep) {
         fromW = last?.to ?? 'worker'
-        // T-1871: a try whose failed tests left it in review runs its merge tests again on its own, not by an approve
-        why = fromW === 'worker' ? 'handed back; prep passed' : fromW === 'review' ? (last?.kind === 'failed' ? 'merge tests run again' : 'you approved') : ''
+        // T-1871: a task back in to do whose merge tests run again on their own (retestNoted): no approve, no new worker
+        why = fromW === 'worker' ? 'handed back; prep passed' : fromW === 'review' ? 'you approved' : fromW === 'to do' && retestNoted(t) ? 'merge tests run again, no new worker' : ''
       }
       const c = carrier(moving)
       // the worker's own question or request: prep never ran, so the task leaves the worker

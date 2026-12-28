@@ -101,6 +101,16 @@ export function firstFailFile(output: string | undefined): string | undefined {
   return undefined
 }
 
+/**
+ * T-1871: the start of the note of a task whose merge tests run again with no new worker (its first failing test failed
+ * other tasks too). It stays on the task from the failed run ("todo") through the run again ("review"), so a reload in
+ * between finds it again (app/approve.ts, retestNow).
+ */
+export const RETEST_NOTE = 'tests failed on a test other tasks failed too; running its merge tests again with no new worker'
+
+/** T-1871: whether task `t`'s merge tests are to run again (or running again) with no new worker (see RETEST_NOTE). */
+export const retestNoted = (t: { note?: string }): boolean => String(t.note ?? '').startsWith(RETEST_NOTE)
+
 /** Whether `file` (a test file as the runner printed it, maybe relative to a subfolder) is one of `changed` (paths from the repo root). */
 export const changedFile = (changed: readonly string[], file: string): boolean => {
   const f = file.replace(/^\.\//, '')

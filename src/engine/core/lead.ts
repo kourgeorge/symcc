@@ -6,6 +6,7 @@ import { addCommits, shortSha } from './commits'
 import { tryLabel } from './roles'
 import { endedBy, withEnd } from './runs'
 import { taskPhase } from './phase'
+import { retestNoted } from './test-output'
 
 // ---------------- who drives the board ----------------
 // Several sessions may have the same project open. Only one of them, the driver, starts
@@ -214,6 +215,13 @@ export function checkStepNow(t: Pick<BoardTask, 'status' | 'live'>, nowMs: numbe
   const at = Date.parse(c.at)
   return Number.isFinite(at) && isFresh(at, nowMs, staleMs) ? c.step : ''
 }
+
+/**
+ * T-1871: whether task `t`'s merge tests are due to run again with no new worker (retestNoted, see settle): back in "todo",
+ * or still in "review" with no fresh check step (a reload or a closed session cut the run again off).
+ */
+export const retestDue = (t: BoardTask | undefined, nowMs: number = Date.now()): t is BoardTask =>
+  !!t && retestNoted(t) && (t.status === 'todo' || (t.status === 'review' && !checkStepNow(t, nowMs)))
 
 /** Whether task `t` waits in review (or waiting) while the owner's approve (or a merge once their files are clear) runs:
  *  its check step is set and fresh (prep, in line, test, merge). The owner has nothing to do on it then: every board

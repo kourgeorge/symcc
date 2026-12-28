@@ -4598,8 +4598,18 @@ test('T-1771, T-1859: a test that also failed in 1 or 2 other tasks asks the lea
 test('T-1871: a failing test other tasks failed too, in a file the branch did not change, runs the merge tests again with no new worker', async () => {
   const failing = (file: string | undefined) => ({ exitCode: 1, stdout: `${file ? `${file}:\n` : ''}(fail) board > saves [1.23ms]\n 1 fail`, stderr: '' })
   const otherFailed = (w: ReturnType<typeof world>) => change(w.$, b => { const [b2, t2] = addTask(b, { origin: { why: 'a test' }, title: 'Other', files: ['lib/'] }, ISO); return patchTask(b2, t2.id, { status: 'failed', runs: [{ started: ISO, ended: new Date().toISOString(), ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test', failed_tests: ['board > saves'] }] }, ISO) })
-  const settled = async (w: ReturnType<typeof world>) => { for (let i = 0; i < 400 && find(await load(w.$), 'T-1')!.status === 'review'; i++) await pause(5) }
-  // shared, its file not changed (the branch changed src/a.ts, src/a.test.ts): the tests run again, pass this time, and it merges
+  // the driver's pump runs them again (the re-run is on the board, not only in memory)
+  const pumped = async (w: ReturnType<typeof world>) => {
+    S.startupDone = true; S.driving = true
+    try {
+      await pump(w.$)
+      for (let i = 0; i < 400 && ['todo', 'review'].includes(find(await load(w.$), 'T-1')!.status) && (find(await load(w.$), 'T-1')!.note ?? '').startsWith('tests failed on a test other tasks failed too'); i++) await pause(5)
+      for (let i = 0; i < 400 && find(await load(w.$), 'T-1')!.status === 'review'; i++) await pause(5)
+    } finally { S.startupDone = false; S.driving = false }
+  }
+  const lines = (t: BoardTask) => (t.timeline ?? []).map(e => e.text).join('\n')
+  // shared, its file not changed (the branch changed src/a.ts, src/a.test.ts): back in "todo" with the note, not waiting for
+  // the owner; the tests run again, pass this time, and it merges
   meanwhile.splice(0); leadQueue.splice(0)
   const tests: Record<string, Res> = { 'npm test': failing('src/lib.test.ts') }
   let ran = 0
@@ -4607,8 +4617,12 @@ test('T-1871: a failing test other tasks failed too, in a file the branch did no
     await otherFailed(w)
     w.onRun(async cmd => { if (cmd === '/bin/sh -c npm test' && ++ran === 1) tests['npm test'] = { exitCode: 0, stdout: 'ok', stderr: '' } })
     await answers('made the change')(w)
-    expect(find(await load(w.$), 'T-1')!.status).toBe('review')
-    await settled(w)
+    const mid = find(await load(w.$), 'T-1')!
+    expect(mid.status).toBe('todo')
+    expect(mid.note).toBe('tests failed on a test other tasks failed too; running its merge tests again with no new worker (board > saves also failed T-2; 1 of 2)')
+    expect(needsYou(mid)).toBe(false)
+    expect(lines(mid)).toContain('next: its merge tests again, no new worker (1 of 2 automatic retries)')
+    await pumped(w)
   }, { tests })
   expect(ran).toBe(2)
   expect(again.t.status).toBe('done')
@@ -4618,8 +4632,31 @@ test('T-1871: a failing test other tasks failed too, in a file the branch did no
   const lead = leadQueue.join('\n')
   expect(lead).toContain('failed its tests (test: board > saves); its branch didn\'t change that test\'s file, so its merge tests run again with no new worker (1 of 2). it also failed T-2 since ')
   expect(lead).toContain('Add one fix task now; the other tasks can wait on it.')
-  expect(again.t.timeline!.some(e => /merge tests run again/.test(JSON.stringify(e)))).toBe(true)
-  expect(again.t.timeline!.some(e => /you approved/.test(e.text))).toBe(false)
+  expect(lines(again.t)).toContain('merge tests run again, no new worker')
+  expect(lines(again.t)).not.toContain('you approved')
+  // it fails again on the same test: only one run again in a row, the next retry is a new worker (a test that is really
+  // broken still gets a worker try); every failed line keeps its reason, and nobody "approved" anything
+  meanwhile.splice(0); leadQueue.splice(0)
+  // (no worker slot free, so no new worker starts here: a run again needs none)
+  const twice = await tryEnds(async w => (await otherFailed(w), await answers('made the change')(w), await change(w.$, b => ({ ...b, max_parallel: 0 })), await pumped(w)), { tests: { 'npm test': failing('src/lib.test.ts') } })
+  expect(twice.t.status).toBe('todo')
+  expect(twice.t.note).toBe('tests failed; a new try will fix them (2 of 2)')
+  expect(twice.t.test_tries).toBe(2)
+  expect(lines(twice.t)).toContain('try 1  to do → tests  · merge tests run again, no new worker')
+  expect(lines(twice.t)).toContain('next: try 2 (2 of 2 automatic retries)')
+  expect(lines(twice.t)).not.toContain('you approved')
+  expect((twice.t.timeline ?? []).filter(e => e.kind === 'failed' && !e.reason)).toEqual([])
+  // a reload cut the run again off ("review" with the note and no fresh check step): the next pump runs it again
+  meanwhile.splice(0); leadQueue.splice(0)
+  const cutTests: Record<string, Res> = { 'npm test': failing('src/lib.test.ts') }
+  const cut = await tryEnds(async w => {
+    await otherFailed(w)
+    await answers('made the change')(w)
+    cutTests['npm test'] = { exitCode: 0, stdout: 'ok', stderr: '' }
+    await change(w.$, b => patchTask(b, 'T-1', { status: 'review', live: { checking: undefined } }, ISO))
+    await pumped(w)
+  }, { tests: cutTests })
+  expect(cut.t.status).toBe('done')
   // the branch changed that test's file (also when the runner printed it from a subfolder), or no file line: a new worker as before
   for (const [changed, file] of [[['src/a.ts', 'src/lib.test.ts'], 'src/lib.test.ts'], [['src/pkg/lib.test.ts'], 'pkg/lib.test.ts'], [['src/a.ts'], undefined]] as [string[], string | undefined][]) {
     meanwhile.splice(0); leadQueue.splice(0)

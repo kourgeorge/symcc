@@ -1,7 +1,7 @@
 // T-755: Approve, Done and Merge now, moved out of workers.ts (imports go one way: this file imports workers.ts, never back).
 import { workflowOf } from '../core/workflows'
 import type { SymccTask } from '../../types'
-import { PREP_NOTE, type Board, type BoardTask, patchTask, putTask, find, DEFAULT_AUTO_RETRIES, reviewTask, ownerEditedLine, gitNote, intoOf, emptyBoard, withTimeline, tryEntry, resultEntry, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, waitsForFiles, shortSha } from '../board'
+import { PREP_NOTE, type Board, type BoardTask, patchTask, putTask, find, DEFAULT_AUTO_RETRIES, reviewTask, ownerEditedLine, gitNote, intoOf, emptyBoard, withTimeline, tryEntry, resultEntry, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, waitsForFiles, shortSha, retestNoted, retestDue } from '../board'
 import { workspaceNow, projectNames, projectGone, taskGitReady, gitStateOfTask, projectNotes } from './git'
 import { prepareWorktree, worktreeDir } from './worktree'
 import { type CheckResult, checkAndMerge, recordCommits } from './review'
@@ -13,8 +13,8 @@ import { load, change, now } from './store'
 import { tellLead } from './tell'
 import { pump } from './workers'
 import { sendToDriver, anotherDrives } from './driver-requests'
-import { OVER, endCheck, everyMs, markChecking, offAsked, ranOverText, ranOverTry, stopAsked, withLimit } from './limits'
-import { endInvestigation, holdForFiles, landIfMerged, outcomes, settle, waitIfBranchGone, RETEST_NOTE } from './finish'
+import { OVER, endCheck, everyMs, markChecking, offAsked, ranOverText, ranOverTry, stopAsked, withLimit, startNext } from './limits'
+import { endInvestigation, holdForFiles, landIfMerged, outcomes, settle, waitIfBranchGone } from './finish'
 
 /** How task `id`'s last Approve, Done, Keep as a note or Merge now ended (see outcomes); undefined when none ran. */
 export const mergeOutcome = (id: string) => outcomes.get(id)
@@ -122,31 +122,40 @@ async function mergeRanOver(host: Host, id: string, status: SymccTask['status'],
 /** How a status is said in a timeline line: "in review", "waiting". */
 const STATUS_WORD_OF = (s: SymccTask['status']) => (s === 'review' ? 'in review' : s)
 
-/** T-1871: whether task `cur` still waits for its merge tests to run again with no new worker (see settle). */
-const waitsForRetest = (cur: BoardTask | undefined) => cur?.status === 'review' && (cur.note ?? '').startsWith(RETEST_NOTE)
-/** T-1871: how many 200 ms waits retestLater waits at most for the finish or merge that holds the task (15 min) */
-const RETEST_WAITS = 4500
+/** T-1871: tasks whose merge tests this copy is running again (retestNow). */
+const retesting = new Set<string>()
 
 /**
- * T-1871: task `id` failed its merge tests on a test other tasks failed too (see settle): once its finish or merge has let
- * go of it, its merge tests run again with no new worker (mergeFinished, as a move to tests). When they could not
- * run (git not ready, another session drives, still busy after 15 min), it goes back to "todo" for a new worker as before.
+ * T-1871: task `id` failed its merge tests on a test other tasks failed too (see settle) and waits for them to run again
+ * (retestDue; the pump calls this): it is taken ("review" with a fresh "prep" step in the same write, so no board shows
+ * it as waiting for the owner), then its merge tests run again with no new worker (mergeFinished, as a move to tests).
+ * When they could not run (git not ready, another session drives), it goes back to "todo" for a new worker as before.
  */
-export async function retestLater(host: Host, id: string): Promise<void> {
+export async function retestNow(host: Host, id: string): Promise<void> {
+  if (retesting.has(id) || (await anotherDrives(host))) return
+  retesting.add(id)
+  let said = ''
   try {
-    for (let n = 0; (finishing.has(id) || approving.has(id)) && n < RETEST_WAITS; n++) await host.clock.sleep(200)
+    const taken = await change(host, x => {
+      const c = find(x, id)
+      if (!retestDue(c) || finishing.has(id) || approving.has(id)) return [x, false] as [Board, boolean]
+      return [patchTask(x, id, { status: 'review', live: { session: S.me, checking: { step: 'prep', at: now() } } }, now()), true] as [Board, boolean]
+    })
+    if (!taken) return
     const b = await load(host)
-    const cur = find(b, id)
-    if (!waitsForRetest(cur)) return
-    if (!finishing.has(id) && !approving.has(id) && !(await anotherDrives(host))) await mergeFinished(host, b, cur!, 'merge', true, true)
-  } catch { /* falls back to a new worker below */ }
+    said = await mergeFinished(host, b, find(b, id)!, 'merge', true, true)
+  } catch { /* falls back to a new worker below */ } finally {
+    retesting.delete(id)
+  }
+  // it never reached the merge line (mergeFinished returned at once): a new worker, as before T-1871
   const back = await change(host, x => {
     const c = find(x, id)
-    if (!waitsForRetest(c)) return [x, false] as [Board, boolean]
-    return [patchTask(x, id, { status: 'todo', note: `tests failed; a new try will fix them (its merge tests could not run again on their own)`, live: { merge_wait: undefined } }, now()), true] as [Board, boolean]
+    if (!c || c.status !== 'review' || !retestNoted(c) || approving.has(id) || finishing.has(id)) return [x, false] as [Board, boolean]
+    return [patchTask(x, id, { status: 'todo', note: `tests failed; a new try will fix them (its merge tests could not run again on their own${said ? `: ${said.slice(0, 200)}` : ''})`, live: { checking: undefined, merge_wait: undefined } }, now()), true] as [Board, boolean]
   }).catch(() => false)
   if (back) void pump(host)
 }
+startNext.retest = retestNow
 
 /** The body of mergeFinished, once the task is marked as being merged. `gaveUp`, `release`, `limit`: as for finishWork. */
 async function mergeWork(host: Host, t: SymccTask, b: Board, kind: 'approve' | 'merge', gaveUp: () => boolean, release: Promise<unknown>, limit?: TurnLimit, force = false, shared = false): Promise<string> {
@@ -165,7 +174,7 @@ async function mergeWork(host: Host, t: SymccTask, b: Board, kind: 'approve' | '
     await change(host, x => {
       const cur = find(x, t.id)
       if (cur?.status !== status || gaveUp()) return x
-      return patchTask(x, t.id, { note: PREP_NOTE, ...(edits.length ? { timeline: withTimeline(cur.timeline, now(), ['files-widened', ownerEditedLine(edits)]) } : {}) }, now())
+      return patchTask(x, t.id, { note: shared ? cur.note : PREP_NOTE, ...(edits.length ? { timeline: withTimeline(cur.timeline, now(), ['files-widened', ownerEditedLine(edits)]) } : {}) }, now())
     })
     const made: string[] = []
     const stop = () => (gaveUp() ? 'given up after running too long' : stopAsked.get(t.id))
