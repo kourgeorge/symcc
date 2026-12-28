@@ -59,6 +59,7 @@ import { readOld, stillOld } from './old-data-fixture'
 import { pause } from './fakes'
 import { debriefs, resetDebriefs } from '../engine/app/debrief'
 import { runCommand, agentFinished } from '../engine/app/symcc'
+import { answerTask } from '../engine/app/answer'
 import { register } from '../../hooks/register'
 // test() from ./reset starts each test with the plugin's memory empty, whatever ran before it (T-291)
 import { test } from './reset'
@@ -6963,6 +6964,37 @@ for (const [ahead, mins] of [[1, 8], [2, 6]] as const) {
     expect(timers.every(x => x.ms === finishLimitMs(1))).toBe(true)
   })
 }
+
+test('T-2122: the lead asks a task waiting in the merge line; the owner\'s board answer is saved at once, the task goes back to work and the lead is told', async () => {
+  S.me = 'me'
+  const w = world()
+  await aboutToFinish(w)
+  const { free, ran, all } = earlierMerges(w, 1)
+  let ended = false
+  void workerFinished(w.$, 'ag1', 'made the change').then(() => (ended = true))
+  await turns(w, () => lineTasks(w).includes('T-1') && ran.length === 1)
+  expect(await runTool(w.$, 'ask', { task: 'T-1', question: 'Which name?' })).toContain('T-1 now waits for the owner')
+  const asked = find(await load(w.$), 'T-1')!
+  expect(asked.status).toBe('waiting')
+  expect(asked.ask?.by).toBe('lead')
+  leadQueue.length = 0
+  // the owner answers on the board while the other task's merge still holds the line
+  const out = await answerTask(w.$, 'T-1', 'call it Blue')
+  expect(out).not.toMatch(/being (tested|merged)|try again|wait a moment/)
+  const t = find(await load(w.$), 'T-1')!
+  expect(t.status === 'todo' || t.status === 'doing').toBe(true)
+  expect(t.ask).toBeUndefined()
+  expect(t.details).toContain('call it Blue')
+  expect(t.timeline.some(h => h.text.includes('call it Blue') && (h as { from?: string }).from === 'board')).toBe(true)
+  expect(leadQueue.some(x => x.includes('T-1') && x.includes('call it Blue'))).toBe(true)
+  free[0]!()
+  await all[0]
+  await turns(w, () => ended)
+  const after = find(await load(w.$), 'T-1')!
+  expect(after.status === 'todo' || after.status === 'doing').toBe(true)
+  expect(after.details).toContain('call it Blue')
+  expect(after.merged).toBeUndefined()
+})
 
 test('T-733: a worker\'s try whose main is moved by hand once during its turn is tested again and merged on the same try, no new try', async () => {
   S.me = 'me'

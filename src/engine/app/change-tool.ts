@@ -6,7 +6,7 @@ import { taskBranch, removeWorktree, worktreeDir, taskWork, resetScratch } from 
 import { loadRoles } from './roles'
 import { workflowOf, workflowOfKind } from '../core/workflows'
 import { loadKinds } from './kinds'
-import { S, onHere, workers, hasWorker, askedWorkers, stopped } from './state'
+import { S, onHere, workers, hasWorker, askedWorkers, stopped, finishing } from './state'
 import { debriefing } from './debrief'
 import type { Host } from '../host'
 import { load, change, now } from './store'
@@ -130,7 +130,13 @@ export async function projectIn(a: In): Promise<string | undefined> {
 
 /** The change tool: task `id` gets the fields in `a` (or moves stage, or takes the owner's answer). */
 export async function changeTool($: Host, id: string, a: In): Promise<string> {
-  const t = await taskOrThrow($, id)
+  let t = await taskOrThrow($, id)
+  // T-2122: a task sent to the owner while its work was checked or waited in the merge line: its stopped check ends first
+  // (within moments), so the owner's answer is taken, not refused as "being tested and merged"
+  if (t.status === 'waiting' && stopAsked.has(t.id) && finishing.has(t.id)) {
+    for (const end = Date.now() + 15_000; finishing.has(t.id) && Date.now() < end; ) await $.clock.sleep(50)
+    t = await taskOrThrow($, id)
+  }
   priorityIn(a)
   if (t.status === 'done') throw new Error(`${t.id} is done; add a new task instead`)
   if (a.stage !== undefined) {

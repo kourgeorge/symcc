@@ -35,6 +35,9 @@ function signal() {
   w()
 }
 
+/** T-2122: a task waiting in line was stopped (sent to the owner, dropped, paused): the waiting ones look again now, so it leaves the line at once instead of when the merge in front of it ends. */
+export const wakeMergeLine = () => signal()
+
 /** Forgets this copy's entries (what a reload starts with); for the tests' resetPlugin() only. The file stays, as it does over a reload. */
 export function resetMergeLine() {
   local.length = 0

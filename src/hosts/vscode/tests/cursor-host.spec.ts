@@ -16,7 +16,7 @@ import type { PanelSize, PanelStep, PanelView } from '../protocol'
 import { PROTOCOL } from '../contract'
 import { LEAD_AGENT, addStep, readSteps, sessionMarkdown, turnSteps } from '../steps'
 import { CHECKER_SHOWN_CHARS, TIMELINE_SHOWN, panelView, taskSessions } from '../view'
-import { askedWorkers, workers, type PaneView } from '../../../engine/app/state'
+import { askedWorkers, finishing, workers, type PaneView } from '../../../engine/app/state'
 import { debriefing } from '../../../engine/app/debrief'
 import { tellLead } from '../../../engine/app/tell'
 import { type BoardTask, driveWarning, timelineTime } from '../../../engine/board'
@@ -475,6 +475,37 @@ test('T-1967: on Cursor the typed /symcc-answer (from COMMANDS()) answers a wait
   }
 }, SLOW_TEST_MS)
 
+test("T-2122: a board answer the engine doesn't save (the task still waits on its question) rejects with the engine's words, so the task page shows it as an error; a saved one resolves", async () => {
+  const repo = await scratchRepo()
+  const sdk = fakeSdk(async () => ({ status: 'finished', result: 'none' }))
+  const s = await openCursorSession({ root: repo, sdk, pluginRoot: PLUGIN_ROOT, sessionId: 'cursor-t2122' })
+  try {
+    await s.command('symcc-init')
+    await s.message('/symcc-settings mode paused')
+    await s.tool('add', { title: 'Say hello', details: 'Write hello.txt', files: ['hello.txt'], why: 'a test', origin_by: 'owner', request: 'Say hello' })
+    await s.tool('ask', { task: 'T-1', question: 'Which greeting?' })
+    // the task page posts { type: 'answer', need: 'T-1', text } and board.ts hands it to s.answer
+    finishing.add('T-1')
+    const refused = await s.answer('T-1', 'hi').then(
+      () => '',
+      (e: Error) => e.message,
+    )
+    expect(refused).toContain('T-1 is being tested and merged; try again in a moment')
+    expect((await board(repo)).tasks[0]?.status).toBe('waiting')
+    finishing.delete('T-1')
+    expect(await s.answer('T-1', 'hi')).toBeTruthy()
+    expect((await board(repo)).tasks[0]?.status).not.toBe('waiting')
+    // a typed /symcc-answer in the chat keeps answering in words, not as a failure
+    await s.tool('ask', { task: 'T-1', question: 'Which greeting now?' })
+    finishing.add('T-1')
+    expect((await s.message('/symcc-answer T-1 hey')).said).toContain('try again in a moment')
+  } finally {
+    finishing.delete('T-1')
+    await s.close()
+    await rm(repo, { recursive: true, force: true })
+  }
+}, SLOW_TEST_MS)
+
 test('the lead chat: Stop ends the running turn, summarize waits for an idle lead', async () => {
   const sdk = fakeSdk(async t => (t.text.includes('long') ? await t.onCancel.then(() => ({ status: 'cancelled' })) : { status: 'finished', result: 'ok' }))
   const ev: LeadEvent[] = []
@@ -912,7 +943,7 @@ test("the board panel: a worker's question is a card with its options, and an an
     expect(need.title).toContain('Which greeting should hello.txt hold?')
     expect(need.choices).toEqual(['hello', 'hi', 'Answer…'])
     // the card shows while the worker's hand-back still runs; until it ends, an answer is refused as "try again in a moment"
-    await until(async () => !/try again/.test(await s.answer('T-1', 'hi')), SLOW_MS, 'the answer to be taken')
+    await until(async () => !/try again/.test(await s.answer('T-1', 'hi').catch((e: Error) => e.message)), SLOW_MS, 'the answer to be taken')
     await until(() => !s.view().needs.some(n => n.id === 'T-1'), SLOW_MS, 'the card to go')
     expect((await board(repo)).tasks[0]?.status).not.toBe('waiting')
   } finally {
@@ -1353,7 +1384,7 @@ test("T-1508: the owner's answer to a worker's question given on the Cursor boar
     const worker = sdk.agents.find(a => 'ask_owner' in a.tools)!
     expect(worker.turns.length).toBe(1)
     expect(debriefing(asked)).toBe(false)
-    await until(async () => !String(await s.answer('T-1', 'the usual one')).includes('try again in a moment'), SLOW_MS, 'the answer to be taken')
+    await until(async () => !String(await s.answer('T-1', 'the usual one').catch((e: Error) => e.message)).includes('try again in a moment'), SLOW_MS, 'the answer to be taken')
     await until(() => sdk.agents.some(a => 'add' in a.tools && a.turns.some(t => t.text.includes('The owner answered T-1 ("the usual one")'))), SLOW_MS, 'the lead to hear of the answer')
     const turn = sdk.agents.find(a => 'add' in a.tools)!.turns.find(t => t.text.includes('The owner answered T-1'))!
     expect(turn.text).not.toContain('Meanwhile')
