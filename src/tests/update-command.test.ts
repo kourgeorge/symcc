@@ -98,6 +98,17 @@ test('the extension: nothing runs, the steps are printed', async () => {
   expect(text).toContain('symcc: Restart symcc')
 })
 
+test('T-2139: typed on a web tab, /symcc-update is refused: nothing is fetched or run; without the flag it updates', async () => {
+  const { host, ran, urls } = setup('claude', market('0.6.5'))
+  for (const how of [{ web: true }, { opens: false }]) {
+    expect((await runCommand(host, 'symcc-update', '', how))!.text).toBe('Update symcc on the computer (it restarts symcc and this page).')
+  }
+  expect(ran).toEqual([])
+  expect(urls).toEqual([])
+  expect(await cmd(host)).toContain('Close and reopen Claude Code (in VS Code: reload the window) to start 0.6.5.')
+  expect(ran).toEqual(['claude plugin marketplace update symcc', 'claude plugin update symcc@symcc'])
+})
+
 test('the same version: up to date, nothing runs', async () => {
   const { host, ran } = setup('claude', market('0.6.4'))
   expect(await cmd(host)).toBe('symcc 0.6.4 is up to date.')

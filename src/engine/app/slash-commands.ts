@@ -128,6 +128,10 @@ export async function runCommand(host: Host, command: string, args: string, how:
   const say = (text: string) => ({ text, isTextDisplayOnly: true as const })
   // T-1967: /<name>-answer T-5|Q-3 <answer>, in every host (answer.ts checks the project folder itself)
   if (cmd.kind === 'answer') return answerCommand(host, command, cmd.args)
+  // T-2139: from a web tab these two would close the very page they were typed on
+  if (web && cmd.kind === 'update') return say(`Update ${S.N.name} on the computer (it restarts ${S.N.name} and this page).`)
+  if (web && cmd.kind === 'web' && cmd.args.trim().toLowerCase().split(/\s+/)[0] === 'stop')
+    return say(`That would close this page. Run /${S.N.name}-web stop on the computer.`)
   // T-1284: needs no board and no project folder
   if (cmd.kind === 'update') {
     await loadVersion(host)

@@ -644,7 +644,9 @@ The web board is the VS Code board in a plain browser tab, with no editor. To st
 in Claude Code, OpenCode, Copilot CLI or VS Code chat. It starts the board for this project in the background
 (its log is `.symcc/web.log`) and answers with its links. It stops on its own when the session that started it
 ends; type `/symcc-web keep` to keep it running after that (also on a board that already runs). Type
-`/symcc-web` again later, even in a new session, and you get the same links; `/symcc-web stop` stops it. It needs Node, not bun. Which Node it uses depends on the
+`/symcc-web` again later, even in a new session, and you get the same links; `/symcc-web stop` stops it. Typed on
+the web board itself, `/symcc-web stop` and `/symcc-update` are refused with one line, as they would close the page you
+are on: run them on the computer. The other `/symcc-web` words (no word, `tunnel on|off`) work there. It needs Node, not bun. Which Node it uses depends on the
 client:
 
 - **VS Code and Cursor:** the editor's own Node, or the `symcc.nodePath` setting's Node when you set one.
