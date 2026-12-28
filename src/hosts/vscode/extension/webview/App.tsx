@@ -351,8 +351,9 @@ export function App() {
     />
   ) : null
 
-  // the lead's chat and the Now views; `only` draws one of the two, `side` (T-2058) puts the tabs where the views were
-  const now = (extra: { only?: 'chat' | 'now'; side?: ReactNode; width?: boolean }) =>
+  // the lead's chat and the Now views; `only` draws one of the two, `side` (T-2058) puts the tabs where the views were,
+  // `head` (T-2128) the title over the chat, on one row with the tabs
+  const now = (extra: { only?: 'chat' | 'now'; side?: ReactNode; head?: ReactNode; width?: boolean }) =>
     view && (
       <Now
         view={view}
@@ -378,6 +379,7 @@ export function App() {
         onTodayRange={setTodayRange}
         {...(extra.only ? { only: extra.only } : {})}
         {...(extra.side ? { side: extra.side } : {})}
+        {...(extra.head ? { head: extra.head } : {})}
       />
     )
 
@@ -441,17 +443,14 @@ export function App() {
       ) : view && wide ? (
         now({
           width: true,
-          side: (
-            <>
-              <div className="side-head">
-                <Header view={view} editor={editor} page={page} onToggle={toggle} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} actions={false} />
-              </div>
-              {tabs(view)}
-            </>
-          ),
+          head: <Header view={view} editor={editor} page={page} onToggle={toggle} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} actions={false} />,
+          side: tabs(view),
         })
       ) : view ? (
-        tabs(view)
+        <div className="pages-row">
+          <Header view={view} editor={editor} page={page} onToggle={toggle} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} actions={false} />
+          {tabs(view)}
+        </div>
       ) : (
         <EngineScreen engine={{ state: 'starting' }} />
       )}
@@ -459,7 +458,8 @@ export function App() {
     </div>
   )
 
-  /** VS Code's panel tabs and the page under them; on a wide panel only the buttons sit at their right (the title is above) */
+  /** VS Code's panel tabs and the page under them, with only the buttons at their right: the title is on their row, at
+   *  their left (T-2128: over the chat on a wide panel, before the tabs on a narrow one) */
   function tabs(view: PanelView) {
     return (
         <Tabs panel selectedIndex={at} onVscTabsSelect={e => go(PAGES[e.detail.selectedIndex]?.page ?? 'now')} className={`pages${aside ? ' aside' : ''}`}>
@@ -474,11 +474,7 @@ export function App() {
             </TabHeader>
           ))}
           <div slot="addons" className="tab-addons">
-            {wide ? (
-              <HeadActions view={view} editor={editor} page={page} onToggle={toggle} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
-            ) : (
-              <Header view={view} editor={editor} page={page} onToggle={toggle} onSay={say} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
-            )}
+            <HeadActions view={view} editor={editor} page={page} onToggle={toggle} update={update} updateAsking={updateAsking} onUpdateAsking={setUpdateAsking} />
           </div>
           {PAGES.map(p => (
             <TabPanel key={p.page} panel className="page-panel" data-page={p.page}>

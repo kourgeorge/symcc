@@ -102,7 +102,7 @@ export function Header({
   update: SymccUpdate | null
   updateAsking: boolean
   onUpdateAsking: (on: boolean) => void
-  /** T-2058: false on a wide panel, where the title sits above the tabs and HeadActions at their right */
+  /** T-2058/T-2128: false where the title sits at the tabs' left (over the chat on a wide panel) and HeadActions at their right */
   actions?: boolean
 }) {
   const c = view.counts

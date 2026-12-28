@@ -60,8 +60,9 @@
 .now-views > .now-legend {
   flex: none;
 }
-/* T-2058: a wide panel (App.tsx): the chat on the left, and on the right the title, the tabs and their page, wider by
-   default than the Now pane was, as the tabs' pages need the room; the Now tab's views fill the right column */
+/* T-2058: a wide panel (App.tsx): the chat on the left with the title over it (T-2128), and on the right the tabs and
+   their page, wider by default than the Now pane was, as the tabs' pages need the room; the Now tab's views fill the
+   right column */
 .now.split {
   grid-template-columns: minmax(320px, 1fr) 8px minmax(440px, min(var(--now-views-width, clamp(440px, 50%, 900px)), calc(100% - 328px)));
 }
@@ -73,26 +74,37 @@
   border-left: 1px solid var(--vscode-sideBar-border, var(--line));
   container-type: inline-size;
 }
-.side-head {
+/* T-2128: one header row across the panel: the title over the chat column, the tabs over the right column. The title's
+   row is as tall as the tabs' row (.tab-addons, 35px) and its line meets the line over the tab's page */
+.chat-head {
   flex: none;
-  min-height: 35px;
+  box-sizing: border-box;
+  height: 36px;
   display: flex;
   align-items: center;
-  overflow: hidden;
+  position: relative;
+  z-index: 5;
   border-bottom: 1px solid var(--line);
+  container-type: inline-size;
 }
-.side-head > .head {
+.chat-head > .head {
   flex: 1;
+  min-width: 0;
 }
-/* the title's counts and project give way in a narrow right column, the same way the panel's header does */
-@container (max-width: 560px) {
-  .side-head .head-counts {
+/* the title's counts, project and mode's name give way in a narrow chat column, so nothing overflows into the tabs */
+@container (max-width: 600px) {
+  .chat-head .head-counts {
     display: none;
   }
 }
-@container (max-width: 480px) {
-  .side-head .head-project,
-  .side-head .head-sep {
+@container (max-width: 400px) {
+  .chat-head .head-project,
+  .chat-head .head-sep {
+    display: none;
+  }
+}
+@container (max-width: 300px) {
+  .chat-head .dropdown > span:not(.codicon) {
     display: none;
   }
 }
