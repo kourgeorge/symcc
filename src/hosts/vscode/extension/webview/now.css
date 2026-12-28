@@ -82,12 +82,14 @@
   height: 36px;
   display: flex;
   align-items: center;
-  overflow: hidden;
+  position: relative;
+  z-index: 5;
   border-bottom: 1px solid var(--line);
   container-type: inline-size;
 }
 .chat-head > .head {
   flex: 1;
+  min-width: 0;
 }
 /* the title's counts, project and mode's name give way in a narrow chat column, so nothing overflows into the tabs */
 @container (max-width: 600px) {

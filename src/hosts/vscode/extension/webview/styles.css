@@ -531,7 +531,24 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
   grid-row: 1;
   grid-column: 1;
   min-height: 35px;
+}
+/* the title at the tabs' left (here and over the chat, now.css): no box around it clips, so the mode's menu opens in
+   full; its text parts clip themselves instead, and the menu opens rightwards, away from the panel's left edge */
+.pages-row > .head .head-project,
+.pages-row > .head .head-counts,
+.chat-head .head-project,
+.chat-head .head-counts {
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pages-row > .head .mode,
+.chat-head .mode {
+  flex: none;
+}
+.pages-row > .head .menu.down,
+.chat-head .menu.down {
+  right: auto;
+  left: 0;
 }
 .pages-row > vscode-tabs.pages > .page-panel {
   grid-row: -2;

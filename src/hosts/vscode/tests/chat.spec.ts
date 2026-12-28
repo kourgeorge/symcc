@@ -5935,7 +5935,14 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       const rule = (sel: string) => css.match(new RegExp(`(?:^|\\})\\s*${sel.replace(/[.>]/g, m => `\\${m}`)}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
       // 35px of tabs and a 1px line over their page; the title's 36px box ends with its own line, on the same pixel
       expect(rule('.tab-addons')).toContain('min-height: 35px')
-      expect(rule('.chat-head')).toMatch(/box-sizing: border-box;[\s\S]*height: 36px;[\s\S]*overflow: hidden;[\s\S]*border-bottom: 1px solid var\(--line\)/)
+      expect(rule('.chat-head')).toMatch(/box-sizing: border-box;[\s\S]*height: 36px;[\s\S]*border-bottom: 1px solid var\(--line\)/)
+      // nothing around the title clips, or the mode's menu (opening under it) is cut off; its text clips itself, and the
+      // menu opens rightwards from the title at the panel's left
+      expect(rule('.chat-head')).not.toContain('overflow')
+      expect(rule('.chat-head > .head')).not.toContain('overflow')
+      expect(rule('.pages-row > .head')).not.toContain('overflow')
+      expect(css).toMatch(/\.chat-head \.head-counts \{\s*overflow: hidden;/)
+      expect(css).toMatch(/\.chat-head \.menu\.down \{\s*right: auto;\s*left: 0;/)
       expect(css).not.toContain('.side-head')
       expect(rule('.pages-row')).toContain('display: grid')
       expect(rule('.pages-row > vscode-tabs.pages')).toContain('display: contents')
