@@ -9,7 +9,8 @@ import { withStarts } from './starts'
 import { emptyBoard, leadText, parseScout } from '../engine/board'
 import { runScout, scoutFinished, scheduleScouts } from '../engine/app/scouts'
 import { orgMemTool } from '../engine/app/org-mem'
-import { orgMemDetailsFile } from '../engine/core/org-mem'
+import { orgMemDetailsFile, ORG_MEM_MAX_LINES } from '../engine/core/org-mem'
+import { type TurnEnd } from '../engine/app/limits'
 import { parseOrgMemChanges } from '../engine/core/scouts'
 import { S, scoutState, scoutRuns, timers, leadQueue } from '../engine/app/state'
 import { fakeHost } from './fake-host'
@@ -84,14 +85,14 @@ function world(scouts: Record<string, string>) {
 }
 
 /** Starts scout `name` (its file in the world) and ends it with `answer`; answers what the lead was told and the scout's prompt. */
-async function runToEnd(w: ReturnType<typeof world>, name: string, answer: string, meanwhile?: () => Promise<unknown>) {
+async function runToEnd(w: ReturnType<typeof world>, name: string, answer: string, meanwhile?: () => Promise<unknown>, end: boolean | TurnEnd = false) {
   await scheduleScouts(w.host)
   const def = parseScout(name, w.files.get(`${ROOT}/.symcc/scouts/${name}.md`)!)!
   expect(await withStarts(w.host, runScout(w.host, def))).toBe('')
   const spawn = w.spawns.at(-1)!
   const id = `agent-${w.spawns.length}`
   if (meanwhile) await meanwhile()
-  await scoutFinished(w.host, id, answer)
+  await scoutFinished(w.host, id, answer, end)
   const queued = [...leadQueue]
   for (const f of w.later.splice(0)) f()
   await pause(0)
@@ -209,3 +210,48 @@ test('a list line the block cannot read is not applied, and the lead hears it wa
   expect(line).not.toContain('x'.repeat(100))
   expect(line.length < 400).toBe(true)
 })
+
+// T-2146: undo refuses rather than overwrite or duplicate a note, and a run that did not end with an answer changes nothing
+const NEW2 = 'Bun probes in /tmp import worktree src/ by path; import app/workers.ts first.'
+const undoOpen = (w: ReturnType<typeof world>, id: string) => (JSON.parse(w.files.get(UNDO)!) as { id: string; undone?: true }[]).some(e => e.id === id && !e.undone)
+
+test('undo of a replace whose new text the lead changed since is refused and leaves org-mem and the undo log as they are', async () => {
+  const w = world({ keeper: EDITOR })
+  await runToEnd(w, 'keeper', REPORT)
+  expect(memLines(w)[0]).toContain(NEW2)
+  await orgMemTool(w.host, { action: 'replace', which: 1, note: 'Bun probes import src/ by path; the lead says so.' })
+  const before = w.files.get(MEM)
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u2' })).toContain('no longer in org-mem')
+  expect(w.files.get(MEM)).toBe(before)
+  expect(undoOpen(w, 'u2')).toBe(true)
+})
+
+test('undo of a remove when org-mem is full is refused and the note is not put back', async () => {
+  const w = world({ keeper: EDITOR })
+  await runToEnd(w, 'keeper', REPORT)
+  const full = Array.from({ length: ORG_MEM_MAX_LINES }, (_, i) => `- 2026-12-10 [tests] Filler note number ${i + 1}.`)
+  w.files.set(MEM, `${full.join('\n')}\n`)
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u1' })).toContain('org-mem is full')
+  expect(memLines(w).length).toBe(ORG_MEM_MAX_LINES)
+  expect(memLines(w).some(l => l.includes(text(N1)))).toBe(false)
+  expect(undoOpen(w, 'u1')).toBe(true)
+})
+
+test('undo of a remove whose text was already added back by hand is refused, with no duplicate line', async () => {
+  const w = world({ keeper: EDITOR })
+  await runToEnd(w, 'keeper', REPORT)
+  w.files.set(MEM, `${[N1, ...memLines(w)].join('\n')}\n`)
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u1' })).toContain('is already in org-mem')
+  expect(memLines(w).filter(l => l.includes(text(N1))).length).toBe(1)
+  expect(memLines(w).length).toBe(3)
+})
+
+for (const [how, end] of [['was stopped', true], ['ended on an error', { reason: 'error', error: 'API error' }]] as const) {
+  test(`an \`orgmem: edit\` scout run that ${how} applies no "org-mem changes:" block and tells the lead nothing of org-mem`, async () => {
+    const w = world({ keeper: EDITOR })
+    const { told } = await runToEnd(w, 'keeper', REPORT, undefined, end)
+    expect(memLines(w)).toEqual(NOTES)
+    expect(w.files.has(UNDO)).toBe(false)
+    expect(told).not.toContain('Org-mem:')
+  })
+}
