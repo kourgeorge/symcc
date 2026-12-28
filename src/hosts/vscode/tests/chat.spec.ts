@@ -3152,10 +3152,10 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       expect(groups.find(g => g.title === 'Workers')?.hint).toBe('The worker roles and the task types.')
       const html = await page()
       const at = html.indexOf('data-sec="workers"')
-      const end = html.indexOf('<section class="set-cat"', at + 1)
+      const end = html.indexOf('<div class="set-cat"', at + 1)
       const workers = html.slice(at, end < 0 ? undefined : end)
       expect(at > 0).toBe(true)
-      expect(workers).toMatch(/<h2 class="set-sec-title"[^>]*>Workers<\/h2><p class="set-hint">The worker roles and the task types\.<\/p>/)
+      expect(workers).toMatch(/<span class="section-title">Workers<\/span>[\s\S]*?<div class="section-body"[^>]*><p class="set-hint">The worker roles and the task types\.<\/p>/)
       expect(html).not.toContain('group-workers')
       expect(html.split('>Workers<').length - 1).toBe(2) // once in the contents list, once as the heading
     })
@@ -3200,7 +3200,7 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       const html = await page('safety')
       const inside = (outer: string, inner: string) => {
         const at = html.indexOf(`data-sec="${outer}"`)
-        const end = html.indexOf('<section class="set-cat"', at + 1)
+        const end = html.indexOf('<div class="set-cat"', at + 1)
         const i = html.indexOf(`data-sec="${inner}"`)
         return at >= 0 && i > at && (end < 0 || i < end)
       }
@@ -3213,6 +3213,87 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       expect(html).toMatch(/<button type="button" class="set-toc-row set-toc-sub[^"]*" data-toc="safety" aria-current="true"/)
       expect(html).toMatch(/<button type="button" class="set-toc-row set-toc-cat in[^"]*" data-toc="editor"/)
       expect(await page('alerts')).toMatch(/<button type="button" class="set-toc-row set-toc-cat[^"]*" data-toc="alerts" aria-current="true"/)
+    })
+
+    describe('T-2107: each category is a fold, the first one open', () => {
+      /** The page drawn the way React would: its own hooks keep their slots from one render to the next. */
+      const mount = async () => {
+        await loadChat()
+        const { SettingsPage } = await import('../extension/webview/settings')
+        const ctx = ctxWith({ version: '1.0.0', settings: editorSettings, folders: ['/repo'], symcc: { version: '1.0.0', from: 'Claude Code', root: '/symcc' } }) as unknown as { view: PanelView; editor: never; lead: never }
+        let view = { ...ctx.view, settings: { ...ctx.view.settings!, groups } } as PanelView
+        hookSlots = []
+        const render = (next?: PanelView) => {
+          if (next) view = next
+          hookIndex = 0
+          const tree = SettingsPage({ view, editor: ctx.editor, lead: ctx.lead, onSay: () => undefined, onPage: () => undefined }) as Renderable
+          hookSlots!.length = hookIndex
+          return tree
+        }
+        return { render, view: () => view }
+      }
+      /** Each category's fold, open or not, in the page's order. */
+      const folds = (tree: Renderable) => {
+        const out: string[] = []
+        findVNode(tree, v => {
+          if (v.props.className === 'set-cat') out.push(`${String(v.props['data-cat'])}:${(v.props.children as VNode).props.open ? 'open' : 'closed'}`)
+          return false
+        })
+        return out
+      }
+      const cat = (tree: Renderable, id: string) => findVNode(tree, v => v.props.className === 'set-cat' && v.props['data-cat'] === id)!
+      const tap = (tree: Renderable, id: string) => (findVNode(cat(tree, id), v => v.props.className === 'section-toggle')!.props.onClick as () => void)()
+      const search = (tree: Renderable, text: string) => (findVNode(tree, v => v.props['aria-label'] === 'Search settings')!.props.onInput as (e: { target: { value: string } }) => void)({ target: { value: text } })
+      const ctxOf = (tree: Renderable) => findVNode(tree, v => typeof (v.props.ctx as { goTo?: unknown } | undefined)?.goTo === 'function')!.props.ctx as { goTo: (key: string) => void }
+      const closed = ['checks:closed', 'workers:closed', 'alerts:closed', 'projects-scouts:closed', 'editor:closed']
+      /** Runs one check on a freshly mounted page, then leaves the hooks as the other tests expect them. */
+      const onPage = async (check: (p: Awaited<ReturnType<typeof mount>>) => void) => {
+        try {
+          check(await mount())
+        } finally {
+          hookSlots = null
+        }
+      }
+
+      test('at start only the first category is open; its title row shows its name and how many settings it holds', () => onPage(({ render }) => {
+        const tree = render()
+        expect(folds(tree)).toEqual(['work:open', ...closed])
+        const html = renderToHtml(cat(tree, 'workers'))
+        expect(html).toMatch(/<button type="button" class="section-toggle" aria-expanded="false"><span class="codicon codicon-chevron-right section-chevron" aria-hidden="true"><\/span><span class="section-title">Workers<\/span><\/button>/)
+        expect(renderToHtml(cat(tree, 'checks'))).toMatch(/aria-expanded="false">[\s\S]*?<span class="section-title">Checks before merging<\/span><span class="section-count">[1-9]\d*<\/span><\/button>/)
+        // a closed fold keeps its settings in the page, only hidden
+        expect(html).toMatch(/<div class="section-body" hidden>[\s\S]*data-sec="roles"/)
+        // a category that is one part (Work) is a fold with the same title row
+        expect(renderToHtml(cat(tree, 'work'))).toMatch(/aria-expanded="true">[\s\S]*<span class="section-title">Work<\/span>[\s\S]*<div class="section-body">[\s\S]*id="settings-board-mode"/)
+      }))
+
+      test("the owner's open and close stay after a re-render with new settings", () => onPage(({ render, view }) => {
+        tap(render(), 'workers')
+        tap(render(), 'work')
+        expect(folds(render())).toEqual(['work:closed', 'checks:closed', 'workers:open', 'alerts:closed', 'projects-scouts:closed', 'editor:closed'])
+        const fresh = settingGroups({ ...boardView, max_parallel: 5, mode: 'manual' } as unknown as PaneView)
+        expect(folds(render({ ...view(), settings: { ...view().settings!, groups: fresh } } as PanelView))).toEqual(['work:closed', 'checks:closed', 'workers:open', 'alerts:closed', 'projects-scouts:closed', 'editor:closed'])
+      }))
+
+      test("a search opens every category it matches in; clearing it goes back to the owner's folds", () => onPage(({ render }) => {
+        tap(render(), 'workers')
+        search(render(), 'checker')
+        const found = folds(render())
+        expect(found).toContain('checks:open')
+        expect(found.every(f => f.endsWith(':open'))).toBe(true)
+        search(render(), '')
+        expect(folds(render())).toEqual(['work:open', 'checks:closed', 'workers:open', 'alerts:closed', 'projects-scouts:closed', 'editor:closed'])
+      }))
+
+      test('going to a setting or a part in a closed category opens it first', () => onPage(({ render }) => {
+        ctxOf(render()).goTo('board-checker')
+        expect(folds(render())).toContain('checks:open')
+        // the table of contents: a part of a closed category
+        ;(findVNode(render(), v => typeof v.props.onPick === 'function')!.props.onPick as (id: string) => void)('kinds')
+        const tree = render()
+        expect(folds(tree)).toContain('workers:open')
+        expect(renderToHtml(tree)).toMatch(/data-toc="kinds" aria-current="true"/)
+      }))
     })
   })
 })
@@ -5206,6 +5287,10 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     expect(taskHtml).toContain('Raw Markdown')
     expect(taskHtml).toContain('Try 1')
     expect(taskHtml).toContain('Try 2')
+    // T-2119: the Back every page now shares, and its style in styles.css (no longer the session's own)
+    expect(taskHtml).toMatch(/<button type="button" class="back-btn" data-action="session-back" title="Back \(Esc\)"><span class="codicon codicon-arrow-left" aria-hidden="true"><\/span><span>Back<\/span><\/button>/)
+    expect(await webviewCss('styles.css')).toMatch(/\n\.back-btn \{[^}]*border: 1px solid[^}]*border-radius: 4px/)
+    expect(await webviewCss('session.css')).not.toContain('.session-back')
 
     const headerTaskRef = findVNode(taskViewerTree, v => v.type === 'button' && v.props.className === 'task-ref')
     expect(headerTaskRef).toBeDefined()
@@ -5938,8 +6023,7 @@ describe('T-1768: a task clicked on Now opens on the Tasks tab', () => {
       const page = renderToHtml(render())
       expect(tabHeaders(page)).toContain('Tasks:true')
       const back = findVNode(render(), v => v.props['data-action'] === 'tasks-back')!
-      expect(back.props.children).toBe(`${BACK_ARROW}${backText('chat')}`)
-      expect(back.props.children).toBe('‹ Chat')
+      expect(back.props.children).toBe(backText('chat'))
       expect(back.props.title).toBe('Back to Chat (b)')
       ;(back.props.onClick as () => void)()
       const html = renderToHtml(render())
@@ -6554,7 +6638,8 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     expect(html).not.toMatch(/<li [^>]*class="task /)
     expect(html).not.toContain('Filter tasks')
     const head = renderToHtml(findVNode(tree, v => String(v.props.className).includes('task-page-head'))!)
-    expect(head).toMatch(/data-action="tasks-back"[^>]*>‹ Tasks<\/button>/)
+    // T-2119: the session page's Back, the icon in place of the ‹
+    expect(head).toMatch(/<button type="button" class="back-btn" data-action="tasks-back"[^>]*><span class="codicon codicon-arrow-left" aria-hidden="true"><\/span><span>Tasks<\/span><\/button>/)
     expect(head).toContain('2 of 6')
     // T-1937: core's ‹ and › on either side of the place, as Claude Code's "‹ 2 of 6 ›"; no [ ] labels
     expect(head).toMatch(/data-action="task-prev"[^>]*>‹<\/button><span class="dim">2 of 6<\/span><button[^>]*data-action="task-next"[^>]*>›<\/button>/)
@@ -6714,23 +6799,23 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     const b = await boardFrom({ page: 'now', id: 'T-6' })
     let tree = b.draw({ id: 'T-6', seq: 1 })
     expect(b.pageOf(tree)).toBe('T-6')
-    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.backOf(tree).children).toBe('Chat')
     expect(b.backOf(tree).title).toBe('Back to Chat (b)')
     b.press(tree, 'task-next')
     tree = b.draw({ id: 'T-6', seq: 1 })
     expect(b.pageOf(tree)).toBe('T-8')
-    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.backOf(tree).children).toBe('Chat')
     b.press(tree, 'task-prev')
     b.press((tree = b.draw({ id: 'T-6', seq: 1 })), 'task-prev')
     tree = b.draw({ id: 'T-6', seq: 1 })
     expect(b.pageOf(tree)).toBe('T-3')
-    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.backOf(tree).children).toBe('Chat')
     expect(b.listed()).toBe(0)
     // a task link on the page (a dependency) opens that task here, Back still going to Chat
     ;((tree as VNode).props.onTask as (id: string) => void)('T-5')
     tree = b.draw({ id: 'T-6', seq: 1 })
     expect(b.pageOf(tree)).toBe('T-5')
-    expect(b.backOf(tree).children).toBe('‹ Chat')
+    expect(b.backOf(tree).children).toBe('Chat')
     // b and Escape are Back too
     const key = (k: string) => (findVNode(tree, v => typeof v.props.onKeyDown === 'function' && String(v.props.className).includes('task-page'))!.props.onKeyDown as (e: unknown) => void)({ key: k, target: { tagName: 'DIV' }, preventDefault: () => undefined })
     key('b')
@@ -6744,10 +6829,10 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     ;(findVNode(b.draw(), v => v.type === 'button' && v.props.title === 'Open T-7')!.props.onClick as () => void)()
     expect(b.listed()).toBe(1)
     let tree = b.draw()
-    expect(b.backOf(tree).children).toBe('‹ Tasks')
+    expect(b.backOf(tree).children).toBe('Tasks')
     b.press(tree, 'task-next')
     tree = b.draw()
-    expect(b.backOf(tree).children).toBe('‹ Tasks')
+    expect(b.backOf(tree).children).toBe('Tasks')
     ;(b.backOf(tree).onClick as () => void)()
     const list = renderToHtml(b.draw())
     expect(b.backs).toEqual([])
@@ -6755,7 +6840,7 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     // from the Tasks tab itself (App's from page 'board') it is the list's Back too
     const c = await boardFrom({ page: 'board', id: 'T-6' })
     tree = c.draw({ id: 'T-6', seq: 1 })
-    expect(c.backOf(tree).children).toBe('‹ Tasks')
+    expect(c.backOf(tree).children).toBe('Tasks')
     ;(c.backOf(tree).onClick as () => void)()
     expect(c.backs).toEqual([])
   })
@@ -6829,7 +6914,9 @@ describe("T-1882: a task opens on a page of its own in the Tasks tab", () => {
     html = renderToHtml(tree)
     expect(html).toContain('<span class="task-ref">T-6</span> is no longer on the board (it was archived).')
     expect(html).not.toContain('task-body')
-    b.press(tree, v => v.type === 'button' && v.props.children === 'Back to Tasks')
+    // T-2119: the archived note's Back is the session page's button too
+    expect(html).toMatch(/<button type="button" class="back-btn" title="Back to Tasks \(b\)"><span class="codicon codicon-arrow-left" aria-hidden="true"><\/span><span>Back to Tasks<\/span><\/button>/)
+    b.press(tree, v => v.props.children === 'Back to Tasks')
     expect(b.pageOf(renderToHtml(b.draw()))).toBeUndefined()
   })
 })
@@ -7172,6 +7259,8 @@ describe("T-1803, T-1892: the Scouts page as Claude Code's: aligned columns per 
   test("a scout's page draws its runs: when, outcome, findings, the tasks made from it and its report file", async () => {
     const html = await draw(view(runs).scouts, 'missing-tests')
     expect(html).toContain('data-action="scouts-back"')
+    // T-2119: the session page's Back: the shared class, the arrow-left icon and where it goes
+    expect(html).toMatch(/<button type="button" class="back-btn" data-action="scouts-back" title="Back to Scouts"><span class="codicon codicon-arrow-left" aria-hidden="true"><\/span><span>Scouts<\/span><\/button>/)
     expect(html).toContain('Look for code without tests.')
     const items = html.match(/<li class="scout-run"[\s\S]*?<\/li>/g) ?? []
     expect(items.length).toBe(2)

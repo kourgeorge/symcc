@@ -5,6 +5,7 @@ import { fakeHost, memoryFs } from './fake-host'
 import { entry, pause } from './fakes'
 import type { HostAgentStart } from '../engine/host'
 import { claudeRunner } from '../engine/process/claude-runner'
+import { processAgents } from '../engine/process/agents'
 import { turnNow, withStarts } from './starts'
 import {
   cleanAgents,
@@ -368,6 +369,16 @@ test('HostAgentStart: workers, checkers, and scouts pass agents when set and omi
     expect(a2.kind).toBe('scout')
     expect('agents' in a2).toBe(false)
   }
+})
+
+test('T-2112: the claude runner\'s follow-up only reads (Node): processAgents says so on its agents; a contained runner has no follow-up', () => {
+  const sys = { run: () => ({ status: 0, stdout: '' }), env: () => undefined }
+  const r = claudeRunner(sys, {})
+  expect(r.followUpReadsOnly).toBe(true)
+  expect(processAgents(r, () => undefined, { system: {} as never }).followUpReadsOnly).toBe(true)
+  const { followUpReadsOnly: _r, ...free } = r
+  expect('followUpReadsOnly' in processAgents(free, () => undefined, { system: {} as never })).toBe(false)
+  expect(claudeRunner(sys, { contained: true }).followUp).toBeUndefined()
 })
 
 test('T-1758: a role or scout with model inherit or default (any case) starts with no model; the claude runner then uses serve\'s --model or none, a real name passes', async () => {
