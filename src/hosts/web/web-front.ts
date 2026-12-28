@@ -62,6 +62,11 @@ export type WebFrontOptions = {
   /** the token (default: a random one) */
   token?: string
   /**
+   * T-2127: the tab's icon, served as /favicon.svg (default: the website's website/media/favicon.svg of the symcc copy
+   * whose editor/webview is `webview`; every host passes that folder, so all of them get it)
+   */
+  icon?: string
+  /**
    * T-1987: the page is an editor's own chat (web-bind.ts): it says so (data-bound, with `folder`), shows the editor's
    * settings with proxy blank, and changes none of them
    */
@@ -370,6 +375,7 @@ export const newToken = () => randomBytes(24).toString('hex')
 
 export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Promise<WebFront> {
   const webview = resolve(o.webview)
+  const icon = resolve(o.icon ?? join(webview, '..', '..', 'website', 'media', 'favicon.svg'))
   let token = o.token ?? newToken()
   const log = o.log ?? (line => process.stderr.write(`symcc web: ${line}\n`))
 
@@ -792,6 +798,10 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       if (!file.startsWith(webview + sep) || !type) return send(res, 404, 'not found\n')
       const body = await readFile(file).catch(() => undefined)
       return body ? send(res, 200, body, type) : send(res, 404, 'not found\n')
+    }
+    if (req.method === 'GET' && url.pathname === '/favicon.svg') {
+      const body = await readFile(icon).catch(() => undefined)
+      return body ? send(res, 200, body, 'image/svg+xml') : send(res, 404, 'not found\n')
     }
     if (req.method === 'GET' && url.pathname === '/events') {
       if (!clientId) return send(res, 400, 'no client\n')

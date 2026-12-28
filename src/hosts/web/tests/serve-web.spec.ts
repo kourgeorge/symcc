@@ -652,6 +652,26 @@ test("T-1976: /report-page serves a formatted report page from the project's rep
   expect((await page('.symcc/reports/T-7-try-2.html')).status).toBe(200)
 }, 120_000)
 
+test("T-2127: the page links the tab's icon, and that link gives the website's favicon.svg; it needs the token like the page's other files", async () => {
+  const { root, state } = await project()
+  const web = await startWebServer({ root, node: join(state, 'no-such-node'), args: ['--state-dir', state], settings: join(state, 'web-settings.json'), log: () => undefined })
+  servers.push(web)
+  const base = `http://127.0.0.1:${web.port}`
+  const html = await (await fetch(web.url)).text()
+  const href = html.match(/<link rel="icon" type="image\/svg\+xml" href="([^"]+)">/)?.[1]
+  expect(href).toBe(`/favicon.svg?token=${web.token}`)
+  const icon = await fetch(`${base}${href}`)
+  expect(icon.status).toBe(200)
+  expect(icon.headers.get('content-type')).toBe('image/svg+xml')
+  const want = await readFile(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'website', 'media', 'favicon.svg'), 'utf8')
+  expect(await icon.text()).toBe(want)
+  expect(want).toContain('<svg')
+  // no token or a wrong one: refused; the next good fetch still gets it
+  expect((await fetch(`${base}/favicon.svg`)).status).toBe(403)
+  expect((await fetch(`${base}/favicon.svg?token=${web.token.slice(1)}x`)).status).toBe(403)
+  expect((await fetch(`${base}${href}`)).status).toBe(200)
+}, 60_000)
+
 // ---------------- T-2103: the same link and token per project, and a New link ----------------
 
 /** A board for `root` with no serve behind it (the link is all these tests look at), closed by the test. */
