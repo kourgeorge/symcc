@@ -772,7 +772,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       // T-2126: the tab's title names the project, so several boards in tabs can be told apart; the page's status keeps it
       if (o.project?.trim()) {
         const title = attr(tabTitle(o.project))
-        html = html.replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`).replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-title="${title}">`)
+        html = html.replace(/<title>[^<]*<\/title>/, () => `<title>${title}</title>`).replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-title="${title}">`)
       }
       if (o.poll || tunneled) html = html.replace(/<body\b([^>]*)>/, (_, a: string) => `<body${a} data-poll="1">`)
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`

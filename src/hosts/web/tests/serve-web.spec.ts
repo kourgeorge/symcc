@@ -154,6 +154,8 @@ test('the board page needs the token; a ready posted in gets the view back on th
   expect((editor.data.folders as string[]).length).toBe(1)
   const view = await s.waitFor(e => e.data.type === 'view', 60_000)
   expect(view.event).toBe('message')
+  // T-2126: the tab's name is the very one the board's header shows
+  expect((view.data.view as { project: string }).project).toBe('project')
   await s.stop()
 
   // a tab that comes back (a reload) still gets the board

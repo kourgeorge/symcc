@@ -1238,6 +1238,16 @@ test('T-2126: the tab is titled "symcc | <project>" and the status gives "(N) sy
   oddRun.stream.onopen!()
   hostSays(oddRun, { do: 'status', text: '', tooltip: '', needs: 12 })
   expect(oddRun.document.title).toBe('(12) symcc | a "b" <i>&c')
+  // "$&", "$'" and "$`" are legal in folder names and are kept as they are, never read as replace patterns
+  for (const name of ["my$&proj", "x$'y", 'x$`y', 'a$$b']) {
+    const dollar = await fake({ page, project: name })
+    const dollarHtml = await (await fetch(`${dollar.base}/?token=${dollar.front.token}`)).text()
+    expect(dollarHtml).toContain(`<title>symcc | ${name.replace('&', '&amp;')}</title>`)
+    const dollarRun = runPageScript(dollarHtml)
+    dollarRun.stream.onopen!()
+    hostSays(dollarRun, { do: 'status', text: '', tooltip: '', needs: 2 })
+    expect(dollarRun.document.title).toBe(`(2) symcc | ${name}`)
+  }
   const long = 'x'.repeat(200)
   const longOwn = await fake({ page, project: long })
   expect(await (await fetch(`${longOwn.base}/?token=${longOwn.front.token}`)).text()).toContain(`<title>symcc | ${long}</title>`)
