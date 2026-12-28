@@ -2987,6 +2987,29 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       expect(renderToHtml(await advanced(oldExtension))).not.toContain('settings-web-board')
     })
 
+    test('T-2137: the unbound web board on a laptop has New link in Settings › Web board, with no network problem; a bound one has none', async () => {
+      await loadChat()
+      const item = (html: string) => html.slice(html.indexOf('settings-web-board'), html.indexOf('settings-machine-proxy'))
+      for (const webBoard of [undefined, { on: false }]) {
+        const tree = await advanced({ ...web, ...(webBoard ? { webBoard } : {}) })
+        expect(item(renderToHtml(tree))).toContain('New link<')
+        expect(renderToHtml(tree)).toContain('Makes a new address; phones with the old one lose access.')
+        askCalls.length = 0
+        ;(labelled(tree, 'New link')!.props.onClick as () => void)()
+        expect(askCalls).toEqual([])
+      }
+      boundFolder = 'proj'
+      try {
+        const html = renderToHtml(await advanced(web))
+        expect(html).toContain('This page is the web board.')
+        expect(html).not.toContain('New link')
+      } finally {
+        boundFolder = undefined
+      }
+      // VS Code's own panel is unchanged
+      expect(renderToHtml(await advanced({ ...vscode, webBoard: on(1) }))).not.toContain('New link')
+    })
+
     test('the search finds it', async () => {
       await loadChat()
       const { partsOf } = await import('../extension/webview/settings')
@@ -8552,6 +8575,76 @@ describe('T-1954: the open questions are pinned above the running agents and the
     expect(/\n\.dock-body \.choice-list \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('overflow-y: auto')
     expect(/\n\.dock-body \.need-body \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('padding: 0')
     expect(/\n\.dock-body > \.ask-title \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('overflow-wrap: anywhere')
+  })
+
+  // T-2142: the owner folds the dock to one thin bar so it no longer covers the chat log, and opens it again
+  const dockOf = (c: Awaited<ReturnType<typeof chatWith>>) => all(c.tree(), v => v.props?.className === 'question-dock')[0]
+  const foldBtn = (c: Awaited<ReturnType<typeof chatWith>>) => all(c.tree(), v => v.type === 'button' && v.props['aria-label'] === 'Hide question')[0]
+  const bar = (c: Awaited<ReturnType<typeof chatWith>>) => all(c.tree(), v => v.props?.className === 'dock-bar')[0]
+  const bodyHidden = (c: Awaited<ReturnType<typeof chatWith>>) => all(c.tree(), v => v.props?.className === 'dock-body')[0]!.props.hidden
+
+  test('T-2142: the fold button hides the body and shows one bar with the count and title; a click on the bar opens it with the draft kept', async () => {
+    const asks = asksOf([q('Q-3', 'Which parts?', 12, several), q('Q-4', 'Ship it?', 13)])
+    try {
+      const c = await chatWith(() => asks)
+      expect(bar(c)).toBeUndefined()
+      expect(bodyHidden(c)).toBe(false)
+      expect(foldBtn(c)!.props['aria-expanded']).toBe(true)
+      c.clickTab('Q-4')
+      dockDraft(c).type('not yet')
+      ;(foldBtn(c)!.props.onClick as () => void)()
+      expect(bodyHidden(c)).toBe(true)
+      expect(all(c.tree(), v => v.props?.role === 'tablist')[0]!.props.hidden).toBe(true)
+      expect(dockOf(c)!.props['data-folded']).toBe(true)
+      const b = bar(c)!
+      expect(b.type).toBe('button')
+      expect(b.props['aria-label']).toBe('Show question')
+      expect(b.props['aria-expanded']).toBe(false)
+      const html = renderToHtml(b)
+      expect(html).toContain('2 questions for you')
+      expect(html).toContain('Q-4')
+      expect(html).toContain('class="dock-bar-title">Ship it?<')
+      ;(b.props.onClick as () => void)()
+      expect(bar(c)).toBeUndefined()
+      expect(bodyHidden(c)).toBe(false)
+      expect(c.selected()).toEqual(['Q-4'])
+      expect(dockDraft(c).text).toBe('not yet')
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('T-2142: one folded question says "Asks you"; a new question while folded opens the dock, an answer keeps it folded', async () => {
+    let questions = [q('Q-3', 'Ship it?', 12)]
+    try {
+      const c = await chatWith(() => asksOf(questions))
+      ;(foldBtn(c)!.props.onClick as () => void)()
+      expect(renderToHtml(bar(c)!)).toContain('>Asks you<')
+      // the same question drawn again stays folded
+      expect(bodyHidden(c)).toBe(true)
+      expect(bodyHidden(c)).toBe(true)
+      questions = [...questions, q('Q-4', 'And the docs?', 13)]
+      expect(bar(c)).toBeUndefined()
+      expect(bodyHidden(c)).toBe(false)
+      expect(bodyHidden(c)).toBe(false)
+      // folded again, an answered question (no new one) keeps it folded
+      ;(foldBtn(c)!.props.onClick as () => void)()
+      questions = questions.map(x => (x.id === 'Q-3' ? { ...x, answer: 'Yes', answered_at: iso(14), answered_by: 'chat' } : x))
+      expect(bodyHidden(c)).toBe(true)
+      expect(renderToHtml(bar(c)!)).toContain('And the docs?')
+      expect(bodyHidden(c)).toBe(true)
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test('T-2142: on a phone the open dock is capped below half the screen and the folded one is a single line', async () => {
+    const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/chat.css'), 'utf8')
+    const phone = css.slice(css.indexOf('@media (max-width: 480px) and (pointer: coarse)'))
+    expect(/\n {2}\.question-dock \{([^}]*)\}/.exec(phone)?.[1] ?? '').toContain('max-height: 45dvh')
+    expect(/\}\n\.dock-bar \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('white-space: nowrap')
+    expect(/\n\.dock-bar-title \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('text-overflow: ellipsis')
+    expect(/\n\.question-dock \[hidden\] \{([^}]*)\}/.exec(css)?.[1] ?? '').toContain('display: none')
   })
 })
 

@@ -31,10 +31,20 @@ export function QuestionDock({ asks, pick, onPick, onSay, onTask }: { asks: read
   const [drafts, setDrafts] = useState<Record<string, NeedDraft>>({})
   const gone = Object.keys(drafts).filter(k => !open.some(a => a.key === k))
   if (gone.length) setDrafts(d => Object.fromEntries(Object.entries(d).filter(([k]) => !gone.includes(k))))
+  // T-2142: the owner can fold the dock to one thin bar so it no longer covers the chat log; a question that was not
+  // open at the last draw unfolds it, so a new one is never missed. Folding only hides the body (NeedBody stays mounted).
+  const [foldedState, setFolded] = useState(false)
+  const [seen, setSeen] = useState<readonly string[]>([])
+  const keys = open.map(q => q.key)
+  const fresh = keys.some(k => !seen.includes(k))
+  if (fresh || seen.length !== keys.length) setSeen(keys)
+  if (fresh && foldedState) setFolded(false)
+  const folded = foldedState && !fresh
   if (!open.length) return null
   const sel = pickedIndex(open, pick)
   const a = open[sel]!
   const tabs = open.length > 1
+  const who = tabs ? `${open.length} questions for you` : 'Asks you'
   const go = (i: number, focus?: HTMLElement | null) => {
     const to = (i + open.length) % open.length
     onPick({ key: open[to]!.key, index: to })
@@ -48,9 +58,18 @@ export function QuestionDock({ asks, pick, onPick, onSay, onTask }: { asks: read
     go(to, e.currentTarget)
   }
   return (
-    <section className="question-dock" aria-label={tabs ? `${open.length} questions for you` : 'A question for you'} data-dock-count={open.length}>
+    <section className="question-dock" aria-label={tabs ? `${open.length} questions for you` : 'A question for you'} data-dock-count={open.length} data-folded={folded || undefined}>
+      {folded && (
+        <button type="button" className="dock-bar" aria-label="Show question" aria-expanded={false} aria-controls="dock-panel" title={`${a.need.id} ${a.need.title}`} data-ask={a.need.id} onClick={() => setFolded(false)}>
+          <Icon name="question" />
+          <span className="note-who">{who}</span>
+          {isTask(a.need.id) ? <TaskId id={a.need.id} /> : <span className="dock-tab-id">{a.need.id}</span>}
+          <span className="dock-bar-title">{a.need.title}</span>
+          <Icon name="chevron-up" />
+        </button>
+      )}
       {tabs && (
-        <div className="dock-tabs" role="tablist" aria-label="Open questions" onKeyDown={onKey}>
+        <div className="dock-tabs" role="tablist" aria-label="Open questions" onKeyDown={onKey} hidden={folded}>
           {open.map((q, i) => (
             <button
               key={q.key}
@@ -71,11 +90,14 @@ export function QuestionDock({ asks, pick, onPick, onSay, onTask }: { asks: read
           ))}
         </div>
       )}
-      <div className="dock-body" id="dock-panel" data-ask={a.need.id} {...(tabs ? { role: 'tabpanel', 'aria-labelledby': `dock-tab-${a.key}` } : {})}>
+      <div className="dock-body" id="dock-panel" data-ask={a.need.id} hidden={folded} {...(tabs ? { role: 'tabpanel', 'aria-labelledby': `dock-tab-${a.key}` } : {})}>
         <div className="dock-head">
           <Icon name="question" />
           <span className="note-who">Asks you</span>
           <time className="msg-time">{clock(a.atMs)}</time>
+          <button type="button" className="icon-btn dock-fold" aria-label="Hide question" aria-expanded={true} aria-controls="dock-panel" title="Hide question" onClick={() => setFolded(true)}>
+            <Icon name="chevron-down" />
+          </button>
         </div>
         <p className="ask-title">
           <Linked text={a.need.title} onTask={onTask} />
