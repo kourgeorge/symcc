@@ -546,7 +546,7 @@ the same mode):
 - **The board as a picture.** Ask for the board as a picture and the lead makes one web page
   (`.symcc/board.html`, no scripts or outside files, fine on a phone, light and dark) with the board tool's
   `view: "html"` and sends the file with the chat's reply tool (Telegram's reply takes files). On the
-  computer, `/symcc html` writes the same page and opens it.
+  computer, `/symcc html` writes the same page and opens it (on the web board, it answers a link that opens it in the browser).
 - **Back at the terminal.** When you next type at the terminal, chat mode goes off.
 
 ## From your phone
@@ -644,7 +644,9 @@ The web board is the VS Code board in a plain browser tab, with no editor. To st
 in Claude Code, OpenCode, Copilot CLI or VS Code chat. It starts the board for this project in the background
 (its log is `.symcc/web.log`) and answers with its links. It stops on its own when the session that started it
 ends; type `/symcc-web keep` to keep it running after that (also on a board that already runs). Type
-`/symcc-web` again later, even in a new session, and you get the same links; `/symcc-web stop` stops it. It needs Node, not bun. Which Node it uses depends on the
+`/symcc-web` again later, even in a new session, and you get the same links; `/symcc-web stop` stops it. Typed on
+the web board itself, `/symcc-web stop` and `/symcc-update` are refused with one line, as they would close the page you
+are on: run them on the computer. The other `/symcc-web` words (no word, `tunnel on|off`) work there. It needs Node, not bun. Which Node it uses depends on the
 client:
 
 - **VS Code and Cursor:** the editor's own Node, or the `symcc.nodePath` setting's Node when you set one.
@@ -726,6 +728,12 @@ as before. A browser plays sound only after you touch the page, so the first tap
 only while the page is on screen, not while its tab is hidden or the phone is locked, and what it missed is not
 played later. **Sound on this device** (on/off, in the ⋯ menu on a phone and under Settings → Board and alerts;
 on by default, kept in that browser) mutes one browser, e.g. a board open on the computer that already plays.
+
+Pages symcc writes as files open in the browser too, on the device you're using: a task's formatted
+report (**Open formatted**), and `/symcc html` (the board as one page) and `/symcc-stats html` (the stats
+with charts) typed in the board's chat. Those answer an **Open** link instead of a path on the computer, and
+it opens the page in a new tab. Only those pages are served (`.symcc/board.html`, `.symcc/stats.html` and
+`.symcc/reports/`), with no scripts allowed; they don't need any.
 
 #### A host of its own
 

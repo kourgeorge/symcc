@@ -118,6 +118,21 @@ test('T-1829: /symcc-web starts the web board once and answers its URLs with the
   expect(second).toContain('http://192.168.1.7:9101/?token=tok4101')
 })
 
+test('T-2139: typed on a web tab, /symcc-web stop is refused and stops nothing; other words still run; without the flag it stops', async () => {
+  const w = world()
+  await web(w)
+  for (const args of ['stop', ' STOP ', 'stop --tunnel']) {
+    const said = (await runCommand(w.host, 'symcc-web', args, { web: true }))!.text
+    expect(said).toBe('That would close this page. Run /symcc-web stop on the computer.')
+  }
+  expect(w.kills).toEqual([])
+  expect(w.files.has(INFO)).toBe(true)
+  expect((await runCommand(w.host, 'symcc-web', '', { opens: false }))!.text).toContain('already running')
+  expect((await runCommand(w.host, 'symcc-web', 'tunnel on', { web: true }))!.text).toContain('The link from anywhere is on.')
+  expect(await web(w, 'stop')).toContain('Stopped the web board (pid 4101)')
+  expect(w.kills).toEqual([4101])
+})
+
 test('T-1829: two /symcc-web at once start one board', async () => {
   const w = world()
   const [a, b] = await Promise.all([web(w), web(w)])

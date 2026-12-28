@@ -121,12 +121,16 @@ export type WebFront = {
 export type Network = { hostname: string; addresses: string[] }
 
 /** T-1976, T-2005: a backend's reportPage for the project `root` (a real path): a formatted report page's text, only for
- *  an .html file whose real path is inside <root>/.symcc/reports (null: anything else). serve-web and web-bind share it. */
+ *  an .html file whose real path is inside <root>/.symcc/reports (null: anything else). serve-web and web-bind share it.
+ *  T-2138: also the board page (/symcc html) and the stats page (/symcc-stats html), <root>/.symcc/board.html and
+ *  stats.html, and no other file there (all three kinds are self-contained: no script, so the strict CSP fits). */
 export function reportPageIn(root: string): (file: string) => Promise<string | null> {
+  const pages = ['board.html', 'stats.html'].map(f => join(root, '.symcc', f))
   return async file => {
     try {
       const real = await realpath(resolve(root, file))
-      if (!real.startsWith(join(root, '.symcc', 'reports') + sep) || extname(real) !== '.html') return null
+      const ok = pages.includes(real) || (real.startsWith(join(root, '.symcc', 'reports') + sep) && extname(real) === '.html')
+      if (!ok) return null
       return await readFile(real, 'utf8')
     } catch {
       return null
@@ -894,7 +898,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
     }
     if (req.method === 'GET' && url.pathname === '/report-page') {
       // T-1976: a report's formatted page (`/symcc-task T-n report N` wrote it) in a tab of the board's browser, with no
-      // script allowed to run in it; the backend says which files may be served
+      // script allowed to run in it; the backend says which files may be served (T-2138: the board and stats pages too)
       const html = (await backend.reportPage?.(url.searchParams.get('file') ?? '')) ?? null
       if (html === null) return send(res, 404, 'not found\n')
       return send(res, 200, html, 'text/html; charset=utf-8', { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" })

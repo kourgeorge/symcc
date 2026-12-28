@@ -192,10 +192,10 @@ export const LEAD_USAGE_UNREAD = "the lead's calls can't be read here"
  * The stats report (see statsReport) for range words like "7d" or "T-100..T-130": the board's
  * tasks and the archived ones. Read-only. A bad range gives the usage line. The word "full" in
  * `args` (or `full`) gives the full view with every explanation; else the summary view. The word
- * "html" (only the owner's command, not `readOnly`) writes the web page and opens it (with `opens` false, from a web tab, it only answers the page's path). The word "inside" (with a day
+ * "html" (only the owner's command, not `readOnly`) writes the web page and opens it (with `opens` false it opens nothing and answers the page's path; with `web`, from a web tab, it links to the page as the web board serves it). The word "inside" (with a day
  * range) counts only the work inside the window (T-719). Each scout's runs file is read for its "not linked" line.
  */
-export async function statsText($: Host, args: string, full?: boolean, readOnly = false, opens = true): Promise<string> {
+export async function statsText($: Host, args: string, full?: boolean, readOnly = false, opens = true, web = false): Promise<string> {
   const parsed = parseStatsArgs(args)
   const words = readOnly ? { ...parsed, html: false } : parsed
   const range = parseStatsRange(words.range, S.N.name)
@@ -220,7 +220,9 @@ export async function statsText($: Host, args: string, full?: boolean, readOnly 
   // "html" (T-674): the same figures (statsData) as a web page, written to .<name>/stats.html and opened in the browser
   const out = path(`${S.N.dir}/stats.html`)
   await $.fs.write(out, statsHtml(statsData(input), folderName(S.root)))
-  // T-2003: from a web tab (`opens` false) nothing opens on this machine; the answer is the page's path only
+  // T-2138: from a web tab nothing opens on this machine; the answer links to the page the web board serves
+  if (web) return `${S.N.name} stats as a web page with charts.\n${webPageLink(out)}`
+  // T-2003: with `opens` false nothing opens on this machine; the answer is the page's path only
   if (!opens) return `${S.N.name} stats written to ${out}`
   const opened = await openInBrowser($, out)
   return `${S.N.name} stats written to ${out}${opened ? ' (opened in your browser)' : ' (open it in your browser)'}`
@@ -269,10 +271,16 @@ export async function viewText($: Host, b: Awaited<ReturnType<typeof load>>, vie
   return S.chat ? chatStatusText(sv, notes, Date.now(), undefined, page) : liveStatusText(sv, notes, Date.now(), S.N.name)
 }
 
-/** T-1103: writes the board as one page (.<name>/board.html); answers its full path and one line on what is in it. `open` also opens it in the browser. */
-export async function boardHtmlText($: Host, b: Awaited<ReturnType<typeof load>>, open = false): Promise<string> {
+/** T-2138: a web board's address of a page symcc wrote under .<name>/ (the web server serves it at /report-page). */
+export const webPageHref = (file: string) => `/report-page?file=${encodeURIComponent(file)}`
+const webPageLink = (file: string) => `[Open](${webPageHref(file)})`
+
+/** T-1103: writes the board as one page (.<name>/board.html); answers its full path and one line on what is in it. `open` also opens it in the browser.
+ *  T-2138: `web` (a web tab) answers the line and a link to the page as the web board serves it, not the path. */
+export async function boardHtmlText($: Host, b: Awaited<ReturnType<typeof load>>, open = false, web = false): Promise<string> {
   const out = path(`${S.N.dir}/board.html`)
   await $.fs.write(out, boardHtml(b, folderName(S.root), Date.now()))
+  if (web) return `The board as one page: Needs you (questions with their choices, reviews, failed), Running, To do, Done today, and the counts.\n${webPageLink(out)}`
   const opened = open ? await openInBrowser($, out) : false
   return `${out}\nThe board as one page: Needs you (questions with their choices, reviews, failed), Running, To do, Done today, and the counts.${open ? (opened ? ' (opened in your browser)' : ' (open it in your browser)') : ''}`
 }

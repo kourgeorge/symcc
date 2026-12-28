@@ -260,6 +260,13 @@ export const Markdown = memo(function Markdown({ text, onTask, breaks }: { text:
       }
       const file = /^[a-z][\w+.-]*:/i.test(href) ? null : pathOf(decodeURI(href))
       if (file) return <FileLink file={file}>{children}</FileLink>
+      // T-2138: a page the web board serves (/symcc html, /symcc-stats html) opens in a new tab of this browser
+      if (href.startsWith('/report-page?'))
+        return (
+          <a href={href} target="_blank" rel="noopener noreferrer">
+            {children}
+          </a>
+        )
       return (
         <a href={href} title={href}>
           {children}
