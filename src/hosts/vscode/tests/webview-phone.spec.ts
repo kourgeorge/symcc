@@ -36,7 +36,7 @@ const read = (file: string) => readFileSync(join(webview, file), 'utf8')
 
 test("each page's CSS has phone rules: no page wider than the screen, finger-sized taps, long rows wrap", () => {
   const wants: Record<string, string[]> = {
-    'styles.css': [':root', '--row: 40px', '.icon-btn', '.phone-head', '.tabbar', 'vscode-button'],
+    'styles.css': [':root', '--row: 40px', '.icon-btn', '.phone-head', '.tabbar', 'vscode-button', '.choice {', '.choice-own vscode-textfield'],
     'now.css': ['.row {', 'white-space: normal', '.row-sub', '.now-views'],
     'chat.css': ['.composer-input', 'font-size: 14px', '.send', '.chip', '.md-table'],
     'board.css': ['.fold-box > summary', '.task-body pre'],
@@ -735,16 +735,18 @@ test.skipIf(!existsSync(CHROME))('T-2096: on a phone the dock shows the whole qu
       indent: first.left - b.left <= 24, fullWidth: first.width >= Math.min(b.width, 520) - 24,
       wrapped: rows.every(b => b.scrollWidth <= b.clientWidth + 1), rows: rows.length,
       gaps: gaps.every(g => g >= 3 && g <= 8),
+      fingerTall: rows.every(b => b.getBoundingClientRect().height >= 39.5),
     })
   })()`
-  const want = (W: number) => JSON.stringify({ W, scrollW: W, dockFits: true, questionWhole: true, fieldInDock: true, choicesScroll: true, indent: true, fullWidth: true, wrapped: true, rows: 12, gaps: true })
+  // on a touch phone every choice row is at least a finger's 40px tall, like the phone's buttons; with a mouse it is compact
+  const want = (W: number, touch: boolean) => JSON.stringify({ W, scrollW: W, dockFits: true, questionWhole: true, fieldInDock: true, choicesScroll: true, indent: true, fullWidth: true, wrapped: true, rows: 12, gaps: true, fingerTall: touch })
   try {
     for (const [width, touch] of [[320, true], [375, true], [1280, false]] as const) {
       await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: false })
       await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 })
       await page.cdp('Page.navigate', { url: `file://${file}` })
       await pause(500)
-      expect(`${width}px: ${JSON.stringify(await page.run<object>(SEEN))}`).toBe(`${width}px: ${want(width)}`)
+      expect(`${width}px: ${JSON.stringify(await page.run<object>(SEEN))}`).toBe(`${width}px: ${want(width, touch)}`)
     }
     // a long question on a short screen (a phone on its side, a low window): the choices never shrink away; at least
     // one row shows in the list, and every row and the answer field can be scrolled to inside the dock

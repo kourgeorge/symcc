@@ -641,8 +641,16 @@ vscode-tabs.pages.aside > vscode-tab-header[active]:hover {
     height: 40px;
   }
   vscode-button,
-  vscode-single-select {
+  vscode-single-select,
+  .choice-own vscode-textfield {
     min-height: 40px;
+  }
+  /* a question's choice rows (choices.tsx) are plain buttons: give them the same finger-size height */
+  .choice {
+    min-height: 40px;
+    align-items: center;
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
   .phone {
     flex: 1;
