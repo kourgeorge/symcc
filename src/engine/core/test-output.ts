@@ -87,6 +87,36 @@ export function failBlocks(output: string): string[] {
   return blocks
 }
 
+/**
+ * T-1871: the test file of the first failing test in test output: the last file line ("src/a.test.ts:") above its
+ * "(fail)" line, without the colon. undefined when no test failed or no file line comes before it.
+ */
+export function firstFailFile(output: string | undefined): string | undefined {
+  let file: string | undefined
+  for (const raw of String(output ?? '').split('\n')) {
+    const l = raw.replace(/\s+$/, '')
+    if (FILE_LINE.test(l)) file = l.slice(0, -1)
+    else if (/^\s*\(fail\)\s/.test(l)) return file
+  }
+  return undefined
+}
+
+/**
+ * T-1871: the start of the note of a task whose merge tests run again with no new worker (its first failing test failed
+ * other tasks too). It stays on the task from the failed run ("todo") through the run again ("review"), so a reload in
+ * between finds it again (app/approve.ts, retestNow).
+ */
+export const RETEST_NOTE = 'tests failed on a test other tasks failed too; running its merge tests again with no new worker'
+
+/** T-1871: whether task `t`'s merge tests are to run again (or running again) with no new worker (see RETEST_NOTE). */
+export const retestNoted = (t: { note?: string }): boolean => String(t.note ?? '').startsWith(RETEST_NOTE)
+
+/** Whether `file` (a test file as the runner printed it, maybe relative to a subfolder) is one of `changed` (paths from the repo root). */
+export const changedFile = (changed: readonly string[], file: string): boolean => {
+  const f = file.replace(/^\.\//, '')
+  return changed.some(c => c === f || c.endsWith(`/${f}`) || f.endsWith(`/${c}`))
+}
+
 /** Past the room for errors, at most this many failing tests keep their short "(fail)" line (with its test file line); the rest are only counted. */
 export const FAIL_LINES_SHOWN = 30
 

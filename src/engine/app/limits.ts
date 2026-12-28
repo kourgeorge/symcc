@@ -216,7 +216,7 @@ export async function markChecking(host: Host, id: string, status: SymccTask['st
  * Starts the next workers: the pump of workers.ts, set there when that file loads. finish.ts needs it but can't import
  * workers.ts (workers.ts imports finish.ts), so it goes through this.
  */
-export const startNext: { pump: (host: Host) => Promise<void> } = { pump: async () => {} }
+export const startNext: { pump: (host: Host) => Promise<void>; retest: (host: Host, id: string) => Promise<void> } = { pump: async () => {}, retest: async () => {} }
 
 /** `cur` is still "doing" on the same try as `was` (same agent, if any, and same run): nothing took it over or ended it meanwhile. */
 export function sameTry(cur: BoardTask, was: BoardTask, agentId?: string) {
