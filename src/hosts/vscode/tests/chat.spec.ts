@@ -7196,6 +7196,25 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
     // the narrowest pane: the track on its own line, right-aligned, still ending over the header's end
     expect(css).toMatch(/@container lanes \(max-width: 380px\) \{[^@]*\.lane-track \{[^}]*flex-basis: 100%;[^}]*justify-content: flex-end;[^}]*padding-right: calc\(6px \+ var\(--lane-end\)\);/)
   })
+
+  test("T-2124: a running lane's title and track are separate parts of its row, which a narrow pane stacks", async () => {
+    const html = await draw(lane())
+    const start = html.indexOf('<div class="row-line">')
+    const row = html.slice(start, html.indexOf('</button>', start))
+    // the title and the track are sibling parts of the row button: the narrow rule wraps the row and moves the track down
+    const title = row.indexOf('<span class="title">Fix it</span>')
+    const track = row.indexOf('<span class="lane-track"')
+    expect(title > 0 && track === title + '<span class="title">Fix it</span>'.length).toBe(true)
+    // a merged lane draws no track, so its row is never wrapped
+    expect(await draw(lane({ doneMs: nowMs }))).not.toContain('lane-track')
+    const now = await readFile(join(root, 'src/hosts/vscode/extension/webview/now.css'), 'utf8')
+    const head = '@container lanes (max-width: 600px) {'
+    const at = now.indexOf(head)
+    expect(at >= 0).toBe(true)
+    const narrow = now.slice(at + head.length)
+    expect(narrow).toMatch(/^[^@]*\.lanes-running \.row-line > \.row:has\(> \.lane-track\) \{[^}]*flex-wrap: wrap;/)
+    expect(narrow).toMatch(/^[^@]*\.lanes-running \.row-line > \.row > \.lane-track \{[^}]*order: 1;[^}]*flex-basis: 100%;[^}]*justify-content: flex-end;[^}]*padding-right: calc\(6px \+ var\(--lane-end\)\);/)
+  })
 })
 
 describe("T-1803, T-1892: the Scouts page as Claude Code's: aligned columns per scout, and a scout's runs", () => {

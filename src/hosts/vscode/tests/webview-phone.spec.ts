@@ -544,6 +544,41 @@ test.skipIf(!existsSync(CHROME))('T-2048: on a touch phone a running lane shows 
   }
 }, 60000)
 
+test.skipIf(!existsSync(CHROME))("T-2124: in a narrow Now pane a running lane's track is a line of its own under the title, its dots still under the header's names; a wide one keeps them on one line", async () => {
+  const { markup } = await drawLanes()
+  const { LaneHeader } = await loadWebview<{ LaneHeader: (p: Record<string, unknown>) => Renderable }>('now-lanes.tsx')
+  const view = panelView({ ...emptyBoard(), tasks: [] } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() })
+  const head = html(LaneHeader({ stages: view.stages, columns: view.laneColumns }))
+  const board = `<div class="lanes-board">${head}${markup.replace('class="rows lanes"', 'class="rows lanes-running"')}</div>`
+  const dir = mkdtempSync(join(tmpdir(), 'symcc-lanetrack-'))
+  const file = join(dir, 'lanes.html')
+  writeFileSync(file, `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${read('styles.css')}\n${read('now.css')}\n${read('timeline.css')}</style></head><body><div class="now"><aside class="now-views"><div class="views">${board}</div></aside></div></body></html>`)
+  const page = await chromePage()
+  // per lane: is the track below the title, does the title get the row's width, and how far its dots are from the header's cells
+  const SEEN = `JSON.stringify({ scrollW: document.documentElement.scrollWidth, lanes: [...document.querySelectorAll('.lanes-running .lane .row')].map(row => {
+    const t = row.querySelector('.title').getBoundingClientRect(), k = row.querySelector('.lane-track').getBoundingClientRect()
+    const mid = r => r.left + r.width / 2
+    const heads = [...document.querySelectorAll('.lane-head-cell')].map(e => mid(e.getBoundingClientRect()))
+    const dots = [...row.querySelectorAll('.lane-track > .track-stop')].map(e => mid(e.getBoundingClientRect()))
+    return { under: k.top >= t.bottom - 1, wide: t.right > k.left, off: Math.round(Math.max(...dots.map((d, i) => Math.abs(d - heads[i])))) }
+  }) })`
+  const look = async (width: number, touch: boolean) => {
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: false })
+    await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 })
+    await page.cdp('Page.navigate', { url: `file://${file}` })
+    await pause(500)
+    return JSON.stringify(await page.run<object>(SEEN))
+  }
+  const want = (width: number, under: boolean) => JSON.stringify({ scrollW: width, lanes: [0, 1, 2].map(() => ({ under, wide: under, off: 0 })) })
+  try {
+    for (const [width, touch] of [[320, true], [375, true], [480, true], [560, false]] as const) expect(`${width}px: ${await look(width, touch)}`).toBe(`${width}px: ${want(width, true)}`)
+    for (const [width, touch] of [[720, false], [1280, false]] as const) expect(`${width}px: ${await look(width, touch)}`).toBe(`${width}px: ${want(width, false)}`)
+  } finally {
+    await page.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 60000)
+
 test.skipIf(!existsSync(CHROME))("T-2116: on a touch phone the task page's Waits on / Blocks chips are compact, at most 30px tall, and still wrap inside the screen", async () => {
   // the markup TaskDeps (deps.tsx) draws: a done chip with its state word, a static missing one, many Blocks chips
   const chip = (id: string, status: string, extra = '') => `<button type="button" class="dep-chip is-status-${status}"><i class="codicon codicon-circle-large-outline"></i><span class="task-ref">${id}</span>${extra}</button>`
