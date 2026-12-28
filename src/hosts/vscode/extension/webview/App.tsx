@@ -169,6 +169,38 @@ const PHONE_TABS: { tab: PhoneTab; icon: string; word: string }[] = [
 const MORE: { page: Page; icon: string; word: string }[] = [tabOf('trees'), tabOf('memory'), ...ASIDE]
 const phoneTab = (page: Page, nowPane: boolean): PhoneTab => (page === 'now' ? (nowPane ? 'now' : 'chat') : page === 'board' || page === 'scouts' ? page : 'more')
 
+/** How long after the last key the composer's draft is written to the webview state store. */
+export const DRAFT_SAVE_MS = 300
+
+/**
+ * T-2120: the composer's unsent draft, kept out of App's state so a key redraws only the composer. `change` keeps the
+ * text and writes it `ms` after the last change; `flush` writes a waiting one at once; `current` is the latest text
+ * (a waiting one, else the store's), for a composer that mounts again.
+ */
+export function draftSaver(write: (text: string) => void, read: () => string, ms = DRAFT_SAVE_MS) {
+  let waiting: string | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const flush = () => {
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+    if (waiting === null) return
+    const text = waiting
+    waiting = null
+    write(text)
+  }
+  return {
+    change: (text: string) => {
+      waiting = text
+      if (timer !== undefined) clearTimeout(timer)
+      timer = setTimeout(flush, ms)
+    },
+    flush,
+    current: (): string => waiting ?? read(),
+  }
+}
+
+const drafts = draftSaver(text => setDraft(text), () => getDraft())
+
 type LoadedSession = {
   agent: string
   steps: PanelStep[]
@@ -183,7 +215,6 @@ export function App() {
   const [tab, setTab] = useState<TabPage>('now')
   const [focus, setFocus] = useState<Focus | null>(null)
   const [section, setSection] = useState<string | undefined>()
-  const [draft, setDraftState] = useState<string>(() => getDraft())
   const [, setSelectedTaskState] = useState<string | null>(() => getSelectedTask())
   const [timelineOpen, setTimelineOpenState] = useState<boolean | null>(() => getTimelineOpen())
   const [activeSession, setActiveSession] = useState<SessionRequest | null>(null)
@@ -207,9 +238,21 @@ export function App() {
   const activeAgentRef = useRef<string | null>(null)
   activeAgentRef.current = activeSession?.agent ?? null
 
-  const onDraftChange = useCallback((text: string) => {
-    setDraftState(text)
-    setDraft(text)
+  // T-2120: a key only keeps the draft (written to the store soon after); a tab switch, a hidden page or leaving writes it now
+  const onDraftChange = drafts.change
+  useEffect(() => drafts.flush(), [page, tab, nowPane])
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return drafts.flush
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') drafts.flush()
+    }
+    window.addEventListener('pagehide', drafts.flush)
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      window.removeEventListener('pagehide', drafts.flush)
+      document.removeEventListener('visibilitychange', hidden)
+      drafts.flush()
+    }
   }, [])
   const onSelectTask = useCallback((id: string) => {
     setSelectedTaskState(id)
@@ -354,7 +397,7 @@ export function App() {
         lead={lead}
         ready={engine.state === 'ready'}
         focus={focus}
-        draft={draft}
+        draft={drafts.current()}
         onDraftChange={onDraftChange}
         onSelectTask={onSelectTask}
         timelineOpen={timelineOpen}

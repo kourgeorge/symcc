@@ -157,6 +157,10 @@ let hookIndex = 0
 const setTextCalls: string[] = []
 const sendCalls: string[] = []
 const askCalls: Record<string, unknown>[] = []
+/** T-2120: what the mocked bridge's draft store holds, what was written to it, and how many state setters ran */
+let storedDraft = ''
+const setDraftCalls: string[] = []
+let stateSets = 0
 const tellCalls: Record<string, unknown>[] = []
 /** What the mocked bridge's ask resolves with (a test may set it; T-1845) */
 let askReply: (m: Record<string, unknown>) => unknown = () => undefined
@@ -206,6 +210,7 @@ function loadChat(): Promise<ChatExports> {
         if (!(idx in hookSlots)) hookSlots[idx] = typeof init === 'function' ? (init as () => T)() : init
         const slots = hookSlots
         const set = (next: T | ((prev: T) => T)) => {
+          stateSets++
           slots[idx] = typeof next === 'function' ? (next as (prev: T) => T)(slots[idx] as T) : next
         }
         return [slots[idx] as T, set] as const
@@ -281,8 +286,11 @@ function loadChat(): Promise<ChatExports> {
         toWebview = fn
         return () => undefined
       },
-      getDraft: () => '',
-      setDraft: () => undefined,
+      getDraft: () => storedDraft,
+      setDraft: (text: string) => {
+        setDraftCalls.push(text)
+        storedDraft = text
+      },
       getSelectedTask: () => null,
       setSelectedTask: () => undefined,
       getTimelineOpen: () => null,
@@ -1359,6 +1367,86 @@ describe('extension chat draft persistence across tab switches and webview recre
     expect(errHtml).toContain('data-chat-key="err-40"')
     expect(errHtml).toContain('class="task-ref"')
     expect(errHtml).toContain('T-40')
+  })
+
+  test('T-2120: typing in the composer sets no App state (so App and the chat log are not drawn again) and writes the draft store once, after the last key; a chat drawn again, a tab switch and a hidden page get the latest text', async () => {
+    const { pages } = await loadViews()
+    const { App, DRAFT_SAVE_MS } = await import('../extension/webview/App')
+    const view = panelView({ ...emptyBoard(), tasks: [] } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() })
+    const g = globalThis as Record<string, unknown>
+    const had = (['window', 'document', 'matchMedia'] as const).map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const)
+    const on: Record<string, ((e?: unknown) => void)[]> = {}
+    const listen = (type: string, fn: (e?: unknown) => void) => void (on[type] ??= []).push(fn)
+    const unlisten = (type: string, fn: (e?: unknown) => void) => void (on[type] = (on[type] ?? []).filter(f => f !== fn))
+    const doc = { visibilityState: 'visible', body: { dataset: {} }, addEventListener: listen, removeEventListener: unlisten, querySelector: () => null }
+    for (const [k, v] of [
+      ['window', { addEventListener: listen, removeEventListener: unlisten }],
+      ['document', doc],
+      ['matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined })],
+    ] as const)
+      Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v })
+    const slots: unknown[] = []
+    let cleanups: (() => void)[] = []
+    const render = (effects = false) => {
+      hookSlots = slots
+      hookIndex = 0
+      deferredEffects = effects ? [] : null
+      try {
+        const tree = App()
+        for (const fx of deferredEffects ?? []) {
+          const undo = (fx as () => unknown)()
+          if (typeof undo === 'function') cleanups.push(undo as () => void)
+        }
+        return tree
+      } finally {
+        hookSlots = null
+        deferredEffects = null
+      }
+    }
+    const nowOf = (tree: Renderable) => findVNode(tree, v => v.type === pages.Now)!.props as { draft: string; onDraftChange: (text: string) => void }
+    try {
+      storedDraft = 'saved before'
+      render(true)
+      toWebview?.({ type: 'engine', engine: { state: 'ready' } })
+      toWebview?.({ type: 'view', view })
+      const first = nowOf(render())
+      expect(first.draft).toBe('saved before')
+
+      stateSets = 0
+      setDraftCalls.length = 0
+      for (const text of ['h', 'he', 'hel', 'hell', 'hello']) first.onDraftChange(text)
+      expect(stateSets).toBe(0)
+      expect(setDraftCalls).toEqual([])
+      // the chat drawn again (a tab switch, a wide panel turning narrow) gets the text not yet written
+      expect(nowOf(render()).draft).toBe('hello')
+      await new Promise(r => setTimeout(r, DRAFT_SAVE_MS + 100))
+      expect(setDraftCalls).toEqual(['hello'])
+      expect(storedDraft).toBe('hello')
+
+      // a hidden page, a closing page and App's own end write a waiting draft at once
+      first.onDraftChange('hello w')
+      doc.visibilityState = 'hidden'
+      for (const fn of on.visibilitychange ?? []) fn()
+      expect(setDraftCalls).toEqual(['hello', 'hello w'])
+      first.onDraftChange('hello wo')
+      for (const fn of on.pagehide ?? []) fn()
+      expect(setDraftCalls).toEqual(['hello', 'hello w', 'hello wo'])
+      first.onDraftChange('')
+      for (const undo of cleanups) undo()
+      cleanups = []
+      expect(setDraftCalls.at(-1)).toBe('')
+      expect(on.pagehide ?? []).toEqual([])
+      await new Promise(r => setTimeout(r, DRAFT_SAVE_MS + 100))
+      expect(setDraftCalls).toEqual(['hello', 'hello w', 'hello wo', ''])
+      expect(stateSets).toBe(0)
+    } finally {
+      for (const undo of cleanups) undo()
+      for (const [k, d] of had) {
+        if (d) Object.defineProperty(globalThis, k, d)
+        else Reflect.deleteProperty(g, k)
+      }
+      storedDraft = ''
+    }
   })
 })
 
