@@ -94,7 +94,13 @@ test('T-2076: from a web tab, a worktree file and a done task\'s Changes file ea
   expect(none.sent).toEqual([])
 
   // web: a done task's Changes file is the engine's merged diff of that file
-  const d1 = await ask({ type: 'diff-ref', task: 'T-1', file: 'a.txt' }, true)
+  // the session takes the published board in a moment (under load, after an earlier draw's): wait for T-1 done there
+  let d1 = await ask({ type: 'diff-ref', task: 'T-1', file: 'a.txt' }, true)
+  for (let i = 0; i < 100 && d1.reply?.text === 'T-1 has no merged change to show'; i++) {
+    await new Promise(r => setTimeout(r, 100))
+    await publish(s.host, await load(s.host))
+    d1 = await ask({ type: 'diff-ref', task: 'T-1', file: 'a.txt' }, true)
+  }
   expect({ ok: d1.reply?.ok, text: d1.reply?.text }).toEqual({ ok: true, text: '' })
   const [dt] = texts(d1.sent)
   expect(dt?.language).toBe('diff')
