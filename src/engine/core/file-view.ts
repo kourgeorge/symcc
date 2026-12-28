@@ -5,7 +5,10 @@
 export const FILE_OPEN_WORD = 'Open'
 export const FILE_VIEW_WORD = 'View'
 
-/** Why a web board can't show `path` (a folder, or outside the project `root`), or null when it can. */
+/**
+ * Why a web board can't show `path` (a folder, or outside the project `root`), or null when it can. A full path is
+ * judged only when the page knows `root`; without it, it is left to serve-web, which resolves it against its own root.
+ */
 export function webViewBlock(path: string, o: { folder?: boolean; root?: string } = {}): string | null {
   const p = path.replace(/\\/g, '/')
   if (o.folder || p.endsWith('/')) return 'a folder: the web board shows only files'
@@ -14,10 +17,17 @@ export function webViewBlock(path: string, o: { folder?: boolean; root?: string 
   let rel = p
   if (p.startsWith('/') || /^[A-Za-z]:\//.test(p)) {
     const root = (o.root ?? '').replace(/\\/g, '/').replace(/\/+$/, '')
-    if (!root || !p.toLowerCase().startsWith(`${root.toLowerCase()}/`)) return outside
+    if (!root) return null
+    if (!p.toLowerCase().startsWith(`${root.toLowerCase()}/`)) return outside
     rel = p.slice(root.length + 1)
   }
-  return rel.split('/').includes('..') ? outside : null
+  let depth = 0
+  for (const part of rel.split('/')) {
+    if (part === '..') depth--
+    else if (part && part !== '.') depth++
+    if (depth < 0) return outside
+  }
+  return null
 }
 
 export type FileLinkWords = { word: string; title: string; disabled: boolean }

@@ -8799,6 +8799,8 @@ describe('T-2134: file links say View on the web board, and show disabled where 
     const md = renderToHtml(FileLink({ file: { path: 'src/a.ts', line: 4 }, children: 'src/a.ts:4', web: true }) as unknown as Renderable)
     expect(md).toBe('<button type="button" class="md-file" title="View src/a.ts">src/a.ts:4</button>')
     expect(renderToHtml(FileLink({ file: { path: '../x.ts' }, children: '../x.ts', web: true }) as unknown as Renderable)).toContain(' disabled')
+    const full = renderToHtml(FileLink({ file: { path: `${root}/src/a.ts` }, children: 'a.ts', web: true }) as unknown as Renderable)
+    expect(full).toBe(`<button type="button" class="md-file" title="View ${root}/src/a.ts">a.ts</button>`)
   })
 
   test('in VS Code (the default) the same links still read Open and are never disabled', async () => {

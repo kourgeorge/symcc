@@ -16,8 +16,13 @@ test('file-view: on the web board a folder or a file outside the project shows d
   expect(webViewBlock('.symcc/worktrees/')).toContain('a folder')
   for (const path of ['~/.claude/x.md', '/opt/plugin/roles/general.md', '../other/x.md', 'a/../../x.md', `${root}-2/x.md`])
     expect(fileLinkWords(path, { web: true, root }).disabled).toBe(true)
-  expect(fileLinkWords(`${root}/x.md`, { web: true }).disabled).toBe(true)
+  expect(fileLinkWords('a/../x.md', { web: true }).disabled).toBe(false)
   expect(fileLinkWords('/opt/x.md', { web: true, root }).title).toContain('outside the project')
+})
+
+test('file-view: a full path with no project root known (Markdown, session rows) is left to the server: View, not disabled', () => {
+  expect(fileLinkWords(`${root}/src/a.ts`, { web: true })).toEqual({ word: 'View', title: `View ${root}/src/a.ts`, disabled: false })
+  expect(fileLinkWords('/opt/x.md', { web: true }).disabled).toBe(false)
 })
 
 test('file-view: in an editor every file link still reads Open', () => {

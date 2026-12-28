@@ -336,7 +336,7 @@ export function FileButton({ path, line, folder, root, words, button, icon, clas
   )
 }
 
-/** A file path the owner can open in the editor (relative to the project). */
+/** A file path the owner can open in the editor (relative to the project, or full: then the web board's server judges it). */
 export function FileLink({ file, children, web }: { file: { path: string; line?: number }; children: ReactNode; web?: boolean }) {
   return (
     <FileButton path={file.path} line={file.line} className="md-file" web={web}>
