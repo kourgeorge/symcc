@@ -19,6 +19,7 @@ import { splitBoard } from '../../../engine/core/board-parts'
 import { addQuestion } from '../../../engine/core/questions'
 import { S, liveTodayRows, parseBoard, taskCopyText, TODAY_RANGES } from '../../../engine/engine'
 import { todayAt } from '../../../tests/day-clock'
+import { STAGES_LABEL } from '../../../engine/core/details'
 
 test('T-1891: the panel view lists the scouts active first, paused second, each by name, so the webview draws them as given', () => {
   const scouts = [
@@ -73,7 +74,7 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   inPart('work', '<Markdown text={task.done} onTask={onTask} />')
   inPart('work', '<Linked text={task.note} onTask={onTask} />')
   inPart('reports', '<ReportFiles task={task.id} reports={task.reports} onTask={onTask} />')
-  inPart('facts', '<DetailRows rows={task.rows} onTask={onTask} />')
+  inPart('facts', '<DetailRows rows={rows} onTask={onTask} />')
   inPart('facts', '<WorkerReport result={task.reportResult} task={task} />')
   inPart('branch', '<BranchGraph branch={task.branch} />')
   inPart('branch', '<Size size={task.size!} />')
@@ -91,6 +92,28 @@ test("T-1756: an open task on the Board tab has a titled, separated part for eac
   expect(rule('.task-body > .detail-section')).toContain('border-top: 1px solid var(--line)')
   expect(rule('.task-body > .detail-section:first-child')).toContain('border-top: 0')
   expect(css).toMatch(/\.task-body > \.detail-section \.part-head,[^{]*\.vtimeline-head h4,[^{]*\.session-head h4 \{[^}]*var\(--vscode-settings-headerForeground, var\(--fg\)\)/)
+})
+
+test('T-2097: the open task page draws the way to the merge once, in Progress: its Details leave out core\'s Stages row', async () => {
+  const webview = join(dirname(fileURLToPath(import.meta.url)), '..', 'extension', 'webview')
+  const page = await readFile(join(webview, 'board-page.tsx'), 'utf8')
+  const body = page.slice(page.indexOf('export function TaskBody'), page.indexOf('const workTitle'))
+  // core names the row Stages; the page drops that very row from Details and keeps the Progress part
+  expect(STAGES_LABEL).toBe('Stages')
+  expect(page).toContain(`export const STAGES_ROW = '${STAGES_LABEL}'`)
+  expect(page).toMatch(/const factRows = \(task: PanelTask\) => \(task\.rows \?\? \[\]\)\.filter\(r => r\.label !== STAGES_ROW\)/)
+  expect(body).toContain('const rows = factRows(task)')
+  expect(body).toContain('<DetailRows rows={rows} onTask={onTask} />')
+  expect(body).not.toContain('rows={task.rows}')
+  expect(body).toContain('<DetailSection task={task} part="progress" title="Progress">')
+  expect(body).toContain('<TaskStageStepper task={task} lane={lane} stages={stages} />')
+  // the panel view still sends the row (Claude Code's task pages draw it), so only the page leaves it out
+  const nowMs = Date.now()
+  const at = new Date(nowMs - 60_000).toISOString()
+  const t = { id: 'T-1', title: 'x', status: 'doing', created_at: at, updated_at: at, files: ['src/'], after: [], timeline: [], runs: [{ started: at }] }
+  const v = panelView({ ...emptyBoard(), tasks: [t] } as never, { project: 'p', dir: '/tmp/p', nowMs })
+  expect(v.tasks[0]!.rows?.[0]?.label).toBe('Stages')
+  expect(v.tasks[0]!.rows?.some(r => r.label === 'Steps')).toBe(false)
 })
 
 test('T-1735: the backlog is newest first, as Claude Code lists it; the other tasks keep their order', () => {

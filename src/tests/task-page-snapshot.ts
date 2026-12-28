@@ -17,6 +17,7 @@
 // - T-966: the Order row (the run order, and a to do task's place in line) after Added
 // - T-1845: an answered investigation names every try's report file in full, each a button that opens it
 // - T-1976: an "Open formatted" line under each of those report files and the report section's file (its formatted page)
+// - T-2097: the way-to-the-merge row is named Stages (it was Steps)
 export const TASK_BEFORE: Record<string, unknown> = {
   "desktop T-501": {
     "type": "Box",
@@ -154,7 +155,7 @@ export const TASK_BEFORE: Record<string, unknown> = {
           {
             "type": "Text",
             "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Steps:    "]},
+              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Stages:   "]},
               {"type":"Text","props":{"color":"success"},"children":["worker ✓"]},
               {"type":"Text","props":{"color":"inactive"},"children":[" → "]},
               {"type":"Text","props":{"color":"success"},"children":["prep ✓"]},
@@ -964,7 +965,7 @@ export const TASK_BEFORE: Record<string, unknown> = {
           {
             "type": "Text",
             "children": [
-              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Steps:    "]},
+              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Stages:   "]},
               {"type":"Text","props":{"color":"success"},"children":["worker ✓"]},
               {"type":"Text","props":{"color":"inactive"},"children":[" → "]},
               {"type":"Text","props":{"color":"success"},"children":["prep ✓"]},
@@ -4856,7 +4857,7 @@ export const TASK_BEFORE: Record<string, unknown> = {
           {
             "type": "Text",
             "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Steps:    "]},
+              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Stages:   "]},
               {"type":"Text","props":{"bold":true,"color":"ide","weight":"semibold"},"children":["● worker"]},
               {"type":"Text","props":{"color":"inactive"},"children":[" → prep → queue → test → merge"]}
             ]
@@ -5409,7 +5410,7 @@ export const TASK_BEFORE: Record<string, unknown> = {
           {
             "type": "Text",
             "children": [
-              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Steps:    "]},
+              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Stages:   "]},
               {"type":"Text","props":{"bold":true,"color":"ide"},"children":["● worker"]},
               {"type":"Text","props":{"color":"inactive"},"children":[" → prep → queue → test → merge"]}
             ]
@@ -9208,7 +9209,7 @@ export const TASK_BEFORE: Record<string, unknown> = {
           {
             "type": "Text",
             "children": [
-              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Steps:    "]},
+              {"type":"Text","props":{"bold":true,"color":"text","weight":"semibold"},"children":["Stages:   "]},
               {"type":"Text","props":{"color":"success"},"children":["worker ✓"]},
               {"type":"Text","props":{"color":"inactive"},"children":[" → "]},
               {"type":"Text","props":{"color":"success"},"children":["prep ✓"]},
@@ -9921,7 +9922,7 @@ export const TASK_BEFORE: Record<string, unknown> = {
           {
             "type": "Text",
             "children": [
-              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Steps:    "]},
+              {"type":"Text","props":{"bold":true,"color":"text"},"children":["Stages:   "]},
               {"type":"Text","props":{"color":"success"},"children":["worker ✓"]},
               {"type":"Text","props":{"color":"inactive"},"children":[" → "]},
               {"type":"Text","props":{"color":"success"},"children":["prep ✓"]},

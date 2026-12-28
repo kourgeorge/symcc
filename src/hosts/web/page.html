@@ -339,9 +339,29 @@
   const waiting = []
   const post = m => fetch('/post?' + q, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(m) }).catch(() => undefined)
   const send = m => (open ? post(m) : waiting.push(m))
-  // T-1987: a page bound to VS Code's chat (web-front.ts sets data-closed, from web-words.ts) says once its stream drops
-  // that VS Code closed; it takes over nothing
+  const tell = m => window.dispatchEvent(new MessageEvent('message', { data: m }))
+  // T-1987: a page bound to VS Code's chat (web-front.ts sets data-closed, from web-words.ts) takes over nothing once its
+  // stream drops. T-2118: it can't know VS Code closed, only that it can't reach it, so it first says it is reconnecting
+  // (engine 'starting' with that text) and only after GRACE_MS (web-words.ts BOUND_GRACE_MS) of failed tries that there
+  // is no connection ('stopped'); the stream back, the last engine news from serve is told again and either screen goes
   const closed = document.body.dataset.closed
+  const GRACE_MS = 10_000
+  let grace
+  let lastEngine
+  const link = state => closed !== undefined && tell({ type: 'engine', engine: { state, text: closed } })
+  const trying = () => {
+    clearTimeout(grace)
+    link('starting')
+    grace = setTimeout(() => {
+      if (!open) link('stopped')
+    }, GRACE_MS)
+    keepTrying()
+  }
+  const back = () => {
+    clearTimeout(grace)
+    clearTimeout(retrying)
+    if (closed !== undefined) tell(lastEngine ?? { type: 'engine', engine: { state: 'starting' } })
+  }
   // T-2017: what serve sent while the stream was down is lost, so after any drop (bound or not) posts wait again and
   // the page asks for everything (board and chat) once the stream is back
   let dropped = false
@@ -349,7 +369,18 @@
     open = false
     if (dropped) return
     dropped = true
-    if (closed !== undefined) window.dispatchEvent(new MessageEvent('message', { data: { type: 'engine', engine: { state: 'stopped', text: closed } } }))
+    trying()
+  }
+  // T-2118: while down, a stream the browser gave up on (CLOSED, as a phone may leave a background tab's) is opened
+  // again every few seconds; one still CONNECTING is the browser's own retry
+  let retrying
+  const keepTrying = () => {
+    clearTimeout(retrying)
+    retrying = setTimeout(() => {
+      if (open || polling) return
+      if (events && events.readyState === 2) reopen()
+      keepTrying()
+    }, 3_000)
   }
   // a stream that hears nothing, not even serve's beat (every 15 s), is reopened: a sleeping phone's may be half dead
   let watchdog
@@ -456,7 +487,6 @@
     // T-2077: the tab's title says how many things need you, as the editor's status bar does
     if (a.do === 'status') document.title = a.needs > 0 ? '(' + a.needs + ') symcc' : 'symcc'
   }
-  const tell = m => window.dispatchEvent(new MessageEvent('message', { data: m }))
   // T-2032: the front sends the board's view whole once ({type:'view', view, vn}), then only what changed
   // ({type:'view-patch', base, vn, set, del, items}); the page keeps the last whole view, applies each patch to it and
   // tells the webview the whole view, as ever. A patch for another view than the one held asks (ready) for it whole
@@ -495,6 +525,7 @@
       const { vn, ...whole } = m
       return tell(whole)
     }
+    if (m && m.type === 'engine') lastEngine = m
     tell(m)
   }
   // T-2026: a link with no event stream (a Cloudflare Quick Tunnel) long-polls /poll instead: told so by the server
@@ -525,6 +556,7 @@
       after = got.seq
       if (first || got.gap || dropped || !open) {
         open = true
+        if (dropped) back()
         dropped = false
         if (!waiting.some(m => m && m.type === 'ready')) post({ type: 'ready' })
       }
@@ -550,6 +582,7 @@
       open = true
       if (dropped) {
         dropped = false
+        back()
         post({ type: 'ready' })
       }
       for (const m of waiting.splice(0)) post(m)
@@ -583,14 +616,23 @@
   }
   if (document.body.dataset.poll !== undefined || /[?&]poll=1(&|$)/.test(location.search || '')) void startPoll()
   else connect()
+  // T-2118: reconnect now (a tab back on screen, or the no-connection screen's Try again): "Reconnecting…" again, a
+  // fresh grace period, and a new stream (the poll loop retries by itself)
+  const retryNow = () => {
+    if (open) return
+    dropped = true
+    trying()
+    if (!polling) reopen()
+  }
+  window.symccReconnect = retryNow
   // a tab back from the background may have missed what serve sent meanwhile: it asks for everything again
   let hidden = false
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') return void (hidden = true)
-    if (!hidden) return
+    const was = hidden
     hidden = false
-    if (open) post({ type: 'ready' })
-    else dropped = true
+    if (!open) return void (was || dropped ? retryNow() : undefined)
+    if (was) post({ type: 'ready' })
   })
   window.acquireVsCodeApi = () => ({
     postMessage: send,

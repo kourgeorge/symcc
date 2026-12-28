@@ -319,7 +319,7 @@ test('T-581: a doing row in a check step or the merge line shows its icon and th
   const titleAt = (lines: string[]) => new Set([...steps.map(([id, step]) => row(lines, id).indexOf(`In ${step}`)), row(lines, 'T-9').indexOf('In line'), row(lines, 'T-10').indexOf('Working')])
   expect(titleAt(band).size).toBe(1)
   expect(titleAt(list).size).toBe(1)
-  // T-587: the task page's header state line names the state, the step and its time (T-751), and the Steps line marks the step now (checker off: none)
+  // T-587: the task page's header state line names the state, the step and its time (T-751), and the Stages line marks the step now (checker off: none)
   const page = (id: string, v = f) => panelLines(v, { opened: id, cursor: 0 }, NOW, 140).lines.map(lineText)
   const state = (p: string[]) => p[p.findIndex(l => l.startsWith('‹ ')) + 2]
   const want: [string, string, string][] = [
@@ -331,20 +331,20 @@ test('T-581: a doing row in a check step or the merge line shows its icon and th
   ]
   for (const [id, badge, stage] of want) {
     const p = page(id)
-    // no status badge under the title (T-693): the header's state line and the Steps row say it; no Status row
+    // no status badge under the title (T-693): the header's state line and the Stages row say it; no Status row
     expect(p).not.toContain(`[${badge}]`)
     expect(state(p)).toContain(`▶ doing · ${badge.slice(2).replace(/ · (\d)/, " · ⏱ $1")}`)
     expect(p.some(l => l.startsWith('Status:'))).toBe(false)
-    expect(p.find(l => l.startsWith('Steps:'))?.replace(/^Steps:\s+/, '')).toBe(stage)
+    expect(p.find(l => l.startsWith('Stages:'))?.replace(/^Stages:\s+/, '')).toBe(stage)
   }
   // a running checker shows its step even with the setting off; with it on every task's Stage has it
   expect(page('T-7')).not.toContain('[⌕ checker · 20m]')
-  expect(page('T-7').find(l => l.startsWith('Steps:'))).toContain('worker ✓ → prep ✓ → ● checker → queue → test → merge')
+  expect(page('T-7').find(l => l.startsWith('Stages:'))).toContain('worker ✓ → prep ✓ → ● checker → queue → test → merge')
   const on = { ...f, view: { ...f.view, checker: true } }
-  expect(page('T-1', on).find(l => l.startsWith('Steps:'))).toContain('worker ✓ → prep ✓ → checker ✓ → queue ✓ → ● test → merge')
+  expect(page('T-1', on).find(l => l.startsWith('Stages:'))).toContain('worker ✓ → prep ✓ → checker ✓ → queue ✓ → ● test → merge')
   // a done task: every step done
   const done = { ...f, view: { ...f.view, tasks: [...tasks, { ...base, id: 'T-11', title: 'Merged', status: 'done' as const, note: '', runs }] } }
-  expect(page('T-11', done).find(l => l.startsWith('Steps:'))).toContain('worker ✓ → prep ✓ → queue ✓ → test ✓ → merge ✓')
+  expect(page('T-11', done).find(l => l.startsWith('Stages:'))).toContain('worker ✓ → prep ✓ → queue ✓ → test ✓ → merge ✓')
 })
 
 test('the panel: the banner, then the list grouped by state (NEEDS YOU, what runs and waits, Done folded) with the cursor; a task\'s page with its rows, choices and keys', () => {
@@ -2556,9 +2556,9 @@ test('T-596: an approved task in review whose approve runs leaves NEEDS YOU: lis
     expect(band[0]).not.toContain('review')
     expect(band.find(l => l.startsWith('T-2'))).toMatch(new RegExp(`T-2 +${icon} 15m`))
     const page = panelLines(f, { opened: 'T-2', cursor: 0 }, NOW, 140).lines.map(lineText).join('\n')
-    // no badge under the title (T-693): the Steps row names the step
+    // no badge under the title (T-693): the Stages row names the step
     expect(page).not.toContain(`[${badge}`)
-    expect(page).toMatch(new RegExp(`Steps:.*● ${badge.split(' ')[1]}`))
+    expect(page).toMatch(new RegExp(`Stages:.*● ${badge.split(' ')[1]}`))
     expect(page).not.toContain('ready for review')
   }
   // no approve running (or it ended, failed: its step is cleared, or its mark went stale): back under NEEDS YOU
@@ -2583,7 +2583,7 @@ test('T-614: right after the panel sends an approve, the page badge and the Stag
   expect(lines).not.toContain('[✎ prep]')
   // the header's state line (T-751)
   expect(lines[2]).toMatch(/^▶ doing · prep/)
-  expect(all).toMatch(/Steps:[\s\S]*review ✓[\s\S]*● prep[\s\S]*merge/)
+  expect(all).toMatch(/Stages:[\s\S]*review ✓[\s\S]*● prep[\s\S]*merge/)
   expect(approveSent(f, sent, NOW)).toBe(true)
   // without it, or for another task, or once too old: still ready for review everywhere
   for (const a of [undefined, { id: 'T-1', at: NOW }, { id: 'T-2', at: NOW - APPROVE_SENT_MS }]) {
@@ -2595,7 +2595,7 @@ test('T-614: right after the panel sends an approve, the page badge and the Stag
   // a step on the board: the board carries the phase (the panel drops its flag)
   const testing = withT2({ live: { checking: { step: 'testing', at: new Date(NOW - 10_000).toISOString() } }, })
   expect(approveSent(testing, sent, NOW)).toBe(false)
-  expect(page(testing, sent).find(l => l.trim().startsWith('Steps:'))).toContain('● test')
+  expect(page(testing, sent).find(l => l.trim().startsWith('Stages:'))).toContain('● test')
   // the task left review (merged): no flag either
   expect(approveSent(withT2({ status: 'done' }), sent, NOW)).toBe(false)
 })
