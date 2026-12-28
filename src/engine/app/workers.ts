@@ -2,7 +2,7 @@ import type { SymccTask, SymccTokens } from '../../types'
 export type { TurnEnd } from './limits'
 import { workflowOf, workPromptOf, hasCheckStep } from '../core/workflows'
 import { namedModel } from '../core/model-pick'
-import { checkStepNow, endedBy, type Board, type BoardTask, type RoleDef, roleSection, mayStart, modeOf, ready, patchTask, putTask, find, startRun, findRole, roleOf, workerName, workerDescription, onNotReady, endRun, tryLabel, intoOf, liveDriver, ownedHere, backToTodo, stoppedEntry, withTimeline, type TimelineAdd, tryEntry, taskWasResult, inPlan, mergedThisTry, mergedDone, handedBack, addCommits, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, WRAP_UP_TEXT, checkerOn, checkerLine, errandFolders, fillPrompt, shortSha, withAgentUsed, goOnRun, undoGoOn, restartsOf, workerIdOf, checkerIdOf, onTask, withWorkerStart, withLostCheckerEnd, DEFAULT_ROLE, workerSince, isProseRole } from '../board'
+import { checkStepNow, retestDue, endedBy, type Board, type BoardTask, type RoleDef, roleSection, mayStart, modeOf, ready, patchTask, putTask, find, startRun, findRole, roleOf, workerName, workerDescription, onNotReady, endRun, tryLabel, intoOf, liveDriver, ownedHere, backToTodo, stoppedEntry, withTimeline, type TimelineAdd, tryEntry, taskWasResult, inPlan, mergedThisTry, mergedDone, handedBack, addCommits, FINISH_BEAT_MS, finishLimitMs, mergeTestCount, testMinutesOf, WRAP_UP_TEXT, checkerOn, checkerLine, errandFolders, fillPrompt, shortSha, withAgentUsed, goOnRun, undoGoOn, restartsOf, workerIdOf, checkerIdOf, onTask, withWorkerStart, withLostCheckerEnd, DEFAULT_ROLE, workerSince, isProseRole } from '../board'
 import { repoOf, plainTask, projectGone, gitReady, taskGitReady, git, gitLines } from './git'
 import { prepareWorktree, worktreeDir, taskBranch, copyReports, type BehindWhy } from './worktree'
 import { drivesHere, readLeadText } from './lead'
@@ -109,7 +109,9 @@ export async function pump(host: Host) {
   await reconcileOwn(host, b).catch(() => undefined) // T-1723: what a follow-only session changed on the board stops the work it ran
   if (inPlan(S.plan)) return // plan mode: nothing starts; workers already running keep going
   if (modeOf(b) === 'paused' || !onHere(b)) return
-  if (!ready(b).length) return
+  // T-1871: tasks whose merge tests run again with no new worker (see settle): no worker and no worker slot
+  const retests = b.tasks.filter(t => retestDue(t) && !finishing.has(t.id) && !approving.has(t.id))
+  if (!ready(b).length && !retests.length) return
   // T-887: while git is missing, pump (every 30 s from the lead heartbeat, every 2 min from the watchdog) runs no git:
   // on a Mac without the command-line tools the /usr/bin/git stand-in opens Apple's install pop-up each time.
   // Check again or a new session looks again, and Check again pumps when git is there.
@@ -121,7 +123,9 @@ export async function pump(host: Host) {
   // Each task is made ready and claimed in turn; their starts then wait in the queue together (see app/starts.ts),
   // so one wake-up starts them all. A worker still in the queue counts as running (it is in `starting`).
   const queued: Promise<void>[] = []
+  for (const t of retests) void startNext.retest(host, t.id).catch(() => undefined)
   for (const t of ready(b)) {
+    if (retests.includes(t)) continue
     if (agentsBusy() >= b.max_parallel) break
     if (busyHere(t.id)) continue
     if (projectGone(t)) continue // an unknown project can't start

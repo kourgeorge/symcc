@@ -29,8 +29,9 @@ import { PASSED_TREES_FILE, parsePassedTrees, treePassed, addPassedTree, passedT
  * `ask`: the change was only such files, so nothing merged and the task waits for the owner with this question.
  * `timedOut`: a test command was stopped by its time limit (these minutes); it fails like a failing test, with its
  * output in `testOutput` (T-547), only its note says so (see settle).
+ * `changed`: on failing tests, the files the task's branch changed (T-1871: settle reads whether it changed the failing test's file).
  */
-export type CheckResult = { ok: boolean; detail: string; reason?: FailReason; earlier?: boolean; timedOut?: number; command?: string; conflict?: boolean; testOutput?: string; tests?: RunTests; review?: boolean; merged?: string; notes?: string[]; blocked?: Blockers; untested?: string; size?: ChangeSize; checker?: boolean; again?: boolean; noVerdict?: string; secrets?: string[]; ask?: string; gone?: boolean; moved?: boolean }
+export type CheckResult = { ok: boolean; detail: string; reason?: FailReason; earlier?: boolean; timedOut?: number; command?: string; conflict?: boolean; testOutput?: string; changed?: string[]; tests?: RunTests; review?: boolean; merged?: string; notes?: string[]; blocked?: Blockers; untested?: string; size?: ChangeSize; checker?: boolean; again?: boolean; noVerdict?: string; secrets?: string[]; ask?: string; gone?: boolean; moved?: boolean }
 
 /** T-733: how many times one try's branch goes back into the merge line for each reason (main moved by hand, a reload cut its tests off), so it can't loop. */
 export const AGAIN_MAX = 2
@@ -582,7 +583,7 @@ async function upToDateTestMove($: Host, t: SymccTask, dir: string, repo: string
         }
         if (r.exitCode !== 0) {
           const tail =`${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-8).join(' | ').slice(0, 700)
-          return stopped() ?? { ok: false, reason: 'tests', command: cmd, ...testsOn(at), detail: `tests failed: \`${cmd}\` (exit ${r.exitCode}). ${tail}`, testOutput: testTail(`$ ${cmd} (exit ${r.exitCode})\n${r.stdout}\n${r.stderr}`) }
+          return stopped() ?? { ok: false, reason: 'tests', command: cmd, ...testsOn(at), detail: `tests failed: \`${cmd}\` (exit ${r.exitCode}). ${tail}`, changed: [...changed], testOutput: testTail(`$ ${cmd} (exit ${r.exitCode})\n${r.stdout}\n${r.stderr}`) }
         }
         const s = stopped()
         if (s) return s
