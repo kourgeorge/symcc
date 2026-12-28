@@ -2,7 +2,7 @@
 // and needs you apart, each set its own), off and "Sound on this device: off" play nothing, and nothing before the first tap.
 import { expect, test } from 'bun:test'
 import { DEVICE_SOUND_KEY } from '../web-words'
-import { chimeTones, deviceSoundOn, setDeviceSound, startWebNotices, WAKE_MS, type AudioLike, type NoticeWindow, type WebNotice } from '../web-notice'
+import { chimeTones, deviceSoundOn, playOnPage, setDeviceSound, startWebNotices, WAKE_MS, type AudioLike, type NoticeWindow, type WebNotice } from '../web-notice'
 
 type Handler = (e: { data?: unknown }) => void
 /** A browser window as far as the player uses it: its events, storage, speech and Web Audio, each kept for the test. */
@@ -195,4 +195,32 @@ test('a browser with no speech or Web Audio plays nothing and does not throw', (
   f.send(notice({ notify: 'sound 5', set: 5 }))
   expect(f.spoken).toEqual([])
   expect(f.tones).toEqual([])
+})
+
+test("T-2133: the logo's double click plays the engine's sound in the page: the chime or speechSynthesis, else says why not", () => {
+  const f = fakeWindow()
+  const stop = startWebNotices(f.w, () => 100_000)
+  // the double click is a tap: it unlocks the audio first
+  f.tap('pointerdown')
+  expect(playOnPage({ notify: 'sound 3', set: 3, line: 'symcc: web app' })).toBe('')
+  expect(chimed(f)).toEqual(chimeTones(3, false).map(t => ({ hz: t.hz, type: t.wave })))
+  expect(playOnPage({ notify: 'voice', set: 2, line: 'symcc: web app' })).toBe('')
+  expect(said(f)).toEqual(['symcc: web app'])
+  // played even right after the page came back on screen (it is a click, not a held notice)
+  f.shown()
+  expect(playOnPage({ notify: 'voice', set: 2, line: 'symcc: web app' })).toBe('')
+  expect(said(f).length).toBe(2)
+  // "Sound on this device: off" plays nothing and says so
+  setDeviceSound(f.w.localStorage, false)
+  expect(playOnPage({ notify: 'sound 3', set: 3, line: 'x' })).toBe('sound is off on this device')
+  expect(said(f).length).toBe(2)
+  setDeviceSound(f.w.localStorage, true)
+  stop()
+  expect(playOnPage({ notify: 'sound 3', set: 3, line: 'x' })).toBe('could not play sound 3 on this device')
+  // a browser with no speech or Web Audio says it could not play
+  const bare: NoticeWindow = { ...f.w, speechSynthesis: undefined, SpeechSynthesisUtterance: undefined, AudioContext: undefined }
+  startWebNotices(bare, () => 100_000)
+  f.tap()
+  expect(playOnPage({ notify: 'voice', set: 1, line: 'symcc: web app' })).toBe('could not play voice on this device')
+  expect(playOnPage({ notify: 'sound 2', set: 2, line: 'symcc: web app' })).toBe('could not play sound 2 on this device')
 })

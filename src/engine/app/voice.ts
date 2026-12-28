@@ -305,6 +305,25 @@ export async function playBoardSound(host: Host, notify: Notify | undefined): Pr
   }
 }
 
+/** T-2133: the logo's sound for the web board to play in the browser: the choice, its sound set and the line voice says. */
+export type PageSound = { notify: Exclude<Notify, 'off'>; set: SoundSet; line: string }
+
+/**
+ * T-2133: a double click on the web board's logo (a phone, say): works out the same sound playBoardSound would play, but
+ * runs nothing on this machine; the page plays `sound` itself. `line` says why there is none ('sound is off', muted). Never throws.
+ */
+export async function pageBoardSound(host: Host, notify: Notify | undefined): Promise<{ line: string; sound: PageSound | null }> {
+  try {
+    if (await muted(host)) return { line: 'sound is muted', sound: null }
+    const n = notifyOf({ notify }, await playable(host))
+    if (n === 'off') return { line: 'sound is off', sound: null }
+    const project = spokenProject(S.root)
+    return { line: '', sound: { notify: n, set: notifySet(n) ?? soundSetFor(S.root), line: project ? `${S.N.name}: ${project}` : S.N.name } }
+  } catch {
+    return { line: 'could not play the sound here', sound: null }
+  }
+}
+
 /**
  * Plays sound set `set`'s "done" chime once, so the owner hears the set just picked (Settings, notify "sound N").
  * Nothing when this machine has no sound player; never waits, never shows an error.
