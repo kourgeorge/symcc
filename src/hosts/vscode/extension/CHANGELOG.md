@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.1
 
+- Carries symcc 0.8.1 (see symcc's CHANGELOG).
 - **Folds**: on the Tasks tab Dependencies starts closed (and stays open once opened, also after a task page and
   Back); on the Now tab Running starts open, also on a narrow page (T-2095).
 - **Question choices**: one compact column of full-width rows, all alike, everywhere a question shows (task page,
@@ -10,6 +11,21 @@
   scrolls only its choices (T-2096).
 - **Task page**: the way to the merge shows once, in Progress; Details no longer repeat it as a row. The other
   boards name that row **Stages** (it was Steps) (T-2097).
+- **Now tab**: lighter section titles and folds (T-2098); on a phone a running task's stage track goes on its own
+  line under the title (T-2124).
+- **Settings**: each category is a fold, the first one open (T-2107), and each test set is its own fold (T-2108).
+- **Chat**: lead answers get a colored left rule and symcc's updates are quieter (T-2114); typing no longer lags
+  (T-2120).
+- **Look**: the Tasks tab icon is a checklist (T-2106), every Back button looks like the session page's (T-2119), and
+  on a phone the task page's Dependencies chips are smaller (T-2116).
+- **Web board**: the same link and token per project, with a "New link" button (T-2103); opening the link from
+  another app no longer says "forbidden" (T-2105); "reconnecting…" is told apart from "no connection" (T-2118).
+- **Requests and answers**: a granted file or git request keeps the same try and the same worker session (T-2111,
+  T-2112), a refused one starts a new try once the task is changed (T-2123), and the owner's answer to a lead question
+  on a task page is no longer lost (T-2122).
+- Also in symcc 0.8.1: merge tests run again instead of a new try when other tasks failed the same test (T-1871),
+  checker and image check fixes (T-2100, T-2102), Memory as its own tab in the Claude Code and OpenCode panels
+  (T-2110, T-2115), and the webview's App.tsx split into smaller files (internal, T-2101).
 
 ## 0.8.0
 

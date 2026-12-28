@@ -50566,7 +50566,13 @@ var restartsOf = (r) => {
   const x = r?.restarts;
   return Array.isArray(x) ? x : [];
 };
-var selfRestart = (r) => r?.ended_by === "restarted" && !/^the task was changed\b/.test(r.ended_note ?? "");
+var selfRestart = (r) => r?.ended_by === "restarted" && !/^the task was changed\b/.test(r.ended_note ?? "") || grantedAsk(r);
+var GRANT_NOTES = ["files outside its list", "a git command to allow"];
+var grantedAsk = (r) => r?.ended_by === "asked" && GRANT_NOTES.includes(r.ended_note ?? "");
+function refusedAsk(runs, note2) {
+  const last = runs?.at(-1);
+  return runs && grantedAsk(last) ? [...runs.slice(0, -1), { ...last, ended_note: note2 }] : runs;
+}
 function goOnRun(runs, now2) {
   const last = runs?.at(-1);
   if (!runs || !last || !selfRestart(last)) return null;
@@ -50602,7 +50608,8 @@ function undoGoOn(runs) {
     const { ended_by: _e, ...keep } = a;
     return keep;
   }) } : {};
-  return [...runs.slice(0, -1), { ...rest, ...agents, ended: step.at, ended_by: "restarted", ...step.why ? { ended_note: step.why } : {}, ...left.length ? { restarts: left } : {} }];
+  const by = GRANT_NOTES.includes(step.why) ? "asked" : "restarted";
+  return [...runs.slice(0, -1), { ...rest, ...agents, ended: step.at, ended_by: by, ...step.why ? { ended_note: step.why } : {}, ...left.length ? { restarts: left } : {} }];
 }
 function workerSince(r) {
   const at3 = Date.parse(restartsOf(r).at(-1)?.started ?? r?.started ?? "");
@@ -51910,6 +51917,9 @@ var noteAddedLine = (_note) => NOTE_LINE;
 var STEER_TEXT = (note2) => `A note was added to your task (from the lead): ${note2.trim()}. Take it into account and carry on; don't start over.`;
 var ANSWER_TEXT = (answer) => `The owner answered your question: ${answer.trim()}. Carry on from where you stopped.`;
 var ANSWER_SAME_WORKER_LINE = "the owner's answer went to the same worker";
+var FILES_ALLOWED_TEXT = (files) => `The files you asked for are allowed now: ${files.join(", ")}. Carry on from where you stopped.`;
+var GIT_ALLOWED_TEXT = (command) => `The git command you asked for is allowed now: \`${command.trim()}\`. Carry on from where you stopped.`;
+var ALLOWED_SAME_WORKER_LINE = "allowed; the same worker carries on";
 var noteSteeredLine = (_note) => NOTE_LINE;
 function detailsBothRefusal(a) {
   const given = (v) => typeof v === "string" && v.trim() !== "";
@@ -52894,6 +52904,109 @@ function ownerWait(t) {
   return { waitsFor, approved: files && t.status === "review", ...waitsFor ? { since: t.updated_at } : {} };
 }
 
+// ../../engine/core/test-output.ts
+var retryOrFail = (tries, max) => (tries ?? 0) < max ? "retry" : "fail";
+var TEST_OUTPUT_CHARS = 3e3;
+function onTestFail(t, max = DEFAULT_AUTO_RETRIES) {
+  return retryOrFail(t.test_tries, max);
+}
+var FAIL_BLOCK_CHARS = 4e3;
+var FAIL_ERROR_LINES = 12;
+var failedTestsHead = (n) => `${n} failed ${n === 1 ? "test" : "tests"}, each "(fail)" line with its error (the end of the output comes after):`;
+var MARK_LINE = /^\((pass|fail|skip|todo)\)\s/;
+var FILE_LINE = /^\S.*\.test\.[cm]?[jt]sx?:$/;
+var SUMMARY_LINE = /^\s*(\d+ (pass|fail|skip|todo)|\d+ expect\(\) calls?|Ran \d+ tests?\b)/;
+function failBlocks(output) {
+  const lines = String(output ?? "").split("\n").map((l) => l.replace(/\s+$/, ""));
+  const blocks = [];
+  let file = "";
+  let fileShown = "";
+  let lastMark = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (FILE_LINE.test(l)) {
+      file = l;
+      lastMark = i;
+      continue;
+    }
+    if (!MARK_LINE.test(l)) continue;
+    if (!l.startsWith("(fail)")) {
+      lastMark = i;
+      continue;
+    }
+    const prev = lines.slice(lastMark + 1, i);
+    const from = prev.findIndex((a) => /^\w*error:/i.test(a.trim()));
+    const before = from < 0 ? [] : prev.slice(from);
+    const after = [];
+    let j = i + 1;
+    for (; j < lines.length; j++) {
+      const a = lines[j];
+      if (MARK_LINE.test(a) || FILE_LINE.test(a) || SUMMARY_LINE.test(a) || a !== "" && !/^\s/.test(a)) break;
+      after.push(a);
+    }
+    while (after.length && after.at(-1).trim() === "") after.pop();
+    const tidy = (part) => part.filter((a, k) => a.trim() !== "" || k > 0 && part[k - 1].trim() !== "");
+    const cut2 = (a) => a.length > 300 ? a.slice(0, 299) + "\u2026" : a;
+    const above = tidy(before);
+    const below = tidy(after);
+    const up = above.slice(0, FAIL_ERROR_LINES).map(cut2);
+    const down = below.slice(0, FAIL_ERROR_LINES - up.length).map(cut2);
+    const left = above.length + below.length - up.length - down.length;
+    if (left > 0) down.push(`  \u2026 (${left} more error lines)`);
+    const head = file && file !== fileShown ? [file] : [];
+    fileShown = file || fileShown;
+    blocks.push([...head, ...up, l, ...down].join("\n"));
+    lastMark = j - 1;
+  }
+  return blocks;
+}
+function firstFailFile(output) {
+  let file;
+  for (const raw of String(output ?? "").split("\n")) {
+    const l = raw.replace(/\s+$/, "");
+    if (FILE_LINE.test(l)) file = l.slice(0, -1);
+    else if (/^\s*\(fail\)\s/.test(l)) return file;
+  }
+  return void 0;
+}
+var RETEST_NOTE = "tests failed on a test other tasks failed too; running its merge tests again with no new worker";
+var retestNoted = (t) => String(t.note ?? "").startsWith(RETEST_NOTE);
+var changedFile = (changed, file) => {
+  const f = file.replace(/^\.\//, "");
+  return changed.some((c) => c === f || c.endsWith(`/${f}`) || f.endsWith(`/${c}`));
+};
+var FAIL_LINES_SHOWN = 30;
+var FAIL_LINES_CHARS = 3e3;
+var moreFailingLine = (m) => `\u2026 and ${m} more failing ${m === 1 ? "test" : "tests"}`;
+function testTail(output, n = TEST_OUTPUT_CHARS) {
+  const s = String(output ?? "").trim();
+  if (s.length <= n) return s;
+  const end2 = "\u2026" + s.slice(-n);
+  const blocks = failBlocks(s);
+  if (!blocks.length) return end2;
+  const first = s.slice(0, s.indexOf("\n") < 0 ? s.length : s.indexOf("\n"));
+  const kept = [];
+  let used = 0;
+  let shortUsed = 0;
+  let shortShown = 0;
+  let left = 0;
+  for (const b of blocks) {
+    if (used + b.length <= FAIL_BLOCK_CHARS) {
+      used += b.length;
+      kept.push(b);
+      continue;
+    }
+    const short3 = b.split("\n").filter((l) => FILE_LINE.test(l) || l.startsWith("(fail)")).map((l) => l.length > 300 ? l.slice(0, 299) + "\u2026" : l).join("\n");
+    if (shortShown < FAIL_LINES_SHOWN && shortUsed + short3.length <= FAIL_LINES_CHARS) {
+      shortShown++;
+      shortUsed += short3.length;
+      kept.push(short3);
+    } else left++;
+  }
+  if (left) kept.push(moreFailingLine(left));
+  return [...first.startsWith("$ ") ? [first] : [], failedTestsHead(blocks.length), ...kept, end2].join("\n");
+}
+
 // ../../engine/core/lead.ts
 var LEAD_BEAT_MS = 3e4;
 var LEAD_STALE_MS = 3 * 6e4;
@@ -52987,6 +53100,7 @@ function checkStepNow(t, nowMs, staleMs = FINISH_STALE_MS) {
   const at3 = Date.parse(c.at);
   return Number.isFinite(at3) && isFresh(at3, nowMs, staleMs) ? c.step : "";
 }
+var retestDue = (t, nowMs = Date.now()) => !!t && retestNoted(t) && (t.status === "todo" || t.status === "review" && !checkStepNow(t, nowMs));
 var shownStatus = (t, nowMs) => taskPhase(t, nowMs).shown;
 function handedBack(t) {
   return t.status === "doing" && (!!t.live?.checking || !!t.runs?.[t.runs.length - 1]?.ended);
@@ -53470,9 +53584,9 @@ function cantAllowText(id, bad, dir = DATA_DIR) {
 }
 function refuseFiles(b, id, now2) {
   const g = find(b, id);
-  if (g && askedGit(g)) return patchTask(b, g.id, { note: "git command not allowed", timeline: withTimeline(g.timeline, now2, ["git-refused", `the owner didn't allow the git command: ${g.ask.git.command}`]) }, now2);
+  if (g && askedGit(g)) return patchTask(b, g.id, { note: "git command not allowed", ...g.runs ? { runs: refusedAsk(g.runs, "git command not allowed") } : {}, timeline: withTimeline(g.timeline, now2, ["git-refused", `the owner didn't allow the git command: ${g.ask.git.command}`]) }, now2);
   const [t, asked] = askedFilesOf(b, id);
-  return patchTask(b, t.id, { note: "files not allowed", ...t.ask?.for_lead ? { ask: { ...t.ask, for_lead: void 0 } } : {}, timeline: withTimeline(t.timeline, now2, ["files-refused", `the owner didn't allow files: ${asked.join(", ")}`]) }, now2);
+  return patchTask(b, t.id, { note: "files not allowed", ...t.runs ? { runs: refusedAsk(t.runs, "files not allowed") } : {}, ...t.ask?.for_lead ? { ask: { ...t.ask, for_lead: void 0 } } : {}, timeline: withTimeline(t.timeline, now2, ["files-refused", `the owner didn't allow files: ${asked.join(", ")}`]) }, now2);
 }
 function outOfScopeText(bad, allowed, undone = false) {
   const head = `changed files outside the task (${bad.slice(0, 5).map(shownPath).join(", ")}); allowed: ${allowed.join(", ") || "-"}`;
@@ -55223,94 +55337,6 @@ function needsYouFirst(tasks) {
   return tasks.map((t, i) => [t, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([t]) => t);
 }
 
-// ../../engine/core/test-output.ts
-var retryOrFail = (tries, max) => (tries ?? 0) < max ? "retry" : "fail";
-var TEST_OUTPUT_CHARS = 3e3;
-function onTestFail(t, max = DEFAULT_AUTO_RETRIES) {
-  return retryOrFail(t.test_tries, max);
-}
-var FAIL_BLOCK_CHARS = 4e3;
-var FAIL_ERROR_LINES = 12;
-var failedTestsHead = (n) => `${n} failed ${n === 1 ? "test" : "tests"}, each "(fail)" line with its error (the end of the output comes after):`;
-var MARK_LINE = /^\((pass|fail|skip|todo)\)\s/;
-var FILE_LINE = /^\S.*\.test\.[cm]?[jt]sx?:$/;
-var SUMMARY_LINE = /^\s*(\d+ (pass|fail|skip|todo)|\d+ expect\(\) calls?|Ran \d+ tests?\b)/;
-function failBlocks(output) {
-  const lines = String(output ?? "").split("\n").map((l) => l.replace(/\s+$/, ""));
-  const blocks = [];
-  let file = "";
-  let fileShown = "";
-  let lastMark = -1;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    if (FILE_LINE.test(l)) {
-      file = l;
-      lastMark = i;
-      continue;
-    }
-    if (!MARK_LINE.test(l)) continue;
-    if (!l.startsWith("(fail)")) {
-      lastMark = i;
-      continue;
-    }
-    const prev = lines.slice(lastMark + 1, i);
-    const from = prev.findIndex((a) => /^\w*error:/i.test(a.trim()));
-    const before = from < 0 ? [] : prev.slice(from);
-    const after = [];
-    let j = i + 1;
-    for (; j < lines.length; j++) {
-      const a = lines[j];
-      if (MARK_LINE.test(a) || FILE_LINE.test(a) || SUMMARY_LINE.test(a) || a !== "" && !/^\s/.test(a)) break;
-      after.push(a);
-    }
-    while (after.length && after.at(-1).trim() === "") after.pop();
-    const tidy = (part) => part.filter((a, k) => a.trim() !== "" || k > 0 && part[k - 1].trim() !== "");
-    const cut2 = (a) => a.length > 300 ? a.slice(0, 299) + "\u2026" : a;
-    const above = tidy(before);
-    const below = tidy(after);
-    const up = above.slice(0, FAIL_ERROR_LINES).map(cut2);
-    const down = below.slice(0, FAIL_ERROR_LINES - up.length).map(cut2);
-    const left = above.length + below.length - up.length - down.length;
-    if (left > 0) down.push(`  \u2026 (${left} more error lines)`);
-    const head = file && file !== fileShown ? [file] : [];
-    fileShown = file || fileShown;
-    blocks.push([...head, ...up, l, ...down].join("\n"));
-    lastMark = j - 1;
-  }
-  return blocks;
-}
-var FAIL_LINES_SHOWN = 30;
-var FAIL_LINES_CHARS = 3e3;
-var moreFailingLine = (m) => `\u2026 and ${m} more failing ${m === 1 ? "test" : "tests"}`;
-function testTail(output, n = TEST_OUTPUT_CHARS) {
-  const s = String(output ?? "").trim();
-  if (s.length <= n) return s;
-  const end2 = "\u2026" + s.slice(-n);
-  const blocks = failBlocks(s);
-  if (!blocks.length) return end2;
-  const first = s.slice(0, s.indexOf("\n") < 0 ? s.length : s.indexOf("\n"));
-  const kept = [];
-  let used = 0;
-  let shortUsed = 0;
-  let shortShown = 0;
-  let left = 0;
-  for (const b of blocks) {
-    if (used + b.length <= FAIL_BLOCK_CHARS) {
-      used += b.length;
-      kept.push(b);
-      continue;
-    }
-    const short3 = b.split("\n").filter((l) => FILE_LINE.test(l) || l.startsWith("(fail)")).map((l) => l.length > 300 ? l.slice(0, 299) + "\u2026" : l).join("\n");
-    if (shortShown < FAIL_LINES_SHOWN && shortUsed + short3.length <= FAIL_LINES_CHARS) {
-      shortShown++;
-      shortUsed += short3.length;
-      kept.push(short3);
-    } else left++;
-  }
-  if (left) kept.push(moreFailingLine(left));
-  return [...first.startsWith("$ ") ? [first] : [], failedTestsHead(blocks.length), ...kept, end2].join("\n");
-}
-
 // ../../engine/core/days.ts
 function dayOf(ms3, offsetMin) {
   if (!Number.isFinite(ms3)) return "";
@@ -56521,10 +56547,26 @@ function notProseText(role, bad, undone = false) {
 var CHECKER_DIFF_CHARS = 4e4;
 var OK_LINE = /^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i;
 var OK_LEAD = /^[*_`"'#\s]*ok(?:[.!][*_`"']*(?:\s|$)|[*_`"'\s]*$)/i;
-var PROBLEMS_HEAD = /^[-*_`#\s]*Problems[*_`]*:/i;
+var PROBLEMS_HEAD = /^[-*_`#>\s]*Problems[*_`]*:/i;
 var PROBLEMS_BLOCK_HEAD = /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:?(\*\*|__|\*|_)?:?$/;
-var PROBLEMS_HEADING_LIKE = /^(#{1,6}\s*)?[*_`]*Problems(?![A-Za-z0-9])[^.!?]*$/;
-var saysOk = (lines) => OK_LINE.test(lines.at(-1) ?? "") || OK_LEAD.test(lines[0] ?? "") && !lines.some((l) => PROBLEMS_HEAD.test(l) || PROBLEMS_HEADING_LIKE.test(l));
+var PROBLEMS_HEADING_LIKE = /^(#{1,6}\s*)?[*_`]*Problems(?![A-Za-z0-9])[^.!?]*!?$/;
+var PROBLEMS_HEADING_WORD = /^(?:[>*+-]\s*)*(#{1,6}\s*)?[*_`]*problems[*_`]*[:!]?[*_`]*$/i;
+var isProblemsHeading = (l) => PROBLEMS_HEADING_LIKE.test(l) || PROBLEMS_HEADING_WORD.test(l);
+var NO_PROBLEM_ITEM = /^[*_`(\s]*(?:(?:none|nothing|n\/a)(?:\s+(?:found|blocking|new|worse than main))?|worse than main:\s*none)[.!)*_`\s]*$/i;
+var itemText = (l) => {
+  const m = /^(?:[-*+]|\d+[.)])\s+(.*)$/.exec(l.replace(/^(?:>\s*)+/, ""));
+  return m ? m[1] : null;
+};
+var hasBlockingProblems = (lines) => lines.some((l, i) => {
+  if (!isProblemsHeading(l) || /\bnot? blocking\b|\bnon-blocking\b/i.test(l)) return false;
+  for (const next of lines.slice(i + 1)) {
+    const item = itemText(next);
+    if (item === null) return false;
+    if (item.trim() && !NO_PROBLEM_ITEM.test(item)) return true;
+  }
+  return false;
+});
+var saysOk = (lines) => OK_LINE.test(lines.at(-1) ?? "") && !hasBlockingProblems(lines) || OK_LEAD.test(lines[0] ?? "") && !lines.some((l) => PROBLEMS_HEAD.test(l) || isProblemsHeading(l));
 function checkerVerdict(answer) {
   const text3 = splitLearned(String(answer ?? "")).body.trim();
   if (!text3) return null;
@@ -57313,7 +57355,7 @@ var runNowPlanText = (id) => `${id} didn't start: plan mode: nothing starts; run
 var hhmm = (ms3) => [new Date(ms3).getHours(), new Date(ms3).getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
 var STATE_LABEL = "Now";
 var stateLabelLower = () => STATE_LABEL.toLowerCase();
-var STEPS_LABEL = "Steps";
+var STAGES_LABEL = "Stages";
 var STATUS_BADGE = { backlog: "inactive", todo: "inactive", doing: "ide", review: "warning", waiting: "warning", paused: "suggestion", failed: "error", done: "success", dropped: "inactive" };
 var STATUS_MARK = { backlog: "\u25C7", review: "\u25C6", waiting: "?", failed: "\u2717", doing: "\u25B6", paused: "\u2016", todo: "\u25CB", done: "\u2713", dropped: "\u2013" };
 var TRIED_TODO_MARK = "\u25CF";
@@ -57387,7 +57429,7 @@ function prioritySegs(t, all, archivedDone = [], nowMs = Date.now()) {
 function detailRows(t, o) {
   const R = [];
   const stage = taskStage(t, o.nowMs, o.board, !!o.merging);
-  if (stage) R.push({ label: STEPS_LABEL, segs: stageSegs(stage) });
+  if (stage) R.push({ label: STAGES_LABEL, segs: stageSegs(stage) });
   R.push({ label: "Added", segs: [{ text: o.when(t.created_at), color: "text" }, { text: ` \xB7 changed ${o.when(t.updated_at)}`, color: "inactive" }] });
   const name = roleOf(t);
   const r = findRole(o.roles, name);
@@ -62126,6 +62168,7 @@ function claudeRunner(sys, o = {}) {
     // a contained run has no session after its container is gone (--rm), so it has no follow-up (T-1515)
     ...o.contained ? {} : {
       session: claudeSession,
+      followUpReadsOnly: true,
       followUp(session2, text3, a) {
         const model = a.model ?? o.model;
         const argv = [o.bin ?? sys.env("SYMCC_CLAUDE") ?? "claude", "-p", "--resume", session2, "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", ...model ? ["--model", model] : [], "--allowedTools", ...FOLLOW_UP_ALLOWED, "--disallowedTools", ...FOLLOW_UP_DENIED];
@@ -62213,7 +62256,9 @@ function imageChecker(sys, limitMs = IMAGE_CHECK_MS, o = {}) {
       } catch {
       }
       try {
-        sys.run([prog, "rm", "-f", name], void 0);
+        const rm3 = sys.spawn(prog, ["rm", "-f", name], { stdin: false });
+        rm3.on("error", () => void 0);
+        rm3.on("close", () => void 0);
       } catch {
       }
       end2();
@@ -62396,6 +62441,7 @@ function signal() {
   woken = new Promise((r) => wake2 = r);
   w();
 }
+var wakeMergeLine = () => signal();
 var lineFile = () => path(`${S.N.dir}/${MERGE_LINE_FILE}`);
 var MergeQueueError = class extends Error {
   constructor(detail) {
@@ -63032,7 +63078,7 @@ ${r.stdout}`.split("\n").map((l) => l.trim()).find((l) => l) ?? "no message";
         if (r.exitCode !== 0) {
           const tail = `${r.stdout}
 ${r.stderr}`.trim().split("\n").slice(-8).join(" | ").slice(0, 700);
-          return stopped2() ?? { ok: false, reason: "tests", command: cmd, ...testsOn(at3), detail: `tests failed: \`${cmd}\` (exit ${r.exitCode}). ${tail}`, testOutput: testTail(`$ ${cmd} (exit ${r.exitCode})
+          return stopped2() ?? { ok: false, reason: "tests", command: cmd, ...testsOn(at3), detail: `tests failed: \`${cmd}\` (exit ${r.exitCode}). ${tail}`, changed: [...changed], testOutput: testTail(`$ ${cmd} (exit ${r.exitCode})
 ${r.stdout}
 ${r.stderr}`) };
         }
@@ -63958,6 +64004,7 @@ async function markChecking(host, id, status, tryNo2, on = true) {
   });
 }
 var startNext = { pump: async () => {
+}, retest: async () => {
 } };
 function sameTry(cur2, was, agentId) {
   return cur2.status === "doing" && workerIdOf(cur2) === workerIdOf(was) && (agentId === void 0 || (workerIdOf(cur2) ?? agentId) === agentId) && (cur2.runs?.length ?? 0) === (was.runs?.length ?? 0) && cur2.runs?.[cur2.runs.length - 1]?.started === was.runs?.[was.runs.length - 1]?.started;
@@ -64144,6 +64191,7 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
     const question = q.text.slice(0, 1e3);
     const cmd = q.git.command;
     if (await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: { ...q, text: question, asked_at: now() }, note: "waiting for you", timeline: withTimeline(cur2.timeline, now(), resultEntry(t, "asked", cutLine(summary, 300), gitAskedLine(cmd), { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "asked", "a git command to allow") }))) return false;
+    if (host.agents.followUp && agentId) askedWorkers.set(t.id, { agentId, attempts: Number(t.attempts) || 0, worktree: w.worktree, branch: w.branch });
     sayNeedsYou(host, b, t, question);
     tellLead(host, `${question}
 The task now waits for the owner: Allow saves that exact command for this task, and sends it back to work; Don't allow leaves it refused (then drop it or change the plan). A typed "yes" in chat does not change the guard.${form() ? ` Ask with the ${form()} tool (header ${t.id}, choices Allow | Don't allow): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss it, do nothing.` : ` They choose Allow | Don't allow on the board.`}`, { urgent: true });
@@ -64158,6 +64206,7 @@ The task now waits for the owner: Allow saves that exact command for this task, 
     const question = needFilesQuestion(t.id, need);
     const lead = modeOf(b) === "auto";
     if (await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: makeAsk("symcc", question.slice(0, 1e3), now(), { files: need, for_lead: lead }), note: lead ? "waiting for the lead to decide on files" : "waiting for you", timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "asked", `worker asked for more files: ${need.join(", ")}`, { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "asked", "files outside its list") }))) return false;
+    if (host.agents.followUp && agentId) askedWorkers.set(t.id, { agentId, attempts: Number(t.attempts) || 0, worktree: w.worktree, branch: w.branch });
     logNeedsFiles(host, t.id, Number(t.attempts) || 0, need);
     if (lead) {
       tellLead(host, `${question}
@@ -64334,9 +64383,18 @@ async function holdForFiles(host, t, b, r, line, worktree, agentId, quiet = fals
   else tellLead(host, text3);
 }
 var resultKind = (r) => r.blocked || r.ask || r.review ? "try-result" : r.ok ? "merged" : "failed";
+async function sharedRetest(host, t, r) {
+  if (retestNoted(t) || r.checker || r.timedOut !== void 0 || !r.command || !r.changed || r.testOutput === void 0) return void 0;
+  const file = firstFailFile(r.testOutput);
+  if (!file || changedFile(r.changed, file)) return void 0;
+  const run2 = withFailedTests([{ started: now(), ended: now(), ended_by: "finished", ended_note: finishedNote(r) }], r.command, r.testOutput);
+  const tasks = (await load(host).catch(() => null))?.tasks ?? [];
+  const first = failedFirst([...tasks.filter((x) => x.id !== t.id), { id: t.id, title: t.title, runs: run2 }], t.id, Date.parse(now()) - 7 * 864e5);
+  return first.isTest && first.what && first.also.length ? { what: first.what, also: first.also, ...first.since ? { since: first.since } : {} } : void 0;
+}
 async function settle(host, t, b, r, summary, worktree, agentId, approved = false, mergedBy, mergeBy) {
   const fromMerge = mergeBy !== void 0;
-  const facts = { ...mergeBy ? { by: mergeBy } : { agent: workerName(S.N.name, t.id) }, ...r.reason && !fromMerge ? { reason: r.reason } : {}, ...resultKind(r) === "merged" && !r.earlier ? { how: mergedBy ?? "own" } : {} };
+  const facts = { ...mergeBy ? { by: mergeBy } : { agent: workerName(S.N.name, t.id) }, ...r.reason && (!fromMerge || retestNoted(t)) ? { reason: r.reason } : {}, ...resultKind(r) === "merged" && !r.earlier ? { how: mergedBy ?? "own" } : {} };
   const line = resultEntry(t, resultKind(r), cutLine(summary, 300), r.checker ? CHECKER_RESULT : r.detail, facts);
   const write = async (patch) => {
     const ended = (cur2, p) => {
@@ -64400,6 +64458,15 @@ The task now waits for you, not the owner: decide yourself. To go on, ${S.N.name
     return;
   }
   if (r.testOutput !== void 0 && onTestFail(t, retries) === "retry") {
+    const again = await sharedRetest(host, t, r);
+    if (again) {
+      const note3 = `${RETEST_NOTE} (${again.what} also failed ${again.also.join(", ")}; ${tries + 1} of ${retries})`;
+      if (!await write((cur2) => ({ status: "todo", note: note3, test_tries: tries + 1, test_output: r.testOutput, merge_main: void 0, timeline: withTimeline(cur2.timeline, now(), line) }))) return;
+      const since2 = again.since ? ` since ${again.since.slice(0, 10)}` : "";
+      tellLead(host, `${t.id} "${t.title}" failed its tests (test: ${again.what}); its branch didn't change that test's file, so its merge tests run again with no new worker (${tries + 1} of ${retries}). it also failed ${again.also.join(", ")}${since2}: likely not this task's change. Add one fix task now; the other tasks can wait on it.`);
+      void startNext.pump(host).catch(() => void 0);
+      return;
+    }
     const note2 = r.timedOut !== void 0 ? timedOutRetryNote(r.timedOut, tries + 1, retries) : `${r.checker ? "the checker found problems" : "tests failed"}; a new try will fix them (${tries + 1} of ${retries})`;
     if (!await write((cur2) => ({ status: "todo", note: note2, test_tries: tries + 1, test_output: r.testOutput, merge_main: void 0, timeline: withTimeline(cur2.timeline, now(), line) }))) return;
     const first = r.checker ? void 0 : failedFirst((await load(host)).tasks, t.id, Date.parse(now()) - 7 * 864e5);
@@ -65213,13 +65280,16 @@ async function pump(host) {
   await reconcileOwn(host, b).catch(() => void 0);
   if (inPlan(S.plan)) return;
   if (modeOf(b) === "paused" || !onHere(b)) return;
-  if (!ready(b).length) return;
+  const retests = b.tasks.filter((t) => retestDue(t) && !finishing.has(t.id) && !approving.has(t.id));
+  if (!ready(b).length && !retests.length) return;
   if (S.gitState === "no-git") return;
   if (!await gitReady(host, b)) return;
   const repoOk = /* @__PURE__ */ new Map();
   const failed2 = (id) => (err) => startFailed(host, id, err);
   const queued = [];
+  for (const t of retests) void startNext.retest(host, t.id).catch(() => void 0);
   for (const t of ready(b)) {
+    if (retests.includes(t)) continue;
     if (agentsBusy() >= b.max_parallel) break;
     if (busyHere(t.id)) continue;
     if (projectGone(t)) continue;
@@ -65418,6 +65488,7 @@ async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
   const ended = now();
   const bySymcc = await stoppedBySymcc(host, agentId, end2);
   let restarted = false;
+  let asked = false;
   const letGo = holdPublish(host);
   handBackHolds.set(w.task, letGo);
   try {
@@ -65431,6 +65502,7 @@ async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
         return [putTask(x, backToTodo({ ...t, ...runs ? { runs } : {} }, SYMCC_STOPPED_NOTE, ended)), null];
       }
       limitMs = finishLimitMs(mergeTestCount(x, t), testMinutesOf(x));
+      asked = !!t.live?.ask || workflowOf(t).end === "merge" && !!t.live?.refused?.length;
       return [patchTask(x, w.task, { live: { checking: { step: "prep", at: ended }, phase: void 0, time_ask: void 0 }, ...t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== void 0 ? { cost } : {} }), ended) } : {} }, ended), t.attempts];
     });
   } catch {
@@ -65447,7 +65519,7 @@ async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
     if (restarted) await pump(host);
     return;
   }
-  if (tryNo2 !== void 0 && end2.reason === "answer" && !stopped.has(agentId)) startDebrief(host, agentId, w.task, tryNo2, answer);
+  if (tryNo2 !== void 0 && end2.reason === "answer" && !asked && !stopped.has(agentId)) startDebrief(host, agentId, w.task, tryNo2, answer);
   try {
     await finishUnderLimit(host, w.task, tryNo2, limitMs, (gaveUp, over, limit) => finishWork(host, agentId, w, answer, end2, gaveUp, over, limit));
   } finally {
@@ -66147,6 +66219,7 @@ async function haltChecker($, taskId, why2) {
   await haltCheckersOf($, why2, (task) => task === taskId);
 }
 async function haltCheckersOf($, why2, which) {
+  wakeMergeLine();
   for (const [agentId, run2] of [...checkerRuns]) {
     if (!which(run2.task)) continue;
     await halt($, agentId, why2);
@@ -66709,7 +66782,7 @@ async function mergeWaiting(host, id) {
   if (!waitsForFiles(t)) return `${t.id} is not waiting for your files`;
   return mergeFinished(host, b, t, t.status === "review" ? "approve" : "merge");
 }
-async function mergeFinished(host, b, t, kind, force = false) {
+async function mergeFinished(host, b, t, kind, force = false, shared = false) {
   if (await anotherDrives(host)) return sendToDriver(host, { action: kind, id: t.id });
   const stays2 = kind === "approve" ? "stays in review" : "keeps waiting";
   if (approving.has(t.id)) return `${t.id} is already being merged`;
@@ -66719,7 +66792,7 @@ async function mergeFinished(host, b, t, kind, force = false) {
   const limitMs = finishLimitMs(mergeTestCount(b, t), testMinutesOf(b));
   const beat = everyMs(host, FINISH_BEAT_MS, () => void markChecking(host, t.id, t.status, t.attempts).catch(() => void 0));
   try {
-    const how = await withLimit(host, limitMs, (gaveUp, over, limit) => mergeWork(host, t, b, kind, gaveUp, over, limit, force));
+    const how = await withLimit(host, limitMs, (gaveUp, over, limit) => mergeWork(host, t, b, kind, gaveUp, over, limit, force, shared));
     if (how !== OVER) return how;
     beat?.cancel();
     await markChecking(host, t.id, t.status, t.attempts, false).catch(() => void 0);
@@ -66758,11 +66831,37 @@ async function mergeRanOver(host, id, status, kind, limitMs) {
   return `${id} was not merged: its checking and merging ran over ${min} minutes and was stopped, so it counts as a failed try; a new try starts on its own.`;
 }
 var STATUS_WORD_OF = (s) => s === "review" ? "in review" : s;
-async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false) {
+var retesting = /* @__PURE__ */ new Set();
+async function retestNow(host, id) {
+  if (retesting.has(id) || await anotherDrives(host)) return;
+  retesting.add(id);
+  let said = "";
+  try {
+    const taken = await change(host, (x) => {
+      const c = find(x, id);
+      if (!retestDue(c) || finishing.has(id) || approving.has(id)) return [x, false];
+      return [patchTask(x, id, { status: "review", live: { session: S.me, checking: { step: "prep", at: now() } } }, now()), true];
+    });
+    if (!taken) return;
+    const b = await load(host);
+    said = await mergeFinished(host, b, find(b, id), "merge", true, true);
+  } catch {
+  } finally {
+    retesting.delete(id);
+  }
+  const back = await change(host, (x) => {
+    const c = find(x, id);
+    if (!c || c.status !== "review" || !retestNoted(c) || approving.has(id) || finishing.has(id)) return [x, false];
+    return [patchTask(x, id, { status: "todo", note: `tests failed; a new try will fix them (its merge tests could not run again on their own${said ? `: ${said.slice(0, 200)}` : ""})`, live: { checking: void 0, merge_wait: void 0 } }, now()), true];
+  }).catch(() => false);
+  if (back) void pump(host);
+}
+startNext.retest = retestNow;
+async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false, shared = false) {
   const status = t.status;
   const stays2 = kind === "approve" ? "stays in review" : "keeps waiting";
-  const who = force ? "lead" : kind === "approve" ? "you" : "symcc";
-  const by = force ? "moved to tests by the lead" : kind === "approve" ? "approved by the owner" : "merged once your files were out of the way";
+  const who = shared ? "symcc" : force ? "lead" : kind === "approve" ? "you" : "symcc";
+  const by = shared ? "merge tests run again (its first failing test failed other tasks too)" : force ? "moved to tests by the lead" : kind === "approve" ? "approved by the owner" : "merged once your files were out of the way";
   try {
     const dir = worktreeDir(t.id);
     if (!await host.fs.exists(`${dir}/.git`)) await prepareWorktree(host, t, intoOf(t));
@@ -66772,7 +66871,7 @@ async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false
     await change(host, (x) => {
       const cur3 = find(x, t.id);
       if (cur3?.status !== status || gaveUp()) return x;
-      return patchTask(x, t.id, { note: PREP_NOTE, ...edits.length ? { timeline: withTimeline(cur3.timeline, now(), ["files-widened", ownerEditedLine(edits)]) } : {} }, now());
+      return patchTask(x, t.id, { note: shared ? cur3.note : PREP_NOTE, ...edits.length ? { timeline: withTimeline(cur3.timeline, now(), ["files-widened", ownerEditedLine(edits)]) } : {} }, now());
     });
     const made = [];
     const stop2 = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
@@ -66929,8 +67028,70 @@ function fromBoard(next, prev, id, onBoard) {
   if (!onBoard || !cur2) return next;
   return patchTask(next, id, { timeline: markFromBoard(cur2.timeline, (find(prev, id)?.timeline ?? []).length) }, now(), S.N.dir);
 }
+async function resumeAsked($, t, r) {
+  const askedBy = askedWorkers.get(t.id);
+  const follow = $.agents.followUp;
+  if (!askedBy || !follow || $.agents.followUpReadsOnly || t.status !== "waiting") return false;
+  if (askedBy.attempts !== (Number(t.attempts) || 0) || stopped.has(askedBy.agentId) || debriefing(askedBy.agentId) || hasWorker(askedBy.agentId)) return false;
+  const boardNow = await load($);
+  if (modeOf(boardNow) === "paused" || !onHere(boardNow)) return false;
+  askedWorkers.delete(t.id);
+  let before = null;
+  let resumed = false;
+  try {
+    const at3 = now();
+    resumed = await change($, (x) => {
+      const cur2 = find(x, t.id);
+      const runs = cur2?.status === "waiting" ? reopenAsked(cur2.runs, askedBy.agentId, at3) : null;
+      if (!cur2 || !runs) return [x, false];
+      const y = r.apply(x, cur2);
+      before = cur2;
+      const last = runs.at(-1);
+      const restarts = (last.restarts ?? []).map((s, i, all) => i === all.length - 1 ? { ...s, why: r.why } : s);
+      const p = { status: "doing", note: "worker on it", live: { session: S.me, phase: "worker", ...sameTryTime(cur2.timeline, cur2.attempts, at3) }, runs: [...runs.slice(0, -1), { ...last, restarts }] };
+      return [patchTask(y, t.id, { ...p, timeline: withTimeline((find(y, t.id) ?? cur2).timeline, at3, ...r.lines(cur2)) }, at3, S.N.dir), true];
+    });
+  } catch {
+    resumed = false;
+  }
+  if (!resumed) return false;
+  workers.set(askedBy.agentId, { task: t.id, worktree: askedBy.worktree, branch: askedBy.branch, since: Date.now() });
+  try {
+    const sent = await follow(askedBy.agentId, r.text);
+    if (sent?.isDelivered === false) throw new Error("the host did not deliver it");
+    return true;
+  } catch {
+    workers.delete(askedBy.agentId);
+    const prev = before;
+    if (prev) {
+      try {
+        await change($, (x) => {
+          const cur2 = find(x, t.id);
+          return cur2 && cur2.status === "doing" && cur2.attempts === prev.attempts ? putTask(x, { ...prev, updated_at: now() }) : x;
+        });
+      } catch {
+      }
+    }
+    return false;
+  }
+}
 async function allowAskedFiles($, id, onBoard) {
-  const git2 = askedGit(find(await load($), id));
+  const t = find(await load($), id);
+  const git2 = askedGit(t);
+  const asked = t?.ask?.files ?? [];
+  const same3 = t && await resumeAsked($, t, {
+    text: git2 ? GIT_ALLOWED_TEXT(git2) : FILES_ALLOWED_TEXT(asked),
+    why: git2 ? "git command allowed" : "files allowed",
+    apply: (x) => fromBoard(allowFiles(x, id, now(), S.N.dir), x, id, onBoard),
+    lines: (cur2) => [tryEntry(cur2, "stage", ALLOWED_SAME_WORKER_LINE)]
+  });
+  if (same3) {
+    void pump($);
+    const say = git2 ? gitAllowedText(id, git2.trim()) : filesAllowedText(id, asked);
+    if (onBoard) tellOnce(id, "Allow", () => tellLead($, say));
+    return `${id}: ${git2 ? `git command allowed (${git2.trim()})` : `files allowed (${asked.join(", ")})`}; the same worker carries on (no new worker)`;
+  }
+  askedWorkers.delete(id);
   const files = await change($, (x) => [fromBoard(allowFiles(x, id, now(), S.N.dir), x, id, onBoard), find(x, id)?.ask?.files ?? []]);
   void pump($);
   if (git2) {
@@ -66988,7 +67149,11 @@ async function projectIn(a) {
   return name;
 }
 async function changeTool($, id, a) {
-  const t = await taskOrThrow($, id);
+  let t = await taskOrThrow($, id);
+  if (t.status === "waiting" && stopAsked.has(t.id) && finishing.has(t.id)) {
+    for (const end2 = Date.now() + 15e3; finishing.has(t.id) && Date.now() < end2; ) await $.clock.sleep(50);
+    t = await taskOrThrow($, id);
+  }
   priorityIn(a);
   if (t.status === "done") throw new Error(`${t.id} is done; add a new task instead`);
   if (a.stage !== void 0) {
@@ -67135,44 +67300,27 @@ async function changeTool($, id, a) {
       steerFailed = `; the note could not be sent to the running worker (${err?.message ?? err}), so it restarts`;
     }
   }
-  const askedBy = askedWorkers.get(t.id);
   const answerOnly = str(a.answer)?.trim();
-  const boardNow = answerOnly && askedBy ? await load($) : null;
-  if (boardNow && modeOf(boardNow) !== "paused" && onHere(boardNow) && answerOnly && askedBy && $.agents.followUp && t.status === "waiting" && t.ask?.by === "worker" && askedBy.attempts === (Number(t.attempts) || 0) && !stopped.has(askedBy.agentId) && !debriefing(askedBy.agentId) && !hasWorker(askedBy.agentId) && givenOnly(a, ["answer"])) {
+  if (answerOnly && t.ask?.by === "worker" && givenOnly(a, ["answer"])) {
+    const resumed = await resumeAsked($, t, {
+      text: ANSWER_TEXT(answerOnly),
+      why: "the owner answered",
+      apply: (x, cur2) => patchTask(x, t.id, { details: withOwnerAnswer(cur2.details, answerOnly, t.ask?.text, askedLead(t)) }, now(), S.N.dir),
+      lines: (cur2) => [...leadLines(changeLines(t, {}, false, answerOnly), t.id), tryEntry(cur2, "stage", ANSWER_SAME_WORKER_LINE)]
+    });
+    if (resumed) return `${t.id} answered; the answer went to the same worker, which carries on (no new worker)`;
+  }
+  const widened = list(a.files);
+  const askedFiles = t.status === "waiting" && !askedGit(t) ? t.ask?.files ?? [] : [];
+  if (widened && askedFiles.length && askedFiles.every((f) => widened.includes(f)) && givenOnly(a, ["files"])) {
+    const resumed = await resumeAsked($, t, {
+      text: FILES_ALLOWED_TEXT(askedFiles),
+      why: "files allowed",
+      apply: (x) => patchTask(x, t.id, { files: widened, test_tries: 0 }, now(), S.N.dir),
+      lines: (cur2) => [...leadLines(changeLines(t, { files: widened }, false), t.id), tryEntry(cur2, "stage", ALLOWED_SAME_WORKER_LINE)]
+    });
+    if (resumed) return `${t.id} updated; the files went to the same worker, which carries on (no new worker)`;
     askedWorkers.delete(t.id);
-    let before = null;
-    let resumed = false;
-    try {
-      const at3 = now();
-      resumed = await change($, (x) => {
-        const cur2 = find(x, t.id);
-        const runs = cur2?.status === "waiting" ? reopenAsked(cur2.runs, askedBy.agentId, at3) : null;
-        if (!cur2 || !runs) return [x, false];
-        before = cur2;
-        const p = { status: "doing", note: "worker on it", live: { session: S.me, phase: "worker", ...sameTryTime(cur2.timeline, cur2.attempts, at3) }, runs, details: withOwnerAnswer(cur2.details, answerOnly, t.ask?.text, askedLead(t)) };
-        const lines = [...leadLines(changeLines(t, {}, false, answerOnly), t.id), tryEntry(cur2, "stage", ANSWER_SAME_WORKER_LINE)];
-        return [patchTask(x, t.id, { ...p, timeline: withTimeline(cur2.timeline, at3, ...lines) }, at3, S.N.dir), true];
-      });
-    } catch {
-      resumed = false;
-    }
-    if (resumed) {
-      workers.set(askedBy.agentId, { task: t.id, worktree: askedBy.worktree, branch: askedBy.branch, since: Date.now() });
-      try {
-        const sent = await $.agents.followUp(askedBy.agentId, ANSWER_TEXT(answerOnly));
-        if (sent?.isDelivered === false) throw new Error("the host did not deliver it");
-        return `${t.id} answered; the answer went to the same worker, which carries on (no new worker)`;
-      } catch {
-        workers.delete(askedBy.agentId);
-        const prev = before;
-        if (prev) {
-          try {
-            await change($, (x) => patchTask(x, t.id, { status: prev.status, note: prev.note, live: prev.live, runs: prev.runs, details: prev.details, timeline: prev.timeline }, now(), S.N.dir));
-          } catch {
-          }
-        }
-      }
-    }
   }
   const wasDoing = t.status === "doing";
   const fresh = wasDoing && freshTry(t, Date.now());
@@ -69944,9 +70092,10 @@ ${features.panel ? `  /${S.N.name}                     open the board panel (\u2
                        the web instead (where the client can); tunnel on|off: each start also makes a link from
                        anywhere (a Cloudflare Quick Tunnel, no account; needs cloudflared); --tunnel: for this start
   /${S.N.help} [TOPIC]           this manual
-${features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 c settings \xB7 m switch approve merge / auto merge.
-On the Live tab: \u2191\u2193 move \xB7 Enter open task \xB7 w watch worker \xB7 r range \xB7 m the Memory page (lead rules, then
-  organizational memory; also Enter on its Memory line); there Enter on [all], a note or a topic opens the notes, x deletes one \xB7 b back.
+${features.panel ? `On the board: t tasks \xB7 l live \xB7 s scouts \xB7 y memory \xB7 c settings \xB7 m switch approve merge / auto merge.
+On the Live tab: \u2191\u2193 move \xB7 Enter open task \xB7 w watch worker \xB7 r range.
+On the Memory tab (y): lead rules, then organizational memory; Enter on [all], a note or a topic opens the notes,
+  x deletes one \xB7 b back.
 In the settings view: Enter on a row changes it: on/off flips, mode, notify and
   tests_with_changes open a pick list (notify shows only what this machine can play), numbers and test_sets an edit box
   \xB7 Cancel (x) or Enter on an empty box leaves it \xB7 b back to the tasks.
@@ -70184,7 +70333,7 @@ ${features.planMode ? `- Plan mode (${S.W.planMode}): only plan. Nothing starts:
 ${rolesLeadText(S.roles, S.N.name)}
 ${kindsLeadText(S.kinds, S.N.name)}
 - Manage worker roles with ${S.N.name} roles, never by writing ${S.N.dir}/roles/ files by hand: action list (the default) shows each role and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional agents, model, skills, tools, checklist); edit changes what you give (a built-in role is copied to ${S.N.dir}/roles/ first); reset brings a built-in back; remove deletes an added role (ask the owner first); off / on turns a role off or on (${DEFAULT_ROLE} can't be turned off; checker can't be turned on or off and is never a task's role: the checker setting runs it). An off role is never picked for a new task.
-- Organizational memory (org-mem, ${S.N.dir}/org-mem.md) is short notes every new worker, checker and scout reads in its prompt. Agents only suggest notes; you decide what goes in, with ${toolName("orgmem")} (action list, add, replace, remove, topic). Every note has one topic you give when adding: ${TOPIC_RULES} A note true only for one repo gets a topic that starts with that project's name (lower case, "." and "_" as "-"), e.g. "api \xB7 tests": only agents working on that project (and scouts looking at it) get it; other notes go to everyone, and an agent with no project (a board-repo task, an investigation, an errand, a scout with no projects) gets every note. When adding a project the answer warns that existing org-mem topics start with its name (they now go only to its agents): rename those topics with orgmem topic, or remove the project and add it under another name. The owner sees the notes on the Organizational memory page (opened from the board's Memory page, m or the Memory line at the bottom of the Live tab, not in Settings: lead rules, then newest notes and topics; Enter opens a topic, the [all] button next to "newest" opens all notes) and may delete them there. When a board update lists "Suggested for org-mem" for a task, decide briefly, on your own (don't ask the owner about each): add only what is useful to agents on other tasks in this project, true beyond that task, short (one plain sentence, at most about 100 characters, without a task id) and not already there (not even in other words); org-mem goes into every prompt, so prefer replacing an old note with a better one over adding, and replace it with the better one when a note there says nearly the same; most suggestions are skipped. A suggestion starting "checklist <role>:" is an edit to that role's checklist, not an org-mem note: skip most; for one worth keeping, ask the owner with ${popup()}, one checklist question at a time, naming the role, the line before and after, which task suggested it and why, with the options Apply / Skip; on Apply, roles edit with the new checklist and a reason. Project facts go to org-mem, how a role works on any task goes to its checklist; never add an org-mem note that contradicts a role's checklist. Mention in one line what you added (or nothing). At ${ORG_MEM_MAX_LINES} lines add is refused: remove or replace an old note first. Add and replace refuse a note over 100 characters (a suggestion marked "over 100" must be shortened first): the note is a short headline, and anything longer goes in its details (add's and replace's details, any length, kept in ${S.N.dir}/org-mem/<id>.md; a suggestion's indented lines are its details). The prompt shows a headline with its details' path, and the agent opens them when they matter, so keep headlines telling. A topic may have file patterns (orgmem topic with when, e.g. topic "ui \xB7 surfaces", when ["src/hosts/vscode/"]): its notes then reach only agents whose task's files match one; set them for a topic whose notes only matter to some files (scouts and tasks with no files still get every note). Renaming a topic with from moves its patterns to the new name; merging into a topic with its own keeps the target's and drops the old ones (the answer says so).
+- Organizational memory (org-mem, ${S.N.dir}/org-mem.md) is short notes every new worker, checker and scout reads in its prompt. Agents only suggest notes; you decide what goes in, with ${toolName("orgmem")} (action list, add, replace, remove, topic). Every note has one topic you give when adding: ${TOPIC_RULES} A note true only for one repo gets a topic that starts with that project's name (lower case, "." and "_" as "-"), e.g. "api \xB7 tests": only agents working on that project (and scouts looking at it) get it; other notes go to everyone, and an agent with no project (a board-repo task, an investigation, an errand, a scout with no projects) gets every note. When adding a project the answer warns that existing org-mem topics start with its name (they now go only to its agents): rename those topics with orgmem topic, or remove the project and add it under another name. The owner sees the notes on the Organizational memory page (under the board's Memory page: the Memory tab, key y, in the terminal panels; the Now tab's Memory line in VS Code and on the web board; not in Settings: lead rules, then newest notes and topics; Enter opens a topic, the [all] button next to "newest" opens all notes) and may delete them there. When a board update lists "Suggested for org-mem" for a task, decide briefly, on your own (don't ask the owner about each): add only what is useful to agents on other tasks in this project, true beyond that task, short (one plain sentence, at most about 100 characters, without a task id) and not already there (not even in other words); org-mem goes into every prompt, so prefer replacing an old note with a better one over adding, and replace it with the better one when a note there says nearly the same; most suggestions are skipped. A suggestion starting "checklist <role>:" is an edit to that role's checklist, not an org-mem note: skip most; for one worth keeping, ask the owner with ${popup()}, one checklist question at a time, naming the role, the line before and after, which task suggested it and why, with the options Apply / Skip; on Apply, roles edit with the new checklist and a reason. Project facts go to org-mem, how a role works on any task goes to its checklist; never add an org-mem note that contradicts a role's checklist. Mention in one line what you added (or nothing). At ${ORG_MEM_MAX_LINES} lines add is refused: remove or replace an old note first. Add and replace refuse a note over 100 characters (a suggestion marked "over 100" must be shortened first): the note is a short headline, and anything longer goes in its details (add's and replace's details, any length, kept in ${S.N.dir}/org-mem/<id>.md; a suggestion's indented lines are its details). The prompt shows a headline with its details' path, and the agent opens them when they matter, so keep headlines telling. A topic may have file patterns (orgmem topic with when, e.g. topic "ui \xB7 surfaces", when ["src/hosts/vscode/"]): its notes then reach only agents whose task's files match one; set them for a topic whose notes only matter to some files (scouts and tasks with no files still get every note). Renaming a topic with from moves its patterns to the new name; merging into a topic with its own keeps the target's and drops the old ones (the answer says so).
 - Your rules are in ${S.N.dir}/lead.md (short lines under three headings: "Decide on your own", "Always ask", "How to work"; the owner confirmed each); only you get them, at the end of this guide, never workers, checkers or scouts. A "Decide on your own" rule replaces asking: it counts as the owner having already clearly answered, so where a board update or this guide says to ask the owner (more time, a worker's file request, a checker's send-back, and the like) and a rule there matches, act on it and tell the owner in one line which rule you used. An "Always ask" rule overrides deciding: ask the owner about it every time, even in auto mode and where this guide says you may decide yourself. "How to work" rules are habits for talking, planning and writing. Each rule in a "Lead rules" section of an org-reflection report is a proposal: ask the owner Apply / Skip, one rule at a time, and add only the applied ones with ${toolName("rules")} (action add under the part it names, or replace for the rule it replaces; reason "org-reflection: " and its evidence, e.g. "org-reflection: +30 min in 21 of 21"). When the owner states or confirms a rule in the chat, add, replace or remove it there too (reason e.g. "from Q-468" or "the owner said so"). Change your rules only on the owner's word or an applied org-reflection proposal, and only with ${toolName("rules")}, never by editing ${S.N.dir}/lead.md by hand: it keeps every change in ${S.N.dir}/lead-rules-history.jsonl (action history shows the latest, newest first).
 - Manage task types with ${S.N.name} kinds, never by writing ${S.N.dir}/kinds/ files by hand: action list (the default) shows each task type and where it comes from (built-in, replaced, added, off), list with name shows one in full; add (name, description, optional body); edit changes what you give (a built-in task type is copied to ${S.N.dir}/kinds/ first); reset brings a built-in back; remove deletes an added task type (ask the owner first); off / on turns a task type off or on (change and investigation can't be turned off). An off task type is never picked for a new task, and ${S.N.name} add refuses it. Only change task types when the owner asks.
 - Don't do the tasks' work yourself in the main conversation; let the workers do it. Talk about tasks by ID (T-3). Use ${S.N.name} board to see the board: with nothing it lists the open tasks and the backlog, and done / dropped only as counts; status (todo, doing, review, waiting, failed, paused, done, dropped, backlog, or open) and search (words, matched like the panel's search, plus filter words last:N, top:N, since:2d, status:, type: (the task type), role:, waits-on:T-n, blocks:T-n, stuck) narrow it, e.g. status: ["done"], search: "notify", or search: "last:5 status:done" for the 5 latest done tasks (not the whole list); with task it shows that task in full with its latest worker report (no need to read ${S.N.dir}/reports by hand); view "report" with task (and try for an older try) writes that report as a formatted page and answers its full path, to hand the owner when they want to read a long answer (the owner's /${S.N.name}-task T-5 report does the same and opens it). Never read symcc's live files (${S.N.dir}/board.json, lead.json, slow.log, events.jsonl, processes.json) with Read or a shell command: the host then shows every later change to them in the chat; use the board, stats and doctor tools instead. Reports (${S.N.dir}/reports/) don't change and may be read.
@@ -71111,7 +71260,8 @@ function processAgents(runner, onEnd, o) {
         if (!r || r.agent.status !== "completed" || !r.session) throw new Error(`${agentId} is no finished agent with a session`);
         const { argv, stdin, env } = runner.followUp(r.session, text3, r.start);
         launch(agentId, r.start, argv, stdin, env);
-      }
+      },
+      ...runner.followUpReadsOnly ? { followUpReadsOnly: true } : {}
     } : {},
     async stop(agentId) {
       const r = runs.get(agentId);
@@ -72934,6 +73084,7 @@ function retryNext(b, t, was) {
   const used = Number(t.test_tries ?? 0);
   if (t.status !== "todo" || used <= 0) return "";
   if (used <= Number(was.test_tries ?? 0)) return `try ${Number(t.attempts) + 1}`;
+  if (retestNoted(t)) return `its merge tests again, no new worker (${used} of ${max} automatic retries)`;
   return `try ${Number(t.attempts) + 1} (${used} of ${max} automatic retries)`;
 }
 function withTransitionTimeline(before, after, events, nowMs) {
@@ -72966,7 +73117,7 @@ function withTransitionTimeline(before, after, events, nowMs) {
       let why2 = "";
       if (afterPrep) {
         fromW = last?.to ?? "worker";
-        why2 = fromW === "worker" ? "handed back; prep passed" : fromW === "review" ? "you approved" : "";
+        why2 = fromW === "worker" ? "handed back; prep passed" : fromW === "review" ? "you approved" : fromW === "to do" && retestNoted(t) ? "merge tests run again, no new worker" : "";
       }
       const c = carrier(moving);
       if (fromW === "prep" && c?.kind === "asked" && c.by === "worker") fromW = "worker";
@@ -77797,7 +77948,16 @@ async function openCursorSession(o) {
       const each = await Promise.all(files.map((f) => command(c.command, `${task} diff ${f.file}`)));
       return [said, ...each].join("\n\n");
     },
-    answer: async (id, text3) => (await answerCommand(host, `${S.N.name}-answer`, `${id} ${text3}`)).text,
+    // T-2122: an answer the board didn't take (the task still waits on the same question) is an error, so the page says
+    // so in red and keeps the text, instead of a plain note under a question that stays
+    answer: async (id, text3) => {
+      const ask = async () => /^t-?\d+$/i.test(id) ? (await load(host).catch(() => void 0))?.tasks.find((t) => t.id === id.toUpperCase().replace(/^T-?/, "T-")) : void 0;
+      const before = await ask();
+      const said = (await answerCommand(host, `${S.N.name}-answer`, `${id} ${text3}`)).text;
+      const after = before?.status === "waiting" ? await ask() : void 0;
+      if (after?.status === "waiting" && JSON.stringify(after.ask) === JSON.stringify(before?.ask)) throw new Error(said);
+      return said;
+    },
     mode: (mode) => command(`${S.N.name}-settings`, `mode ${mode}`),
     runScout: (name) => command(`${S.N.name}-scout`, name),
     forget: (n, key) => command(`${S.N.name}-settings`, `orgmem delete ${n} ${key}`),

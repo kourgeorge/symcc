@@ -94,7 +94,9 @@ var restartsOf = (r) => {
   const x = r?.restarts;
   return Array.isArray(x) ? x : [];
 };
-var selfRestart = (r) => r?.ended_by === "restarted" && !/^the task was changed\b/.test(r.ended_note ?? "");
+var selfRestart = (r) => r?.ended_by === "restarted" && !/^the task was changed\b/.test(r.ended_note ?? "") || grantedAsk(r);
+var GRANT_NOTES = ["files outside its list", "a git command to allow"];
+var grantedAsk = (r) => r?.ended_by === "asked" && GRANT_NOTES.includes(r.ended_note ?? "");
 function goOnRun(runs, now2) {
   const last = runs?.at(-1);
   if (!runs || !last || !selfRestart(last)) return null;
@@ -116,7 +118,8 @@ function undoGoOn(runs) {
     const { ended_by: _e, ...keep } = a;
     return keep;
   }) } : {};
-  return [...runs.slice(0, -1), { ...rest, ...agents, ended: step.at, ended_by: "restarted", ...step.why ? { ended_note: step.why } : {}, ...left.length ? { restarts: left } : {} }];
+  const by = GRANT_NOTES.includes(step.why) ? "asked" : "restarted";
+  return [...runs.slice(0, -1), { ...rest, ...agents, ended: step.at, ended_by: by, ...step.why ? { ended_note: step.why } : {}, ...left.length ? { restarts: left } : {} }];
 }
 function workerSince(r) {
   const at2 = Date.parse(restartsOf(r).at(-1)?.started ?? r?.started ?? "");
@@ -2157,6 +2160,109 @@ function ownerWait(t) {
   return { waitsFor, approved: files && t.status === "review", ...waitsFor ? { since: t.updated_at } : {} };
 }
 
+// ../../engine/core/test-output.ts
+var retryOrFail = (tries, max) => (tries ?? 0) < max ? "retry" : "fail";
+var TEST_OUTPUT_CHARS = 3e3;
+function onTestFail(t, max = DEFAULT_AUTO_RETRIES) {
+  return retryOrFail(t.test_tries, max);
+}
+var FAIL_BLOCK_CHARS = 4e3;
+var FAIL_ERROR_LINES = 12;
+var failedTestsHead = (n) => `${n} failed ${n === 1 ? "test" : "tests"}, each "(fail)" line with its error (the end of the output comes after):`;
+var MARK_LINE = /^\((pass|fail|skip|todo)\)\s/;
+var FILE_LINE = /^\S.*\.test\.[cm]?[jt]sx?:$/;
+var SUMMARY_LINE = /^\s*(\d+ (pass|fail|skip|todo)|\d+ expect\(\) calls?|Ran \d+ tests?\b)/;
+function failBlocks(output) {
+  const lines = String(output ?? "").split("\n").map((l) => l.replace(/\s+$/, ""));
+  const blocks = [];
+  let file = "";
+  let fileShown = "";
+  let lastMark = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (FILE_LINE.test(l)) {
+      file = l;
+      lastMark = i;
+      continue;
+    }
+    if (!MARK_LINE.test(l)) continue;
+    if (!l.startsWith("(fail)")) {
+      lastMark = i;
+      continue;
+    }
+    const prev = lines.slice(lastMark + 1, i);
+    const from = prev.findIndex((a) => /^\w*error:/i.test(a.trim()));
+    const before = from < 0 ? [] : prev.slice(from);
+    const after = [];
+    let j = i + 1;
+    for (; j < lines.length; j++) {
+      const a = lines[j];
+      if (MARK_LINE.test(a) || FILE_LINE.test(a) || SUMMARY_LINE.test(a) || a !== "" && !/^\s/.test(a)) break;
+      after.push(a);
+    }
+    while (after.length && after.at(-1).trim() === "") after.pop();
+    const tidy = (part) => part.filter((a, k) => a.trim() !== "" || k > 0 && part[k - 1].trim() !== "");
+    const cut = (a) => a.length > 300 ? a.slice(0, 299) + "\u2026" : a;
+    const above = tidy(before);
+    const below = tidy(after);
+    const up = above.slice(0, FAIL_ERROR_LINES).map(cut);
+    const down = below.slice(0, FAIL_ERROR_LINES - up.length).map(cut);
+    const left = above.length + below.length - up.length - down.length;
+    if (left > 0) down.push(`  \u2026 (${left} more error lines)`);
+    const head = file && file !== fileShown ? [file] : [];
+    fileShown = file || fileShown;
+    blocks.push([...head, ...up, l, ...down].join("\n"));
+    lastMark = j - 1;
+  }
+  return blocks;
+}
+function firstFailFile(output) {
+  let file;
+  for (const raw of String(output ?? "").split("\n")) {
+    const l = raw.replace(/\s+$/, "");
+    if (FILE_LINE.test(l)) file = l.slice(0, -1);
+    else if (/^\s*\(fail\)\s/.test(l)) return file;
+  }
+  return void 0;
+}
+var RETEST_NOTE = "tests failed on a test other tasks failed too; running its merge tests again with no new worker";
+var retestNoted = (t) => String(t.note ?? "").startsWith(RETEST_NOTE);
+var changedFile = (changed, file) => {
+  const f = file.replace(/^\.\//, "");
+  return changed.some((c) => c === f || c.endsWith(`/${f}`) || f.endsWith(`/${c}`));
+};
+var FAIL_LINES_SHOWN = 30;
+var FAIL_LINES_CHARS = 3e3;
+var moreFailingLine = (m) => `\u2026 and ${m} more failing ${m === 1 ? "test" : "tests"}`;
+function testTail(output, n = TEST_OUTPUT_CHARS) {
+  const s = String(output ?? "").trim();
+  if (s.length <= n) return s;
+  const end2 = "\u2026" + s.slice(-n);
+  const blocks = failBlocks(s);
+  if (!blocks.length) return end2;
+  const first = s.slice(0, s.indexOf("\n") < 0 ? s.length : s.indexOf("\n"));
+  const kept = [];
+  let used = 0;
+  let shortUsed = 0;
+  let shortShown = 0;
+  let left = 0;
+  for (const b of blocks) {
+    if (used + b.length <= FAIL_BLOCK_CHARS) {
+      used += b.length;
+      kept.push(b);
+      continue;
+    }
+    const short2 = b.split("\n").filter((l) => FILE_LINE.test(l) || l.startsWith("(fail)")).map((l) => l.length > 300 ? l.slice(0, 299) + "\u2026" : l).join("\n");
+    if (shortShown < FAIL_LINES_SHOWN && shortUsed + short2.length <= FAIL_LINES_CHARS) {
+      shortShown++;
+      shortUsed += short2.length;
+      kept.push(short2);
+    } else left++;
+  }
+  if (left) kept.push(moreFailingLine(left));
+  return [...first.startsWith("$ ") ? [first] : [], failedTestsHead(blocks.length), ...kept, end2].join("\n");
+}
+
 // ../../engine/core/lead.ts
 var LEAD_STALE_MS = 3 * 6e4;
 function parseLead(text) {
@@ -2203,6 +2309,7 @@ function checkStepNow(t, nowMs, staleMs = FINISH_STALE_MS) {
   const at2 = Date.parse(c.at);
   return Number.isFinite(at2) && isFresh(at2, nowMs, staleMs) ? c.step : "";
 }
+var retestDue = (t, nowMs = Date.now()) => !!t && retestNoted(t) && (t.status === "todo" || t.status === "review" && !checkStepNow(t, nowMs));
 var shownStatus = (t, nowMs) => taskPhase(t, nowMs).shown;
 function handedBack(t) {
   return t.status === "doing" && (!!t.live?.checking || !!t.runs?.[t.runs.length - 1]?.ended);
@@ -3074,94 +3181,6 @@ function needsYouFirst(tasks) {
     return i < 0 ? NEEDS_YOU.length : i;
   };
   return tasks.map((t, i) => [t, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([t]) => t);
-}
-
-// ../../engine/core/test-output.ts
-var retryOrFail = (tries, max) => (tries ?? 0) < max ? "retry" : "fail";
-var TEST_OUTPUT_CHARS = 3e3;
-function onTestFail(t, max = DEFAULT_AUTO_RETRIES) {
-  return retryOrFail(t.test_tries, max);
-}
-var FAIL_BLOCK_CHARS = 4e3;
-var FAIL_ERROR_LINES = 12;
-var failedTestsHead = (n) => `${n} failed ${n === 1 ? "test" : "tests"}, each "(fail)" line with its error (the end of the output comes after):`;
-var MARK_LINE = /^\((pass|fail|skip|todo)\)\s/;
-var FILE_LINE = /^\S.*\.test\.[cm]?[jt]sx?:$/;
-var SUMMARY_LINE = /^\s*(\d+ (pass|fail|skip|todo)|\d+ expect\(\) calls?|Ran \d+ tests?\b)/;
-function failBlocks(output) {
-  const lines = String(output ?? "").split("\n").map((l) => l.replace(/\s+$/, ""));
-  const blocks = [];
-  let file = "";
-  let fileShown = "";
-  let lastMark = -1;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    if (FILE_LINE.test(l)) {
-      file = l;
-      lastMark = i;
-      continue;
-    }
-    if (!MARK_LINE.test(l)) continue;
-    if (!l.startsWith("(fail)")) {
-      lastMark = i;
-      continue;
-    }
-    const prev = lines.slice(lastMark + 1, i);
-    const from = prev.findIndex((a) => /^\w*error:/i.test(a.trim()));
-    const before = from < 0 ? [] : prev.slice(from);
-    const after = [];
-    let j = i + 1;
-    for (; j < lines.length; j++) {
-      const a = lines[j];
-      if (MARK_LINE.test(a) || FILE_LINE.test(a) || SUMMARY_LINE.test(a) || a !== "" && !/^\s/.test(a)) break;
-      after.push(a);
-    }
-    while (after.length && after.at(-1).trim() === "") after.pop();
-    const tidy = (part) => part.filter((a, k) => a.trim() !== "" || k > 0 && part[k - 1].trim() !== "");
-    const cut = (a) => a.length > 300 ? a.slice(0, 299) + "\u2026" : a;
-    const above = tidy(before);
-    const below = tidy(after);
-    const up = above.slice(0, FAIL_ERROR_LINES).map(cut);
-    const down = below.slice(0, FAIL_ERROR_LINES - up.length).map(cut);
-    const left = above.length + below.length - up.length - down.length;
-    if (left > 0) down.push(`  \u2026 (${left} more error lines)`);
-    const head = file && file !== fileShown ? [file] : [];
-    fileShown = file || fileShown;
-    blocks.push([...head, ...up, l, ...down].join("\n"));
-    lastMark = j - 1;
-  }
-  return blocks;
-}
-var FAIL_LINES_SHOWN = 30;
-var FAIL_LINES_CHARS = 3e3;
-var moreFailingLine = (m) => `\u2026 and ${m} more failing ${m === 1 ? "test" : "tests"}`;
-function testTail(output, n = TEST_OUTPUT_CHARS) {
-  const s = String(output ?? "").trim();
-  if (s.length <= n) return s;
-  const end2 = "\u2026" + s.slice(-n);
-  const blocks = failBlocks(s);
-  if (!blocks.length) return end2;
-  const first = s.slice(0, s.indexOf("\n") < 0 ? s.length : s.indexOf("\n"));
-  const kept = [];
-  let used = 0;
-  let shortUsed = 0;
-  let shortShown = 0;
-  let left = 0;
-  for (const b of blocks) {
-    if (used + b.length <= FAIL_BLOCK_CHARS) {
-      used += b.length;
-      kept.push(b);
-      continue;
-    }
-    const short2 = b.split("\n").filter((l) => FILE_LINE.test(l) || l.startsWith("(fail)")).map((l) => l.length > 300 ? l.slice(0, 299) + "\u2026" : l).join("\n");
-    if (shortShown < FAIL_LINES_SHOWN && shortUsed + short2.length <= FAIL_LINES_CHARS) {
-      shortShown++;
-      shortUsed += short2.length;
-      kept.push(short2);
-    } else left++;
-  }
-  if (left) kept.push(moreFailingLine(left));
-  return [...first.startsWith("$ ") ? [first] : [], failedTestsHead(blocks.length), ...kept, end2].join("\n");
 }
 
 // ../../engine/core/days.ts
@@ -4074,10 +4093,26 @@ function notProseText(role, bad, undone = false) {
 var CHECKER_DIFF_CHARS = 4e4;
 var OK_LINE = /^[*_`"'\s]*ok[.!]?[*_`"'\s]*$/i;
 var OK_LEAD = /^[*_`"'#\s]*ok(?:[.!][*_`"']*(?:\s|$)|[*_`"'\s]*$)/i;
-var PROBLEMS_HEAD = /^[-*_`#\s]*Problems[*_`]*:/i;
+var PROBLEMS_HEAD = /^[-*_`#>\s]*Problems[*_`]*:/i;
 var PROBLEMS_BLOCK_HEAD = /^(#{1,6}\s*)?(\*\*|__|\*|_)?Problems:?(\*\*|__|\*|_)?:?$/;
-var PROBLEMS_HEADING_LIKE = /^(#{1,6}\s*)?[*_`]*Problems(?![A-Za-z0-9])[^.!?]*$/;
-var saysOk = (lines) => OK_LINE.test(lines.at(-1) ?? "") || OK_LEAD.test(lines[0] ?? "") && !lines.some((l) => PROBLEMS_HEAD.test(l) || PROBLEMS_HEADING_LIKE.test(l));
+var PROBLEMS_HEADING_LIKE = /^(#{1,6}\s*)?[*_`]*Problems(?![A-Za-z0-9])[^.!?]*!?$/;
+var PROBLEMS_HEADING_WORD = /^(?:[>*+-]\s*)*(#{1,6}\s*)?[*_`]*problems[*_`]*[:!]?[*_`]*$/i;
+var isProblemsHeading = (l) => PROBLEMS_HEADING_LIKE.test(l) || PROBLEMS_HEADING_WORD.test(l);
+var NO_PROBLEM_ITEM = /^[*_`(\s]*(?:(?:none|nothing|n\/a)(?:\s+(?:found|blocking|new|worse than main))?|worse than main:\s*none)[.!)*_`\s]*$/i;
+var itemText = (l) => {
+  const m = /^(?:[-*+]|\d+[.)])\s+(.*)$/.exec(l.replace(/^(?:>\s*)+/, ""));
+  return m ? m[1] : null;
+};
+var hasBlockingProblems = (lines) => lines.some((l, i) => {
+  if (!isProblemsHeading(l) || /\bnot? blocking\b|\bnon-blocking\b/i.test(l)) return false;
+  for (const next of lines.slice(i + 1)) {
+    const item = itemText(next);
+    if (item === null) return false;
+    if (item.trim() && !NO_PROBLEM_ITEM.test(item)) return true;
+  }
+  return false;
+});
+var saysOk = (lines) => OK_LINE.test(lines.at(-1) ?? "") && !hasBlockingProblems(lines) || OK_LEAD.test(lines[0] ?? "") && !lines.some((l) => PROBLEMS_HEAD.test(l) || isProblemsHeading(l));
 function checkerVerdict(answer) {
   const text = splitLearned(String(answer ?? "")).body.trim();
   if (!text) return null;
@@ -4826,7 +4861,7 @@ var runNowPlanText = (id) => `${id} didn't start: plan mode: nothing starts; run
 
 // ../../engine/core/details.ts
 var hhmm = (ms3) => [new Date(ms3).getHours(), new Date(ms3).getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
-var STEPS_LABEL = "Steps";
+var STAGES_LABEL = "Stages";
 var STATUS_BADGE = { backlog: "inactive", todo: "inactive", doing: "ide", review: "warning", waiting: "warning", paused: "suggestion", failed: "error", done: "success", dropped: "inactive" };
 var STATUS_MARK = { backlog: "\u25C7", review: "\u25C6", waiting: "?", failed: "\u2717", doing: "\u25B6", paused: "\u2016", todo: "\u25CB", done: "\u2713", dropped: "\u2013" };
 var TRIED_TODO_MARK = "\u25CF";
@@ -4900,7 +4935,7 @@ function prioritySegs(t, all, archivedDone = [], nowMs = Date.now()) {
 function detailRows(t, o) {
   const R = [];
   const stage = taskStage(t, o.nowMs, o.board, !!o.merging);
-  if (stage) R.push({ label: STEPS_LABEL, segs: stageSegs(stage) });
+  if (stage) R.push({ label: STAGES_LABEL, segs: stageSegs(stage) });
   R.push({ label: "Added", segs: [{ text: o.when(t.created_at), color: "text" }, { text: ` \xB7 changed ${o.when(t.updated_at)}`, color: "inactive" }] });
   const name = roleOf(t);
   const r = findRole(o.roles, name);
@@ -7955,6 +7990,7 @@ function claudeRunner(sys, o = {}) {
     // a contained run has no session after its container is gone (--rm), so it has no follow-up (T-1515)
     ...o.contained ? {} : {
       session: claudeSession,
+      followUpReadsOnly: true,
       followUp(session2, text, a) {
         const model = a.model ?? o.model;
         const argv = [o.bin ?? sys.env("SYMCC_CLAUDE") ?? "claude", "-p", "--resume", session2, "--output-format", "stream-json", "--verbose", "--permission-mode", "dontAsk", ...model ? ["--model", model] : [], "--allowedTools", ...FOLLOW_UP_ALLOWED, "--disallowedTools", ...FOLLOW_UP_DENIED];
@@ -8042,7 +8078,9 @@ function imageChecker(sys, limitMs = IMAGE_CHECK_MS, o = {}) {
       } catch {
       }
       try {
-        sys.run([prog, "rm", "-f", name], void 0);
+        const rm2 = sys.spawn(prog, ["rm", "-f", name], { stdin: false });
+        rm2.on("error", () => void 0);
+        rm2.on("close", () => void 0);
       } catch {
       }
       end2();
@@ -8204,6 +8242,7 @@ function signal() {
   woken = new Promise((r) => wake2 = r);
   w();
 }
+var wakeMergeLine = () => signal();
 var lineFile = () => path(`${S.N.dir}/${MERGE_LINE_FILE}`);
 var MergeQueueError = class extends Error {
   constructor(detail) {
@@ -8804,7 +8843,7 @@ ${r.stdout}`.split("\n").map((l) => l.trim()).find((l) => l) ?? "no message";
         if (r.exitCode !== 0) {
           const tail = `${r.stdout}
 ${r.stderr}`.trim().split("\n").slice(-8).join(" | ").slice(0, 700);
-          return stopped2() ?? { ok: false, reason: "tests", command: cmd, ...testsOn(at2), detail: `tests failed: \`${cmd}\` (exit ${r.exitCode}). ${tail}`, testOutput: testTail(`$ ${cmd} (exit ${r.exitCode})
+          return stopped2() ?? { ok: false, reason: "tests", command: cmd, ...testsOn(at2), detail: `tests failed: \`${cmd}\` (exit ${r.exitCode}). ${tail}`, changed: [...changed], testOutput: testTail(`$ ${cmd} (exit ${r.exitCode})
 ${r.stdout}
 ${r.stderr}`) };
         }
@@ -9369,6 +9408,7 @@ async function markChecking(host, id, status, tryNo2, on = true) {
   });
 }
 var startNext = { pump: async () => {
+}, retest: async () => {
 } };
 function sameTry(cur2, was, agentId) {
   return cur2.status === "doing" && workerIdOf(cur2) === workerIdOf(was) && (agentId === void 0 || (workerIdOf(cur2) ?? agentId) === agentId) && (cur2.runs?.length ?? 0) === (was.runs?.length ?? 0) && cur2.runs?.[cur2.runs.length - 1]?.started === was.runs?.[was.runs.length - 1]?.started;
@@ -9555,6 +9595,7 @@ async function finishTryBody(host, agentId, w, answer, end2, gaveUp, release, li
     const question = q.text.slice(0, 1e3);
     const cmd = q.git.command;
     if (await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: { ...q, text: question, asked_at: now() }, note: "waiting for you", timeline: withTimeline(cur2.timeline, now(), resultEntry(t, "asked", cutLine(summary, 300), gitAskedLine(cmd), { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "asked", "a git command to allow") }))) return false;
+    if (host.agents.followUp && agentId) askedWorkers.set(t.id, { agentId, attempts: Number(t.attempts) || 0, worktree: w.worktree, branch: w.branch });
     sayNeedsYou(host, b, t, question);
     tellLead(host, `${question}
 The task now waits for the owner: Allow saves that exact command for this task, and sends it back to work; Don't allow leaves it refused (then drop it or change the plan). A typed "yes" in chat does not change the guard.${form() ? ` Ask with the ${form()} tool (header ${t.id}, choices Allow | Don't allow): their pick goes in with ${S.N.name} change ${t.id} and answer: "Allow" or "Don't allow"; if they dismiss it, do nothing.` : ` They choose Allow | Don't allow on the board.`}`, { urgent: true });
@@ -9569,6 +9610,7 @@ The task now waits for the owner: Allow saves that exact command for this task, 
     const question = needFilesQuestion(t.id, need);
     const lead = modeOf(b) === "auto";
     if (await writeIfSame(host, t, (cur2) => ({ status: "waiting", ask: makeAsk("symcc", question.slice(0, 1e3), now(), { files: need, for_lead: lead }), note: lead ? "waiting for the lead to decide on files" : "waiting for you", timeline: withTimeline(cur2.timeline, now(), tryEntry(t, "asked", `worker asked for more files: ${need.join(", ")}`, { by: "worker", agent: workerName(S.N.name, t.id) })), ...endedBy(cur2, now(), "asked", "files outside its list") }))) return false;
+    if (host.agents.followUp && agentId) askedWorkers.set(t.id, { agentId, attempts: Number(t.attempts) || 0, worktree: w.worktree, branch: w.branch });
     logNeedsFiles(host, t.id, Number(t.attempts) || 0, need);
     if (lead) {
       tellLead(host, `${question}
@@ -9745,9 +9787,18 @@ async function holdForFiles(host, t, b, r, line, worktree, agentId, quiet = fals
   else tellLead(host, text);
 }
 var resultKind = (r) => r.blocked || r.ask || r.review ? "try-result" : r.ok ? "merged" : "failed";
+async function sharedRetest(host, t, r) {
+  if (retestNoted(t) || r.checker || r.timedOut !== void 0 || !r.command || !r.changed || r.testOutput === void 0) return void 0;
+  const file = firstFailFile(r.testOutput);
+  if (!file || changedFile(r.changed, file)) return void 0;
+  const run2 = withFailedTests([{ started: now(), ended: now(), ended_by: "finished", ended_note: finishedNote(r) }], r.command, r.testOutput);
+  const tasks = (await load(host).catch(() => null))?.tasks ?? [];
+  const first = failedFirst([...tasks.filter((x) => x.id !== t.id), { id: t.id, title: t.title, runs: run2 }], t.id, Date.parse(now()) - 7 * 864e5);
+  return first.isTest && first.what && first.also.length ? { what: first.what, also: first.also, ...first.since ? { since: first.since } : {} } : void 0;
+}
 async function settle(host, t, b, r, summary, worktree, agentId, approved = false, mergedBy, mergeBy) {
   const fromMerge = mergeBy !== void 0;
-  const facts = { ...mergeBy ? { by: mergeBy } : { agent: workerName(S.N.name, t.id) }, ...r.reason && !fromMerge ? { reason: r.reason } : {}, ...resultKind(r) === "merged" && !r.earlier ? { how: mergedBy ?? "own" } : {} };
+  const facts = { ...mergeBy ? { by: mergeBy } : { agent: workerName(S.N.name, t.id) }, ...r.reason && (!fromMerge || retestNoted(t)) ? { reason: r.reason } : {}, ...resultKind(r) === "merged" && !r.earlier ? { how: mergedBy ?? "own" } : {} };
   const line = resultEntry(t, resultKind(r), cutLine(summary, 300), r.checker ? CHECKER_RESULT : r.detail, facts);
   const write = async (patch) => {
     const ended = (cur2, p) => {
@@ -9811,6 +9862,15 @@ The task now waits for you, not the owner: decide yourself. To go on, ${S.N.name
     return;
   }
   if (r.testOutput !== void 0 && onTestFail(t, retries) === "retry") {
+    const again = await sharedRetest(host, t, r);
+    if (again) {
+      const note3 = `${RETEST_NOTE} (${again.what} also failed ${again.also.join(", ")}; ${tries + 1} of ${retries})`;
+      if (!await write((cur2) => ({ status: "todo", note: note3, test_tries: tries + 1, test_output: r.testOutput, merge_main: void 0, timeline: withTimeline(cur2.timeline, now(), line) }))) return;
+      const since = again.since ? ` since ${again.since.slice(0, 10)}` : "";
+      tellLead(host, `${t.id} "${t.title}" failed its tests (test: ${again.what}); its branch didn't change that test's file, so its merge tests run again with no new worker (${tries + 1} of ${retries}). it also failed ${again.also.join(", ")}${since}: likely not this task's change. Add one fix task now; the other tasks can wait on it.`);
+      void startNext.pump(host).catch(() => void 0);
+      return;
+    }
     const note2 = r.timedOut !== void 0 ? timedOutRetryNote(r.timedOut, tries + 1, retries) : `${r.checker ? "the checker found problems" : "tests failed"}; a new try will fix them (${tries + 1} of ${retries})`;
     if (!await write((cur2) => ({ status: "todo", note: note2, test_tries: tries + 1, test_output: r.testOutput, merge_main: void 0, timeline: withTimeline(cur2.timeline, now(), line) }))) return;
     const first = r.checker ? void 0 : failedFirst((await load(host)).tasks, t.id, Date.parse(now()) - 7 * 864e5);
@@ -10386,13 +10446,16 @@ async function pump(host) {
   await reconcileOwn(host, b).catch(() => void 0);
   if (inPlan(S.plan)) return;
   if (modeOf(b) === "paused" || !onHere(b)) return;
-  if (!ready(b).length) return;
+  const retests = b.tasks.filter((t) => retestDue(t) && !finishing.has(t.id) && !approving.has(t.id));
+  if (!ready(b).length && !retests.length) return;
   if (S.gitState === "no-git") return;
   if (!await gitReady(host, b)) return;
   const repoOk = /* @__PURE__ */ new Map();
   const failed2 = (id) => (err) => startFailed(host, id, err);
   const queued = [];
+  for (const t of retests) void startNext.retest(host, t.id).catch(() => void 0);
   for (const t of ready(b)) {
+    if (retests.includes(t)) continue;
     if (agentsBusy() >= b.max_parallel) break;
     if (busyHere(t.id)) continue;
     if (projectGone(t)) continue;
@@ -10579,6 +10642,7 @@ async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
   const ended = now();
   const bySymcc = await stoppedBySymcc(host, agentId, end2);
   let restarted = false;
+  let asked = false;
   const letGo = holdPublish(host);
   handBackHolds.set(w.task, letGo);
   try {
@@ -10592,6 +10656,7 @@ async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
         return [putTask(x, backToTodo({ ...t, ...runs ? { runs } : {} }, SYMCC_STOPPED_NOTE, ended)), null];
       }
       limitMs = finishLimitMs(mergeTestCount(x, t), testMinutesOf(x));
+      asked = !!t.live?.ask || workflowOf(t).end === "merge" && !!t.live?.refused?.length;
       return [patchTask(x, w.task, { live: { checking: { step: "prep", at: ended }, phase: void 0, time_ask: void 0 }, ...t.runs?.length ? { runs: endRun(withAgentUsed(t.runs, "worker", agentId, ended, { tokens, ...cost !== void 0 ? { cost } : {} }), ended) } : {} }, ended), t.attempts];
     });
   } catch {
@@ -10608,7 +10673,7 @@ async function workerFinishedNow(host, agentId, answer, end2, tokens, cost) {
     if (restarted) await pump(host);
     return;
   }
-  if (tryNo2 !== void 0 && end2.reason === "answer" && !stopped.has(agentId)) startDebrief(host, agentId, w.task, tryNo2, answer);
+  if (tryNo2 !== void 0 && end2.reason === "answer" && !asked && !stopped.has(agentId)) startDebrief(host, agentId, w.task, tryNo2, answer);
   try {
     await finishUnderLimit(host, w.task, tryNo2, limitMs, (gaveUp, over, limit) => finishWork(host, agentId, w, answer, end2, gaveUp, over, limit));
   } finally {
@@ -11173,6 +11238,7 @@ async function haltChecker($, taskId, why) {
   await haltCheckersOf($, why, (task) => task === taskId);
 }
 async function haltCheckersOf($, why, which) {
+  wakeMergeLine();
   for (const [agentId, run2] of [...checkerRuns]) {
     if (!which(run2.task)) continue;
     await halt($, agentId, why);
@@ -11277,7 +11343,7 @@ async function mergeWaiting(host, id) {
   if (!waitsForFiles(t)) return `${t.id} is not waiting for your files`;
   return mergeFinished(host, b, t, t.status === "review" ? "approve" : "merge");
 }
-async function mergeFinished(host, b, t, kind, force = false) {
+async function mergeFinished(host, b, t, kind, force = false, shared = false) {
   if (await anotherDrives(host)) return sendToDriver(host, { action: kind, id: t.id });
   const stays2 = kind === "approve" ? "stays in review" : "keeps waiting";
   if (approving.has(t.id)) return `${t.id} is already being merged`;
@@ -11287,7 +11353,7 @@ async function mergeFinished(host, b, t, kind, force = false) {
   const limitMs = finishLimitMs(mergeTestCount(b, t), testMinutesOf(b));
   const beat = everyMs(host, FINISH_BEAT_MS, () => void markChecking(host, t.id, t.status, t.attempts).catch(() => void 0));
   try {
-    const how = await withLimit(host, limitMs, (gaveUp, over, limit) => mergeWork(host, t, b, kind, gaveUp, over, limit, force));
+    const how = await withLimit(host, limitMs, (gaveUp, over, limit) => mergeWork(host, t, b, kind, gaveUp, over, limit, force, shared));
     if (how !== OVER) return how;
     beat?.cancel();
     await markChecking(host, t.id, t.status, t.attempts, false).catch(() => void 0);
@@ -11326,11 +11392,37 @@ async function mergeRanOver(host, id, status, kind, limitMs) {
   return `${id} was not merged: its checking and merging ran over ${min} minutes and was stopped, so it counts as a failed try; a new try starts on its own.`;
 }
 var STATUS_WORD_OF = (s) => s === "review" ? "in review" : s;
-async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false) {
+var retesting = /* @__PURE__ */ new Set();
+async function retestNow(host, id) {
+  if (retesting.has(id) || await anotherDrives(host)) return;
+  retesting.add(id);
+  let said = "";
+  try {
+    const taken = await change(host, (x) => {
+      const c = find(x, id);
+      if (!retestDue(c) || finishing.has(id) || approving.has(id)) return [x, false];
+      return [patchTask(x, id, { status: "review", live: { session: S.me, checking: { step: "prep", at: now() } } }, now()), true];
+    });
+    if (!taken) return;
+    const b = await load(host);
+    said = await mergeFinished(host, b, find(b, id), "merge", true, true);
+  } catch {
+  } finally {
+    retesting.delete(id);
+  }
+  const back = await change(host, (x) => {
+    const c = find(x, id);
+    if (!c || c.status !== "review" || !retestNoted(c) || approving.has(id) || finishing.has(id)) return [x, false];
+    return [patchTask(x, id, { status: "todo", note: `tests failed; a new try will fix them (its merge tests could not run again on their own${said ? `: ${said.slice(0, 200)}` : ""})`, live: { checking: void 0, merge_wait: void 0 } }, now()), true];
+  }).catch(() => false);
+  if (back) void pump(host);
+}
+startNext.retest = retestNow;
+async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false, shared = false) {
   const status = t.status;
   const stays2 = kind === "approve" ? "stays in review" : "keeps waiting";
-  const who = force ? "lead" : kind === "approve" ? "you" : "symcc";
-  const by = force ? "moved to tests by the lead" : kind === "approve" ? "approved by the owner" : "merged once your files were out of the way";
+  const who = shared ? "symcc" : force ? "lead" : kind === "approve" ? "you" : "symcc";
+  const by = shared ? "merge tests run again (its first failing test failed other tasks too)" : force ? "moved to tests by the lead" : kind === "approve" ? "approved by the owner" : "merged once your files were out of the way";
   try {
     const dir = worktreeDir(t.id);
     if (!await host.fs.exists(`${dir}/.git`)) await prepareWorktree(host, t, intoOf(t));
@@ -11340,7 +11432,7 @@ async function mergeWork(host, t, b, kind, gaveUp, release, limit, force = false
     await change(host, (x) => {
       const cur3 = find(x, t.id);
       if (cur3?.status !== status || gaveUp()) return x;
-      return patchTask(x, t.id, { note: PREP_NOTE, ...edits.length ? { timeline: withTimeline(cur3.timeline, now(), ["files-widened", ownerEditedLine(edits)]) } : {} }, now());
+      return patchTask(x, t.id, { note: shared ? cur3.note : PREP_NOTE, ...edits.length ? { timeline: withTimeline(cur3.timeline, now(), ["files-widened", ownerEditedLine(edits)]) } : {} }, now());
     });
     const made = [];
     const stop = () => gaveUp() ? "given up after running too long" : stopAsked.get(t.id);
@@ -13581,7 +13673,8 @@ function processAgents(runner, onEnd, o) {
         if (!r || r.agent.status !== "completed" || !r.session) throw new Error(`${agentId} is no finished agent with a session`);
         const { argv, stdin, env } = runner.followUp(r.session, text, r.start);
         launch(agentId, r.start, argv, stdin, env);
-      }
+      },
+      ...runner.followUpReadsOnly ? { followUpReadsOnly: true } : {}
     } : {},
     async stop(agentId) {
       const r = runs.get(agentId);
@@ -14231,6 +14324,7 @@ function retryNext(b, t, was) {
   const used = Number(t.test_tries ?? 0);
   if (t.status !== "todo" || used <= 0) return "";
   if (used <= Number(was.test_tries ?? 0)) return `try ${Number(t.attempts) + 1}`;
+  if (retestNoted(t)) return `its merge tests again, no new worker (${used} of ${max} automatic retries)`;
   return `try ${Number(t.attempts) + 1} (${used} of ${max} automatic retries)`;
 }
 function withTransitionTimeline(before, after, events, nowMs) {
@@ -14263,7 +14357,7 @@ function withTransitionTimeline(before, after, events, nowMs) {
       let why = "";
       if (afterPrep) {
         fromW = last?.to ?? "worker";
-        why = fromW === "worker" ? "handed back; prep passed" : fromW === "review" ? "you approved" : "";
+        why = fromW === "worker" ? "handed back; prep passed" : fromW === "review" ? "you approved" : fromW === "to do" && retestNoted(t) ? "merge tests run again, no new worker" : "";
       }
       const c = carrier(moving);
       if (fromW === "prep" && c?.kind === "asked" && c.by === "worker") fromW = "worker";
@@ -15306,7 +15400,7 @@ import * as nodeZlib from "node:zlib";
 var APP = { vscode: "VS Code", claude: "Claude Code" };
 var boundSet = (client = "vscode") => `set in ${APP[client]}`;
 var BOUND_SET = boundSet("vscode");
-var boundClosed = (client = "vscode") => client === "claude" ? "Claude Code closed \u2014 this board was bound to its chat. Run /symcc-web bind in Claude Code again, or start an own web board with /symcc-web." : "VS Code closed \u2014 this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.";
+var boundClosed = (client = "vscode") => `No connection to ${APP[client]}. It may be closed, or the network or link is down. ` + (client === "claude" ? "Run /symcc-web bind in Claude Code again, or start an own web board with /symcc-web." : "Reopen VS Code, or start an own web board with /symcc-web.");
 var BOUND_CLOSED = boundClosed("vscode");
 var notInClaude = (command) => `${command} is not in Claude Code's web board: type it in the terminal.`;
 
@@ -15475,9 +15569,10 @@ function cookie(req, name) {
   }
   return void 0;
 }
+var newToken = () => randomBytes(24).toString("hex");
 async function startWebFront(backend, o) {
   const webview = resolve(o.webview);
-  const token = o.token ?? randomBytes(24).toString("hex");
+  let token = o.token ?? newToken();
   const log = o.log ?? ((line) => process.stderr.write(`symcc web: ${line}
 `));
   const gzipped = /* @__PURE__ */ new WeakSet();
@@ -15608,6 +15703,7 @@ async function startWebFront(backend, o) {
   const asked = /* @__PURE__ */ new Map();
   let lastStatus;
   let nextId = FRONT_IDS;
+  let linkRun;
   const toTab = (m) => {
     const to = asked.get(m.id);
     if (!to) return;
@@ -15646,7 +15742,7 @@ async function startWebFront(backend, o) {
       else void backend.setting?.(a.key, a.value);
     }
   });
-  const fromPage = (clientId, client, m) => {
+  const fromPage = (clientId, client, m, base) => {
     if (m.type === "ready") {
       if (client) {
         if (client.poll) client.poll.full = true;
@@ -15677,6 +15773,44 @@ async function startWebFront(backend, o) {
       );
     } else if (m.type === "web-confirmed") {
       if (typeof m.id === "number") backend.send({ op: "confirmed", id: m.id, ok: m.ok === true });
+      return;
+    } else if (m.type === "new-link") {
+      const id = typeof m.id === "number" ? m.id : void 0;
+      const reply = (ok, text) => client && id !== void 0 && write(client, { type: "reply", id, ok, text });
+      if (!backend.newLink) return void reply(false, "This board has no New link: its link is the one its editor gave.");
+      if (!linkRun) {
+        const next = newToken();
+        const run3 = { next, saved: backend.newLink(next), holds: [] };
+        linkRun = run3;
+        void run3.saved.then(
+          async () => {
+            for (let n = -1; n !== run3.holds.length; ) {
+              n = run3.holds.length;
+              await Promise.all(run3.holds);
+            }
+            linkRun = void 0;
+            setToken(next);
+          },
+          () => {
+            linkRun = void 0;
+          }
+        );
+      }
+      const run2 = linkRun;
+      run2.holds.push(
+        run2.saved.then(
+          async () => {
+            const seen = client?.poll?.seenMs;
+            reply(true, `${base}/?token=${run2.next}`);
+            for (let until = Date.now() + 3e3; client?.poll && client.poll.seenMs === seen && clients.get(clientId) === client && Date.now() < until; )
+              await new Promise((done) => setTimeout(done, 50));
+          },
+          (e) => {
+            log(`new-link: ${e.message}`);
+            reply(false, `Could not make a new link: ${e.message}`);
+          }
+        )
+      );
       return;
     } else if (EDITOR_ONLY.has(m.type)) return log(`${m.type}: only an editor can do that; ignored`);
     if (m.type === "get-task" || m.type === "get-part") return backend.send({ op: "webview", surface: "panel", message: { ...m, tab: clientId }, web: true });
@@ -15717,7 +15851,8 @@ async function startWebFront(backend, o) {
     const origin = header(req, "origin");
     if (origin !== void 0 && origin.toLowerCase() !== (tunneled ? `https://${tunnel}` : `http://${host}`)) return "wrong Origin";
     if (req.method === "POST" && origin === void 0) return "a POST with no Origin";
-    if (header(req, "sec-fetch-site") === "cross-site") return "cross-site";
+    const pageOpen = req.method === "GET" && (url2.pathname === "/" || url2.pathname === "/index.html") && header(req, "sec-fetch-mode") === "navigate" && header(req, "sec-fetch-dest") === "document";
+    if (header(req, "sec-fetch-site") === "cross-site" && !pageOpen) return "cross-site";
     const given = url2.searchParams.get("token") ?? cookie(req, cookieName());
     if (given === void 0) return "no token";
     if (!sameText(given, token)) return "wrong token";
@@ -15769,7 +15904,7 @@ async function startWebFront(backend, o) {
         const rest = url2.searchParams.toString();
         return send(res, 302, "", void 0, {
           location: `${url2.pathname}${rest ? `?${rest}` : ""}`,
-          "set-cookie": `${cookieName()}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`
+          "set-cookie": `${cookieName()}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/`
         });
       }
       const nonce = randomBytes(16).toString("base64");
@@ -15779,7 +15914,7 @@ async function startWebFront(backend, o) {
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
       return send(res, 200, html, "text/html; charset=utf-8", {
         "content-security-policy": csp,
-        "set-cookie": `${cookieName()}=${token}; HttpOnly;${tunneled ? " Secure;" : ""} SameSite=Strict; Path=/`
+        "set-cookie": `${cookieName()}=${token}; HttpOnly;${tunneled ? " Secure;" : ""} SameSite=Lax; Path=/`
       });
     }
     if (req.method === "GET" && url2.pathname.startsWith("/webview/")) {
@@ -15877,7 +16012,7 @@ async function startWebFront(backend, o) {
         return send(res, 400, "not JSON\n");
       }
       if (!m || typeof m !== "object" || Array.isArray(m) || typeof m.type !== "string") return send(res, 400, "not a message\n");
-      fromPage(clientId, clients.get(clientId), m);
+      fromPage(clientId, clients.get(clientId), m, tunneled ? `https://${tunnel}` : `http://${(header(req, "host") ?? "").toLowerCase()}`);
       return send(res, 204, "");
     }
     if (req.method === "GET" && url2.pathname === "/report-page") {
@@ -15961,7 +16096,28 @@ async function startWebFront(backend, o) {
   const setTunnel = (host) => {
     tunnel = host?.toLowerCase();
   };
-  return { url: url("127.0.0.1"), urls, setTunnel, port, token, address, tabs: () => clients.size, close };
+  const setToken = (next) => {
+    if (next === token) return;
+    token = next;
+    for (const c of clients.values()) end2(c);
+    clients.clear();
+    tabsChanged();
+  };
+  return {
+    get url() {
+      return url("127.0.0.1");
+    },
+    urls,
+    setTunnel,
+    port,
+    get token() {
+      return token;
+    },
+    setToken,
+    address,
+    tabs: () => clients.size,
+    close
+  };
 }
 
 // ../web/web-tunnel.ts

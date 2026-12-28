@@ -4,7 +4,8 @@ import { createRequire as __symccRequire } from 'node:module'; const require = _
 // ../web/serve-web.ts
 import { spawn as spawn3 } from "node:child_process";
 import { closeSync, mkdirSync, openSync, realpathSync } from "node:fs";
-import { readFile as readFile3, realpath as realpath2, rename as rename2, unlink, writeFile as writeFile2 } from "node:fs/promises";
+import { chmod, readFile as readFile3, realpath as realpath2, rename as rename2, unlink, writeFile as writeFile2 } from "node:fs/promises";
+import { connect } from "node:net";
 import { homedir } from "node:os";
 import { delimiter, dirname as dirname2, join as join2, resolve as resolve2, sep as sep2 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -164,7 +165,7 @@ import * as nodeZlib from "node:zlib";
 var APP = { vscode: "VS Code", claude: "Claude Code" };
 var boundSet = (client = "vscode") => `set in ${APP[client]}`;
 var BOUND_SET = boundSet("vscode");
-var boundClosed = (client = "vscode") => client === "claude" ? "Claude Code closed \u2014 this board was bound to its chat. Run /symcc-web bind in Claude Code again, or start an own web board with /symcc-web." : "VS Code closed \u2014 this board was bound to its chat. Reopen VS Code, or start an own web board with /symcc-web.";
+var boundClosed = (client = "vscode") => `No connection to ${APP[client]}. It may be closed, or the network or link is down. ` + (client === "claude" ? "Run /symcc-web bind in Claude Code again, or start an own web board with /symcc-web." : "Reopen VS Code, or start an own web board with /symcc-web.");
 var BOUND_CLOSED = boundClosed("vscode");
 
 // ../web/web-front.ts
@@ -332,9 +333,10 @@ function cookie(req, name) {
   }
   return void 0;
 }
+var newToken = () => randomBytes(24).toString("hex");
 async function startWebFront(backend, o) {
   const webview = resolve(o.webview);
-  const token = o.token ?? randomBytes(24).toString("hex");
+  let token = o.token ?? newToken();
   const log = o.log ?? ((line) => process.stderr.write(`symcc web: ${line}
 `));
   const gzipped = /* @__PURE__ */ new WeakSet();
@@ -465,6 +467,7 @@ async function startWebFront(backend, o) {
   const asked = /* @__PURE__ */ new Map();
   let lastStatus;
   let nextId = FRONT_IDS;
+  let linkRun;
   const toTab = (m) => {
     const to = asked.get(m.id);
     if (!to) return;
@@ -503,7 +506,7 @@ async function startWebFront(backend, o) {
       else void backend.setting?.(a.key, a.value);
     }
   });
-  const fromPage = (clientId, client, m) => {
+  const fromPage = (clientId, client, m, base) => {
     if (m.type === "ready") {
       if (client) {
         if (client.poll) client.poll.full = true;
@@ -534,6 +537,44 @@ async function startWebFront(backend, o) {
       );
     } else if (m.type === "web-confirmed") {
       if (typeof m.id === "number") backend.send({ op: "confirmed", id: m.id, ok: m.ok === true });
+      return;
+    } else if (m.type === "new-link") {
+      const id = typeof m.id === "number" ? m.id : void 0;
+      const reply = (ok, text) => client && id !== void 0 && write(client, { type: "reply", id, ok, text });
+      if (!backend.newLink) return void reply(false, "This board has no New link: its link is the one its editor gave.");
+      if (!linkRun) {
+        const next = newToken();
+        const run2 = { next, saved: backend.newLink(next), holds: [] };
+        linkRun = run2;
+        void run2.saved.then(
+          async () => {
+            for (let n = -1; n !== run2.holds.length; ) {
+              n = run2.holds.length;
+              await Promise.all(run2.holds);
+            }
+            linkRun = void 0;
+            setToken(next);
+          },
+          () => {
+            linkRun = void 0;
+          }
+        );
+      }
+      const run = linkRun;
+      run.holds.push(
+        run.saved.then(
+          async () => {
+            const seen = client?.poll?.seenMs;
+            reply(true, `${base}/?token=${run.next}`);
+            for (let until = Date.now() + 3e3; client?.poll && client.poll.seenMs === seen && clients.get(clientId) === client && Date.now() < until; )
+              await new Promise((done) => setTimeout(done, 50));
+          },
+          (e) => {
+            log(`new-link: ${e.message}`);
+            reply(false, `Could not make a new link: ${e.message}`);
+          }
+        )
+      );
       return;
     } else if (EDITOR_ONLY.has(m.type)) return log(`${m.type}: only an editor can do that; ignored`);
     if (m.type === "get-task" || m.type === "get-part") return backend.send({ op: "webview", surface: "panel", message: { ...m, tab: clientId }, web: true });
@@ -574,7 +615,8 @@ async function startWebFront(backend, o) {
     const origin = header(req, "origin");
     if (origin !== void 0 && origin.toLowerCase() !== (tunneled ? `https://${tunnel}` : `http://${host}`)) return "wrong Origin";
     if (req.method === "POST" && origin === void 0) return "a POST with no Origin";
-    if (header(req, "sec-fetch-site") === "cross-site") return "cross-site";
+    const pageOpen = req.method === "GET" && (url2.pathname === "/" || url2.pathname === "/index.html") && header(req, "sec-fetch-mode") === "navigate" && header(req, "sec-fetch-dest") === "document";
+    if (header(req, "sec-fetch-site") === "cross-site" && !pageOpen) return "cross-site";
     const given = url2.searchParams.get("token") ?? cookie(req, cookieName());
     if (given === void 0) return "no token";
     if (!sameText(given, token)) return "wrong token";
@@ -626,7 +668,7 @@ async function startWebFront(backend, o) {
         const rest = url2.searchParams.toString();
         return send(res, 302, "", void 0, {
           location: `${url2.pathname}${rest ? `?${rest}` : ""}`,
-          "set-cookie": `${cookieName()}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`
+          "set-cookie": `${cookieName()}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/`
         });
       }
       const nonce = randomBytes(16).toString("base64");
@@ -636,7 +678,7 @@ async function startWebFront(backend, o) {
       const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
       return send(res, 200, html, "text/html; charset=utf-8", {
         "content-security-policy": csp,
-        "set-cookie": `${cookieName()}=${token}; HttpOnly;${tunneled ? " Secure;" : ""} SameSite=Strict; Path=/`
+        "set-cookie": `${cookieName()}=${token}; HttpOnly;${tunneled ? " Secure;" : ""} SameSite=Lax; Path=/`
       });
     }
     if (req.method === "GET" && url2.pathname.startsWith("/webview/")) {
@@ -734,7 +776,7 @@ async function startWebFront(backend, o) {
         return send(res, 400, "not JSON\n");
       }
       if (!m || typeof m !== "object" || Array.isArray(m) || typeof m.type !== "string") return send(res, 400, "not a message\n");
-      fromPage(clientId, clients.get(clientId), m);
+      fromPage(clientId, clients.get(clientId), m, tunneled ? `https://${tunnel}` : `http://${(header(req, "host") ?? "").toLowerCase()}`);
       return send(res, 204, "");
     }
     if (req.method === "GET" && url2.pathname === "/report-page") {
@@ -818,7 +860,28 @@ async function startWebFront(backend, o) {
   const setTunnel = (host) => {
     tunnel = host?.toLowerCase();
   };
-  return { url: url("127.0.0.1"), urls, setTunnel, port, token, address, tabs: () => clients.size, close };
+  const setToken = (next) => {
+    if (next === token) return;
+    token = next;
+    for (const c of clients.values()) end(c);
+    clients.clear();
+    tabsChanged();
+  };
+  return {
+    get url() {
+      return url("127.0.0.1");
+    },
+    urls,
+    setTunnel,
+    port,
+    get token() {
+      return token;
+    },
+    setToken,
+    address,
+    tabs: () => clients.size,
+    close
+  };
 }
 
 // ../web/web-tunnel.ts
@@ -1082,6 +1145,53 @@ async function writeWebSettings(file, set) {
 `);
   await rename2(tmp, file);
 }
+var webLinkFile = (root) => join2(root, ".symcc", "web-link.json");
+var goodToken = (t) => typeof t === "string" && /^[A-Za-z0-9_-]{16,256}$/.test(t);
+var goodPort = (p) => typeof p === "number" && Number.isInteger(p) && p > 0 && p < 65536;
+async function readWebLink(root) {
+  try {
+    const j = JSON.parse(await readFile3(webLinkFile(root), "utf8"));
+    return { ...goodToken(j.token) ? { token: j.token } : {}, ...goodPort(j.port) ? { port: j.port } : {} };
+  } catch {
+    return {};
+  }
+}
+async function writeWebLink(root, link) {
+  const file = webLinkFile(root);
+  mkdirSync(dirname2(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    await writeFile2(tmp, `${JSON.stringify(link)}
+`, { mode: 384 });
+    await chmod(tmp, 384);
+    await rename2(tmp, file);
+  } catch (e) {
+    await unlink(tmp).catch(() => {
+    });
+    throw e;
+  }
+}
+async function newWebLink(root) {
+  const real = await realpath2(resolve2(root));
+  const link = { ...await readWebLink(real), token: newToken() };
+  await writeWebLink(real, link);
+  return link;
+}
+async function portAnswers(port) {
+  const at = (host) => new Promise((done) => {
+    const s = connect({ host, port });
+    const end = (yes) => {
+      clearTimeout(timer);
+      s.destroy();
+      done(yes);
+    };
+    const timer = setTimeout(() => end(false), 500);
+    s.once("connect", () => end(true));
+    s.once("error", () => end(false));
+  });
+  return (await Promise.all([at("127.0.0.1"), at("::1")])).some(Boolean);
+}
+var LINK_CHECK_MS = 1e3;
 var linkLine = (u) => /^https:\/\/[a-z0-9-]+\.trycloudflare\.com\//.test(u) ? `  ${u} ${TUNNEL_MARK}` : `  ${u}`;
 function startLines(root, web) {
   const urls = web.urls();
@@ -1201,30 +1311,70 @@ async function startWebServer(o) {
       log
     }
   );
-  const front = await startWebFront(
-    {
-      state: () => engine.state,
-      send: (line) => engine.send(line),
-      onEvent: (on) => void listeners.add(on),
-      editorInfo,
-      restart: () => engine.restart(),
-      setting: changeSetting,
-      openFile,
-      readFile: projectText,
-      reportPage: reportPageIn(root)
-    },
-    {
-      page,
-      webview,
-      ...o.port !== void 0 ? { port: o.port } : {},
-      ...o.local !== void 0 ? { local: o.local } : {},
-      ...o.network ? { network: o.network } : {},
-      ...o.token !== void 0 ? { token: o.token } : {},
-      // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
-      notified: join2(root, ".symcc", "notified.json"),
-      log
+  const backend = {
+    state: () => engine.state,
+    send: (line) => engine.send(line),
+    onEvent: (on) => void listeners.add(on),
+    editorInfo,
+    restart: () => engine.restart(),
+    setting: changeSetting,
+    openFile,
+    readFile: projectText,
+    reportPage: reportPageIn(root),
+    // T-2103: the page's New link: saved first (a failure keeps the old one), then the front closes every tab
+    newLink: async (t) => {
+      gone.add(known);
+      known = t;
+      await writeWebLink(root, { ...await readWebLink(root), token: t, port: front.port });
+      log(`a new link was made on the board; phones with the old link lose access: ${linkAt(t)}`);
+      setTimeout(() => o.onLinks?.(), 0);
     }
-  );
+  };
+  const frontOptions = (port, token2) => ({
+    page,
+    webview,
+    ...port !== void 0 ? { port } : {},
+    ...o.local !== void 0 ? { local: o.local } : {},
+    ...o.network ? { network: o.network } : {},
+    ...token2 !== void 0 ? { token: token2 } : {},
+    // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
+    notified: join2(root, ".symcc", "notified.json"),
+    log
+  });
+  const saved = o.port === void 0 || o.token === void 0 ? await readWebLink(root) : {};
+  const token = o.token ?? saved.token ?? newToken();
+  let known = token;
+  const gone = /* @__PURE__ */ new Set();
+  const linkAt = (t) => `http://127.0.0.1:${front.port}/?token=${t}`;
+  const savedPort = o.port === void 0 ? saved.port : void 0;
+  let front;
+  const heard = new Set(listeners);
+  try {
+    if (savedPort !== void 0 && await portAnswers(savedPort)) throw Object.assign(new Error(`port ${savedPort} is in use`), { code: "EADDRINUSE" });
+    front = await startWebFront(backend, frontOptions(o.port ?? savedPort, token));
+  } catch (e) {
+    if (savedPort === void 0 || e?.code !== "EADDRINUSE") throw e;
+    for (const l of [...listeners]) if (!heard.has(l)) listeners.delete(l);
+    front = await startWebFront(backend, frontOptions(0, token));
+    log(`port ${savedPort} (this project's saved one) is busy, so the link changed: ${front.url}`);
+  }
+  if (o.token === void 0 || o.port === void 0) {
+    const keep = { ...saved, ...o.token === void 0 ? { token } : {}, ...o.port === void 0 ? { port: front.port } : {} };
+    if (keep.token !== saved.token || keep.port !== saved.port)
+      await writeWebLink(root, keep).catch((e) => log(`couldn't save the link in ${webLinkFile(root)}: ${e.message}`));
+  }
+  let closed;
+  const linkCheck = o.token === void 0 ? setInterval(() => {
+    void readWebLink(root).then((l) => {
+      if (!l.token || l.token === known || gone.has(l.token) || closed) return;
+      gone.add(known);
+      known = l.token;
+      front.setToken(l.token);
+      log(`the link was changed (serve-web --new-link); phones with the old link lose access: ${front.url}`);
+      o.onLinks?.();
+    });
+  }, o.linkCheckMs ?? LINK_CHECK_MS) : void 0;
+  linkCheck?.unref?.();
   engine.start();
   const wanted = o.tunnel === true || await readTunnelSetting(settingsFile);
   const notes = [];
@@ -1252,14 +1402,27 @@ async function startWebServer(o) {
   }
   const warning = () => [...front.address !== "127.0.0.1" ? [LAN_WARNING] : [], ...notes].join(" ");
   if (o.open) (o.opener ?? openInBrowser)(front.url, log);
-  let closed;
   const close = () => closed ??= (async () => {
+    if (linkCheck) clearInterval(linkCheck);
     await tunnel?.stop();
     await front.close();
     await engine.stop();
     await saving;
   })();
-  return { url: front.url, urls: front.urls, port: front.port, token: front.token, address: front.address, warning, ...tunnel ? { tunnel } : {}, close };
+  return {
+    get url() {
+      return front.url;
+    },
+    urls: front.urls,
+    port: front.port,
+    get token() {
+      return front.token;
+    },
+    address: front.address,
+    warning,
+    ...tunnel ? { tunnel } : {},
+    close
+  };
 }
 function startupError(e, o) {
   const err = e ?? {};
@@ -1268,7 +1431,7 @@ function startupError(e, o) {
   if (err.code === "EADDRINUSE") return `symcc web: port ${typeof err.port === "number" ? err.port : o.port ?? 0} is in use; pick another --port, or 0 for any free port`;
   return `symcc web: ${typeof err.message === "string" ? err.message : String(e)}`;
 }
-var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--tunnel] [--open] [--set-tunnel on|off] [--background] [serve options]";
+var USAGE = "usage: node editor/serve-web.mjs (or bun src/hosts/web/serve-web.ts) [--root <project>] [--port <n>] [--local] [--node <node>] [--symcc <folder>] [--settings <file>] [--owner-pid <pid>] [--owner-check-ms <ms>] [--tunnel] [--open] [--set-tunnel on|off] [--new-link] [--background] [serve options]";
 function parseArgs(argv, cwd = process.cwd()) {
   const o = { root: "", args: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -1291,6 +1454,7 @@ function parseArgs(argv, cwd = process.cwd()) {
     else if (a === "--owner-check-ms") o.ownerCheckMs = Number(value());
     else if (a === "--tunnel") o.tunnel = true;
     else if (a === "--open") o.open = true;
+    else if (a === "--new-link") o.newLink = true;
     else if (a === "--set-tunnel") {
       const v = value();
       if (v !== "on" && v !== "off") return "symcc web: --set-tunnel takes on or off";
@@ -1429,6 +1593,20 @@ if (isMain()) {
 `);
     process.exit(0);
   }
+  if (o.newLink) {
+    try {
+      const link = await newWebLink(o.root);
+      const where = link.port ? `http://127.0.0.1:${link.port}/?token=${link.token}` : `?token=${link.token} (the port comes at the board's first start)`;
+      process.stdout.write(`symcc web: a new link: ${where}
+Phones with the old link lose access; a running board takes it within a second.
+`);
+      process.exit(0);
+    } catch (e) {
+      process.stderr.write(`${startupError(e, o)}
+`);
+      process.exit(2);
+    }
+  }
   if (o.background) {
     let r;
     try {
@@ -1484,10 +1662,13 @@ export {
   defaultSettingsFile,
   linkLine,
   machineNetwork,
+  newWebLink,
   openInBrowser,
   parseArgs,
   parseWebInfo,
   pidAlive,
+  portAnswers,
+  readWebLink,
   readWebSettings,
   removeWebInfo,
   splitHost,
@@ -1496,6 +1677,8 @@ export {
   startWebServer,
   startupError,
   watchOwner,
+  webLinkFile,
   writeWebInfo,
+  writeWebLink,
   writeWebSettings
 };

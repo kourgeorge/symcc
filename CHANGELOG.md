@@ -2,6 +2,35 @@
 
 When a set of user-facing changes is ready to release, bump the version in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` and add an entry here. Before a release, rerun `bun scripts/site-stats.ts` and commit `website/data/symcc-stats.json`: it feeds the "Built with symcc" numbers on the website.
 
+## 0.8.1 (2026-12-28)
+
+The board's data shape stays 4; nothing is migrated.
+
+### Added
+- Web board: the same link and token for a project every time it starts (kept in `.symcc/web-link.json`), with a "New link" button that makes a new token and closes the tabs on the old one (T-2103).
+- After a merge-test failure on a test other tasks failed too, symcc runs the task's merge tests again instead of starting a new worker try (T-1871).
+
+### Changed
+- A granted file or git request keeps the same try (no new try number), and a hand-back that asked starts no debrief (T-2111). The same worker session then carries on, in Claude Code, OpenCode and VS Code/Cursor; a failed follow-up puts the waiting task back as it was, so Allow still grants (T-2112). A refused request starts a new try once the task is changed (T-2123).
+- Claude Code and OpenCode panels: Memory is its own tab (key m), off the Live tab (T-2110). On a narrow Claude Code panel the tab row shows only the key letters ([l] [t] [s] …) (T-2115).
+- VS Code/Cursor and the web board:
+  - Folds: on the Tasks tab Dependencies starts closed, on the Now tab Running starts open (T-2095); the Now tab's section titles and folds are lighter (T-2098).
+  - Question choices: one compact column of full-width rows everywhere a question shows, with the "Or type your own answer…" field last (T-2096).
+  - The task page's way to the merge shows once, in Progress; the other boards call that row Stages (T-2097).
+  - Settings: each category is a fold, the first one open (T-2107), and each test set is its own fold (T-2108).
+  - Chat: the lead's answers have a colored left rule and symcc's updates are quieter (T-2114).
+  - The Tasks tab icon is a checklist (T-2106); every Back button looks like the session page's (T-2119).
+  - On a phone: Dependencies chips on the task page are smaller (T-2116), and a running task's stage track on the Now tab goes on its own line under the title (T-2124).
+  - Web board: "reconnecting…" is told apart from "no connection" (T-2118).
+- The webview's App.tsx is split into a shell, chrome.tsx and screens.tsx (internal, T-2101).
+
+### Fixed
+- VS Code chat: typing no longer lags; a key redraws only the input box (T-2120).
+- Web board: opening the link from another app no longer says "forbidden" (T-2105).
+- The owner's answer to a lead question on a task page is no longer lost (T-2122).
+- Checker: a Problems block wins over a trailing "OK" (T-2100).
+- Image check: a timed-out check's container is removed on every host (T-2102).
+
 ## 0.8.0 (2026-12-28)
 
 The board's data shape stays 4; nothing is migrated.
