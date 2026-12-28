@@ -90,16 +90,24 @@ test('T-2043: on a phone a slim header and a bottom tab bar; Now is a page of it
   expect(rule(phone, '.phone-head-name > *')).toContain('flex: none')
   for (const want of ['flex: 0 1000 auto', 'text-overflow: ellipsis']) expect(rule(phone, '.phone-head-name > .phone-head-branch')).toContain(want)
   for (const sel of ['.phone-head', '.tabbar']) expect(`${sel}: ${offPhone(read('styles.css')).includes(sel)}`).toBe(`${sel}: false`)
-  for (const file of ['now.css', 'chat.css', 'styles.css', 'now.tsx', 'App.tsx'])
+  for (const file of ['now.css', 'chat.css', 'styles.css', 'now.tsx', 'App.tsx', 'chrome.tsx', 'screens.tsx'])
     for (const sel of ['now-bar', 'now-scrim', 'now-drawer', 'NowBar', 'nowSummary']) expect(`${file} ${sel}: ${read(file).includes(sel)}`).toBe(`${file} ${sel}: false`)
 })
 
 test('T-2043: the phone tabs reuse the board page words, with no second copy of page names', () => {
-  const app = read('App.tsx')
+  const app = read('chrome.tsx')
   expect(app).toContain("const MORE: { page: Page; icon: string; word: string }[] = [tabOf('trees'), tabOf('memory'), ...ASIDE]")
   for (const tab of ['now', 'board', 'scouts']) expect(app).toContain(`{ ...tabOf('${tab}'), tab: `)
   for (const word of ["'Worktrees'", "'Memory'", "'Settings'", "'How symcc works'", "'Tasks'", "'Scouts'"]) expect(`${word}: ${app.split(word).length - 1}`).toBe(`${word}: 1`)
   expect(read('sidebar.tsx')).toContain('...TAB_PAGES, ...ASIDE')
+})
+
+test('T-2101: App.tsx, chrome.tsx and screens.tsx import one way: the new files take only types from App, screens nothing from chrome', () => {
+  const imports = (file: string) => [...read(file).matchAll(/^import (type )?[^\n]* from '\.\/(\w[\w-]*)'$/gm)].map(m => `${m[1] ? 'type ' : ''}${m[2]}`)
+  for (const file of ['chrome.tsx', 'screens.tsx']) expect(imports(file).filter(i => i.endsWith('App'))).toEqual(['type App'])
+  expect(imports('screens.tsx').filter(i => i.endsWith('chrome'))).toEqual([])
+  expect(imports('chrome.tsx')).toContain('screens')
+  for (const file of ['chrome', 'screens']) expect(imports('App.tsx')).toContain(file)
 })
 
 test('T-2018: outside the phone query the Now pane keeps its layout: beside the chat, or above it in 28vh under 720px', () => {
@@ -538,6 +546,41 @@ test.skipIf(!existsSync(CHROME))('T-2048: on a touch phone a running lane shows 
   try {
     for (const width of [320, 375, 480]) expect(`${width}px touch: ${await look(width, true)}`).toBe(`${width}px touch: ${JSON.stringify({ W: width, scrollW: width, steps: 3, shown: 0, rows: 3, tracks: 3 })}`)
     for (const [width, touch] of [[375, false], [1280, false], [1280, true]] as const) expect(`${width}px ${touch ? 'touch' : 'mouse'}: ${await look(width, touch)}`).toBe(`${width}px ${touch ? 'touch' : 'mouse'}: ${JSON.stringify({ W: width, scrollW: width, steps: 3, shown: 3, rows: 3, tracks: 3 })}`)
+  } finally {
+    await page.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 60000)
+
+test.skipIf(!existsSync(CHROME))("T-2124: in a narrow Now pane a running lane's track is a line of its own under the title, its dots still under the header's names; a wide one keeps them on one line", async () => {
+  const { markup } = await drawLanes()
+  const { LaneHeader } = await loadWebview<{ LaneHeader: (p: Record<string, unknown>) => Renderable }>('now-lanes.tsx')
+  const view = panelView({ ...emptyBoard(), tasks: [] } as never, { project: 'p', dir: '/tmp/p', nowMs: Date.now() })
+  const head = html(LaneHeader({ stages: view.stages, columns: view.laneColumns }))
+  const board = `<div class="lanes-board">${head}${markup.replace('class="rows lanes"', 'class="rows lanes-running"')}</div>`
+  const dir = mkdtempSync(join(tmpdir(), 'symcc-lanetrack-'))
+  const file = join(dir, 'lanes.html')
+  writeFileSync(file, `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${read('styles.css')}\n${read('now.css')}\n${read('timeline.css')}</style></head><body><div class="now"><aside class="now-views"><div class="views">${board}</div></aside></div></body></html>`)
+  const page = await chromePage()
+  // per lane: is the track below the title, does the title get the row's width, and how far its dots are from the header's cells
+  const SEEN = `JSON.stringify({ scrollW: document.documentElement.scrollWidth, lanes: [...document.querySelectorAll('.lanes-running .lane .row')].map(row => {
+    const t = row.querySelector('.title').getBoundingClientRect(), k = row.querySelector('.lane-track').getBoundingClientRect()
+    const mid = r => r.left + r.width / 2
+    const heads = [...document.querySelectorAll('.lane-head-cell')].map(e => mid(e.getBoundingClientRect()))
+    const dots = [...row.querySelectorAll('.lane-track > .track-stop')].map(e => mid(e.getBoundingClientRect()))
+    return { under: k.top >= t.bottom - 1, wide: t.right > k.left, off: Math.round(Math.max(...dots.map((d, i) => Math.abs(d - heads[i])))) }
+  }) })`
+  const look = async (width: number, touch: boolean) => {
+    await page.cdp('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: false })
+    await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 })
+    await page.cdp('Page.navigate', { url: `file://${file}` })
+    await pause(500)
+    return JSON.stringify(await page.run<object>(SEEN))
+  }
+  const want = (width: number, under: boolean) => JSON.stringify({ scrollW: width, lanes: [0, 1, 2].map(() => ({ under, wide: under, off: 0 })) })
+  try {
+    for (const [width, touch] of [[320, true], [375, true], [480, true], [560, false]] as const) expect(`${width}px: ${await look(width, touch)}`).toBe(`${width}px: ${want(width, true)}`)
+    for (const [width, touch] of [[720, false], [1280, false]] as const) expect(`${width}px: ${await look(width, touch)}`).toBe(`${width}px: ${want(width, false)}`)
   } finally {
     await page.close()
     rmSync(dir, { recursive: true, force: true })

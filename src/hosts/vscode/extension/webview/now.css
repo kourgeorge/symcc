@@ -552,6 +552,21 @@ vscode-collapsible.view > [slot='decorations'] {
   line-height: 1;
   color: var(--run);
 }
+/* T-2124: in a narrow Now pane (a phone, a thin sidebar) a running lane's stage track goes on its own line under its
+   title, so the title gets the row's whole width; the track stays right-aligned, ending where the header's names end
+   (timeline.css's .lane-head-end), so its dots stay under the header's stage names */
+@container lanes (max-width: 600px) {
+  .lanes-running .row-line > .row:has(> .lane-track) {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .lanes-running .row-line > .row > .lane-track {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: flex-end;
+    padding-right: calc(6px + var(--lane-end));
+  }
+}
 .lane.merged .row > .codicon {
   color: var(--good);
 }
