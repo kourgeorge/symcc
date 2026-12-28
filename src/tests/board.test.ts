@@ -3740,10 +3740,10 @@ test('T-581: a row in a check step or the merge line shows one icon in place of 
   const [b0] = addTask(emptyBoard(), { origin: W, title: 'Fix it' }, fresh)
   const b = { ...b0, tasks: [{ ...b0.tasks[0]!, status: 'doing' as const, note: 'running the tests', runs: ran, live: { checking: { step: 'testing' as const, at: fresh } }, }] }
   const page = core.detailRows(b.tasks[0]!, { roles: [], all: b.tasks, when: () => '', nowMs: now })
-  // the header's state line names the state, the step and the time (T-751); the Steps row the way to the merge
+  // the header's state line names the state, the step and the time (T-751); the Stages row the way to the merge
   expect(headState(b.tasks[0]!, now).text).toBe('▶ doing · test · ⏱ 9m')
   expect(page.some(r => r.label === 'Status')).toBe(false)
-  expect(page.find(r => r.label === 'Steps')!.segs.map(g => g.text).join('')).toContain('● test')
+  expect(page.find(r => r.label === 'Stages')!.segs.map(g => g.text).join('')).toContain('● test')
   // the lead's text board: the icon as the mark, the word kept for the lead
   expect(boardText(b, now).split('\n').find(l => l.startsWith('T-1'))).toContain('T-1   ⊛ doing   test · Fix it')
 })
@@ -3821,12 +3821,12 @@ test('T-587: the task page badge and Status row name the step a task is in; the 
   const segs = core.stageSegs(core.taskStage(inStep('checker'), now, on)!)
   expect(segs.find(g => g.text === '● checker')).toMatchObject({ bold: true, color: 'ide' })
   expect(segs.find(g => g.text === 'merge')!.color).toBe('inactive')
-  // on the task page: the header's state line names the state and the step (T-751), Steps is the first Details row
+  // on the task page: the header's state line names the state and the step (T-751), Stages is the first Details row
   const [b0] = addTask(emptyBoard(), { origin: W, title: 'Fix it' }, fresh)
   const t = { ...b0.tasks[0]!, ...inStep('checker', 'a checker agent is trying to break it before it merges') }
   const page = core.detailRows(t, { roles: [], all: [t], when: () => '', nowMs: now, board: on })
   expect(headState(t, now).text).toBe('▶ doing · checker · ⏱ 9m')
-  expect(page[0]!.label).toBe('Steps')
+  expect(page[0]!.label).toBe('Stages')
   expect(page[0]!.segs.map(g => g.text).join('')).toBe('worker ✓ → prep ✓ → ● checker → queue → test → merge')
 })
 
@@ -3840,7 +3840,7 @@ test('T-647: the task page\'s Status row shows the state with its time ("▶ doi
   const rows = (x: Partial<core.BoardTask>) => {
     const t = { ...base, ...x } as SymccTask
     const page = core.detailRows(t, { roles: [], all: [t], when: () => '', nowMs: now, board: { mode: 'review' } })
-    return { status: headState(t, now), stage: page.find(r => r.label === 'Steps')?.segs.map(g => g.text).join('') ?? null }
+    return { status: headState(t, now), stage: page.find(r => r.label === 'Stages')?.segs.map(g => g.text).join('') ?? null }
   }
   // a doing task in the test step: the state on Status, the step on Stage; the page's badge keeps the step
   const testing = rows({ status: 'doing', attempts: 1, runs: ran, live: { checking: { step: 'testing', at: fresh } }, })

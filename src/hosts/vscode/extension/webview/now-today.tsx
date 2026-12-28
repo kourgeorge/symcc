@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { PanelNow, PanelToday, PanelTodayChart, PanelTodayRange, PanelTodayShare } from '../../protocol'
 import { Segs, segsText, WHO_COLOR } from './now-segs'
-import { Collapsible } from './ui'
+import { Section } from './section'
 
 /**
  * T-1786: the Tokens row's stacked bar: one part per who (lead, workers, checkers, scouts), as wide as its share of the
@@ -75,30 +75,6 @@ export function HoursChart({ chart }: { chart: PanelTodayChart }) {
  * results, the tokens and who spent them, agent time and cost, per task (first try, tries), the hours and the past days.
  */
 /**
- * Native listeners for the range choices on a Collapsible's header (slot "decorations"). vscode-collapsible stops every
- * native click on that slot, so React's onClick (handled at the root) never sees it, and Enter on the header folds the
- * section. So: a native click picks the range of the button it hit; click and keydown stop here, before the header.
- */
-export function rangeHeaderRef(pick: (range: PanelTodayRange) => void) {
-  return (el: HTMLElement | null) => {
-    if (!el) return
-    const click = (e: Event) => {
-      e.stopPropagation()
-      const button = (e.target as Element | null)?.closest?.('button[data-range]')
-      const range = button?.getAttribute('data-range')
-      if (range) pick(range as PanelTodayRange)
-    }
-    const key = (e: Event) => e.stopPropagation()
-    el.addEventListener('click', click)
-    el.addEventListener('keydown', key)
-    return () => {
-      el.removeEventListener('click', click)
-      el.removeEventListener('keydown', key)
-    }
-  }
-}
-
-/**
  * T-1790: the value of Today's Now row (T-1897: Today's first row, as the terminal's ▍Today starts with "Now:"), Claude
  * Code's Now line without the mode (the title bar's mode menu shows it): "agents 1/3 busy · ⌕ gaps-bot 4m · next: simplify
  * in 40m". The scout part is a button to the Scouts page.
@@ -127,19 +103,21 @@ export function TodayView({ today, now, onScouts, stacked = false, range: kept, 
   const setRange = onRange ?? setOwn
   if (!today?.length) return null
   const shown = today.find(x => x.range === range) ?? today[0]!
+  const ranges = (
+    // on the title row, right-aligned (shown folded too); beside the fold toggle, not in it, so a click here never folds
+    <span className="today-ranges" role="group" aria-label="Range">
+      {today.map((x, i) => (
+        <span key={x.range}>
+          {i ? <span className="dim">· </span> : null}
+          <button type="button" className="link" data-range={x.range} aria-pressed={x.range === shown.range} style={x.range === shown.range ? { fontWeight: 600 } : undefined} onClick={() => setRange(x.range)}>
+            {x.label}
+          </button>
+        </span>
+      ))}
+    </span>
+  )
   return (
-    <Collapsible heading={shown.name} open={!stacked} className="view is-today">
-      {/* on the header row, right-aligned (shown folded too); a click or key here must not fold the section (rangeHeaderRef) */}
-      <span slot="decorations" className="today-ranges" role="group" aria-label="Range" ref={rangeHeaderRef(setRange)}>
-        {today.map((x, i) => (
-          <span key={x.range}>
-            {i ? <span className="dim">· </span> : null}
-            <button type="button" className="link" data-range={x.range} aria-pressed={x.range === shown.range} style={x.range === shown.range ? { fontWeight: 600 } : undefined}>
-              {x.label}
-            </button>
-          </span>
-        ))}
-      </span>
+    <Section heading={shown.name} open={!stacked} className="is-today" aside={ranges}>
       <dl className="today-rows" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 8, rowGap: 2, margin: 0, padding: '0 12px 8px 16px', fontSize: 12 }}>
         {shown.rows.map(r =>
           r.key === 'gap' ? (
@@ -163,6 +141,6 @@ export function TodayView({ today, now, onScouts, stacked = false, range: kept, 
           ),
         )}
       </dl>
-    </Collapsible>
+    </Section>
   )
 }

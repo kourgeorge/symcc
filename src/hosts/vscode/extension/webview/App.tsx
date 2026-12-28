@@ -10,7 +10,7 @@ import type { AgentChoice, BoardPage, ChatItem, EngineState, LeadSettings, Model
 import type { ExtensionToWebview } from '../../contract'
 import { LEAD_AGENT, addStep, appendStep } from '../../steps'
 import { ask, boundClient, boundTo, getDraft, getSelectedTask, getTimelineOpen, getWebviewState, onMessage, patchWebviewState, setDraft, setSelectedTask, setTimelineOpen, tell, webBoard } from './bridge'
-import { DEVICE_SOUND_LABEL, boundBadge, boundClosed, boundHelp, boundSet } from '../../../web/web-words'
+import { BOUND_RETRY, DEVICE_SOUND_LABEL, boundBadge, boundClosed, boundHelp, boundReconnecting, boundSet } from '../../../web/web-words'
 import { browserStore, deviceSoundOn, setDeviceSound } from '../../../web/web-notice'
 import { useDismiss } from './use-dismiss'
 import { GuidePage } from './guide'
@@ -138,7 +138,7 @@ export function NoticeLine({ notice }: { notice: Notice | null }) {
 /** The tabs' pages, with the icon the sidebar's Go to and the phone's bottom bar show for each. */
 export const PAGES: { page: TabPage; icon: string; word: string }[] = [
   { page: 'now', icon: 'pulse', word: 'Now' },
-  { page: 'board', icon: 'project', word: 'Tasks' },
+  { page: 'board', icon: 'checklist', word: 'Tasks' },
   { page: 'trees', icon: 'repo-forked', word: 'Worktrees' },
   { page: 'scouts', icon: 'telescope', word: 'Scouts' },
   { page: 'memory', icon: 'book', word: 'Memory' },
@@ -169,6 +169,38 @@ const PHONE_TABS: { tab: PhoneTab; icon: string; word: string }[] = [
 const MORE: { page: Page; icon: string; word: string }[] = [tabOf('trees'), tabOf('memory'), ...ASIDE]
 const phoneTab = (page: Page, nowPane: boolean): PhoneTab => (page === 'now' ? (nowPane ? 'now' : 'chat') : page === 'board' || page === 'scouts' ? page : 'more')
 
+/** How long after the last key the composer's draft is written to the webview state store. */
+export const DRAFT_SAVE_MS = 300
+
+/**
+ * T-2120: the composer's unsent draft, kept out of App's state so a key redraws only the composer. `change` keeps the
+ * text and writes it `ms` after the last change; `flush` writes a waiting one at once; `current` is the latest text
+ * (a waiting one, else the store's), for a composer that mounts again.
+ */
+export function draftSaver(write: (text: string) => void, read: () => string, ms = DRAFT_SAVE_MS) {
+  let waiting: string | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const flush = () => {
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+    if (waiting === null) return
+    const text = waiting
+    waiting = null
+    write(text)
+  }
+  return {
+    change: (text: string) => {
+      waiting = text
+      if (timer !== undefined) clearTimeout(timer)
+      timer = setTimeout(flush, ms)
+    },
+    flush,
+    current: (): string => waiting ?? read(),
+  }
+}
+
+const drafts = draftSaver(text => setDraft(text), () => getDraft())
+
 type LoadedSession = {
   agent: string
   steps: PanelStep[]
@@ -183,7 +215,6 @@ export function App() {
   const [tab, setTab] = useState<TabPage>('now')
   const [focus, setFocus] = useState<Focus | null>(null)
   const [section, setSection] = useState<string | undefined>()
-  const [draft, setDraftState] = useState<string>(() => getDraft())
   const [, setSelectedTaskState] = useState<string | null>(() => getSelectedTask())
   const [timelineOpen, setTimelineOpenState] = useState<boolean | null>(() => getTimelineOpen())
   const [activeSession, setActiveSession] = useState<SessionRequest | null>(null)
@@ -207,9 +238,21 @@ export function App() {
   const activeAgentRef = useRef<string | null>(null)
   activeAgentRef.current = activeSession?.agent ?? null
 
-  const onDraftChange = useCallback((text: string) => {
-    setDraftState(text)
-    setDraft(text)
+  // T-2120: a key only keeps the draft (written to the store soon after); a tab switch, a hidden page or leaving writes it now
+  const onDraftChange = drafts.change
+  useEffect(() => drafts.flush(), [page, tab, nowPane])
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return drafts.flush
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') drafts.flush()
+    }
+    window.addEventListener('pagehide', drafts.flush)
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      window.removeEventListener('pagehide', drafts.flush)
+      document.removeEventListener('visibilitychange', hidden)
+      drafts.flush()
+    }
   }, [])
   const onSelectTask = useCallback((id: string) => {
     setSelectedTaskState(id)
@@ -354,7 +397,7 @@ export function App() {
         lead={lead}
         ready={engine.state === 'ready'}
         focus={focus}
-        draft={draft}
+        draft={drafts.current()}
         onDraftChange={onDraftChange}
         onSelectTask={onSelectTask}
         timelineOpen={timelineOpen}
@@ -393,7 +436,8 @@ export function App() {
   usePartsOpen(view, sessionView ? [] : (PAGE_PARTS[page] ?? []))
 
   const bound = boundTo()
-  // T-1987: page.html says this once the stream of a page bound to VS Code's chat drops
+  // T-1987: page.html says this once the stream of a page bound to VS Code's chat drops (T-2118: 'starting' while it
+  // reconnects, 'stopped' once there is no connection)
   const closed = !!bound && engine.state !== 'ready' && engine.text === boundClosed(boundClient())
   return (
     <div className="app">
@@ -404,7 +448,7 @@ export function App() {
         </p>
       )}
       {closed ? (
-        <BoundClosed />
+        <BoundClosed reconnecting={engine.state === 'starting'} />
       ) : engine.state !== 'ready' && !view ? (
         <EngineScreen engine={engine} />
       ) : view && !view.on ? (
@@ -921,12 +965,28 @@ export function NetworkCard({ problem, onSay, web = webBoard }: { problem: Netwo
   )
 }
 
-/** T-1987: a page bound to VS Code's chat whose VS Code closed: no board and no Start again, as nothing here serves one. */
-export function BoundClosed() {
+/**
+ * T-1987: a page bound to VS Code's chat that can't reach it: no board and no Start again, as nothing here serves one.
+ * T-2118: while page.html still tries (`reconnecting`) it says so calmly; past its grace period it says there is no
+ * connection, with Try again (page.html's window.symccReconnect; it keeps trying by itself too).
+ */
+export function BoundClosed({ reconnecting = false }: { reconnecting?: boolean }) {
+  if (reconnecting)
+    return (
+      <section className="welcome" role="status" aria-busy="true">
+        <Mark size={40} />
+        <p className="dim">
+          <Icon name="loading" /> {boundReconnecting(boundClient())}
+        </p>
+      </section>
+    )
   return (
     <section className="welcome" role="alert">
       <Mark size={40} />
       <p>{boundClosed(boundClient())}</p>
+      <Button icon="debug-restart" onClick={() => (globalThis as { symccReconnect?: () => void }).symccReconnect?.()}>
+        {BOUND_RETRY}
+      </Button>
     </section>
   )
 }

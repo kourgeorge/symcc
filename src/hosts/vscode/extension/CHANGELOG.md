@@ -8,6 +8,8 @@
   Needs you, the pinned question dock), with the "Or type your own answer…" field and Send as the last row, shown
   right away. The dock grows up to half the screen, keeps the question on top and the answer field below, and
   scrolls only its choices (T-2096).
+- **Task page**: the way to the merge shows once, in Progress; Details no longer repeat it as a row. The other
+  boards name that row **Stages** (it was Steps) (T-2097).
 
 ## 0.8.0
 
