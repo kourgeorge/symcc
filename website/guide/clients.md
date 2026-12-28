@@ -688,7 +688,7 @@ addresses (such as `http://192.168.1.5:8123/?token=…`). On a phone on the same
 working. If another program holds that port, the board takes a free one, saves it and logs one line that the
 link changed. A fixed `--port` (or a token you give) is used instead of the saved one.
 
-To shut out a phone that has the link, press **New link** in the board's network card (or the phone's ⋯
+To shut out a phone that has the link, press **New link** in the board's Settings › Web board (or the phone's ⋯
 menu), or run `serve-web --new-link`: it makes a new token on the same port and saves it, and every page with
 the old link loses access. Open the newly printed link.
 

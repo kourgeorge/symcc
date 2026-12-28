@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from 'react'
 import { SCOUT_PAUSE_LABEL, scoutCronError, scoutCronOf, scoutSettingLabel, scoutSettingValue, scoutSettingsFor, type ScoutSettingId } from '../../../../engine/core/scout-settings'
 import type { PanelScout, PanelSettingGroup, PanelView } from '../../protocol'
-import { ask, tell } from './bridge'
+import { ask, boundTo, tell } from './bridge'
+import { NewLink } from './screens'
 import { FileButton, Icon } from './parts'
 import { Button, Textarea, valueOf } from './ui'
 import { MACHINE, SOURCES, SAFETY, same, plural, domId, Ctx, useSaid, useRestartSaid, useSent, SaidLine, Confirm, updateWords, Item, Select, Check, NumberField, TextLine, ListEdit, BoardItem, useMachine, MachineItem, agentName, agentOptions, effectiveWorkerAgents, modelOptions, useAgentModels, editable, editorSettings } from './settings-controls'
@@ -380,6 +381,12 @@ export function WebBoardPart({ ctx }: { ctx: Ctx }) {
     return (
       <Item id="web-board" label="Web board" wide>
         <p className="set-note">This page is the web board.</p>
+        {!boundTo() && (
+          <>
+            <p className="set-note">Makes a new address; phones with the old one lose access.</p>
+            <NewLink onSay={ctx.onSay} />
+          </>
+        )}
       </Item>
     )
   if (!board) return null

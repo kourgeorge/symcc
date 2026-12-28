@@ -2987,6 +2987,29 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       expect(renderToHtml(await advanced(oldExtension))).not.toContain('settings-web-board')
     })
 
+    test('T-2137: the unbound web board on a laptop has New link in Settings › Web board, with no network problem; a bound one has none', async () => {
+      await loadChat()
+      const item = (html: string) => html.slice(html.indexOf('settings-web-board'), html.indexOf('settings-machine-proxy'))
+      for (const webBoard of [undefined, { on: false }]) {
+        const tree = await advanced({ ...web, ...(webBoard ? { webBoard } : {}) })
+        expect(item(renderToHtml(tree))).toContain('New link<')
+        expect(renderToHtml(tree)).toContain('Makes a new address; phones with the old one lose access.')
+        askCalls.length = 0
+        ;(labelled(tree, 'New link')!.props.onClick as () => void)()
+        expect(askCalls).toEqual([])
+      }
+      boundFolder = 'proj'
+      try {
+        const html = renderToHtml(await advanced(web))
+        expect(html).toContain('This page is the web board.')
+        expect(html).not.toContain('New link')
+      } finally {
+        boundFolder = undefined
+      }
+      // VS Code's own panel is unchanged
+      expect(renderToHtml(await advanced({ ...vscode, webBoard: on(1) }))).not.toContain('New link')
+    })
+
     test('the search finds it', async () => {
       await loadChat()
       const { partsOf } = await import('../extension/webview/settings')
