@@ -138,7 +138,7 @@ export function NoticeLine({ notice }: { notice: Notice | null }) {
 /** The tabs' pages, with the icon the sidebar's Go to and the phone's bottom bar show for each. */
 export const PAGES: { page: TabPage; icon: string; word: string }[] = [
   { page: 'now', icon: 'pulse', word: 'Now' },
-  { page: 'board', icon: 'project', word: 'Tasks' },
+  { page: 'board', icon: 'checklist', word: 'Tasks' },
   { page: 'trees', icon: 'repo-forked', word: 'Worktrees' },
   { page: 'scouts', icon: 'telescope', word: 'Scouts' },
   { page: 'memory', icon: 'book', word: 'Memory' },
