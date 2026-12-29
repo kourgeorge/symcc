@@ -1,5 +1,6 @@
 import type { SymccScout, SymccTask, SymccTokens } from '../../types'
-import { type ViewScout, orgMemDroppedNews, orgMemEditPart, orgMemUnreadNews, readOrgMemChanges } from '../core/scouts'
+import type { ViewScout } from '../core/scouts'
+import { orgMemDroppedNews, orgMemEditPart, orgMemUnreadNews, readOrgMemChanges } from '../core/org-mem-changes'
 import type { OrgMemNote } from '../core/org-mem'
 import { type ScoutDef, BUILT_IN_SCOUTS_DIR, mergeScouts, parseScout, modeOf, OPEN, scoutPrompt, recentClosed, scoutAgentName, scoutDescription, parseScoutMemory, lastRunOf, scoutMemoryText, scoutPausedText, everyText, SCOUT_REPORT_CHARS, scoutLeadMessage, scoutWhyNot, scoutFile, scoutProjectsError, scoutProjectTable, onDemand, onNotReady, SCOUT_RETRY_MS, inPlan, addScoutRun, keepScoutUsage, safeScoutFile, SCOUT_FILE_NAME, scoutFileNameError, type ScoutRunRecord, parseScoutRuns, scoutRunsText, addScoutRunRecord, scoutRunsFile, scoutRunReportFile, isScoutRunReport, scoutRunOutcome, scoutRunTasks, linkScoutRunTask, countFindings, reportText, parseScoutUsage, scoutResultsLine } from '../board'
 import { publish, refreshStatus, drivesHere } from './lead'
