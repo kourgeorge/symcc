@@ -146,7 +146,7 @@ export async function runCommand(host: Host, command: string, args: string, how:
     await refreshFresh(host)
     if (S.fresh) return say(notSetUpAnswer(S.N.name))
     // /<name>-web (T-1829): starts the web board for this project (or answers the running one's URLs); stop stops it
-    if (cmd.kind === 'web') return say(await webBoardCommand(host, cmd.args).catch((err: Error) => `Could not run the web board: ${err.message}`))
+    if (cmd.kind === 'web') return say(await webBoardCommand(host, cmd.args, web).catch((err: Error) => `Could not run the web board: ${err.message}`))
     // /<name>-stats: a read-only text report (see statsText); it changes nothing on the board.
     if (cmd.kind === 'stats') return say(await statsText(host, cmd.args, undefined, false, opens, web).catch((err: Error) => `Could not build the stats: ${err.message}`))
     // /<name>-doctor (T-676): checks .<name>/ and git; cleans up only with "fix" (all) or "fix <id> ..." (those)

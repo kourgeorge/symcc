@@ -350,7 +350,7 @@ function bind(host: Host): string | Promise<string> {
  * Tunnel), which the web board keeps in its own settings file; serve-web --set-tunnel sets it and answers the line to
  * say (with the warning the first time it is turned on).
  */
-async function setTunnel(host: Host, on: boolean): Promise<string> {
+async function setTunnel(host: Host, on: boolean, web: boolean): Promise<string> {
   const s = await webStart(host)
   const by = `${webCommandLine(s)} --set-tunnel ${on ? 'on' : 'off'}`
   if (!(await host.fs.exists(s.script))) return `Could not change the setting from here (${s.script} is missing). Run this in a terminal:\n  ${by}`
@@ -359,7 +359,7 @@ async function setTunnel(host: Host, on: boolean): Promise<string> {
     .catch((e: unknown) => ({ exitCode: 127, stdout: '', stderr: (e as Error)?.message ?? String(e) }))
   if (r.exitCode !== 0) return `Could not change the setting from here (${lastLine(r.stderr) || lastLine(r.stdout) || `exit ${r.exitCode}`}). Run this in a terminal:\n  ${by}`
   const said = r.stdout.trim()
-  const later = (await running(host)) ? ` The running web board keeps its links; /${S.N.name}-web stop, then /${S.N.name}-web, starts it with the new setting.` : ''
+  const later = (await running(host)) ? ` The running web board keeps its links; ${web ? 'on the computer, ' : ''}/${S.N.name}-web stop, then /${S.N.name}-web, starts it with the new setting.` : ''
   return `${said || `The link from anywhere is ${on ? 'on' : 'off'}.`}${later}`
 }
 
@@ -369,11 +369,11 @@ const usage = () =>
   `Usage: /${S.N.name}-web [keep|stop|bind|--tunnel|tunnel on|off]: /${S.N.name}-web starts the web board for this project (or shows the running one's URLs) and it stops when this session ends; /${S.N.name}-web keep keeps it running after that; /${S.N.name}-web stop stops it; /${S.N.name}-web bind shows this same chat on the web instead, where the client can; /${S.N.name}-web tunnel on|off sets whether each start also makes a link from anywhere (a Cloudflare Quick Tunnel, no account); --tunnel makes one for this start.`
 
 /** /<name>-web [keep|stop|bind|--tunnel|tunnel on|off]: the answer (see the top of this file). One call at a time, so two quick calls start one board. */
-export async function webBoardCommand(host: Host, args: string): Promise<string> {
+export async function webBoardCommand(host: Host, args: string, web = false): Promise<string> {
   const words = args.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (words[0] === 'tunnel') {
     if (words.length !== 2 || (words[1] !== 'on' && words[1] !== 'off')) return usage()
-    return setTunnel(host, words[1] === 'on')
+    return setTunnel(host, words[1] === 'on', web)
   }
   // T-2027: --tunnel (alone or with keep) starts the board with the link from anywhere this time
   const tunnel = words.includes('--tunnel')

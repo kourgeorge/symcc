@@ -580,6 +580,16 @@ test('T-2042: /symcc-web tunnel on|off with a web board running says the running
   expect(w.starts.length).toBe(1)
 })
 
+test('T-2156: /symcc-web tunnel off typed on a web tab, with a board running, says to stop it on the computer; off the web it does not', async () => {
+  const w = world()
+  await web(w)
+  const said = (await runCommand(w.host, 'symcc-web', 'tunnel off', { web: true }))!.text
+  expect(said).toContain('The running web board keeps its links; on the computer, /symcc-web stop, then /symcc-web, starts it with the new setting.')
+  expect(await web(w, 'tunnel on')).not.toContain('on the computer')
+  expect(w.starts.length).toBe(1)
+  expect(w.kills).toEqual([])
+})
+
 test('T-2027: /symcc-web --tunnel (and keep --tunnel) starts with --tunnel and shows the Cloudflare link last, marked; a plain start passes none', async () => {
   const w = world()
   const plain = await web(w)
