@@ -363,3 +363,51 @@ test('only the undo log save failing still tells the lead the applied changes an
   expect(told).toContain("skipped: undo log couldn't be saved: org-mem's undo log: read-only file system")
   expect(w.files.has(UNDO)).toBe(false)
 })
+
+// T-2157: an undo log that can't be read is never written over (its ids would start again at u1), and the lead is told
+for (const [how, bad] of [['is not JSON', '{not json'], ['is not a list', '{"id":"u1"}']] as const) {
+  test(`an undo log that ${how} stops a scout's org-mem changes, is left as it is, and undo says it can't be read`, async () => {
+    const w = world({ keeper: EDITOR })
+    w.files.set(UNDO, bad)
+    const { told } = await runToEnd(w, 'keeper', 'Drop it.\n\norg-mem changes:\n- remove #1\n')
+    expect(memLines(w)).toEqual(NOTES)
+    expect(w.files.get(UNDO)).toBe(bad)
+    expect(w.files.get(details(N1))).toBe('The spec was src/hosts/vscode/old.spec.ts.\n')
+    expect(told).toContain("skipped: all 1 (.symcc/org-mem-undo.json can't be read: ")
+    expect(told).toContain('fix or delete it)')
+    for (const which of ['u1', undefined]) {
+      const said = await orgMemTool(w.host, { action: 'undo', which })
+      expect(said).toContain("undo log .symcc/org-mem-undo.json can't be read")
+      expect(said).not.toContain('No change')
+    }
+    expect(w.files.get(UNDO)).toBe(bad)
+  })
+}
+
+test("an undo log that can't be read (a read error, not a missing file) is not written over", async () => {
+  const w = world({ keeper: EDITOR })
+  w.files.set(UNDO, '[]')
+  const read = w.host.fs.read
+  w.host.fs.read = async (p: string) => {
+    if (p === UNDO) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+    return read(p)
+  }
+  const { told } = await runToEnd(w, 'keeper', 'Drop it.\n\norg-mem changes:\n- remove #1\n')
+  expect(memLines(w)).toEqual(NOTES)
+  expect(w.files.get(UNDO)).toBe('[]')
+  expect(told).toContain("all 1 (.symcc/org-mem-undo.json can't be read: EACCES")
+})
+
+test("with no undo log (ENOENT) a scout's change is applied and u1 is made", async () => {
+  const w = world({ keeper: EDITOR })
+  const read = w.host.fs.read
+  w.host.fs.read = async (p: string) => {
+    if (p === UNDO) throw Object.assign(new Error(`ENOENT: no such file, open '${p}'`), { code: 'ENOENT' })
+    return read(p)
+  }
+  expect(w.files.has(UNDO)).toBe(false)
+  const { told } = await runToEnd(w, 'keeper', 'Drop it.\n\norg-mem changes:\n- remove #1\n')
+  expect(memLines(w)).toEqual([N2, N3, N4])
+  expect(told).toContain('[undo u1]')
+  expect((JSON.parse(w.files.get(UNDO)!) as { id: string }[]).map(e => e.id)).toEqual(['u1'])
+})

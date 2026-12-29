@@ -99,7 +99,9 @@ org-mem changes:
   change is kept, with the old line and its details, in `.symcc/org-mem-undo.json` (the last 100).
   The lead's `orgmem` tool with action `undo` and `which` "u2" puts that old line back in its
   place, with its details; `undo` without `which` lists the changes it can still undo. Ask the
-  lead: "undo the scout's org-mem change u2".
+  lead: "undo the scout's org-mem change u2". If `.symcc/org-mem-undo.json` can't be read (not
+  JSON, not a list, or a read error), scouts change nothing and `undo` refuses until you fix or
+  delete it; the file is never written over.
 - A scout without `orgmem: edit` changes nothing in org-mem, whatever its report says.
 
 ## Who gets which notes
