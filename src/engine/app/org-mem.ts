@@ -343,6 +343,7 @@ const quote = (t: string) => `"${t.length > 100 ? `${t.slice(0, 99)}…` : t}"`
 /**
  * T-2153: the number a removed note `e` goes back at: right after the note `e.after` names (first when it is empty).
  * When that note was replaced since by a change still in the log (not undone), it goes after the new text; when
+ * that note is itself still removed (an open remove), it follows that remove's `after` instead (T-2155); when
  * it can't be found, or `e` has no `after` (an older entry), at `e.n`.
  */
 function undoPlace(e: OrgMemUndo, notes: readonly OrgMemNote[], log: readonly OrgMemUndo[]): number {
@@ -355,8 +356,15 @@ function undoPlace(e: OrgMemUndo, notes: readonly OrgMemNote[], log: readonly Or
     const hit = notes.find(x => x.text === want)
     if (hit) return hit.n + 1
     const r = log.find(x => x.action === 'replace' && !x.undone && x.text === want && x.now)
-    if (!r) break
-    want = r.now!
+    if (r) {
+      want = r.now!
+      continue
+    }
+    // T-2155: the note it followed is itself still removed: go where that one would go
+    const gone = log.find(x => x.action === 'remove' && !x.undone && x !== e && x.text === want)
+    if (!gone || gone.after === undefined) break
+    if (!gone.after) return 1
+    want = gone.after
   }
   return e.n
 }

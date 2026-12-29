@@ -148,6 +148,20 @@ for (const order of [['u1', 'u2', 'u3'], ['u1', 'u3', 'u2'], ['u2', 'u3', 'u1'],
   })
 }
 
+// T-2155: a note whose earlier neighbour is still removed goes back where that neighbour would go
+const N5 = '- 2026-12-05 [tests] Give slow host tests a set timeout.'
+for (const order of [['u1', 'u3', 'u2'], ['u3', 'u1', 'u2'], ['u2', 'u1', 'u3']]) {
+  test(`undo of three removed neighbours in the order ${order.join(', ')} gives back all five notes in order`, async () => {
+    const w = world({ keeper: EDITOR })
+    const five = [...NOTES, N5]
+    w.files.set(MEM, `${five.join('\n')}\n`)
+    await runToEnd(w, 'keeper', 'Three are gone.\n\norg-mem changes:\n- remove #2\n- remove #3\n- remove #4\n')
+    expect(memLines(w)).toEqual([N1, N5])
+    for (const id of order) expect(await orgMemTool(w.host, { action: 'undo', which: id })).toContain(`Undid ${id}`)
+    expect(memLines(w)).toEqual(five)
+  })
+}
+
 test('undo of two removed neighbours, oldest first, keeps their order', async () => {
   const w = world({ keeper: EDITOR })
   await runToEnd(w, 'keeper', 'Both are gone.\n\norg-mem changes:\n- remove #1\n- remove #2\n')
