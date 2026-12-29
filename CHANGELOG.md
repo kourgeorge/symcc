@@ -31,7 +31,7 @@ The board's data shape stays 4; nothing is migrated.
 
 ### Changed
 - A granted file or git request keeps the same try (no new try number), and a hand-back that asked starts no debrief (T-2111). The same worker session then carries on, in Claude Code, OpenCode and VS Code/Cursor; a failed follow-up puts the waiting task back as it was, so Allow still grants (T-2112). A refused request starts a new try once the task is changed (T-2123).
-- Claude Code and OpenCode panels: Memory is its own tab (key m), off the Live tab (T-2110). On a narrow Claude Code panel the tab row shows only the key letters ([l] [t] [s] …) (T-2115).
+- Claude Code and OpenCode panels: Memory is its own tab (key y), off the Live tab (T-2110). On a narrow Claude Code panel the tab row shows only the key letters ([l] [t] [s] …) (T-2115).
 - VS Code/Cursor and the web board:
   - Folds: on the Tasks tab Dependencies starts closed, on the Now tab Running starts open (T-2095); the Now tab's section titles and folds are lighter (T-2098).
   - Question choices: one compact column of full-width rows everywhere a question shows, with the "Or type your own answer…" field last (T-2096).

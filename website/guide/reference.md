@@ -115,8 +115,8 @@ scouts can't edit files. See [approval before merge](tasks.md#approval-before-me
 ## The board panel and its keys
 
 The board panel shows every task, scout and setting in one place. `/symcc` opens it. Keys: `a` approve, `x` reject or drop, `d` show changes,
-`p` pause, `u` resume, `r` retry, `e` run now, `m` switch approve merge / auto merge, `t` / `s` / `c` the Tasks,
-Scouts and Settings tabs. **Ctrl+T** shows running workers. More in the
+`p` pause, `u` resume, `r` retry, `e` run now, `m` switch approve merge / auto merge, `l` / `t` / `s` / `y` / `c` the Live, Tasks,
+Scouts, Memory and Settings tabs (on a task page `y` copies the task instead). **Ctrl+T** shows running workers. More in the
 [board](board.md#live-status-seeing-the-board) page.
 
 ## Commands

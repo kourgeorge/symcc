@@ -326,7 +326,7 @@ The board shows every task, what it is doing now and what it did. This page cove
   open on the computer that already plays.
 - Panel keys: `a` approve, `x` reject or drop, `d` changes, `p` pause, `u` resume,
   `r` retry, `m` switch approve merge / auto merge, `f` search the tasks, `n` needs review, `1`-`9` a try's worker report on the task
-  page (Enter on a line of ▍Runs: that agent's report), `k` / `j` the previous / next task or scout on its page, `t` / `l` / `s` / `c` switch views, `b` back.
+  page (Enter on a line of ▍Runs: that agent's report), `k` / `j` the previous / next task or scout on its page, `t` / `l` / `s` / `y` / `c` switch views (Tasks, Live, Scouts, Memory, Settings; on a task page `y` copies instead), `b` back.
 - Copy, `y` on the task page: puts the task on the clipboard as plain text (its title, status, role,
   where it came from, why, what to do with the notes and your answers, the files it may change,
   what it waits for and the latest worker report). A toast says `T-12 copied`, or why it
