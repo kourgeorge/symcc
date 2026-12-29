@@ -8853,6 +8853,28 @@ describe("T-2079: the lead's live turn keeps long tool text inside the chat colu
     expect(unescape(/class="fold-head"[^>]*title="([^"]*)"/.exec(html)?.[1] ?? '')).toBe(`bash: ${long}`)
   })
 
+  test('T-2159: the words sit in their own span, not behind the icon span', async () => {
+    const { LiveTurn } = await loadChat()
+    const html = renderToHtml(LiveTurn({ steps: [{ atMs: Date.now(), kind: 'tool', tool: 'bash', callId: 'b1', status: 'running', text: long }] }))
+    const head = /<button[^>]*class="fold-head"[^>]*>([\s\S]*?)<\/button>/.exec(html)?.[1] ?? ''
+    expect(head).toContain('codicon')
+    expect(/<span class="fold-words">([^<]*)<\/span>/.exec(head)?.[1]?.startsWith('bash: ')).toBe(true)
+  })
+
+  test('T-2159: on a phone the head shows at most 2 whole lines, then …, and grows to fit them', async () => {
+    const css = await webviewCss('chat.css')
+    const phone = css.slice(css.indexOf('@media (max-width: 480px) and (pointer: coarse)'))
+    const phoneBody = phone.slice(0, phone.indexOf('\n}\n'))
+    const words = rule(phoneBody, '.fold-words')
+    for (const want of ['display: -webkit-box', '-webkit-line-clamp: 2', '-webkit-box-orient: vertical', 'overflow: hidden', 'white-space: normal', 'overflow-wrap: anywhere']) expect(`phone words: ${words}`).toContain(want)
+    const head = rule(phoneBody, '.fold-head')
+    expect(head).toContain('min-height: 40px')
+    expect(/(^|[^-])height:\s*\d/.test(head)).toBe(false)
+    const line = Number(/line-height:\s*(\d+)px/.exec(words)?.[1])
+    const max = Number(/max-height:\s*(\d+)px/.exec(words)?.[1])
+    expect(max).toBe(2 * line)
+  })
+
   test('the turn, its folds and the working line can shrink; one-line heads clip, expanded steps wrap', async () => {
     const css = await webviewCss('chat.css')
     const box = /\.msg\.live,\s*\.turn-work,\s*\.fold \{([^}]*)\}/.exec(css)?.[1] ?? ''
@@ -8860,8 +8882,9 @@ describe("T-2079: the lead's live turn keeps long tool text inside the chat colu
     expect(box).toContain('max-width: 100%')
     const head = rule(css, '.fold-head')
     for (const want of ['min-width: 0', 'max-width: 100%', 'overflow: hidden']) expect(`.fold-head: ${head}`).toContain(want)
-    const words = rule(css, '.fold-head > span:first-of-type')
+    const words = rule(css, '.fold-words')
     for (const want of ['min-width: 0', 'overflow: hidden', 'text-overflow: ellipsis', 'white-space: nowrap', 'unicode-bidi: isolate']) expect(`head words: ${words}`).toContain(want)
+    expect(css).not.toContain('.fold-head > span:first-of-type')
     expect(rule(css, '.tool-steps li')).not.toContain('nowrap')
     const code = rule(css, '.tool-steps code')
     for (const want of ['min-width: 0', 'white-space: pre-wrap', 'overflow-wrap: anywhere', 'unicode-bidi: isolate']) expect(`step code: ${code}`).toContain(want)

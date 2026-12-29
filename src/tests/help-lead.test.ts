@@ -24,6 +24,12 @@ test('T-1580: the lead guide says to end a pull request with the symcc line, not
   expect(text).toContain('instead of the default "Generated with" line the coding tool adds')
 })
 
+test('T-2158: the lead guide says to search the board before adding a task, to avoid duplicates', () => {
+  const text = leadGuide()
+  const rule = `Keep tasks small; split big wishes. Before adding a task, search the board (${S.N.name} board search with the request's key words and since:1d, and the backlog); if a task already covers it, change that task or link to it with after instead of adding a duplicate.`
+  expect(text).toContain(rule)
+})
+
 test('T-765: the OpenCode lead help lists open_on_start, as its board opens by itself (T-756)', () => {
   // OpenCode's features (src/hosts/opencode/host.ts OPENCODE_FEATURES): no panel or band in the engine's sense
   const opencode = { ...ALL_FEATURES, panel: false, band: false, planMode: false, startQueue: false }

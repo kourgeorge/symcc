@@ -505,7 +505,7 @@
   font-size: 12px;
   cursor: pointer;
 }
-.fold-head > span:first-of-type {
+.fold-words {
   min-width: 0;
   unicode-bidi: isolate;
   overflow: hidden;
@@ -1255,8 +1255,24 @@ button.agent-btn:focus-visible {
   .composer-actions .composer-btn .codicon {
     font-size: 18px;
   }
+  /* T-2159: on a phone the head grows to fit at most 2 whole lines of words, then "…" */
   .fold-head {
     min-height: 40px;
+    height: auto;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    text-align: left;
+  }
+  .fold-words {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 16px;
+    max-height: 32px;
   }
   .md-code,
   .md-table {

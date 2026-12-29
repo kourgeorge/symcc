@@ -479,7 +479,7 @@ function Fold({ group, live, untilMs }: { group: StepGroup; live: boolean; until
     <div className={`fold${open ? ' open' : ''}${live ? ' live' : ''}`}>
       <button type="button" className="fold-head" aria-expanded={open} onClick={() => setOpen(o => !o)} title={words}>
         {live ? <Icon name="loading" /> : <Icon name={open ? 'chevron-down' : 'chevron-right'} />}
-        <span>{words}</span>
+        <span className="fold-words">{words}</span>
         {live && thought && took >= 1000 && <span className="dim">{duration(took)}</span>}
       </button>
       {open &&

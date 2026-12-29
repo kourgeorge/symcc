@@ -326,14 +326,30 @@ export type OrgMemUndo = { id: string; at: string; by: string; action: 'remove' 
 const UNDO_KEEP = 100
 const undoFile = () => `${S.N.dir}/org-mem-undo.json`
 
-async function readUndo(host: Host): Promise<OrgMemUndo[]> {
+/** T-2157: org-mem's undo log; `problem` says why a file that is there can't be read (not JSON, not a list, a read error), so it is never written over. */
+async function readUndo(host: Host): Promise<{ list: OrgMemUndo[]; problem?: string }> {
+  const file = path(undoFile())
+  let text: string
   try {
-    const x = JSON.parse(await host.fs.read(path(undoFile()))) as unknown
-    return Array.isArray(x) ? x.filter((e): e is OrgMemUndo => !!e && typeof e === 'object' && typeof (e as OrgMemUndo).id === 'string' && typeof (e as OrgMemUndo).line === 'string') : []
-  } catch {
-    return []
+    text = await host.fs.read(file)
+  } catch (e) {
+    // only a file that isn't there is an empty log: its code says so; an error without a code asks whether the file is there
+    const code = (e as { code?: unknown })?.code
+    const there = typeof code === 'string' && code ? code !== 'ENOENT' : await Promise.resolve().then(() => host.fs.exists(file)).catch(() => true)
+    return there ? { list: [], problem: readFailure(e) } : { list: [] }
   }
+  let x: unknown
+  try {
+    x = JSON.parse(text)
+  } catch (e) {
+    return { list: [], problem: `not JSON: ${String((e as Error)?.message ?? e).slice(0, 150)}` }
+  }
+  if (!Array.isArray(x)) return { list: [], problem: 'not a list' }
+  return { list: x.filter((e): e is OrgMemUndo => !!e && typeof e === 'object' && typeof (e as OrgMemUndo).id === 'string' && typeof (e as OrgMemUndo).line === 'string') }
 }
+
+/** T-2157: what is said when the undo log can't be read. */
+const undoUnreadable = (problem: string) => `${undoFile()} can't be read: ${problem}; fix or delete it`
 
 const saveUndo = (host: Host, list: readonly OrgMemUndo[]) => safeWrite(host, path(undoFile()), `${JSON.stringify(list.slice(-UNDO_KEEP), null, 1)}\n`, "org-mem's undo log")
 
@@ -371,7 +387,9 @@ function undoPlace(e: OrgMemUndo, notes: readonly OrgMemNote[], log: readonly Or
 
 /** The lead's orgmem action undo: puts back the change `which` (its id, e.g. "u3") names; without which, lists the changes it can undo. */
 async function undoChange(host: Host, guide: string | null, which: string | number | undefined, save: (text: string) => Promise<unknown>): Promise<string> {
-  const log = await readUndo(host)
+  const undo = await readUndo(host)
+  if (undo.problem) return `Not undone: the undo log ${undoUnreadable(undo.problem)} first.`
+  const log = undo.list
   const open = log.filter(e => !e.undone)
   const said = (e: OrgMemUndo) => `${e.id} (${e.by}, ${e.at.slice(0, 16).replace('T', ' ')}): ${e.action === 'remove' ? `removed ${quote(e.text)}` : `replaced ${quote(e.text)} → ${quote(e.now ?? '')}`}`
   if (which === undefined || !String(which).trim()) return open.length ? `Changes you can undo (orgmem action "undo" which "<id>"):\n${open.slice(-20).map(said).join('\n')}` : 'No org-mem changes to undo.'
@@ -429,7 +447,12 @@ export async function applyScoutOrgMemChanges(host: Host, by: string, atStart: r
       skipped.push(`all ${changes.length} (${file} can't be read: ${problem})`)
       return
     }
-    const log = await readUndo(host)
+    const undo = await readUndo(host)
+    if (undo.problem) {
+      skipped.push(`all ${changes.length} (${undoUnreadable(undo.problem)})`)
+      return
+    }
+    const log = undo.list
     let next = log.reduce((m, e) => Math.max(m, Number(/^u(\d+)$/.exec(e.id)?.[1] ?? 0)), 0)
     const date = now().slice(0, 10)
     const made: OrgMemUndo[] = []
