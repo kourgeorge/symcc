@@ -1237,8 +1237,23 @@ button.agent-btn:focus-visible {
     width: 32px;
     height: 32px;
   }
+  /* T-2149: Queue, Steer and Stop are equal icon-only rectangles on a phone; the title and aria-label keep the words */
+  .composer-actions {
+    gap: 6px;
+  }
   .composer-btn {
-    height: 32px;
+    width: 48px;
+    height: 40px;
+    padding: 0;
+  }
+  .composer-btn.composer-stop {
+    width: 48px;
+  }
+  .composer-btn-word {
+    display: none;
+  }
+  .composer-actions .composer-btn .codicon {
+    font-size: 18px;
   }
   .fold-head {
     min-height: 40px;

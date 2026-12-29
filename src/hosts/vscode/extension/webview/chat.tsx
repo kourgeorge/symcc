@@ -802,8 +802,8 @@ export function Composer({
                     title="Queue: send after the lead's turn ends (Alt+Enter)"
                     aria-label="Queue message"
                   >
-                    <Icon name="history" />
-                    <span>Queue</span>
+                    <Icon name="clock" />
+                    <span className="composer-btn-word">Queue</span>
                   </button>
                   <button
                     type="button"
@@ -814,8 +814,8 @@ export function Composer({
                     title="Steer: send into the lead's running turn (Enter)"
                     aria-label="Steer the lead"
                   >
-                    <Icon name="debug-step-into" />
-                    <span>Steer</span>
+                    <Icon name="send" />
+                    <span className="composer-btn-word">Steer</span>
                   </button>
                   <button
                     type="button"

@@ -2324,8 +2324,10 @@ describe('extension chat busy-state composer controls', () => {
     expect(html).not.toContain('data-action="send"')
     expect(html).toContain('Steer')
     expect(html).toContain('Queue')
-    expect(html).toContain('codicon-debug-step-into')
-    expect(html).toContain('codicon-history')
+    expect(html).toContain('codicon-send')
+    expect(html).toContain('codicon-clock')
+    expect(html).not.toContain('codicon-debug-step-into')
+    expect(html).not.toContain('codicon-history')
     expect(html).toContain('codicon-debug-stop')
     expect(html).toContain('Stop the lead (Esc)')
     expect(html).not.toContain('composer-hint')
@@ -2339,6 +2341,14 @@ describe('extension chat busy-state composer controls', () => {
     expect(steerBtn?.props.type).toBe('button')
     expect(queueBtn?.props.disabled).toBe(false)
     expect(steerBtn?.props.disabled).toBe(false)
+    // T-2149: Steer is the send icon (now), Queue the clock (later); each keeps its aria-label and title, the word sits in .composer-btn-word
+    const btnHtml = (b: typeof steerBtn) => renderToHtml(b as never)
+    expect(btnHtml(steerBtn)).toMatch(/aria-label="Steer the lead"[^]*codicon-send[^]*class="composer-btn-word">Steer</)
+    expect(btnHtml(queueBtn)).toMatch(/aria-label="Queue message"[^]*codicon-clock[^]*class="composer-btn-word">Queue</)
+    expect(`${steerBtn?.props.className} | ${queueBtn?.props.className}`).toBe('composer-btn primary | composer-btn secondary')
+    const chatCss = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/chat.css'), 'utf8')
+    const phoneCss = chatCss.slice(chatCss.indexOf('@media (max-width: 480px) and (pointer: coarse)'))
+    expect(/\n {2}\.composer-btn-word \{([^}]*)\}/.exec(phoneCss)?.[1] ?? '').toContain('display: none')
 
     // Clicking Stop sends lead-stop and keeps the owner's draft intact
     ;(stopBtn!.props.onClick as () => void)()

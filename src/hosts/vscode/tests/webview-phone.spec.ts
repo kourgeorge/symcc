@@ -150,8 +150,13 @@ test('T-2019: on a phone the message box is compact, its text 14px, with no Lead
   // T-2043: no copy button on the lead's answers on a phone; elsewhere it stays
   expect(rule(phone, '.msg.lead .msg-foot')).toContain('display: none')
   expect(offPhone(read('chat.css'))).not.toContain('.msg.lead .msg-foot')
-  const sizes = [px(phone, '.composer-input', 'min-height'), px(phone, '.composer-bar', 'min-height'), px(phone, '.chip', 'height'), px(phone, '.send', 'height'), px(phone, '.send', 'width'), px(phone, '.composer-btn', 'height'), px(phone, '.composer-bar .icon-btn', 'height')]
-  expect(sizes).toEqual([32, 32, 32, 32, 32, 32, 32])
+  const sizes = [px(phone, '.composer-input', 'min-height'), px(phone, '.composer-bar', 'min-height'), px(phone, '.chip', 'height'), px(phone, '.send', 'height'), px(phone, '.send', 'width'), px(phone, '.composer-bar .icon-btn', 'height')]
+  expect(sizes).toEqual([32, 32, 32, 32, 32, 32])
+  // T-2149: Queue, Steer and Stop are equal icon-only rectangles, a little wider than tall, at least 40px tall
+  const [btnW, btnH, stopW] = [px(phone, '.composer-btn', 'width'), px(phone, '.composer-btn', 'height'), px(phone, '.composer-btn.composer-stop', 'width')]
+  expect(`${btnW > btnH} ${btnH >= 40} ${stopW === btnW}`).toBe('true true true')
+  expect(rule(phone, '.composer-btn-word')).toContain('display: none')
+  expect(offPhone(read('chat.css'))).not.toContain('.composer-btn-word')
   expect(px(phone, '.composer', 'padding') < 4).toBe(true)
   const page = readFileSync(join(extension, '..', '..', 'web', 'page.html'), 'utf8')
   expect(/<meta name="viewport" content="[^"]*maximum-scale=1[^"]*">/.test(page)).toBe(true)
