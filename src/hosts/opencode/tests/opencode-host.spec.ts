@@ -18,7 +18,7 @@ import { test, expect } from 'bun:test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chmod, mkdtemp, mkdir, readFile, lstat, readdir, realpath, rm, writeFile } from 'node:fs/promises'
-import { addTask, emptyBoard, patchTask, find, withAgentStart, workerIdOf, tryTokens, blockedEditText, parseLead, whoDrives, leadText as symccLeadText, LEAD_STALE_MS } from '../../../engine/board'
+import { addTask, emptyBoard, patchTask, find, withAgentStart, workerIdOf, tryTokens, blockedEditText, parseLead, whoDrives, leadText as symccLeadText, LEAD_STALE_MS, scoutRunsFile } from '../../../engine/board'
 import { claimLead } from '../../../engine/app/lead'
 import { answerOnBoard } from '../../../engine/app/questions'
 import { answerCommand } from '../../../engine/app/answer'
@@ -284,6 +284,21 @@ async function project() {
   await writeFile(`${main}/.symcc/board.json`, JSON.stringify(board))
   const link = base.startsWith('/private/tmp/') ? main.slice('/private'.length) : main
   return { base, main, wt, link, done: () => rm(base, { recursive: true, force: true }) }
+}
+
+/**
+ * (T-2154) Every built-in scout (the plugin's src/scouts/) as if its last run ended a day less 30 minutes ago, so its
+ * next run is ~30 minutes away. One that never ran is due a minute after the copy's start: on a busy machine a test
+ * outlasted that minute and the scout's start made an agent session (and changed the "next:" line) mid-test.
+ */
+async function builtinScoutsRan(main: string) {
+  const ended = new Date(Date.now() - (24 * 60 - 30) * 60_000).toISOString()
+  for (const f of await readdir(join(import.meta.dir, '../../../scouts'))) {
+    if (!f.endsWith('.md')) continue
+    const runs = `${main}/${scoutRunsFile(f.slice(0, -3), S.N.name)}`
+    await mkdir(runs.slice(0, runs.lastIndexOf('/')), { recursive: true })
+    await writeFile(runs, JSON.stringify({ runs: [{ started: null, ended, outcome: 'nothing', findings: 0 }] }))
+  }
 }
 
 /** An engine that only records what each copy asked of it. */
@@ -1352,15 +1367,20 @@ test('two main copies: updates the engine copy kept before the lead was known st
 test('every lead tool and ask_owner is added as a normal tool (codemode false) with its schema, and runs symcc\'s toolCall; a scout\'s add and a worker\'s lead tool are refused', async () => {
   reset()
   const p = await project()
+  await builtinScoutsRan(p.main)
   try {
     // (T-515) ses_old's ended try is kept on T-2's runs, as the engine keeps every ended try's agent (T-479): the
     // board names it as T-2's agent only until the engine starts T-2's new worker on its own, which on a busy machine
     // came before the stopped-agent check below (the call was then let through as the lead's).
     // (T-1939) T-2 waits in the backlog and the task added below goes there too, so the pump starts no worker for
     // either: each start made a git worktree, which took most of this test's time and timed it out on a loaded machine
+    // (T-2154) T-1 waits in the backlog too: the start's claim sent project()'s "doing" T-1 (its session gone) back to
+    // "todo" ("restarted after the app was reopened"), and the pump started its worker again; on a busy machine that
+    // start won the race with the change below that gives T-1 to ses_w2, and made a worker session
     const at = '2026-11-18T00:00:00.000Z'
     const b0 = JSON.parse(await readFile(`${p.main}/.symcc/board.json`, 'utf8'))
-    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify(patchTask(b0, 'T-2', { status: 'backlog', runs: [{ started: at, ended: at, agents: [{ id: 'ses_old', kind: 'worker' as const, started: at, ended: at }] }] }, at)))
+    const b1 = patchTask(b0, 'T-1', { status: 'backlog', live: undefined }, at)
+    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify(patchTask(b1, 'T-2', { status: 'backlog', runs: [{ started: at, ended: at, agents: [{ id: 'ses_old', kind: 'worker' as const, started: at, ended: at }] }] }, at)))
     const f = fakeSessions()
     let host: Host | undefined
     const plugin = symccServer({ engine: SYMCC_ENGINE, host: o => (host = opencodeHost(o)), hostOptions: { say: () => undefined, sessionId: 'opencode-tools' } })
@@ -1397,7 +1417,12 @@ test('every lead tool and ask_owner is added as a normal tool (codemode false) w
     expect('ok' in (await call('symcc_board', 'ses_scout'))).toBe(true)
     expect('ok' in (await call('symcc_stats', 'ses_scout'))).toBe(true)
     // T-895: a scout may list the scouts (action list, with or without a name); any other action is refused
-    expect(await call('symcc_scouts', 'ses_scout', { action: 'list' })).toEqual({ ok: ((await toolCall(host!, 'symcc_scouts', undefined, { action: 'list' })) as { result: string }).result })
+    // (T-2154) each list says "next run: in 4m" from the real clock, and on a busy machine the two calls fell on either
+    // side of a minute ("in 4m" against "in 5m"): the times are left out of the comparison
+    const noTimes = (r: unknown) => JSON.parse(JSON.stringify(r).replace(/(next|last) run: (in [^·"\\]+|[^·"\\:]+ ago)/g, '$1 run: (time)'))
+    const scoutList = await call('symcc_scouts', 'ses_scout', { action: 'list' })
+    expect(JSON.stringify(scoutList)).toContain('next run: in ')
+    expect(noTimes(scoutList)).toEqual(noTimes({ ok: ((await toolCall(host!, 'symcc_scouts', undefined, { action: 'list' })) as { result: string }).result }))
     expect('ok' in (await call('symcc_scouts', 'ses_scout', { action: 'list', name: 'tests' }))).toBe(true)
     for (const action of ['add', 'edit', 'remove', 'run']) {
       const input = { action, name: 'tests', every_minutes: 5, prompt: 'x' }
@@ -1407,7 +1432,7 @@ test('every lead tool and ask_owner is added as a normal tool (codemode false) w
     checkerRuns.set('ses_chk', { task: 'T-1', worktree: p.wt, end: () => undefined })
     expect(await call('symcc_scouts', 'ses_chk', { action: 'list' })).toEqual({ refused: scoutToolRefusal('scouts', 'symcc', { action: 'list' }, 'checker') })
     checkerRuns.delete('ses_chk')
-    // a worker (ses_w2 runs T-1; the engine stopped the board's old ses_worker at its start) has only ask_owner:
+    // a worker (ses_w2 runs T-1 from here on) has only ask_owner:
     // a lead tool is refused, its question is taken
     // (T-515) through the engine's own one-at-a-time board write (change), not a plain file write: the add above makes
     // the engine start T-2's and T-3's workers, and on a busy machine their board write could land between a load
@@ -1743,6 +1768,7 @@ test("T-1423: a board answer for a TASK's question (answer, approve) closes the 
 test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI or web page, T-888) answers for the owner in a normal chat message the web page shows, a board panel press (PANEL_MARK) in a synthetic note that wakes nobody, /symcc is the text board, and the help has no Claude-panel lines', async () => {
   reset()
   const p = await project()
+  await builtinScoutsRan(p.main)
   try {
     const f = fakeSessions()
     let host: Host | undefined
