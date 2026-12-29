@@ -7,7 +7,7 @@ import { SCOUT_SOON_MS, SCOUT_SPREAD_MS, PAUSED_RECHECK_MS } from '../engine/app
 import { ran, entry, linkArgv } from './fakes'
 import type { ProcessRunResult } from 'claude-code'
 import { parseScout } from '../engine/board'
-import { parseOrgMemChanges } from '../engine/core/scouts'
+import { parseOrgMemChanges } from '../engine/core/org-mem-changes'
 
 const T0 = 1_800_000_000_000
 const EXAMPLES = ['backlog-review', 'big-files', 'bugs', 'deps', 'docs-check', 'gaps', 'ideabot', 'recent-changes', 'secrets', 'simplify', 'test-gaps']

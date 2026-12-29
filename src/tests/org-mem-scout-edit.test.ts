@@ -11,7 +11,7 @@ import { runScout, scoutFinished, scheduleScouts } from '../engine/app/scouts'
 import { orgMemTool } from '../engine/app/org-mem'
 import { orgMemDetailsFile, ORG_MEM_MAX_LINES } from '../engine/core/org-mem'
 import { type TurnEnd } from '../engine/app/limits'
-import { parseOrgMemChanges, readOrgMemChanges } from '../engine/core/scouts'
+import { parseOrgMemChanges, readOrgMemChanges } from '../engine/core/org-mem-changes'
 import { S, scoutState, scoutRuns, timers, leadQueue } from '../engine/app/state'
 import { fakeHost } from './fake-host'
 

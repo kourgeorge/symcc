@@ -6,7 +6,7 @@
 // "org-mem changes:" block (applyScoutOrgMemChanges; the lead can undo each one); the owner may delete notes on the org-mem page (its button is at the bottom of the Live tab) or edit the file by hand.
 import { orgMemForFiles, orgMemMoveFiles, orgMemSetFiles, orgMemTopicsFile, orgMemTopicsProblem, orgMemTopicsText, parseOrgMemTopics } from '../core/org-mem-topics'
 import { addSuggestions, cleanDetails, cleanTopic, deleteOrgMemNote, dropTaskIds, orgMemAdd, orgMemDetailsDir, orgMemDetailsFile, orgMemFile, orgMemForProjects, orgMemInsertLine, orgMemLines, orgMemList, orgMemNotes, orgMemPutLine, orgMemRemove, orgMemReplace, orgMemSection, orgMemSetTopic, orgMemStrayDetails, suggestedText, BAD_TOPIC, ORG_MEM_MAX_LINES, type OrgMemNewNote, type OrgMemNote, type OrgMemStrayDetails, type OrgMemTopicFiles } from '../core/org-mem'
-import type { ScoutOrgMemChange } from '../core/scouts'
+import type { ScoutOrgMemChange } from '../core/org-mem-changes'
 import { find, isFinished, type Board, type BoardTask } from '../core/board-file'
 import { patchTask } from '../core/task'
 import type { Host } from '../host'
