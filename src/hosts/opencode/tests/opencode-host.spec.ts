@@ -22,7 +22,7 @@ import { addTask, emptyBoard, patchTask, find, withAgentStart, workerIdOf, tryTo
 import { claimLead } from '../../../engine/app/lead'
 import { answerOnBoard } from '../../../engine/app/questions'
 import { answerCommand } from '../../../engine/app/answer'
-import { S, startS, timers, workers, stopped, boardAgents, starting, finishing, queuedWorkers, scoutRuns, checkerRuns, meanwhile, leadQueue } from '../../../engine/app/state'
+import { S, startS, timers, workers, stopped, boardAgents, starting, finishing, queuedWorkers, scoutRuns, checkerRuns, meanwhile, leadQueue, scoutState } from '../../../engine/app/state'
 import { resetStore, change, locked } from '../../../engine/app/store'
 import { stoppedText, unknownAgentText } from '../../../engine/app/ask'
 import { runCommand, nodeClock } from '../../node/host'
@@ -70,7 +70,9 @@ function reset() {
   for (const k of Object.keys(S)) delete (S as Record<string, unknown>)[k]
   Object.assign(S, startS())
   resetStore()
-  for (const m of [workers, scoutRuns, checkerRuns, queuedWorkers]) m.clear()
+  // (T-2160) scoutState too: scheduleScouts keeps a known scout's next_run, so an earlier test's (moved a day on when
+  // its "soon" timer fired on a busy machine) showed up in the next test's board as "next: org-mem-review in 23h 59m"
+  for (const m of [workers, scoutRuns, checkerRuns, queuedWorkers, scoutState]) m.clear()
   for (const s of [stopped, boardAgents, starting]) s.clear()
   // the lead's waiting update lines: a test checks they stay empty, so none may come from an earlier test
   leadQueue.length = 0
@@ -1766,6 +1768,10 @@ test("T-1423: a board answer for a TASK's question (answer, approve) closes the 
 }, TEST_MS)
 
 test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI or web page, T-888) answers for the owner in a normal chat message the web page shows, a board panel press (PANEL_MARK) in a synthetic note that wakes nobody, /symcc is the text board, and the help has no Claude-panel lines', async () => {
+  // (T-2160) what an earlier test that ran past its scouts' "soon" time leaves behind: org-mem-review ran a minute
+  // ago, next in a day; reset() must forget it, or the status's TODAY line below names that time
+  const ranAgo = Date.now() - 60_000
+  scoutState.set('org-mem-review', { name: 'org-mem-review', every_minutes: 1440, last_run: new Date(ranAgo).toISOString(), next_run: new Date(ranAgo + 1440 * 60_000).toISOString(), running: false, prompt: '' })
   reset()
   const p = await project()
   await builtinScoutsRan(p.main)
@@ -1860,7 +1866,7 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
     expect(statusSection(status, 'TASKS').some(l => /^   └─◇ T-4 Write the export  waits$/.test(l))).toBe(true)
     // T-938: TODAY's first row is "Now:" the mode line (this board is paused), then the figures; T-2014: every board
     // has the built-in scouts (the plugin's src/scouts/), so the next one to run is named there too
-    expect(/^ Now: ⏸ paused · agents 0\/3 busy · ⌕ next: org-mem-review in \d+m$/.test(statusSection(status, 'TODAY')[0]!)).toBe(true)
+    expect(statusSection(status, 'TODAY')[0]!).toMatch(/^ Now: ⏸ paused · agents 0\/3 busy · ⌕ next: org-mem-review in \d+m$/)
     expect(statusSection(status, 'TODAY')[1]!.split('Σ')[0]).toBe(statusTodayLines(statusBoard(t902), t902)[1]!.split('Σ')[0])
     await putBoard({ ...statusBoard(t902, true), mode: 'paused' })
     expect(statusHeadings((await run('symcc', 'status')).prompts.at(-1)!.text).includes('NEEDS YOU')).toBe(false)
