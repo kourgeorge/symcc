@@ -320,7 +320,7 @@ async function replaceNote(host: Host, old: string | null, which: string | numbe
 // ---------------- T-2143: org-mem changes an `orgmem: edit` scout makes itself, and their undo ----------------
 
 /** One change a scout made to org-mem, kept so the lead can undo it: the old line as written (`line`), its text and details; `now`: a replace's new text. */
-export type OrgMemUndo = { id: string; at: string; by: string; action: 'remove' | 'replace'; n: number; line: string; text: string; details?: string; now?: string; undone?: true }
+export type OrgMemUndo = { id: string; at: string; by: string; action: 'remove' | 'replace'; n: number; after?: string; line: string; text: string; details?: string; now?: string; undone?: true }
 
 /** How many changes the undo log keeps (the oldest go first). */
 const UNDO_KEEP = 100
@@ -340,6 +340,27 @@ const saveUndo = (host: Host, list: readonly OrgMemUndo[]) => safeWrite(host, pa
 /** A short quote of note text `t`. */
 const quote = (t: string) => `"${t.length > 100 ? `${t.slice(0, 99)}…` : t}"`
 
+/**
+ * T-2153: the number a removed note `e` goes back at: right after the note `e.after` names (first when it is empty).
+ * When that note was replaced since by a change still in the log (not undone), it goes after the new text; when
+ * it can't be found, or `e` has no `after` (an older entry), at `e.n`.
+ */
+function undoPlace(e: OrgMemUndo, notes: readonly OrgMemNote[], log: readonly OrgMemUndo[]): number {
+  if (e.after === undefined) return e.n
+  if (!e.after) return 1
+  let want = e.after
+  const seen = new Set<string>()
+  while (!seen.has(want)) {
+    seen.add(want)
+    const hit = notes.find(x => x.text === want)
+    if (hit) return hit.n + 1
+    const r = log.find(x => x.action === 'replace' && !x.undone && x.text === want && x.now)
+    if (!r) break
+    want = r.now!
+  }
+  return e.n
+}
+
 /** The lead's orgmem action undo: puts back the change `which` (its id, e.g. "u3") names; without which, lists the changes it can undo. */
 async function undoChange(host: Host, guide: string | null, which: string | number | undefined, save: (text: string) => Promise<unknown>): Promise<string> {
   const log = await readUndo(host)
@@ -356,7 +377,7 @@ async function undoChange(host: Host, guide: string | null, which: string | numb
   if (e.action === 'remove') {
     if (notes.some(x => x.text === e.text)) return `Not undone: "${e.text}" is already in org-mem.`
     if (notes.length >= ORG_MEM_MAX_LINES) return `Not undone: org-mem is full (${ORG_MEM_MAX_LINES} notes). Remove a note first.`
-    text = orgMemInsertLine(guide, e.n, e.line)
+    text = orgMemInsertLine(guide, undoPlace(e, notes, log), e.line)
   } else {
     const cur = notes.find(x => x.text === e.now)
     if (!cur) return `Not undone: the new note ${quote(e.now ?? '')} is no longer in org-mem (changed or removed since).`
@@ -437,7 +458,11 @@ export async function applyScoutOrgMemChanges(host: Host, by: string, atStart: r
             continue
           }
           guide = r.text
-          made.push({ id: `u${++next}`, at: now(), by, action: 'remove', n: cur.n, line, text: cur.text, ...(r.details ? { details: r.details } : {}) })
+          // T-2153: the note before it as org-mem was when the run began, so undo in any order puts it back in its place
+          const first = orgMemNotes(read.text)
+          const at = first.find(x => x.text === cur.text)?.n ?? 0
+          const after = at > 1 ? (first.find(x => x.n === at - 1)?.text ?? '') : ''
+          made.push({ id: `u${++next}`, at: now(), by, action: 'remove', n: cur.n, after, line, text: cur.text, ...(r.details ? { details: r.details } : {}) })
           applied.push(`removed #${c.n} ${quote(cur.text)} [undo u${next}]`)
         } else {
           if (r.why) {
