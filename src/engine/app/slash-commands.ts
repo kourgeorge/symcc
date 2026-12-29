@@ -130,8 +130,11 @@ export async function runCommand(host: Host, command: string, args: string, how:
   if (cmd.kind === 'answer') return answerCommand(host, command, cmd.args)
   // T-2139: from a web tab these two would close the very page they were typed on
   if (web && cmd.kind === 'update') return say(`Update ${S.N.name} on the computer (it restarts ${S.N.name} and this page).`)
-  if (web && cmd.kind === 'web' && cmd.args.trim().toLowerCase().split(/\s+/)[0] === 'stop')
-    return say(`That would close this page. Run /${S.N.name}-web stop on the computer.`)
+  const webWord = cmd.kind === 'web' ? cmd.args.trim().toLowerCase().split(/\s+/)[0] : ''
+  if (web && webWord === 'stop') return say(`That would close this page. Run /${S.N.name}-web stop on the computer.`)
+  // T-2161: the web board's own serve has no editor to bind, and its page has no web-bind handler
+  if (web && webWord === 'bind')
+    return say(`This page is already a web board. To show a client's own chat on the web, run /${S.N.name}-web bind on the computer, in that client.`)
   // T-1284: needs no board and no project folder
   if (cmd.kind === 'update') {
     await loadVersion(host)

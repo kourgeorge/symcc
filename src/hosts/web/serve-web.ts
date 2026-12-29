@@ -277,7 +277,8 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
   const given = () => o.args ?? []
   const serveEnv = (): Record<string, string> => {
     const p = set.proxy
-    return { ...(o.env ?? {}), ...(p ? { HTTPS_PROXY: p, https_proxy: p, HTTP_PROXY: p, http_proxy: p } : {}) }
+    // T-2161: never inherit the extension's SYMCC_EDITOR_WEB_BIND=1: no editor here serves a bind
+    return { ...(o.env ?? {}), ...(p ? { HTTPS_PROXY: p, https_proxy: p, HTTP_PROXY: p, http_proxy: p } : {}), SYMCC_EDITOR_WEB_BIND: '0' }
   }
   const serveArgs = (): string[] => {
     const base = optionOf(given(), 'state-dir') ? given() : [...given(), '--state-dir', join(root, '.symcc', 'web')]

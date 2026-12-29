@@ -197,6 +197,18 @@ test('T-2139: typed on a web tab, /symcc-web stop is refused and stops nothing; 
   expect(w.kills).toEqual([4101])
 })
 
+test('T-2161: typed on a web tab, /symcc-web bind is refused with one line and starts nothing', async () => {
+  const w = world()
+  for (const args of ['bind', ' BIND ', 'bind --tunnel']) {
+    const said = (await runCommand(w.host, 'symcc-web', args, { web: true }))!.text
+    expect(said).toBe("This page is already a web board. To show a client's own chat on the web, run /symcc-web bind on the computer, in that client.")
+    expect(said.includes('Update the symcc extension')).toBe(false)
+    expect(said.includes('VS Code serves')).toBe(false)
+  }
+  expect(w.files.has(INFO)).toBe(false)
+  expect(w.kills).toEqual([])
+})
+
 test('T-1829: two /symcc-web at once start one board', async () => {
   const w = world()
   const [a, b] = await Promise.all([web(w), web(w)])
