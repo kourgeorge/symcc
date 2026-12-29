@@ -41,7 +41,7 @@ The lead reads the suggestions and keeps only the surprising ones that help acro
 
 Then two more checks keep the list honest:
 
-- The `org-mem-review` scout reads every note against the code once a day, and proposes fixes for notes that are out of date, repeated or too long ([Scouts](../guide/scouts.md)).
+- The `org-mem-review` scout reads every note against the code once a day. It removes or replaces notes that are out of date, repeated or too long itself, and the lead can undo each change ([Scouts](../guide/scouts.md); see [Act, then let it be undone](2026-12-30-act-then-let-it-be-undone.md)).
 - You can delete any note from the board's memory page, or edit `.symcc/org-mem.md` by hand.
 
 How org-mem differs from role checklists is in [Checklists that get better](2026-12-07-checklists-that-get-better.md). Notes rewritten from evidence are in [An organization that rewrites its own rules](2026-12-15-an-organization-that-rewrites-its-own-rules.md). Why a cap matters, so rules don't pile up, is in [Good agents, bad team](2026-12-19-good-agents-bad-team.md).
