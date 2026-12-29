@@ -383,6 +383,8 @@ export async function orgMemForScout(host: Host): Promise<{ notes: OrgMemNote[];
  * T-2143: applies the org-mem changes scout `by` asked for (parseOrgMemChanges) with the lead's remove and replace code.
  * Each change's number names the note as it was at the scout's start (`atStart`); one whose text is no longer in org-mem
  * is skipped. Every applied change goes to the undo log. Answers what was done and skipped, in short parts.
+ * T-2151: a failed save stops the run (that change and the rest are skipped and said so); the undo log is still saved
+ * for the changes made, and a failed undo-log save is said in `skipped` too.
  */
 export async function applyScoutOrgMemChanges(host: Host, by: string, atStart: readonly OrgMemNote[], changes: readonly ScoutOrgMemChange[]): Promise<{ applied: string[]; skipped: string[] }> {
   const applied: string[] = []
@@ -402,43 +404,54 @@ export async function applyScoutOrgMemChanges(host: Host, by: string, atStart: r
     let next = log.reduce((m, e) => Math.max(m, Number(/^u(\d+)$/.exec(e.id)?.[1] ?? 0)), 0)
     const date = now().slice(0, 10)
     const made: OrgMemUndo[] = []
-    for (const c of changes) {
-      const was = atStart.find(x => x.n === c.n)
-      if (!was) {
-        skipped.push(`#${c.n} (no such note when it started)`)
-        continue
-      }
-      const cur = orgMemNotes(guide).find(x => x.text === was.text)
-      if (!cur) {
-        skipped.push(`#${c.n} ${quote(was.text)} (changed since it started)`)
-        continue
-      }
-      const line = orgMemLines(guide)[cur.n - 1] ?? ''
-      if (c.action === 'remove') {
-        const r = await removeNote(host, guide, cur.n, save)
-        if (!r.removed) {
-          skipped.push(`#${c.n} ${quote(was.text)} (not found)`)
+    // T-2151: each change is saved at once, so the undo log is saved for the ones made even when a later write fails
+    const why = (e: unknown) => String((e as Error)?.message ?? e).replace(/^couldn't save /, '').slice(0, 200)
+    try {
+      for (const [i, c] of changes.entries()) {
+        const was = atStart.find(x => x.n === c.n)
+        if (!was) {
+          skipped.push(`#${c.n} (no such note when it started)`)
           continue
         }
-        guide = r.text
-        made.push({ id: `u${++next}`, at: now(), by, action: 'remove', n: cur.n, line, text: cur.text, ...(r.details ? { details: r.details } : {}) })
-        applied.push(`removed #${c.n} ${quote(cur.text)} [undo u${next}]`)
-      } else {
-        if (c.text.trim() === cur.text) {
+        const cur = orgMemNotes(guide).find(x => x.text === was.text)
+        if (!cur) {
+          skipped.push(`#${c.n} ${quote(was.text)} (changed since it started)`)
+          continue
+        }
+        const line = orgMemLines(guide)[cur.n - 1] ?? ''
+        if (c.action === 'replace' && c.text.trim() === cur.text) {
           skipped.push(`#${c.n} (the new text is the same)`)
           continue
         }
-        const r = await replaceNote(host, guide, cur.n, c.text, date, save)
-        if (r.why) {
-          skipped.push(`#${c.n} ${quote(was.text)} (${r.why})`)
-          continue
+        let r: Awaited<ReturnType<typeof removeNote>> | Awaited<ReturnType<typeof replaceNote>>
+        try {
+          r = c.action === 'remove' ? await removeNote(host, guide, cur.n, save) : await replaceNote(host, guide, cur.n, c.text, date, save)
+        } catch (e) {
+          skipped.push(`#${c.n} ${quote(was.text)} (couldn't save: ${why(e)})`)
+          for (const rest of changes.slice(i + 1)) skipped.push(`#${rest.n} (not tried after a failed save)`)
+          break
         }
-        guide = r.text
-        made.push({ id: `u${++next}`, at: now(), by, action: 'replace', n: cur.n, line, text: cur.text, now: r.now, ...(r.before ? { details: r.before } : {}) })
-        applied.push(`replaced #${c.n} ${quote(cur.text)} → ${quote(r.now)} [undo u${next}]`)
+        if ('removed' in r) {
+          if (!r.removed) {
+            skipped.push(`#${c.n} ${quote(was.text)} (not found)`)
+            continue
+          }
+          guide = r.text
+          made.push({ id: `u${++next}`, at: now(), by, action: 'remove', n: cur.n, line, text: cur.text, ...(r.details ? { details: r.details } : {}) })
+          applied.push(`removed #${c.n} ${quote(cur.text)} [undo u${next}]`)
+        } else {
+          if (r.why) {
+            skipped.push(`#${c.n} ${quote(was.text)} (${r.why})`)
+            continue
+          }
+          guide = r.text
+          made.push({ id: `u${++next}`, at: now(), by, action: 'replace', n: cur.n, line, text: cur.text, now: r.now!, ...(r.before ? { details: r.before } : {}) })
+          applied.push(`replaced #${c.n} ${quote(cur.text)} → ${quote(r.now!)} [undo u${next}]`)
+        }
       }
+    } finally {
+      if (made.length) await saveUndo(host, [...log, ...made]).catch(e => void skipped.push(`undo log couldn't be saved: ${why(e)}`))
     }
-    if (made.length) await saveUndo(host, [...log, ...made])
   })
   return { applied, skipped }
 }

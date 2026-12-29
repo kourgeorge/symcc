@@ -46,6 +46,8 @@ function world(scouts: Record<string, string>) {
   files.set(details(N2), 'See src/engine/app/workers.ts.\n')
   for (const [name, t] of Object.entries(scouts)) files.set(`${ROOT}/.symcc/scouts/${name}.md`, t)
   const later: (() => void)[] = []
+  // T-2151: answers an error text for an mv into `to` that should fail
+  const fail: { mv?: (to: string) => string | undefined } = {}
   const w = fakeHost({
     session: { id: async () => S.me },
     fs: {
@@ -60,6 +62,8 @@ function world(scouts: Record<string, string>) {
     run: async argv => {
       const args = argv.slice(1).filter(a => !a.startsWith('-'))
       if (argv[0] === 'mv') {
+        const err = fail.mv?.(args[1]!)
+        if (err) return { exitCode: 1, stdout: '', stderr: err }
         files.set(args[1]!, files.get(args[0]!)!)
         files.delete(args[0]!)
       }
@@ -81,7 +85,7 @@ function world(scouts: Record<string, string>) {
   scoutRuns.clear()
   timers.splice(0)
   leadQueue.splice(0)
-  return { ...w, files, later }
+  return { ...w, files, later, fail }
 }
 
 /** Starts scout `name` (its file in the world) and ends it with `answer`; answers what the lead was told and the scout's prompt. */
@@ -285,3 +289,33 @@ for (const [how, end] of [['was stopped', true], ['ended on an error', { reason:
     expect(told).not.toContain('Org-mem:')
   })
 }
+
+// T-2151: a save that fails partway keeps the undo entries of the changes already made, and the lead hears what was applied
+test('a save into org-mem that fails on the second change keeps u1 in the undo log, and the lead hears what was applied and skipped', async () => {
+  const w = world({ keeper: EDITOR })
+  let saves = 0
+  w.fail.mv = to => (to === MEM && ++saves === 2 ? 'disk full' : undefined)
+  const { told } = await runToEnd(w, 'keeper', REPORT)
+  expect(memLines(w)).toEqual([N2, N3, N4])
+  expect(told).toContain('Org-mem: keeper removed #1 "Run the old webview spec before every release, by hand." [undo u1]')
+  expect(told).toContain('skipped: #2 "Bun probes import worktree src/ by path." (couldn\'t save: the organizational memory (org-mem): disk full), #3 (not tried after a failed save)')
+  expect(told).not.toContain('changed nothing')
+  expect(told).not.toContain('skipped: all')
+  const log = JSON.parse(w.files.get(UNDO)!) as { id: string }[]
+  expect(log.map(e => e.id)).toEqual(['u1'])
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u1' })).toContain('Undid u1')
+  expect(memLines(w)).toEqual(NOTES)
+  expect(w.files.get(details(N1))).toBe('The spec was src/hosts/vscode/old.spec.ts.\n')
+})
+
+test('only the undo log save failing still tells the lead the applied changes and that the undo log could not be saved', async () => {
+  const w = world({ keeper: EDITOR })
+  w.fail.mv = to => (to === UNDO ? 'read-only file system' : undefined)
+  const { told } = await runToEnd(w, 'keeper', REPORT)
+  expect(memLines(w).length).toBe(2)
+  expect(told).toContain('Org-mem: keeper removed #1')
+  expect(told).toContain('replaced #2')
+  expect(told).toContain('removed #3')
+  expect(told).toContain("skipped: undo log couldn't be saved: org-mem's undo log: read-only file system")
+  expect(w.files.has(UNDO)).toBe(false)
+})
