@@ -3234,7 +3234,6 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       // one line: the label (and its help) on the left, then the control, in the same row element
       expect(row).toMatch(/^<div class="set-line"><div class="set-say">[\s\S]*Mode[\s\S]*Whether work runs, and whether finished work merges[\s\S]*<\/div><div class="set-ctl">[\s\S]*aria-label="Mode"/)
       for (const id of ['settings-board-checker', 'settings-board-notify', 'settings-machine-agents', 'settings-machine-safety-toolList']) expect(html).toMatch(new RegExp(`id="${id}"><div class="set-line"><div class="set-say">`))
-      expect(html).toMatch(/id="settings-merge-checks"><div class="set-line wide">/)
       const css = await readFile(resolve(root, 'src/hosts/vscode/extension/webview/settings.css'), 'utf8')
       expect(css).toMatch(/\.set-line\s*\{[^}]*display: flex;/)
       expect(css).toMatch(/\.set-say\s*\{[^}]*flex: 1 1 0;/)
@@ -3255,16 +3254,17 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       for (const w of widths) expect(w).toMatch(/^\d+px$/)
     })
 
-    test("with no board settings, the merge checks still show, under Safety", async () => {
+    test("with no board settings, Safety has no merge-checks box", async () => {
       await loadChat()
       const { SettingsPage } = await import('../extension/webview/settings')
       const ctx = ctxWith({ version: '1.0.0', settings: editorSettings, folders: ['/repo'], symcc: { version: '1.0.0', from: 'Claude Code', root: '/symcc' } }) as unknown as { view: PanelView; editor: never; lead: never }
       const html = renderToHtml(SettingsPage({ view: { ...ctx.view, settings: undefined } as PanelView, editor: ctx.editor, lead: ctx.lead, onSay: () => undefined, onPage: () => undefined }) as Renderable)
-      expect(html.indexOf('id="settings-merge-checks"') > html.indexOf('data-sec="safety"')).toBe(true)
       expect(html.indexOf('data-sec="safety"') > 0).toBe(true)
+      expect(html).not.toContain('settings-merge-checks')
+      expect(html).not.toContain('Before anything merges')
     })
 
-    test('the old section ids still land: safety and advanced are inside This editor, alerts is its own, the merge checks are under Checks before merging', async () => {
+    test('the old section ids still land: safety and advanced are inside This editor, alerts is its own, Checks before merging has no merge-checks box', async () => {
       const html = await page('safety')
       const inside = (outer: string, inner: string) => {
         const at = html.indexOf(`data-sec="${outer}"`)
@@ -3275,8 +3275,8 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       for (const id of ['agents', 'models', 'safety', 'advanced']) expect(inside('editor', id)).toBe(true)
       for (const id of ['roles', 'kinds']) expect(inside('workers', id)).toBe(true)
       for (const id of ['work', 'checks', 'alerts', 'projects', 'scouts']) expect(html).toContain(`data-sec="${id}"`)
-      expect(html.indexOf('id="settings-merge-checks"') > html.indexOf('data-sec="checks"')).toBe(true)
-      expect(html.indexOf('id="settings-merge-checks"') < html.indexOf('data-sec="workers"')).toBe(true)
+      expect(html).not.toContain('settings-merge-checks')
+      expect(html).not.toContain('Before anything merges')
       // opened at an old id, the contents list marks that part, and its category as the one it is in
       expect(html).toMatch(/<button type="button" class="set-toc-row set-toc-sub[^"]*" data-toc="safety" aria-current="true"/)
       expect(html).toMatch(/<button type="button" class="set-toc-row set-toc-cat in[^"]*" data-toc="editor"/)
