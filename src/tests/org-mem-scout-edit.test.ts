@@ -138,6 +138,25 @@ test('an `orgmem: edit` scout removes and replaces notes itself, the lead hears 
   expect(await orgMemTool(w.host, { action: 'undo', which: 'u9' })).toContain('No change')
 })
 
+// T-2153: a removed note goes back after the note it followed, whatever order the changes are undone in
+for (const order of [['u1', 'u2', 'u3'], ['u1', 'u3', 'u2'], ['u2', 'u3', 'u1'], ['u3', 'u1', 'u2']]) {
+  test(`undo of a scout's changes in the order ${order.join(', ')} puts every note back in its place`, async () => {
+    const w = world({ keeper: EDITOR })
+    await runToEnd(w, 'keeper', REPORT)
+    for (const id of order) expect(await orgMemTool(w.host, { action: 'undo', which: id })).toContain(`Undid ${id}`)
+    expect(memLines(w)).toEqual(NOTES)
+  })
+}
+
+test('undo of two removed neighbours, oldest first, keeps their order', async () => {
+  const w = world({ keeper: EDITOR })
+  await runToEnd(w, 'keeper', 'Both are gone.\n\norg-mem changes:\n- remove #1\n- remove #2\n')
+  expect(memLines(w)).toEqual([N3, N4])
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u1' })).toContain('Undid u1')
+  expect(await orgMemTool(w.host, { action: 'undo', which: 'u2' })).toContain('Undid u2')
+  expect(memLines(w)).toEqual(NOTES)
+})
+
 test('a scout without `orgmem: edit` changes nothing in org-mem, whatever its report says', async () => {
   const w = world({ plain: PLAIN })
   expect(parseScout('plain', PLAIN)!.orgmem).toBeUndefined()
