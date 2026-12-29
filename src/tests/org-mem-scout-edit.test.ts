@@ -215,12 +215,30 @@ test('a remove line takes a short list of numbers or one number with a reason; a
   const rm = (...ns: number[]) => ns.map(n => ({ action: 'remove', n }))
   const read = (line: string) => readOrgMemChanges(`org-mem changes:\n${line}\n`)
   for (const line of ['- remove #12, #13', '- remove #12 and #13', '- remove #12 #13', '- remove 12, 13', '- remove 12 and 13', '- remove notes #12, #13 — both stale'])
-    expect(read(line)).toEqual({ found: true, changes: rm(12, 13), unread: [] })
+    expect(read(line)).toEqual({ found: true, changes: rm(12, 13), unread: [], dropped: [] })
   for (const line of ['- remove #12 — same as #32', '- remove 12', '- remove #12 (stale)', '- remove #12: stale', '- remove #12 - stale', '- remove #12 – stale'])
-    expect(read(line)).toEqual({ found: true, changes: rm(12), unread: [] })
+    expect(read(line)).toEqual({ found: true, changes: rm(12), unread: [], dropped: [] })
   for (const line of ['- remove 3 stale notes', '- remove #12 because old', '- remove #12, stale', '- remove #0, #3'])
-    expect(read(line)).toEqual({ found: true, changes: [], unread: [line.slice(2)] })
+    expect(read(line)).toEqual({ found: true, changes: [], unread: [line.slice(2)], dropped: [] })
   expect(read('- remove #1, #2, #1, #3').changes).toEqual(rm(1, 2, 3))
+  expect(read('- remove #1, #2, #1, #3').dropped).toEqual([{ line: 'remove #1', reason: 'note #1 already changed in this block' }])
+})
+
+// T-2150: changes past the 10 limit and later changes to a note already changed are reported to the lead, not dropped silently
+test('a block of 12 removes and a replace of a removed note applies 10, and the lead hears which were not applied and why', async () => {
+  const w = world({ keeper: EDITOR })
+  const many = Array.from({ length: 13 }, (_, i) => `- 2026-12-${String(i + 10)} [tests] Filler note number ${i + 1}.`)
+  w.files.set(MEM, `${many.join('\n')}\n`)
+  const block = [...Array.from({ length: 12 }, (_, i) => `- remove #${i + 1}`), '- replace #3 with "Filler three, again."'].join('\n')
+  const { told, prompt } = await runToEnd(w, 'keeper', `Tidy.\n\norg-mem changes:\n${block}\n`)
+  expect(prompt).toContain('At most 10 changes a run, and one change per note')
+  expect(memLines(w)).toEqual(many.slice(10))
+  expect(told).toContain('removed #10')
+  expect(told).not.toContain('removed #11')
+  const line = told.split('\n').find(l => l.startsWith('org-mem changes: 3 not applied:'))!
+  expect(line).toContain('"remove #11" (over the 10-change limit)')
+  expect(line).toContain('"remove #12" (over the 10-change limit)')
+  expect(line).toContain('"replace #3 with "Filler three, again."" (note #3 already changed in this block)')
 })
 
 // T-2146: undo refuses rather than overwrite or duplicate a note, and a run that did not end with an answer changes nothing

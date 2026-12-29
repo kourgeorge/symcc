@@ -1,5 +1,5 @@
 import type { SymccScout, SymccTask, SymccTokens } from '../../types'
-import { type ViewScout, orgMemEditPart, orgMemUnreadNews, readOrgMemChanges } from '../core/scouts'
+import { type ViewScout, orgMemDroppedNews, orgMemEditPart, orgMemUnreadNews, readOrgMemChanges } from '../core/scouts'
 import type { OrgMemNote } from '../core/org-mem'
 import { type ScoutDef, BUILT_IN_SCOUTS_DIR, mergeScouts, parseScout, modeOf, OPEN, scoutPrompt, recentClosed, scoutAgentName, scoutDescription, parseScoutMemory, lastRunOf, scoutMemoryText, scoutPausedText, everyText, SCOUT_REPORT_CHARS, scoutLeadMessage, scoutWhyNot, scoutFile, scoutProjectsError, scoutProjectTable, onDemand, onNotReady, SCOUT_RETRY_MS, inPlan, addScoutRun, keepScoutUsage, safeScoutFile, SCOUT_FILE_NAME, scoutFileNameError, type ScoutRunRecord, parseScoutRuns, scoutRunsText, addScoutRunRecord, scoutRunsFile, scoutRunReportFile, isScoutRunReport, scoutRunOutcome, scoutRunTasks, linkScoutRunTask, countFindings, reportText, parseScoutUsage, scoutResultsLine } from '../board'
 import { publish, refreshStatus, drivesHere } from './lead'
@@ -564,10 +564,11 @@ export async function scoutFinished(host: Host, agentId: string, answer: string,
   await load(host).then(b => publish(host, b)).catch(() => undefined)
   // T-2143: an `orgmem: edit` scout's own org-mem changes (its report's "org-mem changes:" block) are applied now
   // T-2145: list lines of the block it could not read are not applied, and the lead is told so
-  const { changes, unread } = memAtStart ? readOrgMemChanges(answer) : { changes: [], unread: [] }
+  // T-2150: changes past the limit, or later changes to a note already changed in the block, are not applied either, and the lead is told
+  const { changes, unread, dropped } = memAtStart ? readOrgMemChanges(answer) : { changes: [], unread: [], dropped: [] }
   const appliedNews = changes.length ? scoutOrgMemNews(name, await applyScoutOrgMemChanges(host, name, memAtStart!, changes).catch(e => ({ applied: [], skipped: [`all (${String((e as Error)?.message ?? e).slice(0, 200)})`] }))) : null
   const report = scoutLeadMessage(name, answer, st?.paused === true, reportFile)
-  const memNews = [appliedNews, orgMemUnreadNews(unread)].filter(Boolean).join('\n') || null
+  const memNews = [appliedNews, orgMemUnreadNews(unread), orgMemDroppedNews(dropped)].filter(Boolean).join('\n') || null
   const msg = report && memNews ? `${memNews}\n\n${report}` : report ?? memNews
   if (msg) {
     const at = now()
