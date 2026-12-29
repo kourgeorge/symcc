@@ -23,7 +23,7 @@ import { claimLead } from '../../../engine/app/lead'
 import { answerOnBoard } from '../../../engine/app/questions'
 import { answerCommand } from '../../../engine/app/answer'
 import { S, startS, timers, workers, stopped, boardAgents, starting, finishing, queuedWorkers, scoutRuns, checkerRuns, meanwhile, leadQueue } from '../../../engine/app/state'
-import { resetStore, change } from '../../../engine/app/store'
+import { resetStore, change, locked } from '../../../engine/app/store'
 import { stoppedText, unknownAgentText } from '../../../engine/app/ask'
 import { runCommand, nodeClock } from '../../node/host'
 import type { OcContext, OcEditableTool, OcToolResult, OcPermissionEvaluation, OcToolBefore, OcSessionApi, OcSessionInfo, OcSessionMessage, OcSessionPrompt, OcSessionContext, OcSessionIdle, OcToolInfo, OcCommandDefinition } from '../ctx'
@@ -293,9 +293,9 @@ async function project() {
  */
 async function builtinScoutsRan(main: string) {
   const ended = new Date(Date.now() - (24 * 60 - 30) * 60_000).toISOString()
-  for (const f of await readdir(join(import.meta.dir, '../../../scouts'))) {
-    if (!f.endsWith('.md')) continue
-    const runs = `${main}/${scoutRunsFile(f.slice(0, -3), S.N.name)}`
+  for (const e of await readdir(`${PLUGIN_ROOT}/src/scouts`, { withFileTypes: true })) {
+    if (!e.name.endsWith('.md')) continue
+    const runs = `${main}/${scoutRunsFile(e.name.slice(0, -3), S.N.name)}`
     await mkdir(runs.slice(0, runs.lastIndexOf('/')), { recursive: true })
     await writeFile(runs, JSON.stringify({ runs: [{ started: null, ended, outcome: 'nothing', findings: 0 }] }))
   }
@@ -1770,8 +1770,15 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
   const p = await project()
   await builtinScoutsRan(p.main)
   try {
+    // (T-2154) T-1 and T-2 wait in the backlog, so the pump starts no worker (each start made a git worktree, slow on a
+    // busy machine); a start's late board save then renamed its old board over one this test wrote below
+    const at = '2026-11-18T00:00:00.000Z'
+    const b0 = JSON.parse(await readFile(`${p.main}/.symcc/board.json`, 'utf8'))
+    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify(patchTask(patchTask(b0, 'T-1', { status: 'backlog', live: undefined }, at), 'T-2', { status: 'backlog' }, at)))
     const f = fakeSessions()
     let host: Host | undefined
+    // (T-2154) a board this test puts in place is written under the engine's board lock, after any save still under way
+    const putBoard = (b: unknown) => locked(host!, () => writeFile(`${p.main}/.symcc/board.json`, JSON.stringify(b)))
     const plugin = symccServer({ engine: SYMCC_ENGINE, host: o => (host = opencodeHost(o)), hostOptions: { say: () => undefined, sessionId: 'opencode-cmd' } })
     const c = fakeCtx(p.main, f.api)
     const end = await plugin.setup(c.ctx)
@@ -1836,13 +1843,13 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
     expect(scouts.prompts.at(-1)!.delivery).toBe('steer')
     expect(scouts.prompts.at(-1)!.text).not.toContain('no reply needed')
     // T-901: /symcc tasks prints the grouped list (the board paused, so nothing starts meanwhile); an empty board lists none
-    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify({ ...taskListBoard(Date.now()), mode: 'paused' }))
+    await putBoard({ ...taskListBoard(Date.now()), mode: 'paused' })
     expect((await run('symcc', 'tasks')).prompts.at(-1)!.text).toBe(ownerAnswerText('symcc', TASK_LIST_TEXT))
-    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify({ ...emptyBoard(), mode: 'paused' }))
+    await putBoard({ ...emptyBoard(), mode: 'paused' })
     expect((await run('symcc', 'tasks')).prompts.at(-1)!.text).toBe(ownerAnswerText('symcc', EMPTY_TASK_LIST_TEXT))
     // T-902: /symcc status prints the Live tab's sections; NEEDS YOU only while something waits
     const t902 = Date.now()
-    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify({ ...statusBoard(t902), mode: 'paused' }))
+    await putBoard({ ...statusBoard(t902), mode: 'paused' })
     const status = (await run('symcc', 'status')).prompts.at(-1)!.text
     expect(status.endsWith(ownerAnswerText('symcc', '').trimStart())).toBe(true)
     // T-2085: one MEMORY line (no lead.md here: 0 rules), no LEAD RULES or ORGANIZATIONAL MEMORY sections
@@ -1855,7 +1862,7 @@ test('each slash command is added and runs symcc\'s runCommand: a typed one (TUI
     // has the built-in scouts (the plugin's src/scouts/), so the next one to run is named there too
     expect(/^ Now: ⏸ paused · agents 0\/3 busy · ⌕ next: org-mem-review in \d+m$/.test(statusSection(status, 'TODAY')[0]!)).toBe(true)
     expect(statusSection(status, 'TODAY')[1]!.split('Σ')[0]).toBe(statusTodayLines(statusBoard(t902), t902)[1]!.split('Σ')[0])
-    await writeFile(`${p.main}/.symcc/board.json`, JSON.stringify({ ...statusBoard(t902, true), mode: 'paused' }))
+    await putBoard({ ...statusBoard(t902, true), mode: 'paused' })
     expect(statusHeadings((await run('symcc', 'status')).prompts.at(-1)!.text).includes('NEEDS YOU')).toBe(false)
     await settle()
     await end!()
