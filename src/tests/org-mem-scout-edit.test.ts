@@ -162,6 +162,17 @@ for (const order of [['u1', 'u3', 'u2'], ['u3', 'u1', 'u2'], ['u2', 'u1', 'u3']]
   })
 }
 
+test('a still-removed neighbour is placed by its newest remove, not a stale one from an earlier run', async () => {
+  const w = world({ keeper: EDITOR })
+  await runToEnd(w, 'keeper', 'One gone.\n\norg-mem changes:\n- remove #2\n')
+  const order = [N1, N3, N2, N4]
+  w.files.set(MEM, `${order.join('\n')}\n`)
+  await runToEnd(w, 'keeper', 'Two gone.\n\norg-mem changes:\n- remove #3\n- remove #4\n')
+  expect(memLines(w)).toEqual([N1, N3])
+  for (const id of ['u3', 'u2']) expect(await orgMemTool(w.host, { action: 'undo', which: id })).toContain(`Undid ${id}`)
+  expect(memLines(w)).toEqual(order)
+})
+
 test('undo of two removed neighbours, oldest first, keeps their order', async () => {
   const w = world({ keeper: EDITOR })
   await runToEnd(w, 'keeper', 'Both are gone.\n\norg-mem changes:\n- remove #1\n- remove #2\n')

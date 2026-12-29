@@ -360,8 +360,8 @@ function undoPlace(e: OrgMemUndo, notes: readonly OrgMemNote[], log: readonly Or
       want = r.now!
       continue
     }
-    // T-2155: the note it followed is itself still removed: go where that one would go
-    const gone = log.find(x => x.action === 'remove' && !x.undone && x !== e && x.text === want)
+    // T-2155: the note it followed is itself still removed: go where that one would go (the newest such remove, not a stale one from an earlier run)
+    const gone = log.findLast(x => x.action === 'remove' && !x.undone && x !== e && x.text === want)
     if (!gone || gone.after === undefined) break
     if (!gone.after) return 1
     want = gone.after
