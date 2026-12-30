@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 import { orgMemForProjects, addSuggestions, suggestedText, orgMemAdd, orgMemRemove, orgMemReplace, orgMemList, dropTaskIds, cleanLearned, orgMemSection, sameLesson, splitLearned, ORG_MEM_MAX_LINES, LEARNED_LINE_CHARS, LEARNED_ASK, DEBRIEF_TEXT, debriefLines, orgMemNotes, orgMemNoteHead, orgMemCount, orgMemAbout, deleteOrgMemNote, orgMemNoteKey, ORG_MEM_EMPTY, cleanTopic, orgMemSetTopic, orgMemTopics, TOPIC_MAX_CHARS, orgMemDetailsFile } from '../engine/core/org-mem'
 import { orgMemForFiles, parseOrgMemTopics, orgMemTopicsText, orgMemSetFiles, orgMemTopicsProblem } from '../engine/core/org-mem-topics'
 import { parseCommand } from '../engine/core/commands'
-import { orgMemTool, orgMemText, deleteOrgMem } from '../engine/app/org-mem'
+import { orgMemTool, orgMemText, deleteOrgMem, orgMemNow } from '../engine/app/org-mem'
 import { S } from '../engine/app/state'
 import { fakeHost, memoryFs } from './fake-host'
 import { checkerVerdict, fillPrompt, scoutPrompt, PROMPT_KINDS, BUILT_IN_PROMPTS } from '../engine/board'
@@ -662,4 +662,36 @@ test('T-1905: a missing org-mem.md in a project path holding "permission" or "ei
   host.fs.read = async p => (p.endsWith('/org-mem.md') ? Promise.reject(Object.assign(new Error(`open '${p}'`), { code: 'EACCES' })) : read(p))
   expect(await orgMemTool(host, { action: 'remove', which: 1 })).toContain("can't be read")
   expect(files.get('/Users/x/permissions-eio/.symcc/org-mem.md')).toContain('Another lesson here.')
+})
+
+test('T-2171: orgMemNow lists the details folder once and reads details only for notes with a file there: at most 2 + (notes with details) fs calls', async () => {
+  const { host, files } = memHost()
+  const notes = Array.from({ length: 57 }, (_, i) => `- 2026-11-20 [tests] note number ${i + 1}`)
+  files.set('/repo/.symcc/org-mem.md', `${notes.join('\n')}\n`)
+  const withD = ['note number 3', 'note number 40']
+  for (const t of withD) files.set(`/repo/${orgMemDetailsFile('.symcc', t)}`, `More on ${t}.\n\n`)
+  // a stray file and a folder in the details folder are no note's details
+  files.set('/repo/.symcc/org-mem/stray.md', 'x')
+  let calls = 0
+  const fs = host.fs
+  const counted = (f: (...a: never[]) => unknown) => (...a: never[]) => (calls++, f(...a))
+  host.fs = { ...fs, read: counted(fs.read) as typeof fs.read, exists: counted(fs.exists) as typeof fs.exists, stat: counted(fs.stat) as typeof fs.stat,
+    list: counted(async (dir: string) => [...files.keys()].filter(p => p.startsWith(`${dir}/`)).map(p => ({ name: p.slice(dir.length + 1), kind: 'file' as const, size: 0, mtimeMs: 0, isLink: false })).concat([{ name: 'sub', kind: 'dir' as never, size: 0, mtimeMs: 0, isLink: false }])) as typeof fs.list }
+  const om = await orgMemNow(host)
+  expect(om.notes.length).toBe(57)
+  expect(om.notes.filter(n => n.details).map(n => [n.text, n.details]).sort()).toEqual(withD.map(t => [t, `More on ${t}.`]).sort())
+  expect(calls).toBe(2 + withD.length)
+  // a details folder that can't be listed (missing, no permission): no details, the notes as before, and the next call works
+  calls = 0
+  const list = host.fs.list
+  host.fs.list = async () => Promise.reject(Object.assign(new Error('no folder'), { code: 'ENOENT' }))
+  const none = await orgMemNow(host)
+  expect([none.notes.length, none.notes.some(n => n.details)]).toEqual([57, false])
+  host.fs.list = list
+  expect((await orgMemNow(host)).notes.filter(n => n.details).length).toBe(2)
+  // no notes (the file is gone): its read and the check that it is missing, no listing
+  files.delete('/repo/.symcc/org-mem.md')
+  calls = 0
+  expect((await orgMemNow(host)).notes).toEqual([])
+  expect(calls).toBe(2)
 })

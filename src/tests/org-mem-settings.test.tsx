@@ -10,7 +10,7 @@ import { test } from './reset'
 import type { On } from 'claude-code'
 import { ICON } from '../engine/name'
 import { inProject } from './project'
-import { ran, slash } from './fakes'
+import { entry, ran, slash } from './fakes'
 import { vsHref } from '../hosts/claude/ui/vscode'
 import { emptyBoard, showsHeader,type BoardPage } from '../engine/board'
 import { textWidth } from '../engine/core/width'
@@ -39,10 +39,14 @@ const FILE = '/proj/.symcc/org-mem.md'
 /** Three notes, oldest first, the middle one written by hand. */
 const NOTES = '- 2026-11-18: run one test file with scripts/test-files.sh\n\n- written by hand, no date\n- 2026-11-20: the type check is separate\n'
 
+/** T-2171: told the path of each fs call fakeOrgMem answers (read, exists, list); a test sets it to count them. */
+const omCalls: { count: (path: string) => void } = { count: () => undefined }
+
 /** A fake .symcc folder holding org-mem.md (`files.text`; null: no file); safeWrite's temp file and mv work on it. */
 function fakeOrgMem(on: On, text: string | null) {
+  omCalls.count = () => undefined
   const files: Record<string, string> = text === null ? {} : { [FILE]: text }
-  const mine = (p: string) => p.startsWith('/proj/.symcc/org-mem') || p.startsWith('/proj/.symcc/lead') || p === '/proj/.symcc/board.json'
+  const mine = (p: string) => (omCalls.count(p), p.startsWith('/proj/.symcc/org-mem') || p.startsWith('/proj/.symcc/lead') || p === '/proj/.symcc/board.json')
   // any other file: what the kit or inProject answers, else not there (a slash command alone asks for more)
   on('fs.exists', async (_, e, next) => (mine(e.path) ? { value: e.path in files } : await Promise.resolve(next(e)).catch(() => ({ value: false }))))
   on('fs.read', (_, e, next) => {
@@ -51,6 +55,13 @@ function fakeOrgMem(on: On, text: string | null) {
     return { value: files[e.path]! }
   })
   on('fs.write', (_, e, next) => (mine(e.path) ? ((files[e.path] = String(e.text)), { value: undefined }) : next(e)))
+  // T-2171: the details folder lists the files in it; no such file in it: the folder isn't there
+  on('fs.list', (_, e, next) => {
+    if (!mine(e.path)) return next(e)
+    const names = Object.keys(files).filter(f => f.startsWith(`${e.path}/`) && !f.slice(e.path.length + 1).includes('/'))
+    if (!names.length) throw new Error('no folder')
+    return { value: names.map(f => entry(f.slice(e.path.length + 1))) }
+  })
   on('process.run', (_, e) => {
     const argv = (e as { argv: string[] }).argv
     if (argv[0] === 'mv') {
@@ -681,3 +692,25 @@ for (const bodyColumns of [40, 64, 100])
     }
     await ui.unmount()
   })
+
+test('T-2171: the terminal Live tab, drawn again and again, reads no org-mem (60 notes, one with details); the Memory page still reads it, with its details', async ($, on) => {
+  stateOf(on, VIEW)
+  const files = fakeOrgMem(on, manyNotes(60))
+  files[`/proj/${orgMemDetailsFile('.symcc', 'note number 60')}`] = 'Why: it is the newest.\n'
+  await $.session.start({ cwd: '/proj' } as never)
+  let reads = 0
+  omCalls.count = p => void (p.startsWith('/proj/.symcc/org-mem') && reads++)
+  for (let i = 0; i < 3; i++) {
+    const ui = await $.ui.mount(PANE)
+    expect(await ui.find({ key: 'tab-key-memory' })).toBeDefined()
+    await ui.unmount()
+  }
+  expect(reads).toBe(0)
+  const ui = await $.ui.mount(PANE)
+  await openMemory(ui)
+  expect(reads).toBeGreaterThan(0)
+  await ui.press({ key: 'live-om-all' })
+  await ui.press({ key: 'orgmemRow:60' })
+  expect(await ui.find({ type: 'Text', text: '      Why: it is the newest.' })).toBeDefined()
+  await ui.unmount()
+})

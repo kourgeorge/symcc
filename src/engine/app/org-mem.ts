@@ -557,9 +557,16 @@ export function resetOrgMemView() {
  *  (".symcc/org-mem.md"); no notes when the file is missing or can't be read. */
 export async function orgMemNow(host: Host): Promise<{ notes: OrgMemNote[]; file: string }> {
   const notes = S.root ? orgMemNotes(await readGuide(host)) : []
-  // T-1850: each note's details, for the page that opens a note
+  if (!notes.length) return { notes, file: orgMemFile(S.N.dir) }
+  // T-1850: each note's details, for the page that opens a note; T-2171: only notes whose file the folder lists are
+  // read (one listing, not one failed read per note); a folder that can't be listed gives no details, as failed reads did
+  const dir = orgMemDetailsDir(S.N.dir)
+  const names = await Promise.resolve()
+    .then(() => host.fs.list(path(dir)))
+    .then(es => new Set(es.filter(e => e.kind !== 'dir').map(e => `${dir}/${e.name}`)))
+    .catch(() => new Set<string>())
   const out = await Promise.all(notes.map(async x => {
-    const details = await readDetails(host, x.text)
+    const details = names.has(orgMemDetailsFile(S.N.dir, x.text)) ? await readDetails(host, x.text) : ''
     return details ? { ...x, details } : x
   }))
   return { notes: out, file: orgMemFile(S.N.dir) }

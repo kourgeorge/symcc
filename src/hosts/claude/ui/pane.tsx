@@ -31,9 +31,11 @@ export async function renderPane($: $, e: PaneEvent, next: Parameters<PaneHook>[
 /** The Live tab; or (T-2085, T-2110) the Memory tab, the Memory page drawn over it (y, see parts.tsx's go), or the
  *  Organizational memory page opened from the Memory page (T-687; in VS Code from the Live tab's org-mem line). */
 async function liveTab($: $, pane: PaneParts) {
-  const om = await orgMemNow(claudeHost($))
   const memory = orgMemView.memory && !pane.vscode
-  if (!orgMemView.open && !memory) return pane.vscode ? livePageVs($, pane, om.notes) : livePage($, pane)
+  // T-2171: the terminal Live page shows no notes and redraws every second: it reads no org-mem
+  if (!orgMemView.open && !memory && !pane.vscode) return livePage($, pane)
+  const om = await orgMemNow(claudeHost($))
+  if (!orgMemView.open && !memory) return livePageVs($, pane, om.notes)
   // the pages don't blink: no redraw timer while they are shown
   stopLiveTick()
   return orgMemView.open ? orgMemPage($, pane, om.notes, om.file) : memoryPagePane($, pane, om.notes)
