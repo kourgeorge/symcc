@@ -3004,7 +3004,7 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       expect(renderToHtml(await advanced(oldExtension))).not.toContain('settings-web-board')
     })
 
-    test('T-2137: the unbound web board on a laptop has New link in Settings › Web board, with no network problem; a bound one has none', async () => {
+    test('T-2137: the web board on a laptop has New link in Settings › Web board, with no network problem; T-2175: a bound one too', async () => {
       await loadChat()
       const item = (html: string) => html.slice(html.indexOf('settings-web-board'), html.indexOf('settings-machine-proxy'))
       for (const webBoard of [undefined, { on: false }]) {
@@ -3019,7 +3019,7 @@ describe('T-1840: the web board (no editor behind it) says where the editor-only
       try {
         const html = renderToHtml(await advanced(web))
         expect(html).toContain('This page is the web board.')
-        expect(html).not.toContain('New link')
+        expect(item(html)).toContain('New link<')
       } finally {
         boundFolder = undefined
       }

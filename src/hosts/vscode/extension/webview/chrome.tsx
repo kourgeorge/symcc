@@ -2,7 +2,7 @@
 // a phone's one-row header and its bottom tab bar.
 import { useCallback, useRef, useState } from 'react'
 import type { PanelView, SymccUpdate } from '../../protocol'
-import { ask, boundTo, tell, webBoard } from './bridge'
+import { ask, tell, webBoard } from './bridge'
 import { DEVICE_SOUND_LABEL } from '../../../web/web-words'
 import { browserStore, deviceSoundOn, playOnPage, setDeviceSound } from '../../../web/web-notice'
 import { useDismiss } from './use-dismiss'
@@ -232,7 +232,7 @@ export function PhoneHead({
               ))}
             </ul>
             {webBoard && <DeviceSoundMenu />}
-            {webBoard && !boundTo() && <NewLink onSay={onSay} />}
+            {webBoard && <NewLink onSay={onSay} />}
             <UpdateButton update={update} editor={editor} running={view.counts.running} asking={updateAsking} onAsking={onUpdateAsking} />
           </div>
         )}

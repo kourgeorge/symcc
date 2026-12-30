@@ -644,7 +644,8 @@ The web board is the VS Code board in a plain browser tab, with no editor. To st
 in Claude Code, OpenCode, Copilot CLI or VS Code chat. It starts the board for this project in the background
 (its log is `.symcc/web.log`) and answers with its links. It stops on its own when the session that started it
 ends; type `/symcc-web keep` to keep it running after that (also on a board that already runs). Type
-`/symcc-web` again later, even in a new session, and you get the same links; `/symcc-web stop` stops it. Typed on
+`/symcc-web` again later, even in a new session, and you get the same links; `/symcc-web stop` stops it and keeps
+the link, so the next start has the same one (only New link or `serve-web --new-link` changes it, see below). Typed on
 the web board itself, `/symcc-web stop` and `/symcc-update` are refused with one line, as they would close the page you
 are on: run them on the computer. `/symcc-web bind` is refused there too, as the page already is a web board: run it
 on the computer, in VS Code, Cursor or Claude Code. The other `/symcc-web` words (no word, `tunnel on|off`) work there. It needs Node, not bun. Which Node it uses depends on the
@@ -693,7 +694,9 @@ link changed. A fixed `--port` (or a token you give) is used instead of the save
 
 To shut out a phone that has the link, press **New link** in the board's Settings › Web board (or the phone's ⋯
 menu), or run `serve-web --new-link`: it makes a new token on the same port and saves it, and every page with
-the old link loses access. Open the newly printed link.
+the old link loses access. Open the newly printed link. This works on a board bound to VS Code, Cursor or Claude Code
+too: it shows New link, and it takes a token `--new-link` wrote within a second. Stopping a board, any kind, never
+changes its link: only New link or `--new-link` does.
 
 Only a request with the link's token gets in, and only when it names this computer by one of its own
 addresses or its hostname, so another web site can't reach the board through your browser. Still, anyone on
@@ -784,7 +787,7 @@ chat too when you typed the command there. There is no second symcc:
   when, how many browser tabs are connected now, and each link (this computer, Wi-Fi or phone, and anywhere when the
   tunnel is on) with **Copy** and **Open**. Under the links are **Stop** and the network warning. The part updates by
   itself when the board starts or stops and when a tab connects or leaves. Search Settings for "web board" or "phone
-  link" to find it. On the web board itself, the part only says that this page is the web board.
+  link" to find it. On the web board itself, the part says that this page is the web board and shows **New link**.
 
 The page comes from the symcc copy in use (`src/hosts/web/page.html`). If that copy has none, update it first.
 

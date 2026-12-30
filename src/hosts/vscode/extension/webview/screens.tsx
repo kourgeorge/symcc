@@ -181,7 +181,7 @@ export function NetworkCard({ problem, onSay, web = webBoard }: { problem: Netwo
             The log is in <code>&lt;project&gt;/.symcc/web.log</code> on the board's machine.
           </p>
         )}
-        {web && !boundTo() && <NewLink onSay={onSay} />}
+        {web && <NewLink onSay={onSay} />}
       </div>
     </div>
   )

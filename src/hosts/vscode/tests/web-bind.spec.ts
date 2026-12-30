@@ -12,6 +12,7 @@ import { openBoard, type BoardSession } from '../board'
 import type { EditorAction, EngineState, ExtensionLine, Surface } from '../contract'
 import type { ChatItem, PanelView, PanelWorktree, ToWebview } from '../protocol'
 import { bindSlot, startWebBind, type WebBind } from '../../web/web-bind'
+import { newWebLink } from '../../web/web-link'
 import { until } from './fake-sdk'
 
 type WebResponse = {
@@ -282,6 +283,44 @@ test('T-2172: a busy saved port gives the bound board a new one, saved, with the
     await new Promise<void>(done => holder.close(() => done()))
   }
 })
+
+const webJsonUrls = async (root: string) => (JSON.parse(await readFile(join(root, '.symcc', 'web.json'), 'utf8')) as { urls: string[] }).urls
+
+test('T-2175: a bound board started with no token takes a token `serve-web --new-link` wrote within about a second: the old one is refused', async () => {
+  const w = await world()
+  const [old, port] = [w.bind.token, w.bind.port]
+  const link = await newWebLink(w.root)
+  expect(link.port).toBe(port)
+  expect(link.token === old).toBe(false)
+  const at = performance.now()
+  await until(async () => (await fetch(`${w.base}/?token=${link.token}`)).status === 200, 3000, 'the new token taken')
+  expect(performance.now() - at < 1500).toBe(true)
+  expect((await fetch(`${w.base}/?token=${old}`)).status).toBe(403)
+  expect([w.bind.token, w.bind.url]).toEqual([link.token!, `${w.base}/?token=${link.token}`])
+  await until(async () => (await webJsonUrls(w.root))[0] === `${w.base}/?token=${link.token}`, 3000, "web.json's new link")
+  expect(await savedLink(w.root)).toEqual({ token: link.token, port })
+}, 30_000)
+
+test("T-2175: New link on a bound board saves a new token (its port kept), tells the asking tab, and the old token is refused", async () => {
+  const w = await world()
+  const [old, port] = [w.bind.token, w.bind.port]
+  const tab = await stream(w.base, old, 'tab1')
+  expect((await w.post('tab1', { type: 'new-link', id: 1 })).status).toBe(204)
+  await until(() => tab.events.some(e => e.data.type === 'reply' && e.data.id === 1), 5000, 'the reply')
+  const reply = tab.events.find(e => e.data.type === 'reply' && e.data.id === 1)!.data
+  expect(reply.ok).toBe(true)
+  const next = String(reply.text).replace(`${w.base}/?token=`, '')
+  expect(next === old).toBe(false)
+  expect(await savedLink(w.root)).toEqual({ token: next, port })
+  await until(() => w.bind.token === next, 5000, 'the new token taken')
+  expect((await fetch(`${w.base}/?token=${old}`)).status).toBe(403)
+  expect((await fetch(`${w.base}/?token=${next}`)).status).toBe(200)
+  await until(async () => (await webJsonUrls(w.root))[0] === `${w.base}/?token=${next}`, 3000, "web.json's new link")
+  await tab.stop()
+  // the watch on web-link.json never brings the old token back
+  await new Promise<void>(done => setTimeout(done, 1300))
+  expect(w.bind.token).toBe(next)
+}, 30_000)
 
 /** A fake start for bindSlot: each call makes one server, after `ms`. */
 function fakeStarts(ms = 30) {

@@ -40,9 +40,9 @@ import { basename, delimiter, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EditorAction, EditorSettings, ExtensionToWebview } from '../vscode/contract'
 import { Engine } from '../vscode/extension/src/engine'
-import { LAN_WARNING, newToken, reportPageIn, startWebFront, type Network, type WebBackend, type WebEvent } from './web-front'
+import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebBackend, type WebEvent } from './web-front'
 import { missingLine, readTunnelSetting, setTunnelSetting, startTunnel, TUNNEL_MARK, TUNNEL_NOTE, TUNNEL_WAIT_MS, TUNNEL_WARNING, tunnelOn, type Tunnel } from './web-tunnel'
-import { readWebLink, startOnLink, writeWebLink, type WebLink } from './web-link'
+import { newWebLink, startOnLink, watchWebLink, writeWebToken } from './web-link'
 import { agentsNote, optionOf, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue, type WebSettings } from './web-settings'
 
 export type WebOptions = {
@@ -136,18 +136,7 @@ export async function writeWebSettings(file: string, set: WebSettings): Promise<
 /** What a running server keeps in its --info file (/symcc-web reads it): who it is, where, and the URLs it printed. */
 export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number }
 
-export { portAnswers, readWebLink, webLinkFile, writeWebLink, type WebLink } from './web-link'
-
-/** T-2103: `serve-web --new-link`: a new token for the project (its port kept); a running board takes it within a second. */
-export async function newWebLink(root: string): Promise<WebLink> {
-  const real = await realpath(resolve(root))
-  const link = { ...(await readWebLink(real)), token: newToken() }
-  await writeWebLink(real, link)
-  return link
-}
-
-/** T-2103: how often a running board reads web-link.json for a token `--new-link` wrote */
-const LINK_CHECK_MS = 1000
+export { newWebLink, portAnswers, readWebLink, webLinkFile, writeWebLink, type WebLink } from './web-link'
 export type WebServer = {
   /** the 127.0.0.1 URL, with the token (T-2103: the token now, after a New link) */
   readonly url: string
@@ -322,10 +311,9 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     reportPage: reportPageIn(root),
     // T-2103: the page's New link: saved first (a failure keeps the old one), then the front closes every tab
     newLink: async (t: string) => {
-      gone.add(known)
-      known = t
+      linkWatch?.took(t)
       // a one-off --port start keeps the saved port, as startup does (T-2135)
-      await writeWebLink(root, { ...(await readWebLink(root)), token: t, ...(o.port === undefined ? { port: front.port } : {}) })
+      await writeWebToken(root, t, o.port === undefined ? front.port : undefined)
       log(`a new link was made on the board; phones with the old link lose access: ${linkAt(t)}`)
       setTimeout(() => o.onLinks?.(), 0)
     },
@@ -344,8 +332,6 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     log,
   })
   // T-2103: with no --port or token given, this project's saved ones, so its link stays the same from start to start
-  // tokens this board left behind: a file read that started before a New link never brings one back
-  const gone = new Set<string>()
   const linkAt = (t: string) => `http://127.0.0.1:${front.port}/?token=${t}`
   const heard = new Set(listeners)
   const started = await startOnLink({
@@ -360,23 +346,22 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     },
   })
   const front = started.front
-  let known = started.token
   let closed: Promise<void> | undefined
   // T-2103: a token `serve-web --new-link` wrote is taken here, with the board running
-  const linkCheck =
+  const linkWatch =
     o.token === undefined
-      ? setInterval(() => {
-          void readWebLink(root).then(l => {
-            if (!l.token || l.token === known || gone.has(l.token) || closed) return
-            gone.add(known)
-            known = l.token
-            front.setToken(l.token)
+      ? watchWebLink({
+          root,
+          token: started.token,
+          ...(o.linkCheckMs !== undefined ? { everyMs: o.linkCheckMs } : {}),
+          onToken: t => {
+            if (closed) return
+            front.setToken(t)
             log(`the link was changed (serve-web --new-link); phones with the old link lose access: ${front.url}`)
             o.onLinks?.()
-          })
-        }, o.linkCheckMs ?? LINK_CHECK_MS)
+          },
+        })
       : undefined
-  ;(linkCheck as unknown as { unref?: () => void } | undefined)?.unref?.()
   engine.start()
 
   // T-2027: the link from anywhere, when the setting or --tunnel asks for it
@@ -410,7 +395,7 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
 
   const close = () =>
     (closed ??= (async () => {
-      if (linkCheck) clearInterval(linkCheck)
+      linkWatch?.stop()
       await tunnel?.stop()
       await front.close()
       await engine.stop()

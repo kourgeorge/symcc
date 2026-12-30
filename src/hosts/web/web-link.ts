@@ -1,11 +1,12 @@
 // T-2103: a project's web board link, kept between starts in <project>/.symcc/web-link.json ({"token","port"}, mode 0600)
 // so a saved phone link keeps working. T-2172: shared by /symcc-web (./serve-web.ts) and the editor's and Claude Code's
 // bound boards (./web-bind.ts): with no port or token given, startOnLink uses the saved ones and saves what it got.
+// T-2175: watchWebLink, both kinds' every-second read of a token `serve-web --new-link` wrote.
 
 import { mkdirSync } from 'node:fs'
-import { chmod, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { chmod, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { connect } from 'node:net'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { newToken } from './web-front'
 
 export type WebLink = { token?: string; port?: number }
@@ -35,6 +36,54 @@ export async function writeWebLink(root: string, link: WebLink): Promise<void> {
   } catch (e) {
     await unlink(tmp).catch(() => {})
     throw e
+  }
+}
+
+/** T-2103/T-2175: saves `token` as the project's new one, the saved port kept (`port` given: that one instead). */
+export async function writeWebToken(root: string, token: string, port?: number): Promise<void> {
+  await writeWebLink(root, { ...(await readWebLink(root)), token, ...(port !== undefined ? { port } : {}) })
+}
+
+/** T-2103: `serve-web --new-link`: a new token for the project (its port kept); a running board takes it within a second. */
+export async function newWebLink(root: string): Promise<WebLink> {
+  const real = await realpath(resolve(root))
+  const token = newToken()
+  await writeWebToken(real, token)
+  return readWebLink(real)
+}
+
+/** T-2103: how often a running board reads web-link.json for a token `--new-link` wrote */
+export const LINK_CHECK_MS = 1000
+
+/**
+ * T-2103/T-2175: a running board's watch on web-link.json (/symcc-web's and the bound boards'): every `everyMs` it reads
+ * the file, and a token there that isn't the board's (nor one it left behind) is told to `onToken`. `took` tells it of a
+ * token the board made itself (New link), before it is saved, so a read that started before never brings the old one back.
+ * The timer keeps no process alive; `stop` ends it.
+ */
+export function watchWebLink(o: { root: string; token: string; everyMs?: number; onToken: (token: string) => void }): { took: (token: string) => void; stop: () => void } {
+  let known = o.token
+  const gone = new Set<string>()
+  let stopped = false
+  const took = (t: string) => {
+    if (t === known) return
+    gone.add(known)
+    known = t
+  }
+  const timer = setInterval(() => {
+    void readWebLink(o.root).then(l => {
+      if (stopped || !l.token || l.token === known || gone.has(l.token)) return
+      took(l.token)
+      o.onToken(l.token)
+    })
+  }, o.everyMs ?? LINK_CHECK_MS)
+  ;(timer as unknown as { unref?: () => void }).unref?.()
+  return {
+    took,
+    stop: () => {
+      stopped = true
+      clearInterval(timer)
+    },
   }
 }
 

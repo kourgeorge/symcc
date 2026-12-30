@@ -628,7 +628,7 @@ export async function startWebFront(backend: WebBackend, o: WebFrontOptions): Pr
       // T-2103: the asking tab is told its own new link (the address it came by) just before every tab is closed
       const id = typeof m.id === 'number' ? m.id : undefined
       const reply = (ok: boolean, text: string) => client && id !== undefined && write(client, { type: 'reply', id, ok, text })
-      if (!backend.newLink) return void reply(false, 'This board has no New link: its link is the one its editor gave.')
+      if (!backend.newLink) return void reply(false, 'This board can\'t make a new link.')
       // two asks at once share one new token: each asker is told it, and the old one goes once every asker has heard
       if (!linkRun) {
         const next = newToken()

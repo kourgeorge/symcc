@@ -9,6 +9,7 @@
 // anywhere (./web-tunnel.ts), last among the links; a new one after a crash is posted in the chat.
 // T-2172: with no port or token given, the link stays the same from start to start: the project's saved one in
 // <project>/.symcc/web-link.json, which /symcc-web keeps too (./web-link.ts). A busy saved port gives a free one, saved.
+// T-2175: the page's New link works here too, and a token `serve-web --new-link` wrote is taken within a second.
 
 import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
@@ -16,7 +17,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
 import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebEvent, type WebFront } from './web-front'
-import { startOnLink } from './web-link'
+import { startOnLink, watchWebLink, writeWebToken } from './web-link'
 import { missingLine, readTunnelSetting, startTunnel, TUNNEL_NOTE, TUNNEL_WAIT_MS, type Tunnel } from './web-tunnel'
 
 /** What web.json holds: a board /symcc-web started (serve-web.ts) or, with `bound`, one an editor serves itself. */
@@ -54,6 +55,8 @@ export type WebBindOptions = {
   tunnelWaitMs?: number
   /** T-2049: told when the board changes while it runs: a tab connects or leaves, or the link from anywhere changes */
   changed?: () => void
+  /** T-2175: how often the board reads web-link.json for a token `serve-web --new-link` wrote (default 1 s; tests) */
+  linkCheckMs?: number
   /**
    * T-2067: whose chat it is: 'claude', a Claude Code session's (claude-bind.ts serves it; the page says so). web.json
    * then names this process (the helper) as pid, and `owner`, Claude Code's own pid, which /symcc-web stop never signals.
@@ -192,6 +195,17 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
         readFile: projectText,
         // T-2005: a report's formatted page in a tab, by the same rules as /symcc-web's
         reportPage: reportPageIn(root),
+        // T-2175: the page's New link, as /symcc-web's: saved first (a failure keeps the old one; a given --port isn't saved)
+        newLink: async (t: string) => {
+          linkWatch?.took(t)
+          await writeWebToken(root, t, o.port === undefined ? front.port : undefined)
+          log(`a new link was made on the board; phones with the old link lose access: http://127.0.0.1:${front.port}/?token=${t}`)
+          // the front takes the token once every asking tab has heard it (at most a few seconds): then web.json and the editor
+          void (async () => {
+            for (let until = Date.now() + 10_000; front.token !== t && !closed && Date.now() < until; ) await new Promise<void>(done => setTimeout(done, 50))
+            if (front.token === t) linkChanged()
+          })()
+        },
       },
       {
         page: o.page,
@@ -212,7 +226,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
   }
   // T-2172: with no port or token given, the project's saved link (.symcc/web-link.json, as /symcc-web's), so a saved
   // phone link keeps working after the editor restarts
-  const { front } = await startOnLink<WebFront>({
+  const { front, token } = await startOnLink<WebFront>({
     root,
     ...(o.port !== undefined ? { port: o.port } : {}),
     ...(o.token !== undefined ? { token: o.token } : {}),
@@ -222,6 +236,27 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
   const notes: string[] = []
   let tunnel: Tunnel | undefined
   let closed: Promise<void> | undefined
+  // T-2175: a new token (New link here, or `serve-web --new-link`): web.json's links and the editor's are redone
+  const linkChanged = () => {
+    if (closed) return
+    void writeInfo().catch(() => undefined)
+    o.changed?.()
+  }
+  // T-2175: a token `serve-web --new-link` wrote is taken here too, with the board running
+  const linkWatch =
+    o.token === undefined
+      ? watchWebLink({
+          root,
+          token,
+          ...(o.linkCheckMs !== undefined ? { everyMs: o.linkCheckMs } : {}),
+          onToken: t => {
+            if (closed) return
+            front.setToken(t)
+            log(`the link was changed (serve-web --new-link); phones with the old link lose access: ${front.url}`)
+            linkChanged()
+          },
+        })
+      : undefined
   const started = Date.now() - process.uptime() * 1000
   const infoNow = (): BoardInfo => ({ pid: process.pid, started, port: front.port, root, urls: front.urls(), warning: [...(front.address !== '127.0.0.1' ? [LAN_WARNING] : []), ...notes].join(' '), bound: true, ...(o.client ? { client: o.client } : {}), ...(o.owner ? { owner: o.owner } : {}) })
   const writeInfo = async () => {
@@ -259,6 +294,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
     }
     await writeInfo()
   } catch (e) {
+    linkWatch?.stop()
     await tunnel?.stop()
     await front.close()
     throw e
@@ -267,6 +303,7 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
 
   const close = () =>
     (closed ??= (async () => {
+      linkWatch?.stop()
       await tunnel?.stop()
       await front.close()
       const kept = parseBoardInfo(await readFile(infoFile, 'utf8').catch(() => ''))
@@ -274,10 +311,15 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
     })())
 
   return {
-    url: front.url,
+    // T-2175: a new token changes both
+    get url() {
+      return front.url
+    },
     urls: front.urls,
     port: front.port,
-    token: front.token,
+    get token() {
+      return front.token
+    },
     since: Date.now(),
     warning,
     ...(tunnel ? { tunnel } : {}),
