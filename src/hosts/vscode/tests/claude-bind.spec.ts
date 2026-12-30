@@ -183,6 +183,35 @@ test("T-2067: the chat's commands that steer an editor's lead and the settings a
   w.end()
 })
 
+test("T-2168: a scout's Pause/Resume and settings rows go to Claude Code as /symcc-scout; a field it doesn't take is refused with its own line", async () => {
+  const w = await world()
+  const tab = await stream(w.base, w.b.web.token, 'a')
+  await w.post('a', { type: 'ready' })
+  const sent: [Record<string, unknown>, string][] = [
+    [{ field: 'pause' }, 'bugs pause'],
+    [{ field: 'resume' }, 'bugs resume'],
+    [{ field: 'every', value: '30' }, 'bugs every 30'],
+    [{ field: 'reset' }, 'bugs reset'],
+    [{ field: 'cron', value: '0 9 * * 1-5' }, 'bugs cron 0 9 * * 1-5'],
+    [{ field: 'cron', value: '' }, 'bugs cron none'],
+    [{ field: 'model', value: ' sonnet ' }, 'bugs model sonnet'],
+    [{ field: 'agents', value: '' }, 'bugs agents none'],
+    [{ field: 'projects', value: 'api, web' }, 'bugs projects api, web'],
+  ]
+  let id = 0
+  for (const [m] of sent) await w.post('a', { type: 'scout-set', id: ++id, name: 'bugs', ...m })
+  await until(() => sent.every((_, i) => !!replyOf(tab, i + 1)), 5000, 'the answers')
+  await w.post('a', { type: 'scout-set', id: ++id, name: 'bugs', field: 'color', value: 'red' })
+  await until(() => !!replyOf(tab, id), 5000, 'the refusal')
+  expect(replyOf(tab, id)).toMatchObject({ ok: false, text: "A scout's color can't be set from this board: change it in Claude Code with /symcc-scout bugs every|cron|agents|model|projects|prompt …, or in its file (.symcc/scouts/bugs.md)." })
+  expect(replyOf(tab, id)!.text).not.toContain('settings')
+  for (let i = 1; i < id; i++) expect(replyOf(tab, i)!.ok).toBe(true)
+  // the fake engine reads its in/ folder in name order, not the order sent
+  const args = (xs: Record<string, unknown>[]) => xs.map(a => `${a.kind} ${a.name} ${a.args}`).sort()
+  expect(args(w.asks)).toEqual(args(sent.map(([, a]) => ({ kind: 'command', name: 'symcc-scout', args: a }))))
+  w.end()
+})
+
 test('T-2067: when Claude Code ends, the board stops (the page then shows its closed notice) and web.json is gone', async () => {
   const w = await world()
   const tab = await stream(w.base, w.b.web.token, 'a')

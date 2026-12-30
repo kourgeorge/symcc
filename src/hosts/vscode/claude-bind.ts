@@ -84,6 +84,9 @@ function nodeTools(): Pick<Host, 'fs' | 'run'> {
   return { fs: fs as unknown as Host['fs'], run }
 }
 
+/** T-2168: the scout fields /symcc-scout <name> <field> <value> takes (core/commands.ts SCOUT_EDIT_FIELDS, as the page sends them) */
+const SCOUT_SET_FIELDS: readonly string[] = ['every', 'cron', 'agents', 'model', 'projects']
+
 const pidAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
@@ -99,6 +102,7 @@ export async function startClaudeBind(o: ClaudeBindOptions): Promise<ClaudeBind>
   const log = o.log ?? (line => process.stderr.write(`symcc bind: ${line}\n`))
   const every = o.pollMs ?? BIND_POLL_MS
   let name = 'symcc'
+  let boundDir = '.symcc'
   let view: PanelView | undefined
   /** T-2037: what the tabs have open, and the view they get of `view` */
   const share = viewShare()
@@ -136,6 +140,7 @@ export async function startClaudeBind(o: ClaudeBindOptions): Promise<ClaudeBind>
     }
     if (!f.view) return
     name = f.name || name
+    boundDir = f.dir || boundDir
     const full = panelView(f.view, { project: basename(root), dir: f.dir || '.symcc', name, nowMs: Date.now() })
     let settings: PanelView['settings']
     try {
@@ -238,7 +243,17 @@ export async function startClaudeBind(o: ClaudeBindOptions): Promise<ClaudeBind>
       }
       return r
     }
-    if (m.type === 'setting' || m.type === 'def' || m.type === 'project' || m.type === 'scout-set') return { ok: false, text: settingsHere }
+    if (m.type === 'scout-set') {
+      // T-2168: as the editor's scoutSet (session.ts): the /symcc-scout command Claude Code runs; an empty value clears it
+      const field = String(m.field)
+      if (field === 'pause' || field === 'resume' || field === 'reset') return command(`${name}-scout`, `${m.name} ${field}`)
+      if (SCOUT_SET_FIELDS.includes(field)) {
+        const v = String(m.value ?? '').trim()
+        return command(`${name}-scout`, `${m.name} ${field} ${v || (field === 'every' ? '' : 'none')}`.trim())
+      }
+      return { ok: false, text: `A scout's ${field} can't be set from this board: change it in Claude Code with /${name}-scout ${m.name} every|cron|agents|model|projects|prompt …, or in its file (${boundDir}/scouts/${m.name}.md).` }
+    }
+    if (m.type === 'setting' || m.type === 'def' || m.type === 'project') return { ok: false, text: settingsHere }
     return { ok: false, text: "This isn't on a board bound to Claude Code's chat: do it in Claude Code." }
   }
   const fromPage = (line: ExtensionLine) => {
