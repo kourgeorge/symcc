@@ -4,12 +4,16 @@ import type { Say } from './App'
 import { ask } from './bridge'
 import { BackButton, FileButton, Icon, Linked, Markdown, ago, duration, useNow } from './parts'
 import { Button } from './ui'
-import { Confirm } from './settings-controls'
+import { Confirm, SaidLine, useEngine, useSaid, type Ctx } from './settings-controls'
+import { ScoutPauseButton, ScoutSettingRows } from './settings-scouts-safety'
 import './scouts.css'
 
 /* ---------- Scouts ---------- */
 
-export function Scouts({ scouts, onSay, onTask }: { scouts: PanelScout[]; onSay: Say; onTask: (id: string) => void }) {
+/** T-2167: what a scout's settings on its page need from App: the board's view, the editor's settings and the lead's agents and models. */
+export type ScoutBoard = Pick<Ctx, 'view' | 'editor' | 'lead'>
+
+export function Scouts({ scouts, board, onSay, onTask }: { scouts: PanelScout[]; board: ScoutBoard; onSay: Say; onTask: (id: string) => void }) {
   const now = useNow(30_000)
   const [running, setRunning] = useState<string | null>(null)
   const run = (name: string) => {
@@ -26,7 +30,7 @@ export function Scouts({ scouts, onSay, onTask }: { scouts: PanelScout[]; onSay:
       t => onSay(t),
       (e: Error) => onSay(e.message, true),
     )
-  if (shown) return <ScoutPage key={shown.name} s={shown} now={now} busy={running === shown.name} onRun={run} onReset={reset} onBack={() => setOpen(null)} onTask={onTask} />
+  if (shown) return <ScoutPage key={shown.name} s={shown} board={board} onSay={onSay} now={now} busy={running === shown.name} onRun={run} onReset={reset} onBack={() => setOpen(null)} onTask={onTask} />
   return (
     <div className="page scouts">
       <p className="page-about dim">Scouts look over the project on a timer and report what they find; the lead turns findings into tasks. Ask the lead to add or change one.</p>
@@ -69,10 +73,13 @@ function stateWord(s: PanelScout, now: number): string {
 
 const lastRunText = (s: PanelScout, now: number) => (s.lastRunMs ? `last run ${ago(s.lastRunMs, now)} ago`.replace('now ago', 'just now') : 'not run yet')
 
-/** One scout's page, as Claude Code's: its facts, what it looks for, its recent runs and its last report. */
-function ScoutPage({ s, now, busy, onRun, onReset, onBack, onTask }: { s: PanelScout; now: number; busy: boolean; onRun: (name: string) => void; onReset: (name: string) => void; onBack: () => void; onTask: (id: string) => void }) {
+/** One scout's page, as Claude Code's: its facts, its settings (T-2167: the rows of Settings → Scouts), its recent runs and its last report. */
+function ScoutPage({ s, board, onSay, now, busy, onRun, onReset, onBack, onTask }: { s: PanelScout; board: ScoutBoard; onSay: Say; now: number; busy: boolean; onRun: (name: string) => void; onReset: (name: string) => void; onBack: () => void; onTask: (id: string) => void }) {
   // T-2028: Reset to built-in deletes the project's file (.symcc/ isn't in git), so it asks first, as roles and OpenCode do
   const [asking, setAsking] = useState(false)
+  const engine = useEngine()
+  const saying = useSaid()
+  const ctx: Ctx = { ...board, onSay, onPage: () => undefined, engine, restarting: engine.state !== 'ready', restarted: () => undefined, goTo: () => undefined, show: () => true }
   return (
     <div className="page scouts scout-page" data-scout={s.name}>
       <div className="item-head scout-page-head">
@@ -85,6 +92,7 @@ function ScoutPage({ s, now, busy, onRun, onReset, onBack, onTask }: { s: PanelS
         <Button secondary disabled={s.running || busy} onClick={() => onRun(s.name)} icon={busy ? 'loading' : 'play'} iconSpin={busy}>
           Run now
         </Button>
+        <ScoutPauseButton scout={s} saying={saying} />
         {s.canReset && (
           <Button secondary data-action="scout-reset" title={s.file ? `Delete ${s.file}, so the built-in scout comes back` : undefined} aria-expanded={asking} onClick={() => setAsking(a => !a)} icon="discard">
             Reset to built-in
@@ -102,9 +110,6 @@ function ScoutPage({ s, now, busy, onRun, onReset, onBack, onTask }: { s: PanelS
         <span>{s.every}</span>
         {stateWord(s, now) && <span className={s.bad ? 'bad' : undefined}>{stateWord(s, now)}</span>}
         <span>{lastRunText(s, now)}</span>
-        {s.model && <span>model {s.model}</span>}
-        {s.agents && <span>agents {s.agents}</span>}
-        {s.projects?.length ? <span>projects {s.projects.join(', ')}</span> : null}
         {s.file && (
           <FileButton path={s.file}>
             <Icon name="go-to-file" /> {s.file}
@@ -121,12 +126,8 @@ function ScoutPage({ s, now, busy, onRun, onReset, onBack, onTask }: { s: PanelS
           <Icon name="error" /> {s.problem}
         </p>
       )}
-      {s.prompt && (
-        <>
-          <h4 className="scout-runs-head">Instructions</h4>
-          <Markdown text={s.prompt} onTask={onTask} />
-        </>
-      )}
+      <ScoutSettingRows ctx={ctx} scout={s} saying={saying} />
+      <SaidLine said={saying.said} />
       <h4 className="scout-runs-head">Runs</h4>
       {s.runs?.length ? (
         <ul className="scout-runs">

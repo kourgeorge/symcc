@@ -393,7 +393,7 @@ export function App() {
     ) : p === 'trees' ? (
       <Worktrees view={view} steps={steps} trees={trees} onSay={say} onTask={openTask} onOpenSession={openSessionView} />
     ) : p === 'scouts' ? (
-      <Scouts scouts={view.scouts} onSay={say} onTask={openTask} />
+      <Scouts scouts={view.scouts} board={{ view, editor, lead }} onSay={say} onTask={openTask} />
     ) : p === 'settings' ? (
       <SettingsPage view={view} editor={editor} lead={lead} onSay={say} onPage={go} section={section} />
     ) : p === 'guide' ? (

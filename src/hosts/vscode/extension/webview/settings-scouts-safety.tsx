@@ -24,9 +24,55 @@ export function ScoutsPart({ ctx, group }: { ctx: Ctx; group: PanelSettingGroup 
 
 /** A scout's settings: paused or not, then the shared list (core/scout-settings.ts): how often it runs, its cron, its model, its agents, the projects it looks at and its instructions. */
 export function ScoutItem({ ctx, scout }: { ctx: Ctx; scout: PanelScout }) {
-  const { said, setSaid, run } = useSaid()
+  const saying = useSaid()
+  return (
+    <div className="set-item set-scout" id={domId(`scout-${scout.name}`)}>
+      <div className="set-head">
+        <Icon name={scout.running ? 'loading' : scout.paused ? 'debug-pause' : 'telescope'} />
+        <span className="set-label set-mono-label">{scout.name}</span>
+        <span className="set-scope" title={`Kept in its file, ${scout.file ?? 'in the scouts folder'}`}>
+          Board
+        </span>
+        <span className="set-flag">{scout.running ? 'running now' : scout.paused ? 'paused' : scout.every}</span>
+        <ScoutPauseButton scout={scout} saying={saying} />
+      </div>
+      {scout.summary && <p className="set-about">{scout.summary}</p>}
+      {scout.warning && <Warning text={scout.warning} />}
+      <ScoutSettingRows ctx={ctx} scout={scout} saying={saying} />
+      <SaidLine said={saying.said} />
+      {scout.file && (
+        <p className="set-links">
+          <FileButton path={scout.file} words={scout.file} />
+        </p>
+      )}
+    </div>
+  )
+}
+
+export type ScoutSaying = ReturnType<typeof useSaid>
+type ScoutField = 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'projects'
+
+/** Sends one change of scout `name` as `scout-set`, its answer shown by `saying`. */
+export const scoutSet =
+  ({ run }: ScoutSaying, name: string) =>
+  (field: ScoutField, value?: string) =>
+    void run(ask({ type: 'scout-set', name, field, ...(value !== undefined ? { value } : {}) }))
+
+/** T-2167: Pause / Resume, on Settings → Scouts and on the scout's own page. */
+export function ScoutPauseButton({ scout, saying }: { scout: PanelScout; saying: ScoutSaying }) {
+  const set = scoutSet(saying, scout.name)
+  return (
+    <Button secondary data-action="scout-pause" disabled={!!saying.said?.busy} icon={scout.paused ? 'debug-continue' : 'debug-pause'} onClick={() => set(scout.paused ? 'resume' : 'pause')}>
+      {scout.paused ? SCOUT_PAUSE_LABEL.resume : SCOUT_PAUSE_LABEL.pause}
+    </Button>
+  )
+}
+
+/** T-2167: a scout's setting rows (the shared list, core/scout-settings.ts), on Settings → Scouts and on the scout's own page. */
+export function ScoutSettingRows({ ctx, scout, saying }: { ctx: Ctx; scout: PanelScout; saying: ScoutSaying }) {
+  const { said, setSaid, run } = saying
+  const set = scoutSet(saying, scout.name)
   const projects = ctx.view.settings?.projects ?? []
-  const set = (field: 'pause' | 'resume' | 'every' | 'cron' | 'agents' | 'model' | 'projects', value?: string) => void run(ask({ type: 'scout-set', name: scout.name, field, ...(value !== undefined ? { value } : {}) }))
   const [agents, setAgents] = useSent(scout.agents ?? '')
   const [model, setModel] = useSent(scout.model ?? '')
   const [looks, setLooks] = useSent<string[]>(scout.projects ?? [])
@@ -107,30 +153,9 @@ export function ScoutItem({ ctx, scout }: { ctx: Ctx; scout: PanelScout }) {
     ),
   }
   return (
-    <div className="set-item set-scout" id={domId(`scout-${scout.name}`)}>
-      <div className="set-head">
-        <Icon name={scout.running ? 'loading' : scout.paused ? 'debug-pause' : 'telescope'} />
-        <span className="set-label set-mono-label">{scout.name}</span>
-        <span className="set-scope" title={`Kept in its file, ${scout.file ?? 'in the scouts folder'}`}>
-          Board
-        </span>
-        <span className="set-flag">{scout.running ? 'running now' : scout.paused ? 'paused' : scout.every}</span>
-        <Button secondary disabled={!!said?.busy} icon={scout.paused ? 'debug-continue' : 'debug-pause'} onClick={() => set(scout.paused ? 'resume' : 'pause')}>
-          {scout.paused ? SCOUT_PAUSE_LABEL.resume : SCOUT_PAUSE_LABEL.pause}
-        </Button>
-      </div>
-      {scout.summary && <p className="set-about">{scout.summary}</p>}
-      {scout.warning && <Warning text={scout.warning} />}
-      <dl className="set-form">
-        {shown.map(x => [<dt key={`${x.id}-t`}>{x.label}</dt>, <dd key={x.id} className={x.id === 'projects' ? 'set-checks' : undefined}>{rows[x.id]}</dd>])}
-      </dl>
-      <SaidLine said={said} />
-      {scout.file && (
-        <p className="set-links">
-          <FileButton path={scout.file} words={scout.file} />
-        </p>
-      )}
-    </div>
+    <dl className="set-form">
+      {shown.map(x => [<dt key={`${x.id}-t`}>{x.label}</dt>, <dd key={x.id} className={x.id === 'projects' ? 'set-checks' : undefined}>{rows[x.id]}</dd>])}
+    </dl>
   )
 }
 

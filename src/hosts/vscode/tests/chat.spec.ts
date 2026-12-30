@@ -623,6 +623,13 @@ describe('extension chat visual distinction', () => {
   })
 })
 
+/** T-2167: what the Scouts page's scout settings read from App (view, editor, lead): an empty board, no SDKs listed */
+const scoutBoard = {
+  view: { on: true, needs: [], lanes: [], tasks: [], scouts: [], counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 }, news: [] },
+  editor: null,
+  lead: { settings: { mode: 'agent' }, models: [], modelsByAgent: {}, slash: [], agents: { list: [], current: '' } },
+} as never
+
 function findVNode(node: Renderable, match: (v: VNode) => boolean): VNode | undefined {
   if (node == null || typeof node !== 'object') return undefined
   if (Array.isArray(node)) {
@@ -5173,7 +5180,7 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
 
     const scoutNav: string[] = []
     const scoutList = [{ name: 'big-files', summary: 'Suggests splitting T-12.', every: 'every day', running: false, paused: false }]
-    const scoutsTree = Scouts({ scouts: scoutList, onSay: () => undefined, onTask: id => scoutNav.push(id) })
+    const scoutsTree = Scouts({ scouts: scoutList, board: scoutBoard, onSay: () => undefined, onTask: id => scoutNav.push(id) })
     expect(renderToHtml(scoutsTree)).toContain('big-files')
     // the list's row has a run button; the scout's own page (Scouts' hooks: now, running, open) has its summary's links
     const runNow = findVNode(scoutsTree, v => v.type === 'button' && v.props.title === 'Run big-files now')
@@ -5183,14 +5190,14 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     hookIndex = 0
     let pageTree: unknown
     try {
-      pageTree = Scouts({ scouts: scoutList, onSay: () => undefined, onTask: id => scoutNav.push(id) })
+      pageTree = Scouts({ scouts: scoutList, board: scoutBoard, onSay: () => undefined, onTask: id => scoutNav.push(id) })
     } finally {
       hookSlots = null
     }
     for (const btn of taskRefs(pageTree)) (btn.props.onClick as () => void)()
     expect(scoutNav).toEqual(['T-12'])
     expect(findVNode(pageTree as VNode, v => v.type === 'button' && v.props.children === 'Run now')).toBeTruthy()
-    expect(renderToHtml(Scouts({ scouts: [], onSay: () => undefined, onTask: () => undefined }))).toContain('No scouts yet.')
+    expect(renderToHtml(Scouts({ scouts: [], board: scoutBoard, onSay: () => undefined, onTask: () => undefined }))).toContain('No scouts yet.')
 
     const memNav: string[] = []
     const note = { n: 1, date: '2026-12-08', topic: 'tests', text: 'See T-13 first.', key: 'k1', head: 'Run one file', ask: '' }
@@ -5261,7 +5268,7 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
     hookSlots = [Date.now(), null, 'org-mem-review']
     const draw = () => {
       hookIndex = 0
-      return Scouts({ scouts: scoutList as never, onSay: () => undefined, onTask: () => undefined }) as VNode
+      return Scouts({ scouts: scoutList as never, board: scoutBoard, onSay: () => undefined, onTask: () => undefined }) as VNode
     }
     try {
       askCalls.length = 0
@@ -5280,6 +5287,64 @@ describe('T-13: Task reference navigation and structured session viewer', () => 
       press(isBtn('Yes, reset'))
       expect(askCalls).toEqual([{ type: 'scout-set', name: 'org-mem-review', field: 'reset' }])
       expect(html()).not.toContain(question)
+    } finally {
+      hookSlots = null
+    }
+  })
+
+  test("T-2167: a scout's page has Pause (Resume when paused) next to Run now, and the same settings as Settings → Scouts, saving through the same messages", async () => {
+    await loadChat()
+    const { Scouts } = await import('../extension/webview/scouts-page')
+    const models: ModelInfo[] = [{ id: 'gpt-5-mini', label: 'GPT-5 mini', options: [], variants: [] }]
+    const board = {
+      view: { on: true, needs: [], lanes: [], tasks: [], scouts: [], counts: { needs: 0, running: 0, next: 0, doneToday: 0, backlog: 0 }, news: [], settings: { root: '/repo', workspace: false, groups: [], roles: [], kinds: [], projects: [{ name: 'api', path: '/api' }], agents: { id: 'copilot', name: 'GitHub Copilot' }, safety: { toolList: true, checkCalls: true, undoCheck: true, sandbox: 'off', writable: [] } } },
+      lead: { settings: { mode: 'agent' }, models, modelsByAgent: { copilot: models }, slash: [], agents: { current: 'copilot', list: [{ id: 'copilot', name: 'GitHub Copilot' }] } },
+      editor: { settings: { agents: 'copilot', workerAgents: '', workerModel: '', proxy: '', notify: true, pluginPath: '', nodePath: '', source: 'auto' }, providers: [], providerKeys: {}, symcc: { where: '/plugin', source: 'auto', found: [] } },
+    } as never
+    const scout = (paused: boolean) => ({ name: 'bugs', summary: '', every: 'weekdays at 9:00', everyMinutes: 0, cron: '0 9 * * 1-5', prompt: 'Look for bugs.', file: '.symcc/scouts/bugs.md', paused, running: false })
+    const textOf = (v: Renderable): string => (Array.isArray(v) ? v.map(textOf).join('') : typeof v === 'string' ? v : v && typeof v === 'object' && 'props' in v ? textOf(v.props.children as Renderable) : '')
+    const heads = (html: string) => [...html.matchAll(/<dt>([^<]*)<\/dt>/g)].map(m => m[1])
+    let paused = false
+    // Scouts' hooks: now, running, open; then the page's own and its settings rows'
+    hookSlots = [Date.now(), null, 'bugs']
+    const draw = () => {
+      hookIndex = 0
+      return Scouts({ scouts: [scout(paused)] as never, board, onSay: () => undefined, onTask: () => undefined }) as VNode
+    }
+    const pauseBtn = () => findVNode(draw(), v => v.props['data-action'] === 'scout-pause' && typeof v.props.onClick === 'function')
+    try {
+      askCalls.length = 0
+      const html = renderToHtml(draw())
+      // Pause sits in the header, right after Run now
+      expect(html.indexOf('Run now')).toBeGreaterThan(-1)
+      expect(html.indexOf('data-action="scout-pause"')).toBeGreaterThan(html.indexOf('Run now'))
+      expect(textOf(pauseBtn()!.props.children as Renderable)).toBe('Pause')
+      ;(pauseBtn()!.props.onClick as () => void)()
+      expect(askCalls.at(-1)).toEqual({ type: 'scout-set', name: 'bugs', field: 'pause' })
+      paused = true
+      expect(textOf(pauseBtn()!.props.children as Renderable)).toBe('Resume')
+      ;(pauseBtn()!.props.onClick as () => void)()
+      expect(askCalls.at(-1)).toEqual({ type: 'scout-set', name: 'bugs', field: 'resume' })
+      paused = false
+
+      // the same rows as Settings → Scouts, before Runs
+      const page = renderToHtml(draw())
+      expect(heads(page)).toEqual(['How often', 'Cron', 'Model', 'Agents', 'Projects', 'Instructions'])
+      expect(page.indexOf('<dt>Instructions</dt>') < page.indexOf('Runs')).toBe(true)
+      const often = findVNode(draw(), v => v.props.label === 'How often bugs runs' && typeof v.props.onSave === 'function')!
+      ;(often.props.onSave as (v: string) => void)('30')
+      expect(askCalls.at(-1)).toEqual({ type: 'scout-set', name: 'bugs', field: 'every', value: '30' })
+      const cron = findVNode(draw(), v => v.props.label === "bugs's cron" && typeof v.props.onSave === 'function')!
+      ;(cron.props.onSave as (v: string) => void)('none')
+      expect(askCalls.at(-1)).toEqual({ type: 'scout-set', name: 'bugs', field: 'cron', value: '' })
+
+      const box = () => findVNode(draw(), v => v.props['aria-label'] === "bugs's instructions")!
+      expect(box().props.value).toBe('Look for bugs.')
+      ;(box().props.onInput as (e: unknown) => void)({ target: { value: 'Look for slow tests.' } })
+      const save = findVNode(draw(), v => typeof v.props.onClick === 'function' && textOf(v.props.children as Renderable).trim() === 'Save')
+      expect(save).toBeDefined()
+      ;(save!.props.onClick as () => void)()
+      expect(askCalls.at(-1)).toEqual({ type: 'command', name: 'symcc-scout', args: 'bugs prompt Look for slow tests.' })
     } finally {
       hookSlots = null
     }
@@ -7359,7 +7424,7 @@ describe("T-1888: a running lane's stage track sits on its title row, under one 
 })
 
 describe("T-1803, T-1892: the Scouts page as Claude Code's: aligned columns per scout, and a scout's runs", () => {
-  type ScoutsExports = { Scouts: (props: { scouts: PanelView['scouts']; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable }
+  type ScoutsExports = { Scouts: (props: { scouts: PanelView['scouts']; board: never; onSay: (t: string, bad?: boolean) => void; onTask: (id: string) => void }) => Renderable }
   const nowMs = Date.UTC(2026, 11, 18, 12, 0)
   const iso = (agoMin: number) => new Date(nowMs - agoMin * 60_000).toISOString()
   const raw = [
@@ -7384,7 +7449,7 @@ describe("T-1803, T-1892: the Scouts page as Claude Code's: aligned columns per 
     hookSlots = [nowMs, null, open]
     hookIndex = 0
     try {
-      return renderToHtml(Scouts({ scouts, onSay: () => undefined, onTask: () => undefined }))
+      return renderToHtml(Scouts({ scouts, board: scoutBoard, onSay: () => undefined, onTask: () => undefined }))
     } finally {
       hookSlots = null
     }
@@ -7473,13 +7538,14 @@ describe("T-1803, T-1892: the Scouts page as Claude Code's: aligned columns per 
     expect(await draw(view(runs).scouts, 'deps')).toContain('(no runs yet)')
   })
 
-  test("T-1890: a scout's page shows its instructions open under an Instructions heading, not in a fold, before Runs", async () => {
+  test("T-1890, T-2167: a scout's page shows its instructions open in its settings' Instructions row (the box to edit them), not in a fold, before Runs", async () => {
     const html = await draw(view(runs).scouts, 'missing-tests')
-    const head = '<h4 class="scout-runs-head">Instructions</h4>'
+    const head = '<dt>Instructions</dt>'
     expect(html).toContain(head)
     const at = html.indexOf(head)
     const text = html.indexOf('Look for code without tests.')
     expect(text).toBeGreaterThan(at)
+    expect(html.slice(at, text)).toContain('aria-label="missing-tests\'s instructions"')
     expect(html.indexOf('<h4 class="scout-runs-head">Runs</h4>')).toBeGreaterThan(text)
     // no fold opens before the instructions (Last report keeps its own fold, after Runs)
     expect(html.slice(0, text)).not.toContain('<details')
