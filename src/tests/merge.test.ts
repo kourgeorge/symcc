@@ -4116,6 +4116,79 @@ test('T-2112: a follow-up that throws or is not delivered still grants: the old 
   }
 })
 
+test("T-2136: Allow after Don't allow with the asking worker still reachable sends the same worker on", async () => {
+  /** after the grant: the same try goes on with ag1, its one run open again */
+  const expectGoesOn = async ($: ReturnType<typeof world>['$'], said: string, sent: [string, string][], text: string, why: string) => {
+    expect(said).toMatch(/same worker carries on/)
+    const t = find(await load($), 'T-1')!
+    expect(sent).toEqual([['ag1', text]])
+    expect(t.status).toBe('doing')
+    expect(t.attempts).toBe(1)
+    expect(t.runs!.length).toBe(1)
+    expect(t.runs![0]!.ended).toBeUndefined()
+    expect(t.runs![0]!.ended_note).toBeUndefined()
+    expect(t.runs![0]!.restarts?.at(-1)?.why).toBe(why)
+    expect(askedWorkers.has('T-1')).toBe(false)
+  }
+  // files
+  try {
+    const sent: [string, string][] = []
+    const { w } = await workerAnswers('I need README.md.', { notify: 'off', requested: ['README.md'], task: { runs: [runBy('ag1', ISO)] }, before: x => followedInto(x, sent) })
+    workers.clear()
+    await refuseAskedFiles(w.$, 'T-1', true)
+    expect(askedWorkers.get('T-1')?.agentId).toBe('ag1')
+    const said = await allowAskedFiles(w.$, 'T-1', true)
+    await expectGoesOn(w.$, said, sent, FILES_ALLOWED_TEXT(['README.md']), 'files allowed')
+    expect(find(await load(w.$), 'T-1')!.files).toContain('README.md')
+  } finally {
+    askedWorkers.clear()
+    workers.clear()
+    cleanUp()
+  }
+  // git command
+  try {
+    const sent: [string, string][] = []
+    const { f } = await gitRequested('git push origin main', async () => undefined, x => followedInto(x, sent))
+    await refuseAskedFiles(f.$, 'T-1', true)
+    expect(askedWorkers.get('T-1')?.agentId).toBe('ag1')
+    const said = await allowAskedFiles(f.$, 'T-1', true)
+    await expectGoesOn(f.$, said, sent, GIT_ALLOWED_TEXT('git push origin main'), 'git command allowed')
+    expect(find(await load(f.$), 'T-1')!.git_allows).toEqual([{ command: 'git push origin main' }])
+  } finally {
+    askedWorkers.clear()
+    workers.clear()
+    cleanUp()
+  }
+  // the follow-up throws: the old path, back to todo, and the next worker keeps the same try
+  try {
+    const { w } = await workerAnswers('I need README.md.', {
+      notify: 'off', requested: ['README.md'], task: { runs: [runBy('ag1', ISO)] },
+      before: x => { x.$.agents.followUp = async () => { throw new Error('session closed') } },
+    })
+    workers.clear()
+    await refuseAskedFiles(w.$, 'T-1', true)
+    expect(askedWorkers.get('T-1')?.agentId).toBe('ag1')
+    const said = await allowAskedFiles(w.$, 'T-1', true)
+    expect(said).toMatch(/files allowed \(README\.md\); back to work/)
+    const back = find(await load(w.$), 'T-1')!
+    expect(back.status).toBe('todo')
+    expect(back.runs!.at(-1)!.ended_note).toBe('files outside its list')
+    expect(askedWorkers.has('T-1')).toBe(false)
+    askedWorkers.clear()
+    workers.clear()
+    cleanUp()
+    const { t } = await startedT1({ ...restartFields(back), files: back.files })
+    expect(t.status).toBe('doing')
+    expect(t.attempts).toBe(1)
+    expect(t.runs!.length).toBe(1)
+  } finally {
+    S.driving = false
+    askedWorkers.clear()
+    workers.clear()
+    cleanUp()
+  }
+})
+
 test('T-2112: on a host whose follow-up only reads (Node) a grant sends nothing: a new worker starts on try 1', async () => {
   const cases = [
     { ask: makeAsk('symcc', 'T-1 needs to change files outside its list: README.md. Allow them?', ISO, { files: ['README.md'] }), note: 'files outside its list' },
