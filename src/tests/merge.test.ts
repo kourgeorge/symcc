@@ -4942,6 +4942,55 @@ test('T-1871: a failing test other tasks failed too, in a file the branch did no
   meanwhile.splice(0); leadQueue.splice(0)
 })
 
+test('T-1871: a retest that can\'t run (git not ready, or the merge throws) goes back to todo for a new worker', async () => {
+  const failing = { exitCode: 1, stdout: 'src/lib.test.ts:\n(fail) board > saves [1.23ms]\n 1 fail', stderr: '' }
+  const otherFailed = (w: ReturnType<typeof world>) => change(w.$, b => { const [b2, t2] = addTask(b, { origin: { why: 'a test' }, title: 'Other', files: ['lib/'] }, ISO); return patchTask(b2, t2.id, { status: 'failed', runs: [{ started: ISO, ended: new Date().toISOString(), ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test', failed_tests: ['board > saves'] }] }, ISO) })
+  // T-1 as the retest's take wrote it: "review" with a fresh "prep" step
+  const taken = (w: ReturnType<typeof world>) => {
+    const t = (JSON.parse(w.files.get(BOARD) ?? '{"tasks":[]}') as Board).tasks.find(x => x.id === 'T-1')
+    return t?.status === 'review' && t.live?.checking?.step === 'prep'
+  }
+  const retested = async (w: ReturnType<typeof world>, during: () => void) => {
+    await otherFailed(w)
+    await answers('made the change')(w)
+    expect(find(await load(w.$), 'T-1')!.note).toStartWith('tests failed on a test other tasks failed too')
+    // no worker slot free: the new try waits in "todo"
+    await change(w.$, b => ({ ...b, max_parallel: 0 }))
+    during()
+    S.startupDone = true; S.driving = true
+    try {
+      await pump(w.$)
+      for (let i = 0; i < 400 && (find(await load(w.$), 'T-1')!.status === 'review' || (find(await load(w.$), 'T-1')!.note ?? '').startsWith('tests failed on a test other tasks failed too')); i++) await pause(5)
+    } finally { S.startupDone = false; S.driving = false }
+  }
+  const runs = (w: ReturnType<typeof world>) => w.calls.filter(c => c === '/bin/sh -c npm test').length
+  const FALLBACK = 'tests failed; a new try will fix them (its merge tests could not run again on their own'
+  // git not ready once the retest has taken T-1 (no commits in the project): mergeFinished returns at once
+  meanwhile.splice(0); leadQueue.splice(0)
+  let w1: ReturnType<typeof world> | undefined
+  const gitGone = await tryEnds(w => (w1 = w, retested(w, () => {
+    w.git.answer = (args, cwd) => (cwd === ROOT && args.join(' ') === 'rev-parse --verify -q HEAD' && taken(w) ? fail() : undefined)
+  })), { tests: { 'npm test': failing } })
+  expect(gitGone.t.status).toBe('todo')
+  expect(gitGone.t.note).toStartWith(FALLBACK)
+  expect(gitGone.t.live?.checking).toBeUndefined()
+  expect(runs(w1!)).toBe(1)
+  // the merge throws (board.json can't be read once, right after the take): the same fallback, with no reason
+  meanwhile.splice(0); leadQueue.splice(0)
+  let w2: ReturnType<typeof world> | undefined
+  let threw = 0
+  const broke = await tryEnds(w => (w2 = w, retested(w, () => {
+    const read = w.$.fs.read
+    w.$.fs.read = (async (p: string) => (p === BOARD && !threw && taken(w) ? (threw++, Promise.reject(new Error('EIO: board.json'))) : read(p))) as typeof read
+  })), { tests: { 'npm test': failing } })
+  expect(threw).toBe(1)
+  expect(broke.t.status).toBe('todo')
+  expect(broke.t.note).toBe(`${FALLBACK})`)
+  expect(broke.t.live?.checking).toBeUndefined()
+  expect(runs(w2!)).toBe(1)
+  meanwhile.splice(0); leadQueue.splice(0)
+})
+
 test('T-1773: tasks that only share a failing command (no test name, e.g. jest output) are no shared break, on a retry or out of tries', async () => {
   const others = (n: number) => async (w: ReturnType<typeof world>) => {
     for (let i = 0; i < n; i++) await change(w.$, b => { const [b2, t2] = addTask(b, { origin: { why: 'a test' }, title: `Other ${i}`, files: ['lib/'] }, ISO); return patchTask(b2, t2.id, { status: 'failed', runs: [{ started: ISO, ended: new Date().toISOString(), ended_by: 'finished', ended_note: 'tests failed', failed_command: 'npm test' }] }, ISO) })
