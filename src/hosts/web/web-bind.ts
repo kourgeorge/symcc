@@ -7,6 +7,8 @@
 // vscode import, so it runs in tests with a fake engine.
 // T-2027: with the machine setting `tunnel` on (~/.symcc/web-settings.json) it also starts cloudflared for a link from
 // anywhere (./web-tunnel.ts), last among the links; a new one after a crash is posted in the chat.
+// T-2172: with no port or token given, the link stays the same from start to start: the project's saved one in
+// <project>/.symcc/web-link.json, which /symcc-web keeps too (./web-link.ts). A busy saved port gives a free one, saved.
 
 import { spawnSync } from 'node:child_process'
 import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
@@ -14,6 +16,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
 import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebEvent, type WebFront } from './web-front'
+import { startOnLink } from './web-link'
 import { missingLine, readTunnelSetting, startTunnel, TUNNEL_NOTE, TUNNEL_WAIT_MS, type Tunnel } from './web-tunnel'
 
 /** What web.json holds: a board /symcc-web started (serve-web.ts) or, with `bound`, one an editor serves itself. */
@@ -165,43 +168,57 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
     }
   }
 
-  const front: WebFront = await startWebFront(
-    {
-      state: o.engine.state,
-      send: line => {
-        if (line.op !== 'confirmed') return o.engine.send(line)
-        // a tab's answer: only to a confirm still open, once
-        const done = open.get(line.id)
-        if (!done) return log(`a tab answered confirm ${line.id}, which was answered already`)
-        open.delete(line.id)
-        o.engine.send(line)
-        done(line.ok)
+  const heard = new Set(listeners)
+  const startFront = (port: number | undefined, token: string, again: boolean): Promise<WebFront> => {
+    // the front that couldn't listen hears nothing more
+    if (again) for (const l of [...listeners]) if (!heard.has(l)) listeners.delete(l)
+    return startWebFront(
+      {
+        state: o.engine.state,
+        send: line => {
+          if (line.op !== 'confirmed') return o.engine.send(line)
+          // a tab's answer: only to a confirm still open, once
+          const done = open.get(line.id)
+          if (!done) return log(`a tab answered confirm ${line.id}, which was answered already`)
+          open.delete(line.id)
+          o.engine.send(line)
+          done(line.ok)
+        },
+        onEvent: on => void listeners.add(on),
+        ...(o.editorInfo ? { editorInfo: o.editorInfo } : {}),
+        ...(o.restart ? { restart: o.restart } : {}),
+        // the editor opens the files serve asks for
+        openFile: () => undefined,
+        readFile: projectText,
+        // T-2005: a report's formatted page in a tab, by the same rules as /symcc-web's
+        reportPage: reportPageIn(root),
       },
-      onEvent: on => void listeners.add(on),
-      ...(o.editorInfo ? { editorInfo: o.editorInfo } : {}),
-      ...(o.restart ? { restart: o.restart } : {}),
-      // the editor opens the files serve asks for
-      openFile: () => undefined,
-      readFile: projectText,
-      // T-2005: a report's formatted page in a tab, by the same rules as /symcc-web's
-      reportPage: reportPageIn(root),
-    },
-    {
-      page: o.page,
-      webview: o.webview,
-      local: o.local,
-      // T-1987: the page says it is VS Code's chat, shows VS Code's settings read-only and says so when VS Code closes
-      bound: { folder: basename(root), ...(o.client ? { client: o.client } : {}) },
-      project: basename(root),
-      ...(o.port !== undefined ? { port: o.port } : {}),
-      ...(o.network ? { network: o.network } : {}),
-      ...(o.token !== undefined ? { token: o.token } : {}),
-      // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
-      notified: join(root, '.symcc', 'notified.json'),
-      ...(o.changed ? { onTabs: () => o.changed?.() } : {}),
-      log,
-    },
-  )
+      {
+        page: o.page,
+        webview: o.webview,
+        local: o.local,
+        // T-1987: the page says it is VS Code's chat, shows VS Code's settings read-only and says so when VS Code closes
+        bound: { folder: basename(root), ...(o.client ? { client: o.client } : {}) },
+        project: basename(root),
+        ...(port !== undefined ? { port } : {}),
+        ...(o.network ? { network: o.network } : {}),
+        token,
+        // T-2045: the engine's notices (voice.ts NOTICE_FILE), said or chimed in each tab
+        notified: join(root, '.symcc', 'notified.json'),
+        ...(o.changed ? { onTabs: () => o.changed?.() } : {}),
+        log,
+      },
+    )
+  }
+  // T-2172: with no port or token given, the project's saved link (.symcc/web-link.json, as /symcc-web's), so a saved
+  // phone link keeps working after the editor restarts
+  const { front } = await startOnLink<WebFront>({
+    root,
+    ...(o.port !== undefined ? { port: o.port } : {}),
+    ...(o.token !== undefined ? { token: o.token } : {}),
+    log,
+    start: startFront,
+  })
   const notes: string[] = []
   let tunnel: Tunnel | undefined
   let closed: Promise<void> | undefined

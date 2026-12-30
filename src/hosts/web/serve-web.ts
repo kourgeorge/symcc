@@ -34,8 +34,7 @@
 
 import { spawn } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
-import { chmod, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
-import { connect } from 'node:net'
+import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, delimiter, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -43,6 +42,7 @@ import type { EditorAction, EditorSettings, ExtensionToWebview } from '../vscode
 import { Engine } from '../vscode/extension/src/engine'
 import { LAN_WARNING, newToken, reportPageIn, startWebFront, type Network, type WebBackend, type WebEvent } from './web-front'
 import { missingLine, readTunnelSetting, setTunnelSetting, startTunnel, TUNNEL_MARK, TUNNEL_NOTE, TUNNEL_WAIT_MS, TUNNEL_WARNING, tunnelOn, type Tunnel } from './web-tunnel'
+import { readWebLink, startOnLink, writeWebLink, type WebLink } from './web-link'
 import { agentsNote, optionOf, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue, type WebSettings } from './web-settings'
 
 export type WebOptions = {
@@ -136,36 +136,7 @@ export async function writeWebSettings(file: string, set: WebSettings): Promise<
 /** What a running server keeps in its --info file (/symcc-web reads it): who it is, where, and the URLs it printed. */
 export type WebInfo = { pid: number; started: number; port: number; root: string; urls: string[]; warning: string; owner?: number }
 
-/** T-2103: a project's web board link, kept between starts in <project>/.symcc/web-link.json so a saved phone link keeps working. */
-export type WebLink = { token?: string; port?: number }
-export const webLinkFile = (root: string) => join(root, '.symcc', 'web-link.json')
-const goodToken = (t: unknown): t is string => typeof t === 'string' && /^[A-Za-z0-9_-]{16,256}$/.test(t)
-const goodPort = (p: unknown): p is number => typeof p === 'number' && Number.isInteger(p) && p > 0 && p < 65536
-
-/** T-2103: the saved link of the project at `root` (a missing, unreadable or wrong file, or field, is none). */
-export async function readWebLink(root: string): Promise<WebLink> {
-  try {
-    const j = JSON.parse(await readFile(webLinkFile(root), 'utf8')) as Record<string, unknown>
-    return { ...(goodToken(j.token) ? { token: j.token } : {}), ...(goodPort(j.port) ? { port: j.port } : {}) }
-  } catch {
-    return {}
-  }
-}
-
-/** T-2103: saves `link` whole for the project at `root`: a temp file (only its owner may read it) renamed over the file. */
-export async function writeWebLink(root: string, link: WebLink): Promise<void> {
-  const file = webLinkFile(root)
-  mkdirSync(dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
-  try {
-    await writeFile(tmp, `${JSON.stringify(link)}\n`, { mode: 0o600 })
-    await chmod(tmp, 0o600)
-    await rename(tmp, file)
-  } catch (e) {
-    await unlink(tmp).catch(() => {})
-    throw e
-  }
-}
+export { portAnswers, readWebLink, webLinkFile, writeWebLink, type WebLink } from './web-link'
 
 /** T-2103: `serve-web --new-link`: a new token for the project (its port kept); a running board takes it within a second. */
 export async function newWebLink(root: string): Promise<WebLink> {
@@ -173,23 +144,6 @@ export async function newWebLink(root: string): Promise<WebLink> {
   const link = { ...(await readWebLink(real)), token: newToken() }
   await writeWebLink(real, link)
   return link
-}
-
-/** T-2103: whether some program already answers on 127.0.0.1:`port` (or ::1): then the saved port is busy, even where a listen on :: would work */
-export async function portAnswers(port: number): Promise<boolean> {
-  const at = (host: string) =>
-    new Promise<boolean>(done => {
-      const s = connect({ host, port })
-      const end = (yes: boolean) => {
-        clearTimeout(timer)
-        s.destroy()
-        done(yes)
-      }
-      const timer = setTimeout(() => end(false), 500)
-      s.once('connect', () => end(true))
-      s.once('error', () => end(false))
-    })
-  return (await Promise.all([at('127.0.0.1'), at('::1')])).some(Boolean)
 }
 
 /** T-2103: how often a running board reads web-link.json for a token `--new-link` wrote */
@@ -390,31 +344,23 @@ export async function startWebServer(o: WebOptions): Promise<WebServer> {
     log,
   })
   // T-2103: with no --port or token given, this project's saved ones, so its link stays the same from start to start
-  const saved = o.port === undefined || o.token === undefined ? await readWebLink(root) : {}
-  const token = o.token ?? saved.token ?? newToken()
-  let known = token
   // tokens this board left behind: a file read that started before a New link never brings one back
   const gone = new Set<string>()
   const linkAt = (t: string) => `http://127.0.0.1:${front.port}/?token=${t}`
-  const savedPort = o.port === undefined ? saved.port : undefined
-  let front: Awaited<ReturnType<typeof startWebFront>>
   const heard = new Set(listeners)
-  try {
-    // a program on 127.0.0.1 alone doesn't stop a listen on :: (macOS), yet would get the 127.0.0.1 link and its token
-    if (savedPort !== undefined && (await portAnswers(savedPort))) throw Object.assign(new Error(`port ${savedPort} is in use`), { code: 'EADDRINUSE' })
-    front = await startWebFront(backend, frontOptions(o.port ?? savedPort, token))
-  } catch (e) {
-    if (savedPort === undefined || (e as { code?: unknown })?.code !== 'EADDRINUSE') throw e
-    // the front that couldn't listen hears nothing more
-    for (const l of [...listeners]) if (!heard.has(l)) listeners.delete(l)
-    front = await startWebFront(backend, frontOptions(0, token))
-    log(`port ${savedPort} (this project's saved one) is busy, so the link changed: ${front.url}`)
-  }
-  if (o.token === undefined || o.port === undefined) {
-    const keep: WebLink = { ...saved, ...(o.token === undefined ? { token } : {}), ...(o.port === undefined ? { port: front.port } : {}) }
-    if (keep.token !== saved.token || keep.port !== saved.port)
-      await writeWebLink(root, keep).catch((e: Error) => log(`couldn't save the link in ${webLinkFile(root)}: ${e.message}`))
-  }
+  const started = await startOnLink({
+    root,
+    ...(o.port !== undefined ? { port: o.port } : {}),
+    ...(o.token !== undefined ? { token: o.token } : {}),
+    log,
+    start: (port, token, again) => {
+      // the front that couldn't listen hears nothing more
+      if (again) for (const l of [...listeners]) if (!heard.has(l)) listeners.delete(l)
+      return startWebFront(backend, frontOptions(port, token))
+    },
+  })
+  const front = started.front
+  let known = started.token
   let closed: Promise<void> | undefined
   // T-2103: a token `serve-web --new-link` wrote is taken here, with the board running
   const linkCheck =

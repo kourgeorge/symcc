@@ -1,0 +1,90 @@
+// T-2103: a project's web board link, kept between starts in <project>/.symcc/web-link.json ({"token","port"}, mode 0600)
+// so a saved phone link keeps working. T-2172: shared by /symcc-web (./serve-web.ts) and the editor's and Claude Code's
+// bound boards (./web-bind.ts): with no port or token given, startOnLink uses the saved ones and saves what it got.
+
+import { mkdirSync } from 'node:fs'
+import { chmod, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { connect } from 'node:net'
+import { dirname, join } from 'node:path'
+import { newToken } from './web-front'
+
+export type WebLink = { token?: string; port?: number }
+export const webLinkFile = (root: string) => join(root, '.symcc', 'web-link.json')
+const goodToken = (t: unknown): t is string => typeof t === 'string' && /^[A-Za-z0-9_-]{16,256}$/.test(t)
+const goodPort = (p: unknown): p is number => typeof p === 'number' && Number.isInteger(p) && p > 0 && p < 65536
+
+/** T-2103: the saved link of the project at `root` (a missing, unreadable or wrong file, or field, is none). */
+export async function readWebLink(root: string): Promise<WebLink> {
+  try {
+    const j = JSON.parse(await readFile(webLinkFile(root), 'utf8')) as Record<string, unknown>
+    return { ...(goodToken(j.token) ? { token: j.token } : {}), ...(goodPort(j.port) ? { port: j.port } : {}) }
+  } catch {
+    return {}
+  }
+}
+
+/** T-2103: saves `link` whole for the project at `root`: a temp file (only its owner may read it) renamed over the file. */
+export async function writeWebLink(root: string, link: WebLink): Promise<void> {
+  const file = webLinkFile(root)
+  mkdirSync(dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+  try {
+    await writeFile(tmp, `${JSON.stringify(link)}\n`, { mode: 0o600 })
+    await chmod(tmp, 0o600)
+    await rename(tmp, file)
+  } catch (e) {
+    await unlink(tmp).catch(() => {})
+    throw e
+  }
+}
+
+/** T-2103: whether some program already answers on 127.0.0.1:`port` (or ::1): then the saved port is busy, even where a listen on :: would work */
+export async function portAnswers(port: number): Promise<boolean> {
+  const at = (host: string) =>
+    new Promise<boolean>(done => {
+      const s = connect({ host, port })
+      const end = (yes: boolean) => {
+        clearTimeout(timer)
+        s.destroy()
+        done(yes)
+      }
+      const timer = setTimeout(() => end(false), 500)
+      s.once('connect', () => end(true))
+      s.once('error', () => end(false))
+    })
+  return (await Promise.all([at('127.0.0.1'), at('::1')])).some(Boolean)
+}
+
+/**
+ * T-2103/T-2172: starts a web front on the project's link. A `port` or `token` given wins and isn't saved; for what isn't
+ * given, the saved one in web-link.json (or a new token). A busy saved port gives a free one (`start` is called again with
+ * `again` true), saved, and one log line saying the link changed.
+ */
+export async function startOnLink<F extends { port: number; url: string }>(o: {
+  root: string
+  port?: number
+  token?: string
+  log: (line: string) => void
+  /** `port` undefined: the one the caller asked for (none: any free one); 0: any free one */
+  start: (port: number | undefined, token: string, again: boolean) => Promise<F>
+}): Promise<{ front: F; token: string }> {
+  const saved = o.port === undefined || o.token === undefined ? await readWebLink(o.root) : {}
+  const token = o.token ?? saved.token ?? newToken()
+  const savedPort = o.port === undefined ? saved.port : undefined
+  let front: F
+  try {
+    // a program on 127.0.0.1 alone doesn't stop a listen on :: (macOS), yet would get the 127.0.0.1 link and its token
+    if (savedPort !== undefined && (await portAnswers(savedPort))) throw Object.assign(new Error(`port ${savedPort} is in use`), { code: 'EADDRINUSE' })
+    front = await o.start(o.port ?? savedPort, token, false)
+  } catch (e) {
+    if (savedPort === undefined || (e as { code?: unknown })?.code !== 'EADDRINUSE') throw e
+    front = await o.start(0, token, true)
+    o.log(`port ${savedPort} (this project's saved one) is busy, so the link changed: ${front.url}`)
+  }
+  if (o.token === undefined || o.port === undefined) {
+    const keep: WebLink = { ...saved, ...(o.token === undefined ? { token } : {}), ...(o.port === undefined ? { port: front.port } : {}) }
+    if (keep.token !== saved.token || keep.port !== saved.port)
+      await writeWebLink(o.root, keep).catch((e: Error) => o.log(`couldn't save the link in ${webLinkFile(o.root)}: ${e.message}`))
+  }
+  return { front, token }
+}

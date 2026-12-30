@@ -5,6 +5,7 @@
 import { afterAll, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { get as httpGet } from 'node:http'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { openBoard, type BoardSession } from '../board'
@@ -235,6 +236,51 @@ test('T-1986: one web board per project: a second bind while one is bound by ano
   binds.push(next)
   expect(JSON.parse(await readFile(w.info, 'utf8')).port).toBe(next.port)
   await next.close()
+})
+
+const savedLink = async (root: string) => JSON.parse(await readFile(join(root, '.symcc', 'web-link.json'), 'utf8')) as { token?: string; port?: number }
+
+test('T-2172: the bound board keeps its link from start to start (an editor restart): the same token and port, kept in .symcc/web-link.json', async () => {
+  const w = await world()
+  const { port, token } = w.bind
+  expect(await savedLink(w.root)).toEqual({ token, port })
+  await w.bind.close()
+  const engine = { state: (): EngineState => ({ state: 'ready' }), send: () => undefined }
+  const again = await startWebBind({ root: w.root, page: '<html></html>', webview: w.root, local: true, engine })
+  binds.push(again)
+  expect(again.port).toBe(port)
+  expect(again.token).toBe(token)
+  expect((await fetch(`http://127.0.0.1:${port}/?token=${token}`)).status).toBe(200)
+  expect(await savedLink(w.root)).toEqual({ token, port })
+  await again.close()
+  // a port and token given win and aren't saved
+  const given = await startWebBind({ root: w.root, page: '<html></html>', webview: w.root, local: true, engine, port: 0, token: 'c'.repeat(48) })
+  binds.push(given)
+  expect(given.token).toBe('c'.repeat(48))
+  expect(await savedLink(w.root)).toEqual({ token, port })
+  await given.close()
+})
+
+test('T-2172: a busy saved port gives the bound board a new one, saved, with the same token and a log line saying the link changed', async () => {
+  const w = await world()
+  const { port, token } = w.bind
+  await w.bind.close()
+  // the saved port held by another program
+  const holder = createServer()
+  await new Promise<void>((done, fail) => holder.once('error', fail).listen(port, '127.0.0.1', done))
+  try {
+    const lines: string[] = []
+    const engine = { state: (): EngineState => ({ state: 'ready' }), send: () => undefined }
+    const again = await startWebBind({ root: w.root, page: '<html></html>', webview: w.root, local: true, engine, log: l => void lines.push(l) })
+    binds.push(again)
+    expect(again.port === port).toBe(false)
+    expect(again.token).toBe(token)
+    expect(await savedLink(w.root)).toEqual({ token, port: again.port })
+    expect(lines.some(l => l.includes(`port ${port}`) && l.includes('the link changed'))).toBe(true)
+    await again.close()
+  } finally {
+    await new Promise<void>(done => holder.close(() => done()))
+  }
 })
 
 /** A fake start for bindSlot: each call makes one server, after `ms`. */
