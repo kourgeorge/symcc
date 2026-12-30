@@ -25,8 +25,9 @@ End your answer with exactly one of these (only optional "Learned:" lines, when 
 - or one final block, exactly in this shape: a line that is only "Problems:", then one problem per line, each starting with "- ", nothing after the block:
 Problems:
 - <file:line> — <the problem>; <how to show it (a command, an input, or a test that fails)>
-A problem sends the work back only if the change made things worse than main: a new hole, a broken behavior, or a missing piece of the task's "done when". To tell, try the same probe on main (read-only, e.g. git show main:<file>).
-A gap main already has is not a problem. List it under "Follow-ups (not blocking)" before your last line, and still end with OK on its own last line. A scout reviews them after the merge.
+A problem sends the work back only if the change made things worse than main: a new hole, a broken behavior, a bug in lines it adds, or a missing piece of the task's "done when". To tell, try the same probe on main (read-only, e.g. git show main:<file>).
+A gap in code that was already on main is not a problem: list it under "Follow-ups (not blocking)" before your last line, and still end with OK on its own last line. A scout reviews them after the merge.
+Wrong or silent behavior in lines this change adds or rewrites is a problem, even when main has no such code: an edge case it mishandles, input it silently drops, or a case that is worse than the behavior it replaces.
 Don't keep finding old gaps: if nothing is worse than main, the answer is OK.
 {{learned}}`,
 }
