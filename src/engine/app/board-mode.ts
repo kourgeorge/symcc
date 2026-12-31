@@ -205,9 +205,11 @@ export async function setSymcc(host: Host, on: boolean): Promise<string> {
  */
 export async function stopForQuit(host: Host, why: string): Promise<string[]> {
   const ids: string[] = []
-  await haltAll(host, why, async w => {
+  await haltAll(host, why, async (w, queued) => {
     ids.push(w.task)
     await change(host, x => {
+      // T-2178 (T-1579): a worker that never started gets its claim undone, not a stopped try
+      if (queued) return unclaimIfQueued(x, w.task, true)
       const cur = find(x, w.task)
       if (cur?.status !== 'doing') return x
       return patchTask(x, w.task, { status: 'todo', note: `stopped: ${why}; continues on the next run`, timeline: withTimeline(cur.timeline, now(), stoppedEntry(cur, why)), ...endedBy(cur, now(), 'stopped', why) }, now())

@@ -40,7 +40,7 @@ import { workerQuestionText } from '../engine/app/finish'
 import { stopOrphans, formerWorker, ownerTimeState, sameTryTime, stuckTry } from '../engine/app/cleanup'
 import { goOnRun, selfRestart, endRun, runMs, freshTry, withoutOpenRun, agentRows } from '../engine/core/runs'
 import { statsData } from '../engine/core/stats'
-import { setSymcc, setBoardMode } from '../engine/app/board-mode'
+import { setSymcc, setBoardMode, stopForQuit } from '../engine/app/board-mode'
 import { taskStage, stageText } from '../engine/core/details'
 import { taskPhase, taskAsks, FINISH_STALE_MS, needsYou, answeredLeadLine, approveRunning, panelSections, statusBadge, statusCounts, STEP_ICON, STEP_WORD } from '../engine/board'
 import { keysFor } from './task-keys'
@@ -2626,6 +2626,28 @@ for (const how of ['pause', 'ask', 'stash', 'board paused', 'disabled']) {
     }
   })
 }
+
+// T-2178: quitting with a worker still queued undoes its claim too (T-1579 for stopForQuit)
+test('a queued worker stopped by quit counts no try', async () => {
+  const { w } = await liveWorld()
+  try {
+    await setSymcc(w.$, false)
+    await setSymcc(w.$, true)
+    for (let i = 0; i < 5000 && (queuedStarts() === 0 || w.files.has(LOCK)); i++) await Promise.resolve()
+    expect(queuedStarts()).toBe(1)
+    const base = find(await load(w.$), 'T-1')!
+    const stops = (x: typeof base) => (JSON.stringify(x.timeline).match(/stopped/g) ?? []).length
+    const ids = await stopForQuit(w.$, 'the session ended')
+    const t = find(await load(w.$), 'T-1')!
+    expect(ids).toContain('T-1')
+    expect(t.status).toBe('todo')
+    expect(t.attempts).toBe(base.attempts - 1)
+    expect((t.runs ?? []).length).toBe((base.runs ?? []).length - 1)
+    expect(stops(t)).toBe(stops(base))
+  } finally {
+    cleanUp()
+  }
+})
 
 // T-1594: a change or a move to work of a queued worker (claim older than 60 s) counts no try either
 for (const how of ['change', 'move to work']) {
