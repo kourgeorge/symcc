@@ -10342,3 +10342,63 @@ test('T-1878: approve while `git diff --name-only base..head` fails answers with
   expect(w.git.main).toBe(M1)
   expect(lineTasks(w)).toEqual([])
 })
+
+/** T-2181: a board whose tasks have the given status and updated_at; check() runs in the driving session with the board on here. */
+async function failedReminderWorld(tasks: { status: BoardTask['status']; at: number }[]) {
+  const w = world()
+  let b = emptyBoard()
+  for (const [i] of tasks.entries()) b = addTask(b, { origin: { why: 'a test' }, title: `task ${i + 1}` }, ISO)[0]
+  for (const [i, t] of tasks.entries()) b = patchTask(b, `T-${i + 1}`, { status: t.status }, new Date(t.at).toISOString())
+  await saveBoard(w.$, b)
+  S.driving = true
+  S.offHere = false
+  S.fresh = false
+  const reminders = async () => {
+    const from = leadQueue.length
+    await check(w.$)
+    return leadQueue.slice(from).filter(l => l.startsWith('Reminder:'))
+  }
+  return { w, reminders }
+}
+const minAgo = (base: number, m: number) => base - m * 60_000
+
+test('T-2181: a task failed 11 min ago with nothing done is told to the lead once, not again on the next check', async () => {
+  const base = Date.now()
+  const { reminders } = await failedReminderWorld([{ status: 'failed', at: minAgo(base, 11) }])
+  try {
+    const first = await reminders()
+    expect(first).toHaveLength(1)
+    expect(first[0]).toMatch(/^Reminder: T-1 ".*" has failed and nothing was done about it\./)
+    expect(await reminders()).toEqual([])
+  } finally {
+    S.driving = false
+  }
+})
+
+test('T-2181: only failures over 10 min are told; a new failure of a told task and a now-late one come in one line', async () => {
+  const base = Date.now()
+  const { w, reminders } = await failedReminderWorld([{ status: 'failed', at: minAgo(base, 11) }, { status: 'failed', at: minAgo(base, 5) }])
+  try {
+    const first = await reminders()
+    expect(first).toHaveLength(1)
+    expect(first[0]).toMatch(/^Reminder: T-1 ".*" has failed and nothing was done about it\./)
+    expect(first[0]).not.toContain('T-2')
+    // T-1 failed again (a new updated_at), and T-2's failure is now 11 min old
+    await change(w.$, x => patchTask(patchTask(x, 'T-1', { status: 'failed' }, new Date(minAgo(base, 11) + 1000).toISOString()), 'T-2', { status: 'failed' }, new Date(minAgo(base, 11)).toISOString()))
+    const second = await reminders()
+    expect(second).toHaveLength(1)
+    expect(second[0]).toMatch(/^Reminder: T-1 ".*", T-2 ".*" have failed and nothing was done about them\./)
+  } finally {
+    S.driving = false
+  }
+})
+
+test('T-2181: a todo or done task 11 min old gets no failed reminder', async () => {
+  const base = Date.now()
+  const { reminders } = await failedReminderWorld([{ status: 'todo', at: minAgo(base, 11) }, { status: 'done', at: minAgo(base, 11) }])
+  try {
+    expect(await reminders()).toEqual([])
+  } finally {
+    S.driving = false
+  }
+})
