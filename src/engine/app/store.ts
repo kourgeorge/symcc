@@ -87,7 +87,7 @@ export const tmpFor = (file: string) => tmpName(file, S.me || 'unknown', `${++tm
  * Writes `text` to `file` safely: first to a temp file of its own (tmpFor), then renamed over `file`, so a crash
  * mid-write never leaves half a file and two saves at once never break each other. A failed rename throws
  * "couldn't save <what>: ..."; a failed write throws its own error. Either way the temp file is removed.
- * T-2185: `ownerOnly` chmods the temp file 600 before it is renamed (a failed chmod throws), for files holding a secret.
+ * T-2185: `ownerOnly` chmods the temp file 600 before it is renamed (a failed chmod throws), for files holding a secret; not on Windows (OS=Windows_NT).
  */
 export async function safeWrite(host: Host, file: string, text: string, what: string, defer?: Deferred, ownerOnly = false): Promise<void> {
   const tmp = tmpFor(file)
@@ -98,7 +98,8 @@ export async function safeWrite(host: Host, file: string, text: string, what: st
     await host.fs.write(tmp, text).catch((e: Error) => {
       throw bytes > READ_LIMIT_BYTES ? new Error(`couldn't save ${what}: ${tooBigText(fileName(file), bytes, 'write')}`) : e
     })
-    if (ownerOnly) {
+    // Windows has no POSIX modes and no chmod on PATH (not one of withWindowsTools' tools): the file keeps its folder's ACL, as the server's node chmod leaves it
+    if (ownerOnly && (await host.env('OS').catch(() => undefined)) !== 'Windows_NT') {
       const c = await host.run(['chmod', '600', tmp])
       if (c.exitCode !== 0) throw new Error(`couldn't save ${what}: chmod 600 failed: ${(c.stderr || c.stdout).trim().slice(0, 200) || `exit ${c.exitCode}`}`)
     }

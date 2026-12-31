@@ -514,6 +514,20 @@ test('T-2185: /symcc-web keep on a running board with an owner chmods the new we
   expect(await web(w2, 'keep')).toContain('Could not switch it to keep running')
   expect(JSON.parse(w2.files.get(INFO)!).owner).toBe(OWNER)
   expect([...w2.files.keys()].filter(k => k.startsWith(`${ROOT}/.symcc/`) && k !== INFO && !k.endsWith('board.json'))).toEqual([])
+  // Windows (no chmod on PATH, no POSIX modes): keep runs no chmod and still switches
+  const w3 = world()
+  await web(w3)
+  const real3 = w3.host.run
+  const env3 = w3.host.env
+  const runs3: string[][] = []
+  w3.host.env = async name => (name === 'OS' ? 'Windows_NT' : env3(name))
+  w3.host.run = async (argv, opts) => {
+    runs3.push([...argv])
+    return argv[0] === 'chmod' ? Promise.reject(new Error('spawn chmod ENOENT')) : real3(argv, opts)
+  }
+  expect(await web(w3, 'keep')).toContain('Switched it to keep running')
+  expect(runs3.some(a => a[0] === 'chmod')).toBe(false)
+  expect(JSON.parse(w3.files.get(INFO)!).owner).toBe(undefined)
 })
 
 test("T-1858: a host that can't tell its program starts the board with no owner and says it keeps running", async () => {
