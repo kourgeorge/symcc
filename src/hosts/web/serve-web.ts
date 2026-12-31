@@ -43,7 +43,7 @@ import { Engine } from '../vscode/extension/src/engine'
 import { reportPageIn, startWebFront, type WebBackend, type WebEvent } from './web-front'
 import { LAN_WARNING, type Network } from './web-host'
 import { missingLine, readTunnelSetting, setTunnelSetting, startTunnel, TUNNEL_MARK, TUNNEL_NOTE, TUNNEL_WAIT_MS, TUNNEL_WARNING, tunnelOn, type Tunnel } from './web-tunnel'
-import { newWebLink, startOnLink, watchWebLink, writeWebToken } from './web-link'
+import { newWebLink, startOnLink, watchWebLink, writePrivateJson, writeWebToken } from './web-link'
 import { agentsNote, optionOf, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue, type WebSettings } from './web-settings'
 
 export type WebOptions = {
@@ -489,12 +489,9 @@ export function parseWebInfo(text: string): WebInfo | undefined {
   }
 }
 
-/** Writes `info` to `file` whole (a temp file renamed over it), making its folder when needed. */
+/** Writes `info` to `file` whole (a temp file renamed over it), making its folder when needed; T-2184: only its owner may read it (0600). */
 export async function writeWebInfo(file: string, info: WebInfo): Promise<void> {
-  mkdirSync(dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.tmp`
-  await writeFile(tmp, `${JSON.stringify(info)}\n`)
-  await rename(tmp, file)
+  await writePrivateJson(file, info)
 }
 
 /** Removes `file` if it still names process `pid` (a newer server may have written over it). */

@@ -26,11 +26,19 @@ export async function readWebLink(root: string): Promise<WebLink> {
 
 /** T-2103: saves `link` whole for the project at `root`: a temp file (only its owner may read it) renamed over the file. */
 export async function writeWebLink(root: string, link: WebLink): Promise<void> {
-  const file = webLinkFile(root)
+  await writePrivateJson(webLinkFile(root), link)
+}
+
+/**
+ * T-2184: writes `value` as JSON to `file` whole, only its owner may read it (0600): a uniquely named temp file made
+ * 0600 and renamed over the file (removed if anything fails); its folder is made when needed. web-link.json and
+ * web.json (both hold the board's token) are written this way.
+ */
+export async function writePrivateJson(file: string, value: unknown): Promise<void> {
   mkdirSync(dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
   try {
-    await writeFile(tmp, `${JSON.stringify(link)}\n`, { mode: 0o600 })
+    await writeFile(tmp, `${JSON.stringify(value)}\n`, { mode: 0o600 })
     await chmod(tmp, 0o600)
     await rename(tmp, file)
   } catch (e) {

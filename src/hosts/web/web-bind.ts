@@ -12,13 +12,13 @@
 // T-2175: the page's New link works here too, and a token `serve-web --new-link` wrote is taken within a second.
 
 import { spawnSync } from 'node:child_process'
-import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
+import { readFile, realpath, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, join, resolve, sep } from 'node:path'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
 import { reportPageIn, startWebFront, type WebEvent, type WebFront } from './web-front'
 import { LAN_WARNING, type Network } from './web-host'
-import { startOnLink, watchWebLink, writeWebToken } from './web-link'
+import { startOnLink, watchWebLink, writePrivateJson, writeWebToken } from './web-link'
 import { missingLine, readTunnelSetting, startTunnel, TUNNEL_NOTE, TUNNEL_WAIT_MS, type Tunnel } from './web-tunnel'
 
 /** What web.json holds: a board /symcc-web started (serve-web.ts) or, with `bound`, one an editor serves itself. */
@@ -260,12 +260,8 @@ export async function startWebBind(o: WebBindOptions): Promise<WebBind> {
       : undefined
   const started = Date.now() - process.uptime() * 1000
   const infoNow = (): BoardInfo => ({ pid: process.pid, started, port: front.port, root, urls: front.urls(), warning: [...(front.address !== '127.0.0.1' ? [LAN_WARNING] : []), ...notes].join(' '), bound: true, ...(o.client ? { client: o.client } : {}), ...(o.owner ? { owner: o.owner } : {}) })
-  const writeInfo = async () => {
-    await mkdir(dirname(infoFile), { recursive: true })
-    const tmp = `${infoFile}.${process.pid}.tmp`
-    await writeFile(tmp, `${JSON.stringify(infoNow())}\n`)
-    await rename(tmp, infoFile)
-  }
+  // T-2184: web.json holds the token: only its owner may read it
+  const writeInfo = () => writePrivateJson(infoFile, infoNow())
   try {
     // T-2027: the link from anywhere, when the machine setting asks for it
     if (await readTunnelSetting(resolve(o.settings ?? join(homedir(), '.symcc', 'web-settings.json')))) {

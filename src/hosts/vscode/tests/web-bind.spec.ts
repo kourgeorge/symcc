@@ -3,7 +3,7 @@
 // the extension's does (a line `webview` goes to board.fromWebview, `confirmed` to board.confirmed) and posts to the
 // panel and to the bound board, as extension.ts does. A browser tab is a real SSE stream and POSTs.
 import { afterAll, expect, test } from 'bun:test'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { get as httpGet } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -212,6 +212,8 @@ test("T-1986: the bound board's web.json says bound with the editor's pid; closi
   expect(info.pid).toBe(process.pid)
   expect(info.port).toBe(w.bind.port)
   expect(info.urls).toEqual(w.bind.urls())
+  // T-2184: web.json holds the token: only its owner may read it
+  expect((await stat(w.info)).mode & 0o777).toBe(0o600)
   expect((await fetch(`${w.base}/?token=${w.bind.token}`)).status).toBe(200)
   await Promise.all([w.bind.close(), w.bind.close()])
   expect(await fetch(`${w.base}/?token=${w.bind.token}`).then(() => 'open', () => 'closed')).toBe('closed')

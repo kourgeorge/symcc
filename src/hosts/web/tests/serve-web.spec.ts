@@ -3,13 +3,13 @@
 import { afterAll, expect, test } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { emptyBoard } from '../../../engine/engine'
 import { agentsNote, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue } from '../web-settings'
-import { LAN_WARNING, machineNetwork, newWebLink, parseArgs, parseWebInfo, startLines, startupError, startWebServer, webLinkFile, type WebOptions, type WebServer } from '../serve-web'
+import { LAN_WARNING, machineNetwork, newWebLink, parseArgs, parseWebInfo, startLines, startupError, startWebServer, webLinkFile, writeWebInfo, type WebOptions, type WebServer } from '../serve-web'
 
 // Bun's fetch and TextDecoder, typed here only: a global declaration would reach the engine's own code too
 type WebResponse = {
@@ -864,3 +864,16 @@ test('T-2103: serve-web --new-link saves a new token (port kept); a running boar
   expect((await fetch(web.url)).status).toBe(200)
   expect(lines.filter(l => l.includes('--new-link')).length).toBe(1)
 }, 60_000)
+test('T-2184: writeWebInfo writes web.json (it holds the token) so only its owner may read it, also over an older readable one; no temp file left', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'symcc-web-'))
+  dirs.push(tmp)
+  const file = join(tmp, '.symcc', 'web.json')
+  const info = { pid: process.pid, started: 1, port: 4321, root: tmp, urls: ['http://127.0.0.1:4321/?token=x'], warning: '' }
+  await writeWebInfo(file, info)
+  expect((await stat(file)).mode & 0o777).toBe(0o600)
+  await writeFile(file, '{}', { mode: 0o644 })
+  await writeWebInfo(file, info)
+  expect((await stat(file)).mode & 0o777).toBe(0o600)
+  expect(parseWebInfo(await readFile(file, 'utf8'))?.port).toBe(4321)
+  expect(await readdir(dirname(file))).toEqual(['web.json'])
+})
