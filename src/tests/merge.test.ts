@@ -5649,6 +5649,51 @@ test('no answer by the hard cap (twice the limit) does the same: wrap-up message
   expect(r.t.timeline.some(h => /time is up; the worker was told to hand back/.test(h.text))).toBe(true)
 })
 
+/** T-2180: the hard-cap stop as above, with `before` run just before the last check; the lead lines it added. */
+async function stoppedAtCap(before: (w: ReturnType<typeof world>) => Promise<unknown>, o: Parameters<typeof tryEnds>[1] = {}) {
+  const lead: string[] = []
+  const r = await overTime(async w => {
+    await runFor(w, 50)
+    await check(w.$)
+    await runFor(w, 91)
+    await check(w.$)
+    await change(w.$, x => patchTask(x, 'T-1', { live: { wrap_up: new Date(Date.now() - 4 * 60_000).toISOString() } }, ISO))
+    await before(w)
+    const from = leadQueue.length
+    await check(w.$)
+    lead.push(...leadQueue.slice(from))
+    expect(workers.has('ag1')).toBe(false)
+  }, o)
+  return { ...r, lead }
+}
+const expectStoppedButMerged = (r: Awaited<ReturnType<typeof stoppedAtCap>>) => {
+  expect(r.t.status).toBe('done')
+  expect(r.t.note).toBe(`merged into main (${H1.slice(0, 8)})`)
+  expect(r.t.merged).toBe(H1)
+  expect(r.end).toEqual(['finished', 'merged'])
+  expect(r.t.note).not.toMatch(/ran over|out of time/)
+  expect(r.t.timeline.some(h => /out of time; its work so far is kept/.test(h.text))).toBe(false)
+  expect(r.lead.filter(l => l.startsWith('✓ T-1'))).toHaveLength(1)
+}
+
+test('T-2180: a worker stopped at the hard cap whose try the board already records as merged ends done, not failed', async () => {
+  const r = await stoppedAtCap(w => change(w.$, x => {
+    const cur = find(x, 'T-1')!
+    return patchTask(x, 'T-1', { merged: H1, runs: [...cur.runs!.slice(0, -1), { ...cur.runs!.at(-1)!, commits: [H1] }] }, ISO)
+  }))
+  expectStoppedButMerged(r)
+})
+
+test('T-2180: a worker stopped at the hard cap whose branch tip (a try-1 commit) is on main ends done, not failed', async () => {
+  const r = await stoppedAtCap(async () => {}, { extra: { branch: 'symcc/T-1' }, g: { answer: args => {
+    if (args.join(' ') === 'rev-parse -q --verify refs/heads/symcc/T-1') return ok(H1)
+    if (args[0] === 'log' && args.at(-1) === H1) return ok(t1Commit(1))
+    if (args[0] === 'merge-base' && args[1] === '--is-ancestor' && args[2] === H1) return ok()
+    return undefined
+  } } })
+  expectStoppedButMerged(r)
+})
+
 test('a worker that finishes before the limit is unchanged: never asked, merged as usual', async () => {
   let sent: { to: string; text: string }[] = []
   const r = await overTime(async (w, s) => {
