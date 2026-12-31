@@ -3,7 +3,7 @@
 import { afterAll, expect, test } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -875,5 +875,5 @@ test('T-2184: writeWebInfo writes web.json (it holds the token) so only its owne
   await writeWebInfo(file, info)
   expect((await stat(file)).mode & 0o777).toBe(0o600)
   expect(parseWebInfo(await readFile(file, 'utf8'))?.port).toBe(4321)
-  expect(await readdir(dirname(file))).toEqual(['web.json'])
+  expect(spawnSync('ls', ['-A', dirname(file)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean)).toEqual(['web.json'])
 })
