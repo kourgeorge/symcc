@@ -391,19 +391,22 @@ async function readJoined(host: Host, again = true): Promise<{ text: string; raw
   }
   const files = new Map<string, Record<string, Record<string, unknown>>>()
   const missingNow = new Set<string>()
-  for (const rel of partsFilesNamed(raw)) {
+  // T-2183: every parts file's exists and stat run at once; the results are then taken in order, as before
+  const checks = await Promise.all(partsFilesNamed(raw).map(async rel => {
     const file = partsPath(rel)
     const there = await host.fs.exists(file).then(
       x => x,
       (e: unknown) => ({ failed: String((e as Error)?.message ?? e).slice(0, 120) }),
     )
+    return { rel, file, there, stamp: there === true ? await stampOf(host, file) : undefined }
+  }))
+  for (const { rel, file, there, stamp } of checks) {
     if (typeof there === 'object') return { text, read: { ...readBoard(null), broken: `its parts file ${S.N.dir}/${rel} can't be checked (${there.failed})` }, whole: false, missing: [], missingFiles: new Set<string>() }
     if (!there) {
       partsSeen.delete(file)
       missingNow.add(rel)
       continue
     }
-    const stamp = await stampOf(host, file)
     const had = partsSeen.get(file)
     if (had && stamp !== undefined && had.stamp === stamp) {
       noteRead(host, file, had.text)
@@ -606,10 +609,17 @@ export async function saveBoard(host: Host, b: Board, defer?: Deferred) {
   savedText = boardText
   S.projects = projectPaths(b)
   S.container = containerOf(b)
-  for (const [file, tasks] of want) {
-    const text = partsText(tasks)
-    if (text !== first.get(file)) await safeWriteIn(host, file, text, `the board's ${fileName(file)}`)
-    partsSeen.set(file, { text, tasks, stamp: await stampOf(host, file) })
+  // T-2183: the stamps are taken together once the writes are done, each still after its own write (on a failed write, those before it are still noted, as before)
+  const wrote: [string, string, Record<string, Record<string, unknown>>][] = []
+  try {
+    for (const [file, tasks] of want) {
+      const text = partsText(tasks)
+      if (text !== first.get(file)) await safeWriteIn(host, file, text, `the board's ${fileName(file)}`)
+      wrote.push([file, text, tasks])
+    }
+  } finally {
+    const stamps = await Promise.all(wrote.map(([file]) => stampOf(host, file)))
+    wrote.forEach(([file, text, tasks], i) => partsSeen.set(file, { text, tasks, stamp: stamps[i] }))
   }
   for (const file of [...partsSeen.keys()]) {
     if (want.has(file) || !file.startsWith(partsDir)) continue

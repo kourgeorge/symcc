@@ -14,6 +14,7 @@ import { cleanLeftoverTmp } from '../engine/app/cleanup'
 import { statsText } from '../engine/app/tools'
 import { S, leadQueue, sizeNotes, type PaneView } from '../engine/app/state'
 import { fakeHost, memoryFs, done } from './fake-host'
+import { pause } from './fakes'
 import { test } from './reset'
 
 const ROOT = '/repo'
@@ -200,6 +201,38 @@ test('T-681: a parts file whose exists check fails makes the board broken: the l
   expect(w.files.get(file) === good).toBe(true)
   w.host.fs.exists = exists
   expect((await load(w.host)).tasks[120]!.timeline.length).toBe(30)
+})
+
+test('T-2183: a load checks its 9 parts files at once, not one by one; a save takes their stamps at once', async () => {
+  const w = world()
+  const b = bigBoard()
+  await saveBoard(w.host, { ...b, tasks: b.tasks.slice(0, 449) })
+  const parts = [...w.files.keys()].filter(f => f.startsWith(`${ROOT}/.symcc/tasks/`) && f.endsWith('.json'))
+  expect(parts.length).toBe(9)
+  const { exists, stat } = w.host.fs
+  let now = 0
+  let most = 0
+  const slow = <A extends unknown[], R>(f: (...a: A) => Promise<R>) => async (...a: A) => {
+    const mine = typeof a[0] === 'string' && a[0].startsWith(`${ROOT}/.symcc/tasks/`)
+    if (mine) most = Math.max(most, ++now)
+    try {
+      await pause(5)
+      return await f(...a)
+    } finally {
+      if (mine) now--
+    }
+  }
+  w.host.fs.exists = slow(exists)
+  w.host.fs.stat = slow(stat)
+  const got = await load(w.host)
+  expect(most > 1).toBe(true)
+  expect(got.tasks[120]!.timeline.length).toBe(30)
+  most = 0
+  await saveBoard(w.host, { ...got, tasks: got.tasks.map(t => ({ ...t, note: `${t.note} again` })) })
+  expect(most > 1).toBe(true)
+  w.host.fs.exists = exists
+  w.host.fs.stat = stat
+  expect((await load(w.host)).tasks[5]!.note).toMatch(/ again$/)
 })
 
 test('T-681: a save after a parts file went missing never writes empty parts over it; putting it back restores every task', async () => {
