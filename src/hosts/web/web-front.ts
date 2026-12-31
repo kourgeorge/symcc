@@ -11,13 +11,16 @@
 import { randomBytes } from 'node:crypto'
 import { readFile, realpath } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { hostname, networkInterfaces } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
-// @ts-ignore: the root and extension typechecks see node types differently (one has node:zlib, one not); typed below (T-2031)
-import * as nodeZlib from 'node:zlib'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
+import { acceptsGzip, header, packs, zlib, type Gzip } from './web-gzip'
+import { LOOPBACK, machineNames, machineNetwork, splitHost, urlHost, type Network } from './web-host'
 import type { WebNotice } from './web-notice'
+import { isRecord, sameJson, viewJson, viewPatch, type HeldView, type ViewPatch } from './web-patch'
 import { boundClosed, boundSet, type BoundClient } from './web-words'
+
+export { LAN_WARNING, machineNetwork, splitHost, type Network } from './web-host'
+export type { ViewPatch } from './web-patch'
 
 /** What serve says, as the front gets it from the backend. */
 export type WebEvent =
@@ -118,7 +121,6 @@ export type WebFront = {
   /** ends every tab's stream and stops listening (the backend is the caller's to stop) */
   close: () => Promise<void>
 }
-export type Network = { hostname: string; addresses: string[] }
 
 /** T-1976, T-2005: a backend's reportPage for the project `root` (a real path): a formatted report page's text, only for
  *  an .html file whose real path is inside <root>/.symcc/reports (null: anything else). serve-web and web-bind share it.
@@ -136,54 +138,6 @@ export function reportPageIn(root: string): (file: string) => Promise<string | n
       return null
     }
   }
-}
-
-/** The line printed under the URLs when the board can be reached from other devices. */
-export const LAN_WARNING = 'Anyone on your network who has this link can control the board; use --local to keep it on this machine.'
-
-/** This machine's hostname and its non-loopback, non-link-local addresses, IPv4 first. */
-export function machineNetwork(): Network {
-  const v4: string[] = []
-  const v6: string[] = []
-  for (const list of Object.values(networkInterfaces())) {
-    for (const a of list ?? []) {
-      if (a.internal) continue
-      const family = String(a.family)
-      if (family === 'IPv4' || family === '4') v4.push(a.address)
-      else if ((family === 'IPv6' || family === '6') && !/^fe[89ab]/i.test(a.address)) v6.push(a.address)
-    }
-  }
-  let name = ''
-  try {
-    name = hostname()
-  } catch {}
-  return { hostname: name, addresses: [...new Set([...v4, ...v6])] }
-}
-
-/** An address as it goes in a URL's host: IPv6 in brackets. */
-const urlHost = (address: string) => (address.includes(':') ? `[${address}]` : address)
-
-/** The names a Host header may carry (lower case, no port): loopback, and with lan this machine's names and addresses. */
-function machineNames(lan: boolean, net: () => Network): Set<string> {
-  const names = new Set(['127.0.0.1', 'localhost'])
-  if (!lan) return names
-  names.add('[::1]')
-  const n = net()
-  const host = n.hostname.toLowerCase()
-  if (/^[a-z0-9.-]+$/.test(host) && host !== '') {
-    names.add(host)
-    if (host.endsWith('.local')) names.add(host.slice(0, -'.local'.length))
-    else if (!host.includes('.')) names.add(`${host}.local`)
-  }
-  for (const a of n.addresses) names.add(urlHost(a.toLowerCase()))
-  return names
-}
-
-/** A Host header split into its name and port (80 when it gives none), or undefined when it is not one. */
-export function splitHost(host: string): { name: string; port: number } | undefined {
-  const m = /^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::(\d{1,5}))?$/.exec(host.toLowerCase())
-  if (!m) return undefined
-  return { name: m[1]!, port: m[2] === undefined ? 80 : Number(m[2]) }
 }
 
 const TYPES: Record<string, string> = {
@@ -245,7 +199,6 @@ export const WRONG_PER_MINUTE = 10
 export const WRONG_WAIT_MS = 200
 /** T-2027: the most clients whose wrong tokens are counted at once */
 const WRONG_CLIENTS = 10_000
-const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
 /** T-2032: how many of the last views the front keeps, to patch a polling tab a view or two behind */
 const VIEWS_KEPT = 4
@@ -271,62 +224,6 @@ export function noticeOf(text: string | null): { at: number; message: WebNotice 
   return { at: n.at, message: { type: 'web-notice', line: n.line.slice(0, 300), needsYou: n.needs_you, notify, set } }
 }
 
-/**
- * T-2032: what changed in the board's view, for a tab that holds view `base`: page.html applies it and gets view `vn`.
- * `set` has each changed top-level key whole, `del` the keys gone; a changed list of items with ids (the tasks) is in
- * `items` instead: its ids in order and the items whose JSON changed.
- */
-export type ViewPatch = {
-  type: 'view-patch'
-  base: number
-  vn: number
-  set: Record<string, unknown>
-  del: string[]
-  items?: Record<string, { ids: string[]; set: Record<string, unknown> }>
-}
-/** T-2032: a view as the front keeps it: its number and each top-level key's JSON (keys set to undefined left out) */
-type HeldView = { n: number; view: Record<string, unknown>; json: Map<string, string> }
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-/** a list whose items all have a string id, none twice */
-function idList(v: unknown): v is { id: string }[] {
-  if (!Array.isArray(v)) return false
-  const ids = new Set<string>()
-  for (const x of v) {
-    if (!isRecord(x) || typeof x.id !== 'string' || ids.has(x.id)) return false
-    ids.add(x.id)
-  }
-  return true
-}
-function viewJson(view: Record<string, unknown>): Map<string, string> {
-  const json = new Map<string, string>()
-  for (const [k, v] of Object.entries(view)) {
-    const text = JSON.stringify(v)
-    if (text !== undefined) json.set(k, text)
-  }
-  return json
-}
-const sameJson = (a: Map<string, string>, b: Map<string, string>) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v)
-
-/** T-2032: the patch that takes a tab from view `from` to view `to` */
-function viewPatch(from: HeldView, to: HeldView): ViewPatch {
-  const set: Record<string, unknown> = {}
-  const items: NonNullable<ViewPatch['items']> = {}
-  for (const [k, text] of to.json) {
-    if (from.json.get(k) === text) continue
-    const was = from.view[k]
-    const now = to.view[k]
-    if (from.json.has(k) && idList(was) && idList(now)) {
-      const old = new Map(was.map(x => [x.id, JSON.stringify(x)]))
-      const changed: Record<string, unknown> = {}
-      for (const x of now) if (old.get(x.id) !== JSON.stringify(x)) changed[x.id] = x
-      items[k] = { ids: now.map(x => x.id), set: changed }
-    } else set[k] = now
-  }
-  const del = [...from.json.keys()].filter(k => !to.json.has(k))
-  return { type: 'view-patch', base: from.n, vn: to.n, set, del, ...(Object.keys(items).length ? { items } : {}) }
-}
-
 /** Same length and same characters, in a time that does not tell how much of it matched. */
 function sameText(a: string, b: string): boolean {
   if (a.length !== b.length) return false
@@ -334,37 +231,6 @@ function sameText(a: string, b: string): boolean {
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
   return diff === 0
 }
-
-const header = (req: IncomingMessage, name: string): string | undefined => {
-  const v = req.headers[name]
-  return Array.isArray(v) ? v[0] : v
-}
-
-/** T-2031: the browser's Accept-Encoding takes gzip (by name or `*`, with a q above 0) */
-function acceptsGzip(req: IncomingMessage): boolean {
-  let star = false
-  for (const part of (header(req, 'accept-encoding') ?? '').toLowerCase().split(',')) {
-    const [name = '', ...params] = part.split(';').map(s => s.trim())
-    const q = params.find(p => p.startsWith('q='))
-    const ok = q === undefined || Number(q.slice(2)) > 0
-    if (name === 'gzip' || name === 'x-gzip') return ok
-    if (name === '*') star = ok
-  }
-  return star
-}
-/** T-2031: the types worth gzipping (fonts and pictures are packed already) */
-const packs = (type: string) => /^(text\/|application\/json|image\/svg)/.test(type)
-type Gzip = {
-  write(text: string): boolean
-  flush(kind: number): void
-  end(): void
-  destroy(): void
-  pipe(to: ServerResponse): void
-  on(event: 'error', fn: () => void): void
-  readonly destroyed: boolean
-  readonly writableEnded: boolean
-}
-const zlib = nodeZlib as { constants: { Z_SYNC_FLUSH: number }; createGzip(): Gzip; gzipSync(body: string | Uint8Array): Uint8Array }
 
 function cookie(req: IncomingMessage, name: string): string | undefined {
   for (const part of (header(req, 'cookie') ?? '').split(';')) {

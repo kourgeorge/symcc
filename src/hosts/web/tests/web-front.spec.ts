@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EngineState, ExtensionLine, ExtensionToWebview } from '../../vscode/contract'
+import * as front from '../web-front'
 import { BEAT_MS, FRONT_IDS, noticeOf, startWebFront, type WebEvent, type WebFront } from '../web-front'
+import * as host from '../web-host'
 import { APPEARANCE_KEY, APPEARANCES, BOUND_CLOSED, BOUND_GRACE_MS, BOUND_SET, type AppearanceApi } from '../web-words'
 
 type WebResponse = {
@@ -214,6 +216,16 @@ test('two tabs, each asking with id 1: each gets only its own reply, provider-ch
 })
 
 const pageFile = join(dirname(dirname(fileURLToPath(import.meta.url))), 'page.html')
+
+test('T-2176: web-host, web-patch and web-gzip are web-front re-exports and never import web-front', async () => {
+  expect(front.LAN_WARNING).toBe(host.LAN_WARNING)
+  expect(front.machineNetwork).toBe(host.machineNetwork)
+  expect(front.splitHost).toBe(host.splitHost)
+  for (const f of ['web-host.ts', 'web-patch.ts', 'web-gzip.ts']) {
+    const text = await readFile(join(dirname(pageFile), f), 'utf8')
+    expect(/from '\.\/web-front'/.test(text)).toBe(false)
+  }
+})
 const editorMessage = (proxy: string) =>
   ({ type: 'editor', version: '1.0.0', settings: { agents: 'cursor', proxy, notify: true }, folders: ['/proj'] }) as unknown as ExtensionToWebview
 

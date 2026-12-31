@@ -40,7 +40,8 @@ import { basename, delimiter, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { EditorAction, EditorSettings, ExtensionToWebview } from '../vscode/contract'
 import { Engine } from '../vscode/extension/src/engine'
-import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebBackend, type WebEvent } from './web-front'
+import { reportPageIn, startWebFront, type WebBackend, type WebEvent } from './web-front'
+import { LAN_WARNING, type Network } from './web-host'
 import { missingLine, readTunnelSetting, setTunnelSetting, startTunnel, TUNNEL_MARK, TUNNEL_NOTE, TUNNEL_WAIT_MS, TUNNEL_WARNING, tunnelOn, type Tunnel } from './web-tunnel'
 import { newWebLink, startOnLink, watchWebLink, writeWebToken } from './web-link'
 import { agentsNote, optionOf, parseWebSettings, shownSettings, webAgents, webServeArgs, webSettingValue, type WebSettings } from './web-settings'
@@ -152,8 +153,8 @@ export type WebServer = {
   tunnel?: Tunnel
   close: () => Promise<void>
 }
-export type { Network } from './web-front'
-export { LAN_WARNING, machineNetwork, splitHost } from './web-front'
+export type { Network } from './web-host'
+export { LAN_WARNING, machineNetwork, splitHost } from './web-host'
 
 /** T-2027: a URL as printed: the Cloudflare one marked. */
 export const linkLine = (u: string) => (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com\//.test(u) ? `  ${u} ${TUNNEL_MARK}` : `  ${u}`)

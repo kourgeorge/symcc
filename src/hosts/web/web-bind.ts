@@ -16,7 +16,8 @@ import { mkdir, readFile, realpath, rename, unlink, writeFile } from 'node:fs/pr
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { EditorAction, EngineState, ExtensionLine, ExtensionToWebview, Surface } from '../vscode/contract'
-import { LAN_WARNING, reportPageIn, startWebFront, type Network, type WebEvent, type WebFront } from './web-front'
+import { reportPageIn, startWebFront, type WebEvent, type WebFront } from './web-front'
+import { LAN_WARNING, type Network } from './web-host'
 import { startOnLink, watchWebLink, writeWebToken } from './web-link'
 import { missingLine, readTunnelSetting, startTunnel, TUNNEL_NOTE, TUNNEL_WAIT_MS, type Tunnel } from './web-tunnel'
 
