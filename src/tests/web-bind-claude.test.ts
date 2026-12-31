@@ -334,3 +334,34 @@ test("T-2080: asks and answers an earlier bind left in in/ and out/ are cleared 
   await pollChatBind(w.host)
   expect(w.said).toEqual([])
 })
+
+test('T-2186: asks waiting at once reach the chat in number order (9 before 10), and each gets an ok answer', async () => {
+  const w = world()
+  await web(w, 'bind')
+  ask(w, 10, 'second')
+  ask(w, 9, 'first')
+  await pollChatBind(w.host)
+  expect(w.said).toEqual(['first', 'second'])
+  expect(JSON.parse(w.files.get(`${DIR}/out/9.json`)!)).toEqual({ ok: true, text: '' })
+  expect(JSON.parse(w.files.get(`${DIR}/out/10.json`)!)).toEqual({ ok: true, text: '' })
+})
+
+test("T-2186: an ask whose file can't be removed reaches the chat once over three polls, and its answer is written once", async () => {
+  const w = world()
+  await web(w, 'bind')
+  w.host.fs.remove = async () => {
+    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+  }
+  const write = w.host.fs.write
+  const outWrites: string[] = []
+  w.host.fs.write = async (p, text) => {
+    if (p.startsWith(`${DIR}/out/4.json`)) outWrites.push(p)
+    return write(p, text)
+  }
+  ask(w, 4, 'only once')
+  await polls(w, 3)
+  expect(w.said).toEqual(['only once'])
+  expect(w.files.has(`${DIR}/in/4.json`)).toBe(true)
+  expect(outWrites.length).toBe(1)
+  expect(JSON.parse(w.files.get(`${DIR}/out/4.json`)!)).toEqual({ ok: true, text: '' })
+})
