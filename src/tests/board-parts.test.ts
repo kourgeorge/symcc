@@ -468,6 +468,30 @@ test('T-675: leftover temp files of archive-2.json and of the parts files in .sy
   expect(keep.filter(f => w.files.has(f))).toEqual(keep)
 })
 
+test('T-2179: a leftover temp file that can\'t be removed is told in one toast, once; a new stuck file gets its own toast', async () => {
+  const w = world()
+  const board = `${ROOT}/.symcc/board.json.s.3-ef.tmp`
+  const part = `${ROOT}/.symcc/tasks/T-600.json.s.2-cd.tmp`
+  const later = `${ROOT}/.symcc/archive-2.json.s.4-gh.tmp`
+  for (const f of [board, part]) w.files.set(f, 'x')
+  w.host.fs.list = async (dir: string) => [...w.files.keys()].filter(f => f.startsWith(`${dir}/`) && !f.slice(dir.length + 1).includes('/')).map(f => ({ name: f.slice(dir.length + 1), kind: 'file' as const, size: 1, mtimeMs: 0, isLink: false }))
+  w.host.run = async ([cmd, ...a]) => {
+    const f = a.find(v => !v.startsWith('-'))
+    if (cmd === 'rm' && f === part) throw new Error('disk gone')
+    return done({ exitCode: 1, stderr: 'Operation not permitted\n' })
+  }
+  await cleanLeftoverTmp(w.host)
+  await cleanLeftoverTmp(w.host)
+  expect(w.toasts.length).toBe(1)
+  expect(w.toasts[0]).toContain('board.json.s.3-ef.tmp: Operation not permitted')
+  expect(w.toasts[0]).toContain('tasks/T-600.json.s.2-cd.tmp: Error: disk gone')
+  w.files.set(later, 'x')
+  await cleanLeftoverTmp(w.host)
+  expect(w.toasts.length).toBe(2)
+  expect(w.toasts[1]).toContain('archive-2.json.s.4-gh.tmp: Operation not permitted')
+  expect(w.toasts[1]!.includes('board.json') || w.toasts[1]!.includes('T-600')).toBe(false)
+})
+
 /**
  * A world whose files live in folders (T-1065): a write or mv into a missing folder fails (its error names the write's
  * number), mkdir -p makes the folder (unless `mkdirWorks` is false) and gone() deletes .symcc/tasks/ with its files.
