@@ -490,6 +490,32 @@ test('T-1858: a second /symcc-web keeps the first owner; /symcc-web keep on a ru
   expect(await web(w)).toContain('It keeps running until /symcc-web stop.')
 })
 
+test('T-2185: /symcc-web keep on a running board with an owner chmods the new web.json 600 before the rename; a failed chmod keeps the old file and leaves no temp', async () => {
+  const w = world()
+  await web(w)
+  const real = w.host.run
+  const runs: string[][] = []
+  w.host.run = async (argv, opts) => {
+    runs.push([...argv])
+    return real(argv, opts)
+  }
+  expect(await web(w, 'keep')).toContain('Switched it to keep running')
+  const chmod = runs.findIndex(a => a[0] === 'chmod')
+  const mv = runs.findIndex(a => a[0] === 'mv' && a[a.length - 1] === INFO)
+  expect(chmod >= 0 && mv > chmod).toBe(true)
+  expect(runs[chmod]!.slice(0, 2)).toEqual(['chmod', '600'])
+  expect(runs[chmod]![2]).toBe(runs[mv]![runs[mv]!.length - 2])
+  expect(JSON.parse(w.files.get(INFO)!).owner).toBe(undefined)
+  // a failed chmod: web.json keeps its owner, no temp file is left, the answer says it couldn't switch
+  const w2 = world()
+  await web(w2)
+  const real2 = w2.host.run
+  w2.host.run = async (argv, opts) => (argv[0] === 'chmod' ? done({ exitCode: 1, stderr: 'chmod: not permitted' }) : real2(argv, opts))
+  expect(await web(w2, 'keep')).toContain('Could not switch it to keep running')
+  expect(JSON.parse(w2.files.get(INFO)!).owner).toBe(OWNER)
+  expect([...w2.files.keys()].filter(k => k.startsWith(`${ROOT}/.symcc/`) && k !== INFO && !k.endsWith('board.json'))).toEqual([])
+})
+
 test("T-1858: a host that can't tell its program starts the board with no owner and says it keeps running", async () => {
   const w = world()
   delete w.host.processes

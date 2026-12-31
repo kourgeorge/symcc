@@ -87,8 +87,9 @@ export const tmpFor = (file: string) => tmpName(file, S.me || 'unknown', `${++tm
  * Writes `text` to `file` safely: first to a temp file of its own (tmpFor), then renamed over `file`, so a crash
  * mid-write never leaves half a file and two saves at once never break each other. A failed rename throws
  * "couldn't save <what>: ..."; a failed write throws its own error. Either way the temp file is removed.
+ * T-2185: `ownerOnly` chmods the temp file 600 before it is renamed (a failed chmod throws), for files holding a secret.
  */
-export async function safeWrite(host: Host, file: string, text: string, what: string, defer?: Deferred): Promise<void> {
+export async function safeWrite(host: Host, file: string, text: string, what: string, defer?: Deferred, ownerOnly = false): Promise<void> {
   const tmp = tmpFor(file)
   const bytes = text.length * 3 > SIZE_WARN_BYTES ? utf8Bytes(text) : text.length
   noteSize(host, file, bytes)
@@ -97,6 +98,10 @@ export async function safeWrite(host: Host, file: string, text: string, what: st
     await host.fs.write(tmp, text).catch((e: Error) => {
       throw bytes > READ_LIMIT_BYTES ? new Error(`couldn't save ${what}: ${tooBigText(fileName(file), bytes, 'write')}`) : e
     })
+    if (ownerOnly) {
+      const c = await host.run(['chmod', '600', tmp])
+      if (c.exitCode !== 0) throw new Error(`couldn't save ${what}: chmod 600 failed: ${(c.stderr || c.stdout).trim().slice(0, 200) || `exit ${c.exitCode}`}`)
+    }
     // T-1446: the caller holds the board lock and renames it together with letting the lock go (see `locked`)
     if (defer) {
       defer.final = { tmp, file, what, done: false }

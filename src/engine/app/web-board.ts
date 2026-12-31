@@ -201,7 +201,7 @@ const lastLine = (s: string) => s.trim().split('\n').filter(Boolean).slice(-1)[0
 /** T-1858: /<name>-web keep on a running server that has an owner: web.json without it, which the server reads at its next check. */
 async function keepRunning(host: Host, info: WebInfo): Promise<WebInfo> {
   const { owner: _owner, ...kept } = info
-  await safeWrite(host, webInfoFile(), `${JSON.stringify(kept)}\n`, `${S.N.dir}/web.json`)
+  await safeWrite(host, webInfoFile(), `${JSON.stringify(kept)}\n`, `${S.N.dir}/web.json`, undefined, true)
   return kept
 }
 
