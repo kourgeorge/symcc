@@ -19,7 +19,7 @@
 // Built to editor/claude-bind.mjs by scripts/build-editor.sh.
 
 import { spawn } from 'node:child_process'
-import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
+import { chmodSync, closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
 import { mkdir, readdir, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -372,7 +372,9 @@ async function inBackground(argv: string[], c: Cli): Promise<{ lines: string[]; 
   const info = resolve(c.info ?? join(root, '.symcc', 'web.json'))
   const logFile = resolve(c.logFile ?? join(dirname(info), 'web.log'))
   mkdirSync(dirname(logFile), { recursive: true })
-  const fd = openSync(logFile, 'w')
+  // T-2187: the log holds the board URLs with their token; 'w' keeps an older file's mode, so chmod it too
+  const fd = openSync(logFile, 'w', 0o600)
+  if (process.platform !== 'win32') chmodSync(logFile, 0o600)
   const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...argv.filter(a => a !== '--background'), '--info', info], { cwd: root, detached: true, stdio: ['ignore', fd, fd] })
   closeSync(fd)
   let exited = false

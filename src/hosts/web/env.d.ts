@@ -54,7 +54,8 @@ declare module 'node:child_process' {
 }
 
 declare module 'node:fs' {
-  export function openSync(path: string, flags: 'w' | 'a'): number
+  export function openSync(path: string, flags: 'w' | 'a', mode?: number): number
+  export function chmodSync(path: string, mode: number): void
   export function closeSync(fd: number): void
   export function realpathSync(path: string): string
   export function mkdirSync(path: string, options: { recursive: true }): string | undefined

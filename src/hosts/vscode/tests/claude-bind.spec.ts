@@ -4,9 +4,10 @@
 // src/tests/web-bind-claude.test.ts); a browser tab is a real SSE stream and POSTs.
 import { afterAll, expect, test } from 'bun:test'
 import { spawn } from 'node:child_process'
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { startClaudeBind, type ClaudeBind } from '../claude-bind'
 import type { ChatItem } from '../protocol'
 import { boundBadge, boundClosed, notInClaude } from '../../web/web-words'
@@ -221,3 +222,29 @@ test('T-2067: when Claude Code ends, the board stops (the page then shows its cl
   expect(await readFile(w.info, 'utf8').catch(() => null)).toBe(null)
   w.end()
 })
+
+test('T-2187: --background writes its log (it holds the board URLs with their token) so only its owner may read it, also over an older readable one', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'symcc-cbind-bg-'))
+  dirs.push(root)
+  const dir = join(root, '.symcc', 'web-bind')
+  await mkdir(dir, { recursive: true })
+  const chatLog = join(root, 'session.jsonl')
+  await writeFile(chatLog, owner('Hi', 'u1'))
+  const log = join(root, '.symcc', 'web.log')
+  await writeFile(log, 'old\n', { mode: 0o644 })
+  await chmod(log, 0o644)
+  const claude = claudeProcess()
+  const script = join(dirname(dirname(fileURLToPath(import.meta.url))), 'claude-bind.ts')
+  const bg = spawn(process.execPath, [script, '--background', '--local', '--root', root, '--dir', dir, '--chat-log', chatLog, '--owner-pid', String(claude.pid)])
+  kids.push(bg)
+  await new Promise<void>(done => bg.on('exit', () => done()))
+  const info = JSON.parse(await readFile(join(root, '.symcc', 'web.json'), 'utf8').catch(() => '{}')) as { pid?: number }
+  try {
+    expect((await stat(log)).mode & 0o777).toBe(0o600)
+  } finally {
+    if (info.pid)
+      try {
+        process.kill(info.pid, 'SIGTERM')
+      } catch {}
+  }
+}, 60_000)

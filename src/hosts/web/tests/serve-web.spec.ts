@@ -3,7 +3,7 @@
 import { afterAll, expect, test } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -877,3 +877,23 @@ test('T-2184: writeWebInfo writes web.json (it holds the token) so only its owne
   expect(parseWebInfo(await readFile(file, 'utf8'))?.port).toBe(4321)
   expect(spawnSync('ls', ['-A', dirname(file)], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean)).toEqual(['web.json'])
 })
+
+test('T-2187: --background writes web.log (it holds the board URLs with their token) so only its owner may read it, also over an older readable one', async () => {
+  const { root, state } = await project()
+  const log = join(root, '.symcc', 'web.log')
+  await mkdir(dirname(log), { recursive: true })
+  await writeFile(log, 'old\n', { mode: 0o644 })
+  await chmod(log, 0o644)
+  const script = join(dirname(dirname(fileURLToPath(import.meta.url))), 'serve-web.ts')
+  const dead = 'http://127.0.0.1:9'
+  const env = { ...process.env, SYMCC_CACHE: join(state, 'cache'), HTTPS_PROXY: dead, HTTP_PROXY: dead, https_proxy: dead, http_proxy: dead }
+  const r = spawnSync(process.execPath, [script, '--background', '--local', '--state-dir', state, '--settings', join(state, 'web-settings.json')], { cwd: root, env, encoding: 'utf8', timeout: 60_000 })
+  const info = parseWebInfo(await readFile(join(root, '.symcc', 'web.json'), 'utf8').catch(() => ''))
+  try {
+    expect(r.status).toBe(0)
+    expect((await stat(log)).mode & 0o777).toBe(0o600)
+    expect(await readFile(log, 'utf8')).toContain(info!.urls[0]!)
+  } finally {
+    if (info && alive(info.pid)) process.kill(info.pid, 'SIGTERM')
+  }
+}, 90_000)

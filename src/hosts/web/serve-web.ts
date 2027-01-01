@@ -33,7 +33,7 @@
 //       port and closes every tab on the old one.
 
 import { spawn } from 'node:child_process'
-import { closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
+import { chmodSync, closeSync, mkdirSync, openSync, realpathSync } from 'node:fs'
 import { readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, delimiter, dirname, join, resolve, sep } from 'node:path'
@@ -557,7 +557,9 @@ export async function startInBackground(argv: string[], o: WebOptions, wait: num
   const info = resolve(o.info ?? join(root, '.symcc', 'web.json'))
   const logFile = resolve(o.logFile ?? join(dirname(info), 'web.log'))
   mkdirSync(dirname(logFile), { recursive: true })
-  const fd = openSync(logFile, 'w')
+  // T-2187: the log holds the board URLs with their token; 'w' keeps an older file's mode, so chmod it too
+  const fd = openSync(logFile, 'w', 0o600)
+  if (process.platform !== 'win32') chmodSync(logFile, 0o600)
   const script = fileURLToPath(import.meta.url)
   const rest = argv.filter(a => a !== '--background')
   const child = spawn(process.execPath, [script, ...rest, '--root', root, '--info', info], { cwd: root, detached: true, stdio: ['ignore', fd, fd] })
